@@ -61,17 +61,27 @@ void check_too_many_arguments(LintContext& ctx, ast::ItemIdx item) {
   }
 }
 
-// The fields of a struct read as two sections: the pub surface above,
-// the private storage below. A pub field under a private one is
-// reported against that field, with the first private field as the
-// note, so the fix - moving the pub fields up - is read off the
-// findings. The struct's own pub changes nothing: a pub struct's
-// private fields are still its private section.
-void check_misordered_fields(LintContext& ctx, ast::ItemIdx item) {
-  const ast::ItemNode& node = ctx.ast.items[item];
-  if (node.kind != ast::ItemKind::Struct) {
-    return;
+// The span of the declaration's name, which is where a section finding
+// points: the whole item's span would render a body as a snippet.
+diag::Span member_name_span(const ast::ItemNode& node) {
+  using K = ast::ItemKind;
+  switch (node.kind) {
+    case K::Fn: return node.payload.get<ast::ItemFn>().name.span;
+    case K::Struct: return node.payload.get<ast::ItemStruct>().name.span;
+    case K::Enum: return node.payload.get<ast::ItemEnum>().name.span;
+    case K::Spec: return node.payload.get<ast::ItemSpec>().name.span;
+    case K::Static: return node.payload.get<ast::ItemStatic>().name.span;
+    case K::Const: return node.payload.get<ast::ItemConst>().name.span;
+    default: return node.span;
   }
+}
+
+// A struct's fields read as two sections: the pub surface above, the
+// private storage below. A pub field under a private one is reported
+// against that field, with the first private field as the note. The
+// struct's own pub changes nothing: a pub struct's private fields are
+// still its private section.
+void check_field_order(LintContext& ctx, const ast::ItemNode& node) {
   const ast::ItemStruct& declaration = node.payload.get<ast::ItemStruct>();
   bool seen_private = false;
   diag::Span first_private;
@@ -86,7 +96,34 @@ void check_misordered_fields(LintContext& ctx, ast::ItemIdx item) {
     if (seen_private) {
       const u32 finding = ctx.report<i18n::Key::LintMisorderedFields>(
           field.name.span, field.name.name, declaration.name.name);
-      ctx.label<i18n::Key::LintMisorderedFieldsNote>(finding, first_private);
+      ctx.label<i18n::Key::LintMisorderedNote>(finding, first_private);
+    }
+  }
+}
+
+// An inherent impl's methods group the same way: the pub API above, the
+// private helpers below. A spec impl is skipped - which methods it
+// names is the spec's decision, not the impl's ordering.
+void check_method_order(LintContext& ctx, const ast::ItemNode& node) {
+  const ast::ItemImpl& impl = node.payload.get<ast::ItemImpl>();
+  if (impl.spec.is_valid()) {
+    return;
+  }
+  bool seen_private = false;
+  diag::Span first_private;
+  for (const ast::ItemIdx method : impl.methods) {
+    const ast::ItemNode& method_node = ctx.ast.items[method];
+    if (!method_node.is_pub) {
+      if (!seen_private) {
+        seen_private = true;
+        first_private = member_name_span(method_node);
+      }
+      continue;
+    }
+    if (seen_private) {
+      const u32 finding = ctx.report<i18n::Key::LintMisorderedMembers>(
+          member_name_span(method_node), method_node.name());
+      ctx.label<i18n::Key::LintMisorderedNote>(finding, first_private);
     }
   }
 }
@@ -101,8 +138,44 @@ void TooManyArguments::check_item(LintContext& ctx, ast::ItemIdx item) {
   check_too_many_arguments(ctx, item);
 }
 
-void MisorderedFields::check_item(LintContext& ctx, ast::ItemIdx item) {
-  check_misordered_fields(ctx, item);
+// The module's own declarations read as two sections as well: the pub
+// API above, the private helpers and storage below. Imports, impl
+// blocks, and extern blocks carry no pub section of their own - an
+// impl's pub-ness lives in its methods, which are ordered above - so
+// they neither open nor close the private section. Every other named
+// declaration joins it.
+void MisorderedMembers::run(LintContext& ctx) {
+  bool seen_private = false;
+  diag::Span first_private;
+  for (const ast::ItemIdx item : ctx.module_node().items) {
+    const ast::ItemNode& node = ctx.ast.items[item];
+    // Nested sections first: a struct and an inherent impl group the
+    // way their container does.
+    if (node.kind == ast::ItemKind::Struct) {
+      check_field_order(ctx, node);
+    } else if (node.kind == ast::ItemKind::Impl) {
+      check_method_order(ctx, node);
+    }
+    using K = ast::ItemKind;
+    const bool ordered = node.kind == K::Fn || node.kind == K::Struct ||
+                         node.kind == K::Enum || node.kind == K::Spec ||
+                         node.kind == K::Static || node.kind == K::Const;
+    if (!ordered) {
+      continue;
+    }
+    if (!node.is_pub) {
+      if (!seen_private) {
+        seen_private = true;
+        first_private = member_name_span(node);
+      }
+      continue;
+    }
+    if (seen_private) {
+      const u32 finding = ctx.report<i18n::Key::LintMisorderedMembers>(
+          member_name_span(node), node.name());
+      ctx.label<i18n::Key::LintMisorderedNote>(finding, first_private);
+    }
+  }
 }
 
 }  // namespace linter::rules

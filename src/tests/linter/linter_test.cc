@@ -689,40 +689,88 @@ TEST_CASE("a command-line override edits the resolved table") {
   CHECK(!apply_override(config, "no-such-rule", LintLevel::Warn));
 }
 
-TEST_CASE("misordered-fields reports a pub field below a private one") {
+TEST_CASE("misordered-members reports a pub field below a private one") {
   Run run;
   run("struct P {\n  pub used: i32,\n  spare: i32,\n  pub extra: i32,\n}\n\n"
       "fn main() -> i32 {\n  p := P { used: 1, spare: 2, extra: 3 }\n"
       "  ret p.used + p.spare + p.extra\n}\n",
-      config_from(run.ctx, "[rules]\nmisordered-fields = \"warn\"\n"));
-  CHECK(findings_for(run.ctx.bag, "misordered-fields") == 1);
-  CHECK(finding_text(run.ctx, "misordered-fields") == "extra");
+      config_from(run.ctx, "[rules]\nmisordered-members = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "misordered-members") == 1);
+  CHECK(finding_text(run.ctx, "misordered-members") == "extra");
 }
 
-TEST_CASE("misordered-fields leaves the grouped order alone") {
+TEST_CASE("misordered-members leaves the grouped order alone") {
   Run run;
   run("struct P {\n  pub used: i32,\n  pub extra: i32,\n  spare: i32,\n}\n\n"
       "fn main() -> i32 {\n  p := P { used: 1, spare: 2, extra: 3 }\n"
       "  ret p.used + p.spare + p.extra\n}\n",
-      config_from(run.ctx, "[rules]\nmisordered-fields = \"warn\"\n"));
-  CHECK(findings_for(run.ctx.bag, "misordered-fields") == 0);
+      config_from(run.ctx, "[rules]\nmisordered-members = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "misordered-members") == 0);
 }
 
-TEST_CASE("misordered-fields is off until it is asked for") {
+TEST_CASE("misordered-members is off until it is asked for") {
   Run run;
   run("struct P {\n  pub used: i32,\n  spare: i32,\n  pub extra: i32,\n}\n\n"
       "fn main() -> i32 {\n  p := P { used: 1, spare: 2, extra: 3 }\n"
       "  ret p.used + p.spare + p.extra\n}\n",
       default_config(run.ctx));
-  CHECK(findings_for(run.ctx.bag, "misordered-fields") == 0);
+  CHECK(findings_for(run.ctx.bag, "misordered-members") == 0);
 }
 
-TEST_CASE("misordered-fields leaves single-section structs alone") {
+TEST_CASE("misordered-members leaves single-section structs alone") {
   Run run;
   run("struct P {\n  a: i32,\n  b: i32,\n}\n\n"
       "fn main() -> i32 {\n  p := P { a: 1, b: 2 }\n  ret p.a + p.b\n}\n",
-      config_from(run.ctx, "[rules]\nmisordered-fields = \"warn\"\n"));
-  CHECK(findings_for(run.ctx.bag, "misordered-fields") == 0);
+      config_from(run.ctx, "[rules]\nmisordered-members = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "misordered-members") == 0);
+}
+
+TEST_CASE("misordered-members reports a pub method below a private one") {
+  Run run;
+  run("struct P {\n  pub used: i32,\n}\n\nimpl P {\n"
+      "  pub fn new() -> P {\n    ret P { used: 1 }\n  }\n\n"
+      "  fn helper(self: &P) -> i32 {\n    ret self.used\n  }\n\n"
+      "  pub fn extra(self: &P) -> i32 {\n    ret self.helper()\n  }\n}\n\n"
+      "fn main() -> i32 {\n  p := P::new()\n  ret p.extra()\n}\n",
+      config_from(run.ctx, "[rules]\nmisordered-members = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "misordered-members") == 1);
+  CHECK(finding_text(run.ctx, "misordered-members") == "extra");
+}
+
+TEST_CASE("misordered-members leaves a spec impl's methods alone") {
+  Run run;
+  // Which methods a spec impl names is the spec's decision; the impl
+  // orders nothing.
+  run("spec Show {\n  fn show(self: Self) -> i32;\n}\n\n"
+      "struct P { x: i32 }\n\nimpl Show for P {\n"
+      "  fn show(self: Self) -> i32 {\n    ret self.x\n  }\n}\n\n"
+      "fn draw<T: Show>(x: T) -> i32 {\n  ret x.show()\n}\n\n"
+      "fn main() -> i32 {\n  ret draw(P { x: 1 })\n}\n",
+      config_from(run.ctx, "[rules]\nmisordered-members = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "misordered-members") == 0);
+}
+
+TEST_CASE("misordered-members reads the module's own sections") {
+  Run run;
+  run("fn helper() -> i32 {\n  ret 1\n}\n\n"
+      "pub fn api() -> i32 {\n  ret helper()\n}\n\n"
+      "fn main() -> i32 {\n  ret api()\n}\n",
+      config_from(run.ctx, "[rules]\nmisordered-members = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "misordered-members") == 1);
+  CHECK(finding_text(run.ctx, "misordered-members") == "api");
+}
+
+TEST_CASE("misordered-members lets impl blocks sit between sections") {
+  Run run;
+  // An impl block carries no pub section of its own - its methods were
+  // ordered above - so it neither opens nor closes the module's
+  // private section.
+  run("pub struct P {\n  pub used: i32,\n}\n\nimpl P {\n"
+      "  fn helper(self: &P) -> i32 {\n    ret self.used\n  }\n}\n\n"
+      "pub fn make() -> P {\n  ret P { used: 1 }\n}\n\n"
+      "fn main() -> i32 {\n  p := make()\n  ret p.used\n}\n",
+      config_from(run.ctx, "[rules]\nmisordered-members = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "misordered-members") == 0);
 }
 
 TEST_CASE("unreachable-pattern reports an arm below a wildcard") {

@@ -251,16 +251,18 @@ struct UnreachablePattern {
   static void check_expr(LintContext& ctx, ast::ExprIdx expr);
 };
 
-// An item rule: the fields of a struct read as two sections, the pub
-// surface above and the private storage below. A pub field under a
-// private one breaks the grouping.
-struct MisorderedFields {
-  static constexpr std::string_view ID = "misordered-fields";
+// A module rule: a scope reads as two sections, the pub surface above
+// and the private storage below - a struct's fields, an inherent impl's
+// methods, and the module's own declarations each group that way. A
+// pub member under a private one is reported against that member, with
+// the first private one noted as where the private section starts.
+struct MisorderedMembers {
+  static constexpr std::string_view ID = "misordered-members";
   static constexpr LintLevel DEFAULT_LEVEL = LintLevel::Allow;
-  static constexpr LintCode CODE = LintCode::MisorderedFields;
+  static constexpr LintCode CODE = LintCode::MisorderedMembers;
   static constexpr std::string_view SUMMARY =
-      "a pub struct field below a private one";
-  static void check_item(LintContext& ctx, ast::ItemIdx item);
+      "a pub member below a private one";
+  static void run(LintContext& ctx);
 };
 
 // An expression rule: an if whose two branches return the two boolean

@@ -40,7 +40,7 @@ constexpr auto RULES = rule_table<rules::UnusedVariable,
                                   rules::UnreachablePattern,
                                   rules::UnusedVariant,
                                   rules::NegativeToUnsigned,
-                                  rules::MisorderedFields>();
+                                  rules::MisorderedMembers>();
 
 }  // namespace
 

@@ -1,4 +1,0 @@
-subcommand = "lint"
-exit = 0
-contains = ["warning[misordered-fields]", "the private section starts here"]
-not_contains = ["error["]
