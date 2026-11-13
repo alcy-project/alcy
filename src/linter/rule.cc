@@ -39,7 +39,8 @@ constexpr auto RULES = rule_table<rules::UnusedVariable,
                                   rules::NeedlessBool,
                                   rules::UnreachablePattern,
                                   rules::UnusedVariant,
-                                  rules::NegativeToUnsigned>();
+                                  rules::NegativeToUnsigned,
+                                  rules::MisorderedFields>();
 
 }  // namespace
 

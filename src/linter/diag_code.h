@@ -46,6 +46,7 @@ enum class LintCode : u8 {
   // defined behavior the reader may have meant, so the finding states
   // it and prescribes no spelling.
   NegativeToUnsigned = 32,
+  MisorderedFields = 33,
 };
 
 }  // namespace linter

@@ -697,6 +697,8 @@
   F(LintRepeatedPattern, Warning, Lint, "this pattern is unreachable; an earlier arm already names it") \
   F(LintRepeatedPatternNote, Note, Lint, "the arm that names it first is here") \
   F(LintUnusedVariant, Warning, Lint, "variant {} of {} is never constructed") \
+  F(LintMisorderedFields, Warning, Lint, "pub field {} of {} sits below a private field") \
+  F(LintMisorderedFieldsNote, Note, Lint, "the private section starts here") \
   F(LintDeadCode, Warning, Lint, "function {} is never called") \
   F(LintDeadCodeNote, Note, Lint, "if this is meant as a public surface, declare it pub") \
   F(LintDoubleNegation, Warning, Lint, "double negation is a no-op") \

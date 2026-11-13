@@ -61,6 +61,36 @@ void check_too_many_arguments(LintContext& ctx, ast::ItemIdx item) {
   }
 }
 
+// The fields of a struct read as two sections: the pub surface above,
+// the private storage below. A pub field under a private one is
+// reported against that field, with the first private field as the
+// note, so the fix - moving the pub fields up - is read off the
+// findings. The struct's own pub changes nothing: a pub struct's
+// private fields are still its private section.
+void check_misordered_fields(LintContext& ctx, ast::ItemIdx item) {
+  const ast::ItemNode& node = ctx.ast.items[item];
+  if (node.kind != ast::ItemKind::Struct) {
+    return;
+  }
+  const ast::ItemStruct& declaration = node.payload.get<ast::ItemStruct>();
+  bool seen_private = false;
+  diag::Span first_private;
+  for (const ast::ItemStructField& field : declaration.fields) {
+    if (!field.is_pub) {
+      if (!seen_private) {
+        seen_private = true;
+        first_private = field.name.span;
+      }
+      continue;
+    }
+    if (seen_private) {
+      const u32 finding = ctx.report<i18n::Key::LintMisorderedFields>(
+          field.name.span, field.name.name, declaration.name.name);
+      ctx.label<i18n::Key::LintMisorderedFieldsNote>(finding, first_private);
+    }
+  }
+}
+
 }  // namespace
 
 void MissingDocs::check_item(LintContext& ctx, ast::ItemIdx item) {
@@ -69,6 +99,10 @@ void MissingDocs::check_item(LintContext& ctx, ast::ItemIdx item) {
 
 void TooManyArguments::check_item(LintContext& ctx, ast::ItemIdx item) {
   check_too_many_arguments(ctx, item);
+}
+
+void MisorderedFields::check_item(LintContext& ctx, ast::ItemIdx item) {
+  check_misordered_fields(ctx, item);
 }
 
 }  // namespace linter::rules

@@ -689,6 +689,42 @@ TEST_CASE("a command-line override edits the resolved table") {
   CHECK(!apply_override(config, "no-such-rule", LintLevel::Warn));
 }
 
+TEST_CASE("misordered-fields reports a pub field below a private one") {
+  Run run;
+  run("struct P {\n  pub used: i32,\n  spare: i32,\n  pub extra: i32,\n}\n\n"
+      "fn main() -> i32 {\n  p := P { used: 1, spare: 2, extra: 3 }\n"
+      "  ret p.used + p.spare + p.extra\n}\n",
+      config_from(run.ctx, "[rules]\nmisordered-fields = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "misordered-fields") == 1);
+  CHECK(finding_text(run.ctx, "misordered-fields") == "extra");
+}
+
+TEST_CASE("misordered-fields leaves the grouped order alone") {
+  Run run;
+  run("struct P {\n  pub used: i32,\n  pub extra: i32,\n  spare: i32,\n}\n\n"
+      "fn main() -> i32 {\n  p := P { used: 1, spare: 2, extra: 3 }\n"
+      "  ret p.used + p.spare + p.extra\n}\n",
+      config_from(run.ctx, "[rules]\nmisordered-fields = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "misordered-fields") == 0);
+}
+
+TEST_CASE("misordered-fields is off until it is asked for") {
+  Run run;
+  run("struct P {\n  pub used: i32,\n  spare: i32,\n  pub extra: i32,\n}\n\n"
+      "fn main() -> i32 {\n  p := P { used: 1, spare: 2, extra: 3 }\n"
+      "  ret p.used + p.spare + p.extra\n}\n",
+      default_config(run.ctx));
+  CHECK(findings_for(run.ctx.bag, "misordered-fields") == 0);
+}
+
+TEST_CASE("misordered-fields leaves single-section structs alone") {
+  Run run;
+  run("struct P {\n  a: i32,\n  b: i32,\n}\n\n"
+      "fn main() -> i32 {\n  p := P { a: 1, b: 2 }\n  ret p.a + p.b\n}\n",
+      config_from(run.ctx, "[rules]\nmisordered-fields = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "misordered-fields") == 0);
+}
+
 TEST_CASE("unreachable-pattern reports an arm below a wildcard") {
   Run run;
   run("fn f(x: i32) -> i32 {\n  ret match x {\n    _ => 1,\n    0 => 2,\n  }\n}"

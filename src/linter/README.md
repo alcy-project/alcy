@@ -142,6 +142,7 @@ one that runs them all.
 | `bool-comparison` | warn | a bool compared with a true or false literal |
 | `dead-code` | allow | a function no call in the package reaches |
 | `unused-field` | allow | a struct field no expression reads |
+| `misordered-fields` | allow | a pub struct field below a private one |
 | `unused-variant` | allow | an enum variant nothing constructs |
 | `missing-docs` | allow | a `pub` item without a doc comment |
 | `too-many-arguments` | warn | a function above `max-args` parameters |
@@ -189,6 +190,15 @@ and `E::B` do not cover one another. An arm whose literal an earlier
 unguarded arm already names is dead too, and is reported with a note at
 that first arm; the two spellings are compared as source text, so `1`
 and `0x1` stay apart.
+
+`misordered-fields` reads a struct's fields as two sections, the pub
+surface above and the private storage below. A pub field under a
+private one is reported against that field, with the first private
+field noted as where the private section starts, so the fix - moving
+the pub fields up - is read off the findings. The struct's own `pub`
+changes nothing: a pub struct's private fields are still its private
+section. It is opt-in: field order is a layout habit, and the language
+gives no correctness weight to it that the compiler would enforce.
 
 `unused-variant` reads the variant names the package's value paths
 construct - the last segment of every multi-segment path, `Color::Red`
