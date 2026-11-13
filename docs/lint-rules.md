@@ -1,6 +1,11 @@
 # Lint rules
 
-The rules `alcy lint` runs. The id is what `.alcy/lint.toml`
+This is the catalog for `alcy lint`, a tool of the toolchain - not the
+specification of the language. What a program means lives in
+[docs/spec/](spec/); how the compiler and the linter are put together
+lives in [src/docs/](../src/docs/).
+
+The id is what `.alcy/lint.toml`
 addresses under `[rules]`, and what `alcy lint --list-rules`
 prints; the default level is what a run uses when the file does not
 name the rule. Every rule's level is settable to `allow`, `warn`,
