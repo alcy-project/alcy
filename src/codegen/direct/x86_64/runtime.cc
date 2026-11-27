@@ -3,6 +3,7 @@
 
 #include "codegen/direct/x86_64/runtime.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -376,11 +377,50 @@ Body build_error_kind() {
   return body;
 }
 
+// Refuses a request the runtime cannot meet. Both allocator paths report
+// the same failure as the hosted backend's allocation panic.
+void emit_alloc_failure(Body& body, RoData& rodata) {
+  constexpr std::string_view kMessage = "panic: allocation failed\n";
+  const SymbolRef ref = text(body, rodata, kMessage);
+  emit_write(body, 2, Operand{ref},
+             Operand{Imm{static_cast<i64>(kMessage.size())}});
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::Rdi}, Operand{Imm{1}}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{Imm{60}}));
+  body.insts.push_back(make_inst(MOp::Syscall, 8));
+}
+
 // The allocator. The platform's own aligned allocator answers, and a
 // block it refuses ends the process the way a panic does; the program
 // has nothing to run without the memory it asked for.
-[[maybe_unused]] Body build_alloc(RoData& rodata) {
+Body build_alloc(RoData& rodata) {
   Body body;
+  // A request past the largest object the address space can hold cannot
+  // be answered by the host allocator. Refuse it here so the failure is
+  // reported instead of aborting inside the allocator.
+  const u32 size_ok = body.label_count++;
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::R8}, Operand{Imm{INT64_MAX}}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::Rcx}, Operand{Reg::Rdi}));
+  body.insts.push_back(
+      make_inst(MOp::Cmp, 8, Operand{Reg::Rcx}, Operand{Reg::R8}));
+  body.insts.push_back(make_jcc(Cond::Be, Operand{Label{size_ok}}));
+  emit_alloc_failure(body, rodata);
+  MInst at_size_ok = make_inst(MOp::Nop, 8);
+  at_size_ok.label = size_ok;
+  body.insts.push_back(at_size_ok);
+  const u32 align_ok = body.label_count++;
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::Rcx}, Operand{Reg::Rsi}));
+  body.insts.push_back(
+      make_inst(MOp::Cmp, 8, Operand{Reg::Rcx}, Operand{Reg::R8}));
+  body.insts.push_back(make_jcc(Cond::Be, Operand{Label{align_ok}}));
+  emit_alloc_failure(body, rodata);
+  MInst at_align_ok = make_inst(MOp::Nop, 8);
+  at_align_ok.label = align_ok;
+  body.insts.push_back(at_align_ok);
   // posix_memalign(&slot, align, size): the size arrived in `rdi` and
   // the alignment in `rsi`, which is not the order the call reads them.
   // The alignment itself has to reach the pointer's width: the platform
@@ -416,12 +456,10 @@ Body build_error_kind() {
   const u32 ok = body.label_count++;
   MInst to_ok = make_jcc(Cond::E, Operand{Label{ok}});
   body.insts.push_back(to_ok);
-  MInst at_failed = make_inst(MOp::Mov, 4, Operand{Reg::Rdi}, Operand{Imm{1}});
+  MInst at_failed = make_inst(MOp::Nop, 8);
   at_failed.label = failed;
   body.insts.push_back(at_failed);
-  const SymbolRef abort = callee(body, "abort");
-  body.insts.push_back(make_inst(MOp::Call, 8, Operand{SymbolRef{abort.id}}));
-  body.insts.push_back(make_inst(MOp::Ud2, 8));
+  emit_alloc_failure(body, rodata);
   MInst at_ok = make_inst(
       MOp::Mov, 8, Operand{Reg::Rax},
       Operand{
@@ -435,7 +473,7 @@ Body build_error_kind() {
 
 // The release. The platform's own free answers; a null block was never
 // a block, and free reads it the same way.
-[[maybe_unused]] Body build_dealloc(RoData& rodata) {
+Body build_dealloc(RoData& rodata) {
   Body body;
   const SymbolRef free_fn = callee(body, "free");
   body.insts.push_back(make_inst(MOp::Call, 8, Operand{SymbolRef{free_fn.id}}));
@@ -452,17 +490,9 @@ Body build_alloc_fs(RoData& rodata) {
   const auto mov = [&](MOp op, Operand dst, Operand src) {
     body.insts.push_back(make_inst(op, 8, dst, src));
   };
-  // A refused mapping reports the runtime's message and ends the
-  // process; nothing past this point runs.
-  const auto fail = [&]() {
-    constexpr std::string_view kMessage = "panic: allocation failed\n";
-    const SymbolRef ref = text(body, rodata, kMessage);
-    emit_write(body, 2, Operand{ref},
-               Operand{Imm{static_cast<i64>(kMessage.size())}});
-    mov(MOp::Mov, Operand{Reg::Rdi}, Operand{Imm{1}});
-    mov(MOp::Mov, Operand{Reg::Rax}, Operand{Imm{60}});
-    body.insts.push_back(make_inst(MOp::Syscall, 8));
-  };
+  // A mapping the kernel refuses ends the process; nothing past this
+  // point runs.
+  const auto fail = [&]() { emit_alloc_failure(body, rodata); };
   // A zero-byte request needs no mapping. Its answer is the alignment
   // itself: non-null, aligned, and never dereferenced.
   const u32 maps = body.label_count++;
@@ -904,7 +934,7 @@ namespace {
 // One table holds both the names this runtime answers and the bodies
 // behind them. A new entry is one line, so `defines` and `build` cannot
 // disagree about what the backend carries.
-using Builder = Body (*)(RoData&);
+using Builder = Body (*)(RoData&, bool freestanding);
 struct RuntimeEntry {
   std::string_view name;
   Builder build;
@@ -912,35 +942,41 @@ struct RuntimeEntry {
 
 constexpr RuntimeEntry RUNTIME[] = {
     {"alcy_print",
-     [](RoData& rodata) {
+     [](RoData& rodata, bool) {
        return build_writer("alcy_print", rodata, 1, /*newline=*/false);
      }},
     {"alcy_println",
-     [](RoData& rodata) {
+     [](RoData& rodata, bool) {
        return build_writer("alcy_println", rodata, 1, /*newline=*/true);
      }},
     {"alcy_eprint",
-     [](RoData& rodata) {
+     [](RoData& rodata, bool) {
        return build_writer("alcy_eprint", rodata, 2, /*newline=*/false);
      }},
     {"alcy_eprintln",
-     [](RoData& rodata) {
+     [](RoData& rodata, bool) {
        return build_writer("alcy_eprintln", rodata, 2, /*newline=*/true);
      }},
-    {"alcy_panic", [](RoData& rodata) { return build_panic(rodata); }},
-    {"alcy_sys_write", [](RoData&) { return build_syscall_body(1); }},
-    {"alcy_sys_read", [](RoData&) { return build_syscall_body(0); }},
-    {"alcy_error_kind", [](RoData&) { return build_error_kind(); }},
-    {"alcy_arg_count", [](RoData&) { return build_arg_count(); }},
-    {"alcy_arg", [](RoData&) { return build_arg(); }},
-    {"alcy_file_size", [](RoData&) { return build_file_size(); }},
-    {"alcy_read_file_into", [](RoData&) { return build_file_io(false); }},
-    {"alcy_write_file", [](RoData&) { return build_file_io(true); }},
-    {"alcy_alloc", [](RoData& rodata) { return build_alloc_fs(rodata); }},
-    {"alcy_dealloc", [](RoData&) { return build_dealloc_fs(); }},
-    {"alcy_env_find", [](RoData&) { return build_env_find(); }},
-    {"alcy_env_exists", [](RoData&) { return build_env_exists(); }},
-    {"alcy_env_get", [](RoData&) { return build_env_get(); }},
+    {"alcy_panic", [](RoData& rodata, bool) { return build_panic(rodata); }},
+    {"alcy_sys_write", [](RoData&, bool) { return build_syscall_body(1); }},
+    {"alcy_sys_read", [](RoData&, bool) { return build_syscall_body(0); }},
+    {"alcy_error_kind", [](RoData&, bool) { return build_error_kind(); }},
+    {"alcy_arg_count", [](RoData&, bool) { return build_arg_count(); }},
+    {"alcy_arg", [](RoData&, bool) { return build_arg(); }},
+    {"alcy_file_size", [](RoData&, bool) { return build_file_size(); }},
+    {"alcy_read_file_into", [](RoData&, bool) { return build_file_io(false); }},
+    {"alcy_write_file", [](RoData&, bool) { return build_file_io(true); }},
+    {"alcy_alloc",
+     [](RoData& rodata, bool freestanding) {
+       return freestanding ? build_alloc_fs(rodata) : build_alloc(rodata);
+     }},
+    {"alcy_dealloc",
+     [](RoData& rodata, bool freestanding) {
+       return freestanding ? build_dealloc_fs() : build_dealloc(rodata);
+     }},
+    {"alcy_env_find", [](RoData&, bool) { return build_env_find(); }},
+    {"alcy_env_exists", [](RoData&, bool) { return build_env_exists(); }},
+    {"alcy_env_get", [](RoData&, bool) { return build_env_get(); }},
 };
 
 const RuntimeEntry* find(const std::string_view name) {
@@ -958,14 +994,16 @@ bool defines(const std::string_view name) {
   return find(name) != nullptr;
 }
 
-Body build(const std::string_view name, RoData& rodata) {
+Body build(const std::string_view name,
+           RoData& rodata,
+           const bool freestanding) {
   const RuntimeEntry* entry = find(name);
   DCHECK_MSG(entry != nullptr,
              "the runtime was asked for a name it does not define");
   if (entry == nullptr) {
     return Body{};
   }
-  return entry->build(rodata);
+  return entry->build(rodata, freestanding);
 }
 
 }  // namespace codegen::direct::x86_64::runtime
