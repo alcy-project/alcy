@@ -200,6 +200,89 @@ Cond invert(const Cond cond) {
   return Cond::E;
 }
 
+bool reads_reg(const MInst& inst, const Reg reg) {
+  for (u32 k = 0; k < inst.count; ++k) {
+    if (const Reg* named = std::get_if<Reg>(&inst.ops[k]);
+        named != nullptr && *named == reg) {
+      return true;
+    }
+    if (const Mem* mem = std::get_if<Mem>(&inst.ops[k]); mem != nullptr) {
+      for (const auto& part : {mem->base, mem->index}) {
+        if (!part.has_value()) {
+          continue;
+        }
+        if (const Reg* named = std::get_if<Reg>(&*part);
+            named != nullptr && *named == reg) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+bool writes_reg(const MInst& inst, const Reg reg) {
+  switch (inst.op) {
+    case MOp::Call:
+    case MOp::CallReg:
+    case MOp::Syscall:
+    case MOp::Cqo:
+    case MOp::Idiv:
+    case MOp::Udiv:
+    case MOp::Umul:
+    case MOp::RepMovsb:
+    case MOp::RepStosb: return true;
+    default: break;
+  }
+  return shape_of(inst.op).write0 && inst.count != 0 &&
+         std::holds_alternative<Reg>(inst.ops[0]) &&
+         std::get<Reg>(inst.ops[0]) == reg;
+}
+
+// A copy whose only use is the store right after it is dead: the store can
+// name the source register itself. The copy is kept while the intermediate
+// register is still live further down the same block.
+void fold_copy_store(std::vector<MInst>& out) {
+  for (u32 at = 0; at + 1 < out.size(); ++at) {
+    const MInst& copy = out[at];
+    if (copy.op != MOp::Mov || copy.count != 2) {
+      continue;
+    }
+    const Reg* through = std::get_if<Reg>(&copy.ops[0]);
+    const Reg* value = std::get_if<Reg>(&copy.ops[1]);
+    if (through == nullptr || value == nullptr || *through == *value) {
+      continue;
+    }
+    MInst& store = out[at + 1];
+    if (store.op != MOp::Mov || store.count != 2 ||
+        !std::holds_alternative<Mem>(store.ops[0]) ||
+        !std::holds_alternative<Reg>(store.ops[1]) ||
+        std::get<Reg>(store.ops[1]) != *through) {
+      continue;
+    }
+    bool dead = true;
+    for (u32 j = at + 2; j < out.size(); ++j) {
+      const MInst& next = out[j];
+      if (next.label != MInst::NO_LABEL) {
+        dead = false;
+        break;
+      }
+      if (writes_reg(next, *through)) {
+        break;
+      }
+      if (reads_reg(next, *through)) {
+        dead = false;
+        break;
+      }
+    }
+    if (!dead) {
+      continue;
+    }
+    store.ops[1] = Operand{*value};
+    out.erase(out.begin() + at);
+  }
+}
+
 // Replaces an address computed into a scratch with the frame reference it
 // names. An alloca's value is rematerialized at every use, so computing
 // it into a register only to dereference that register is dead work.
@@ -1070,6 +1153,7 @@ void allocate(Body& body, const Frame& frame) {
   }
 
   fold_addressed_memory(out);
+  fold_copy_store(out);
   fold_store_load(out, addressed);
   fold_bool_branch(out);
 
