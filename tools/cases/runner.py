@@ -80,7 +80,7 @@ def build_result(
 
     for name, outcomes in rows:
         if not outcomes:
-            result.record(name, True, "no selected step")
+            result.skip(name, "no selected step")
             continue
         reasons = [detail for _, ok, detail in outcomes if ok is None]
         failures = [f"{step}: {detail}" for step, ok, detail in outcomes if ok is False]

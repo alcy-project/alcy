@@ -514,6 +514,68 @@ jobs:
         shell: bash
         run: uv run ./tools/run_fuzz.py --no-build
 
+  # An optimization that changes what a program answers is a soundness
+  # bug. Every program case is built twice, with the debug and release
+  # profiles, and the two answers must agree. Build time for the two
+  # profiles is reported alongside the verdict: an O3 path that takes
+  # orders of magnitude longer than the debug one is a regression even
+  # when the output is still right.
+  optimization-soundness:
+    name: Optimization Soundness
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Setup Build Environment
+        uses: ./.github/actions/setup-build
+        with:
+          nix: "false"
+          os: Linux
+
+      - name: Build Debug Compiler
+        shell: bash
+        run: uv run ./tools/build.py --target=all --mode=debug --build-subdir=build
+
+      - name: Check Optimized Equivalence
+        shell: bash
+        run: uv run ./tools/check_opt_diff.py --build-subdir=build --jobs 4
+
+  # Instruction counts are the number that repeats on a shared machine.
+  # These gates compare the base revision and HEAD on the compiler's own
+  # corpora and on a corpus of generated programs, and record an accepted
+  # delta in their TOML files with a reason.
+  optimization-performance:
+    name: Optimization Performance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup Build Environment
+        uses: ./.github/actions/setup-build
+        with:
+          nix: "false"
+          os: Linux
+
+      - name: Check Compiler Instruction Count
+        shell: bash
+        run: uv run ./tools/check_perf.py --base ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'HEAD~1' }}
+
+      - name: Check Generated Program Instruction Count
+        shell: bash
+        run: uv run ./tools/check_codegen_perf.py --base ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'HEAD~1' }}
+
   # The matrix builds the host and the wasm target; the other operating
   # systems a manifest can name are only ever configured here, which is
   # where a toolchain definition that cannot produce one of them would

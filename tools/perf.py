@@ -477,6 +477,7 @@ def manifest_source(shape: str, modules: int) -> str:
 "alcy/std/core" = {}
 "alcy/std/sys" = {}
 "alcy/std/alloc" = {}
+"alcy/std/sort" = {}
 "alcy/std/arch" = {}
 "alcy/std/fmt" = {}
 "alcy/std/text" = {}
@@ -489,6 +490,7 @@ def manifest_source(shape: str, modules: int) -> str:
 [dependencies]
 "alcy/std/core" = {}
 "alcy/std/alloc" = {}
+"alcy/std/sort" = {}
 """
     return f"""[package]
 name = "perf"

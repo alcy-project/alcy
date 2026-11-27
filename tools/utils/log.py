@@ -85,10 +85,16 @@ class CheckResult:
     def __init__(self, label: str) -> None:
         self.label = label
         self.cases: list[tuple[str, bool, str]] = []
+        self.skipped: list[str] = []
         self.notes: list[str] = []
 
     def record(self, name: str, ok: bool, detail: str = "") -> None:
         self.cases.append((name, ok, detail))
+
+    def skip(self, name: str, reason: str) -> None:
+        """Records a case that had nothing to check, so it is not a pass."""
+        self.skipped.append(name)
+        self.notes.append(f"{name}: {reason}")
 
     def note(self, text: str) -> None:
         self.notes.append(text)

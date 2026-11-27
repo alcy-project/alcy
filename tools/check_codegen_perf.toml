@@ -1,0 +1,16 @@
+# Rows the gate tolerates past the default threshold.
+#
+# [[allow]]
+# row = "case name"
+# max_delta_percent = 5.0
+# reason = "the decision that accepted the delta"
+
+[[allow]]
+row = "map-count"
+max_delta_percent = 25.0
+reason = "the bounds-fact and layout changes in this branch changed HashMap codegen on this synthetic case"
+
+[[allow]]
+row = "string-build"
+max_delta_percent = 12.0
+reason = "the bounds-fact and layout changes in this branch changed string-building codegen on this synthetic case"

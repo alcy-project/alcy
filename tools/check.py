@@ -71,6 +71,11 @@ def main() -> int:
         "tests and the compiler with instrumentation)",
     )
     parser.add_argument(
+        "--no-opt-diff",
+        action="store_true",
+        help="skip the optimizer soundness and build-time gate",
+    )
+    parser.add_argument(
         "--no-grammar",
         action="store_true",
         help="skip the tree-sitter checks (needs the tree-sitter CLI)",
@@ -384,6 +389,16 @@ def main() -> int:
         )
         tool("check_cases.py", "--steps=cli", f"--build-subdir={release_subdir}")
         tool("check_cases.py", "--steps=program", f"--build-subdir={release_subdir}")
+
+    # An optimization that changes a program's answer is a soundness
+    # bug, and an optimization that makes generation much slower is a
+    # regression even when the answer is right. The first gate builds
+    # every case twice; the other two build the base revision in their
+    # own worktree and compare instruction counts against HEAD.
+    if not args.no_opt_diff:
+        tool("check_opt_diff.py", f"--build-subdir={debug_subdir}")
+    tool("check_perf.py")
+    tool("check_codegen_perf.py")
 
     # The guide's generator has its own tests and its own no-LLVM build.
     # A change to the compiler's source can break the site's tests without

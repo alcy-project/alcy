@@ -35,15 +35,13 @@ the check could not run.
 
 import argparse
 import shutil
-import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import perf  # noqa: E402
-from utils import timing  # noqa: E402
+from utils import baseline, timing  # noqa: E402
 
 REPO_ROOT = perf.REPO_ROOT
 GATE_DIR = REPO_ROOT / "out" / "check-perf"
@@ -68,88 +66,6 @@ CORPORA = [
 # The shapes whose per-module cost is compared across a size step.
 GROWTH_SHAPES = ["plain", "generic"]
 GROWTH_SIZES = (300, 600)
-
-
-def git(*args: str) -> str:
-    """Runs git from the repository root, exiting the check on error."""
-    done = subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True)
-    if done.returncode != 0:
-        print(f"git failed: {done.stderr.strip()}", file=sys.stderr)
-        sys.exit(2)
-    return done.stdout.strip()
-
-
-def build_tree(tree: Path) -> Path:
-    """Builds the release compiler in the tree and returns its binary."""
-    done = subprocess.run(
-        [
-            "uv",
-            "run",
-            "tools/build.py",
-            "--mode=release",
-            "--target=alcy",
-            "--build-subdir=opt",
-        ],
-        cwd=tree,
-    )
-    binary = tree / "out" / "opt" / "alcy"
-    if done.returncode != 0 or not binary.is_file():
-        print(f"the build in {tree} failed; the check cannot continue", file=sys.stderr)
-        sys.exit(2)
-    return binary
-
-
-def submodules_into(tree: Path) -> None:
-    """Copies the checked-out submodule sources a build reads.
-
-    The base worktree checks out a revision whose gitlinks may name
-    commits no local checkout holds, and the sources live beside this
-    tree; the build reads them in place.
-    """
-    for line in git("ls-files", "-s", "third_party").splitlines():
-        meta, _, path = line.partition("\t")
-        fields = meta.split()
-        if not fields or fields[0] != "160000":
-            continue
-        source = REPO_ROOT / path
-        if not source.is_dir():
-            continue
-        destination = tree / path
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.exists():
-            shutil.rmtree(destination)
-        shutil.copytree(source, destination)
-
-
-def prepare_base(base_ref: str, keep: bool) -> Path:
-    """Builds the base revision in a worktree and returns its binary.
-
-    The binary is copied out of the worktree before the worktree goes:
-    a removed worktree takes its build directory with it.
-    """
-    tree = GATE_DIR / "base"
-    subprocess.run(
-        ["git", "worktree", "remove", "--force", str(tree)],
-        cwd=REPO_ROOT,
-        capture_output=True,
-    )
-    shutil.rmtree(tree, ignore_errors=True)
-    subprocess.run(["git", "worktree", "prune"], cwd=REPO_ROOT, capture_output=True)
-    git("worktree", "add", "--detach", str(tree), base_ref)
-    submodules_into(tree)
-    binary = build_tree(tree)
-    copied = GATE_DIR / "base-alcy"
-    GATE_DIR.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(binary, copied)
-    if not keep:
-        subprocess.run(
-            ["git", "worktree", "remove", "--force", str(tree)],
-            cwd=REPO_ROOT,
-            capture_output=True,
-        )
-        shutil.rmtree(tree, ignore_errors=True)
-        subprocess.run(["git", "worktree", "prune"], cwd=REPO_ROOT, capture_output=True)
-    return copied
 
 
 def corpus_name(shape: str, modules: int, width: int | None) -> str:
@@ -183,18 +99,6 @@ def measure(binary: Path, corpus: Path, command: str, reps: int) -> int:
     """The median of the reps instruction counts for one run."""
     counts = [perf.instructions(binary, corpus, 1, command) for _ in range(reps)]
     return sorted(counts)[len(counts) // 2]
-
-
-def load_allows() -> dict[str, float]:
-    """The per-row allowances tools/check_perf.toml grants."""
-    if not CONFIG_PATH.is_file():
-        return {}
-    with CONFIG_PATH.open("rb") as handle:
-        data = tomllib.load(handle)
-    return {
-        entry["row"]: float(entry["max_delta_percent"])
-        for entry in data.get("allow", [])
-    }
 
 
 def main() -> int:
@@ -240,9 +144,9 @@ def main() -> int:
     args = parser.parse_args()
     timing.configure(args.timings)
 
-    base_ref = args.base or git("merge-base", "HEAD", "main")
-    base_ref = git("rev-parse", base_ref)
-    if base_ref == git("rev-parse", "HEAD"):
+    base_ref = args.base or baseline.git("merge-base", "HEAD", "main")
+    base_ref = baseline.git("rev-parse", base_ref)
+    if base_ref == baseline.git("rev-parse", "HEAD"):
         print(
             "the base revision is the working tree own commit; pass"
             " --base <ref> naming what to compare against (for example"
@@ -251,12 +155,12 @@ def main() -> int:
         )
         return 2
 
-    allows = load_allows()
+    allows = baseline.load_allows(CONFIG_PATH)
     corpora = generate_corpora(GATE_DIR / "corpora")
     timing.mark("corpora")
-    head_binary = build_tree(REPO_ROOT)
+    head_binary = baseline.build_tree(REPO_ROOT)
     timing.mark("build head")
-    base_binary = prepare_base(base_ref, args.keep_base)
+    base_binary = baseline.prepare_base(base_ref, args.keep_base)
     timing.mark("build base")
 
     # (row label, corpus, command), in the order the report reads.

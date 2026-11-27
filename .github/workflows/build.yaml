@@ -212,6 +212,13 @@ jobs:
         shell: bash
         run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_cases.py --steps=program --build-subdir=build
 
+      # The native x86_64 backend has its own allocator and runtime, so an
+      # optimized build's LLVM path cannot cover it. Ask for it directly.
+      - name: Run Program Cases With Direct x86_64
+        if: matrix.plat == 'linux' && matrix.arch == 'x86_64'
+        shell: bash
+        run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_cases.py --steps=program --backend=direct-x86_64 --build-subdir=build
+
       # The language server is a process an editor talks to over a pipe,
       # and a pipe is what a platform answers for: Windows and a Unix
       # disagree about how a handle is opened and read. It drives the built

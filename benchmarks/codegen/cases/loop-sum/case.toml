@@ -1,0 +1,6 @@
+[program]
+build_args = ["--release"]
+
+[program.expect]
+exit = 0
+stdout = "998448922\n"

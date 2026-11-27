@@ -1,4 +1,7 @@
+[program]
+build_args = ["--on-panic=backtrace"]
+
 [program.expect]
 exit = "non-zero"
-stderr_contains = ["panic at main.al:2:3: boom"]
+stderr_contains = ["panic at main.al:3:3: boom"]
 walk_stderr_contains = ["  at g", "  at f", "  at main"]

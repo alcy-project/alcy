@@ -119,7 +119,7 @@ def main() -> int:
     logger = log.Logger(args.verbose)
     for name, ok, detail in result.cases:
         logger.case(name, ok, detail)
-    return logger.summary(result.label, len(selected))
+    return logger.summary(result.label, len(selected) - len(result.skipped))
 
 
 def shutil_which(name: str) -> bool:
