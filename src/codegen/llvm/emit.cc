@@ -45,7 +45,8 @@ namespace {
 struct EmittedModule {
   ::llvm::LLVMContext context;
   std::unique_ptr<::llvm::Module> module;
-
+  // Diagnostics can arrive during code generation, after build() returned.
+  bool llvm_error = false;
   // Builds the module - the program and, defined in it, the runtime -
   // and, when asked for it, optimizes it. This is the only place that
   // decides: the optimization belongs to the module, not to whichever
@@ -54,18 +55,24 @@ struct EmittedModule {
   base::Result<void, codegen::EmitError> build(codegen::EmitRequest& request) {
     // LLVM reports pass diagnostics through its own stderr handler. Keep
     // them out of release output: the compiler's user-facing diagnostics
-    // belong to `cli`. In debug builds the log is still visible through
-    // DLOG, and real failures surface through verifyModule/EmitError.
+    // belong to `cli`. DLOG keeps the detail in debug builds; an error
+    // still fails the build so release cannot ignore it.
     context.setDiagnosticHandlerCallBack(
-        [](const ::llvm::DiagnosticInfo* info, void*) {
+        [](const ::llvm::DiagnosticInfo* info, void* context) {
           if (info == nullptr) {
             return;
           }
-          DLOG("llvm diagnostic: severity={} kind={}",
-               static_cast<i32>(info->getSeverity()),
-               static_cast<i32>(info->getKind()));
+          if (info->getSeverity() == ::llvm::DS_Error) {
+            *static_cast<bool*>(context) = true;
+          }
+          if (info->getSeverity() == ::llvm::DS_Error ||
+              info->getSeverity() == ::llvm::DS_Warning) {
+            DLOG("llvm diagnostic: severity={} kind={}",
+                 static_cast<i32>(info->getSeverity()),
+                 static_cast<i32>(info->getKind()));
+          }
         },
-        nullptr);
+        &this->llvm_error);
     module = std::make_unique<::llvm::Module>("alcy_module", context);
     // Before the emitter, not after: the emitter asks the layout for
     // `TypeSizeOf` and `TypeAlignOf`, and a module that still carries
@@ -118,6 +125,9 @@ struct EmittedModule {
       UNREACHABLE();
     }
 #endif
+    if (this->llvm_error) {
+      return base::make_err(codegen::EmitError::CannotOptimize);
+    }
     if (!request.options.optimize) {
       return base::make_ok();
     }
@@ -126,6 +136,9 @@ struct EmittedModule {
     if (optimize_module(*module, request.target, request.options.profiler,
                         request.options.freestanding)
             .is_err()) {
+      return base::make_err(codegen::EmitError::CannotOptimize);
+    }
+    if (this->llvm_error) {
       return base::make_err(codegen::EmitError::CannotOptimize);
     }
     return base::make_ok();
