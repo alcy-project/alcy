@@ -315,25 +315,80 @@ void lower_parallel_copies(std::vector<MInst>& out) {
       moves.emplace_back(std::get<Reg>(out[i].ops[0]),
                          std::get<Reg>(out[i].ops[1]));
     }
-    bool is_destination[32] = {};
-    for (const auto& move : moves) {
-      is_destination[static_cast<u8>(move.first)] = true;
-    }
     std::vector<MInst> lowered;
-    for (u32 i = 0; i < moves.size(); ++i) {
-      Reg dst = moves[i].first;
-      Reg src = moves[i].second;
-      if (is_destination[static_cast<u8>(src)] && src != dst) {
-        lowered.push_back(
-            make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{dst}));
-        for (u32 j = i + 1; j < moves.size(); ++j) {
-          if (moves[j].second == dst) {
-            moves[j].second = Reg::Rax;
+    // A permutation of registers needs a scratch: copying each pair in
+    // order would overwrite a source before another move reads it. A
+    // single move or a chain with a free source needs no scratch.
+    bool permutation = moves.size() > 1;
+    for (u32 i = 0; i < moves.size() && permutation; ++i) {
+      if (moves[i].first == moves[i].second || moves[i].first == Reg::Rax ||
+          moves[i].second == Reg::Rax) {
+        permutation = false;
+        break;
+      }
+      for (u32 j = 0; j < i; ++j) {
+        if (moves[j].first == moves[i].first ||
+            moves[j].second == moves[i].second) {
+          permutation = false;
+          break;
+        }
+      }
+    }
+    if (permutation) {
+      for (const auto& move : moves) {
+        bool is_source = false;
+        for (const auto& other : moves) {
+          if (other.second == move.first) {
+            is_source = true;
+            break;
           }
         }
-        src = Reg::Rax;
+        if (!is_source) {
+          permutation = false;
+          break;
+        }
       }
-      lowered.push_back(make_inst(MOp::Mov, 8, Operand{dst}, Operand{src}));
+    }
+    if (permutation) {
+      lowered.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rax},
+                                  Operand{moves.front().first}));
+      u32 at_cycle = 0;
+      const Reg first_dst = moves.front().first;
+      while (at_cycle < moves.size()) {
+        const Reg dst = moves[at_cycle].first;
+        const Reg source = moves[at_cycle].second;
+        const Reg from = source == first_dst ? Reg::Rax : source;
+        lowered.push_back(make_inst(MOp::Mov, 8, Operand{dst}, Operand{from}));
+        moves.erase(moves.begin() + at_cycle);
+        u32 next = moves.size();
+        for (u32 k = 0; k < moves.size(); ++k) {
+          if (moves[k].first == source) {
+            next = k;
+            break;
+          }
+        }
+        at_cycle = next;
+      }
+    } else {
+      bool is_destination[32] = {};
+      for (const auto& move : moves) {
+        is_destination[static_cast<u8>(move.first)] = true;
+      }
+      for (u32 i = 0; i < moves.size(); ++i) {
+        Reg dst = moves[i].first;
+        Reg src = moves[i].second;
+        if (is_destination[static_cast<u8>(src)] && src != dst) {
+          lowered.push_back(
+              make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{dst}));
+          for (u32 j = i + 1; j < moves.size(); ++j) {
+            if (moves[j].second == dst) {
+              moves[j].second = Reg::Rax;
+            }
+          }
+          src = Reg::Rax;
+        }
+        lowered.push_back(make_inst(MOp::Mov, 8, Operand{dst}, Operand{src}));
+      }
     }
     out.erase(out.begin() + at, out.begin() + end);
     out.insert(out.begin() + at, lowered.begin(), lowered.end());
@@ -538,9 +593,14 @@ void allocate(Body& body, const Frame& frame) {
   // pushed a return address, the push undid it.
   out.push_back(make_inst(MOp::Push, 8, Operand{Reg::Rbp}));
   out.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rbp}, Operand{Reg::Rsp}));
+  // Save the borrowed registers into the slots the epilogue reads. Pushing
+  // them would leave their values above the frame and make the stack
+  // misaligned at every call in the body.
   for (u32 i = 0; i < std::size(ALLOCATABLE); ++i) {
     if (frame.allocatable_mask & (1u << i)) {
-      out.push_back(make_inst(MOp::Push, 8, Operand{ALLOCATABLE[i]}));
+      out.push_back(make_inst(
+          MOp::Mov, 8, Operand{slot(allocatable_save_disp(frame.size, i))},
+          Operand{ALLOCATABLE[i]}));
     }
   }
   if (frame.size != 0) {
