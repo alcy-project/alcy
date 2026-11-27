@@ -252,7 +252,9 @@ std::vector<u8> write_elf64(const Object& object, const Machine machine) {
   const u64 strtab_size = table.names.bytes.size();
   strtab_offset = align_up(strtab_offset, 1);
   StrTab shstrtab;
-  const u32 null_name = shstrtab.add("");
+  // StrTab already starts with the reserved null byte: section header 0
+  // names nothing, so its sh_name stays zero.
+  const u32 null_name = 0;
   std::vector<u32> shstrtab_name_of(section_count, 0);
   for (u32 at = 0; at < section_count; ++at) {
     shstrtab_name_of[at] = shstrtab.add(object.sections[at].name);
