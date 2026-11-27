@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <iterator>
 #include <vector>
 
 #include "codegen/direct/x86_64/isa.h"
@@ -12,6 +13,12 @@
 #include "ir/type.h"
 
 namespace codegen::direct::x86_64 {
+
+constexpr Reg ALLOCATABLE[] = {Reg::Rbx, Reg::R12, Reg::R13, Reg::R14,
+                               Reg::R15};
+constexpr i32 allocatable_save_disp(const u32 index) {
+  return -static_cast<i32>(index * 8) - 8;
+}
 
 // The frame one body occupies: where every vreg's slot sits below `rbp`,
 // and how many bytes the entry has to reserve. Layout runs before
@@ -24,6 +31,8 @@ struct Frame {
   // Whether any value or operation needs the two borrowed XMM scratch
   // registers. A body without floats need not save or restore them.
   bool uses_xmm = false;
+  bool uses_allocatable = false;
+  u32 allocatable_mask = 0;
   // One entry per vreg: the slot's displacement from `rbp`, always
   // negative.
   std::vector<i32> vreg_disp;

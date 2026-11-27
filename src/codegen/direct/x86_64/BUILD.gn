@@ -20,6 +20,8 @@ source_set("x86_64") {
     "minst.h",
     "printer.cc",
     "printer.h",
+    "regalloc.cc",
+    "regalloc.h",
     "rodata.h",
     "runtime.cc",
     "runtime.h",

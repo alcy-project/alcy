@@ -3,6 +3,10 @@
 
 #include "codegen/direct/x86_64/frame.h"
 
+#include <iterator>
+#include <variant>
+
+#include "codegen/direct/x86_64/isa.h"
 #include "codegen/direct/x86_64/minst.h"
 #include "debug/dcheck.h"
 #include "fpag/base/numeric.h"
@@ -93,6 +97,29 @@ Frame layout_frame(const Body& body,
   if (frame.uses_xmm) {
     cursor += 32;
   }
+  for (const std::optional<Reg>& reg : body.vreg_reg) {
+    if (reg.has_value()) {
+      const Reg value = reg.value();
+      for (u32 k = 0; k < std::size(ALLOCATABLE); ++k) {
+        if (ALLOCATABLE[k] == value) {
+          frame.allocatable_mask |= 1u << k;
+        }
+      }
+    }
+  }
+  for (const MInst& inst : body.insts) {
+    for (u32 k = 0; k < inst.count; ++k) {
+      if (!std::holds_alternative<Reg>(inst.ops[k])) {
+        continue;
+      }
+      for (u32 a = 0; a < std::size(ALLOCATABLE); ++a) {
+        if (ALLOCATABLE[a] == std::get<Reg>(inst.ops[k])) {
+          frame.allocatable_mask |= 1u << a;
+        }
+      }
+    }
+  }
+  frame.uses_allocatable = frame.allocatable_mask != 0;
   frame.size = static_cast<u32>(align_up(cursor, 16));
   return frame;
 }

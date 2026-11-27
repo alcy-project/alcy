@@ -243,6 +243,7 @@ struct Body {
   std::vector<MInst> insts;
   // One entry per vreg: the IR type it holds.
   std::vector<u32> vreg_types;
+  std::vector<std::optional<Reg>> vreg_reg;
   // The label each IR block was given, by block index. Block indexes
   // are the module's, so a map is what keeps a body's labels dense; a
   // block the body never branches to still gets one.

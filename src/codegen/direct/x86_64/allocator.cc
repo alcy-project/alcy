@@ -461,6 +461,11 @@ void allocate(Body& body, const Frame& frame) {
   // pushed a return address, the push undid it.
   out.push_back(make_inst(MOp::Push, 8, Operand{Reg::Rbp}));
   out.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rbp}, Operand{Reg::Rsp}));
+  for (u32 i = 0; i < std::size(ALLOCATABLE); ++i) {
+    if (frame.allocatable_mask & (1u << i)) {
+      out.push_back(make_inst(MOp::Push, 8, Operand{ALLOCATABLE[i]}));
+    }
+  }
   if (frame.size != 0) {
     out.push_back(
         make_inst(MOp::Sub, 8, Operand{Reg::Rsp}, Operand{Imm{frame.size}}));
@@ -525,6 +530,10 @@ void allocate(Body& body, const Frame& frame) {
       push_labeled(
           make_inst(MOp::Lea, 8, Operand{into}, Operand{slot(*pointee)}));
       return into;
+    }
+    if (vreg.index < body.vreg_reg.size() &&
+        body.vreg_reg[vreg.index].has_value()) {
+      return *body.vreg_reg[vreg.index];
     }
     DCHECK(vreg.index < frame.vreg_disp.size());
     DCHECK(vreg.index < frame.vreg_size.size());
@@ -631,6 +640,12 @@ void allocate(Body& body, const Frame& frame) {
                         .index = std::nullopt,
                         .scale = 1,
                         .disp = -static_cast<i32>(frame.size - 16)}}));
+      }
+      for (u32 i = std::size(ALLOCATABLE); i-- > 0;) {
+        if (frame.allocatable_mask & (1u << i)) {
+          push_labeled(make_inst(MOp::Mov, 8, Operand{ALLOCATABLE[i]},
+                                 Operand{slot(allocatable_save_disp(i))}));
+        }
       }
       push_labeled(
           make_inst(MOp::Mov, 8, Operand{Reg::Rsp}, Operand{Reg::Rbp}));
@@ -1152,9 +1167,16 @@ void allocate(Body& body, const Frame& frame) {
       encoded.ops[0] = Operand{into};
     }
     std::optional<Reg> result;
+    bool result_assigned = false;
     if (shape.write0 && std::holds_alternative<VReg>(inst.ops[0])) {
-      if (const Reg* named = std::get_if<Reg>(&encoded.ops[0]);
-          named != nullptr) {
+      const VReg dst = std::get<VReg>(inst.ops[0]);
+      if (dst.index < body.vreg_reg.size() &&
+          body.vreg_reg[dst.index].has_value()) {
+        result = *body.vreg_reg[dst.index];
+        result_assigned = true;
+        encoded.ops[0] = Operand{*result};
+      } else if (const Reg* named = std::get_if<Reg>(&encoded.ops[0]);
+                 named != nullptr) {
         // A register the selector chose, or the scratch a read brought
         // the destination into: the opcode writes it as it stands.
         result = *named;
@@ -1180,7 +1202,8 @@ void allocate(Body& body, const Frame& frame) {
 
     // The result reaches the slot it came from, in the width the slot
     // holds.
-    if (result.has_value() && std::holds_alternative<VReg>(inst.ops[0])) {
+    if (result.has_value() && std::holds_alternative<VReg>(inst.ops[0]) &&
+        !result_assigned) {
       const VReg dst = std::get<VReg>(inst.ops[0]);
       DCHECK(dst.index < frame.vreg_disp.size());
       push_labeled(make_inst(MOp::Mov, static_cast<u8>(size_of(dst)),

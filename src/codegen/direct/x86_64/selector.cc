@@ -17,8 +17,10 @@
 
 #include "codegen/backend.h"
 #include "codegen/diag_code.h"
+#include "codegen/direct/x86_64/frame.h"
 #include "codegen/direct/x86_64/isa.h"
 #include "codegen/direct/x86_64/minst.h"
+#include "codegen/direct/x86_64/regalloc.h"
 #include "codegen/direct/x86_64/rodata.h"
 #include "debug/dcheck.h"
 #include "diag/bag.h"
@@ -547,6 +549,61 @@ base::Result<Body, codegen::EmitError> Selector::run() {
   }
   if (failed_) {
     return base::make_err(codegen::EmitError::Unsupported);
+  }
+  body_.vreg_reg.assign(body_.vreg_types.size(), std::nullopt);
+  bool borrowed = true;
+  for (const MInst& inst : body_.insts) {
+    for (u32 k = 0; k < inst.count; ++k) {
+      if (std::holds_alternative<Reg>(inst.ops[k]) &&
+          std::find(std::begin(ALLOCATABLE), std::end(ALLOCATABLE),
+                    std::get<Reg>(inst.ops[k])) != std::end(ALLOCATABLE)) {
+        borrowed = false;
+      }
+      if (const Mem* mem = std::get_if<Mem>(&inst.ops[k]); mem != nullptr) {
+        for (const auto& part : {mem->base, mem->index}) {
+          if (part.has_value() && std::holds_alternative<Reg>(*part) &&
+              std::find(std::begin(ALLOCATABLE), std::end(ALLOCATABLE),
+                        std::get<Reg>(*part)) != std::end(ALLOCATABLE)) {
+            borrowed = false;
+          }
+        }
+      }
+    }
+  }
+  if (borrowed) {
+    for (ir::FunctionIdx f : storage_.functions().idx_range()) {
+      if (&storage_.functions()[f] == &function_) {
+        body_.vreg_reg = allocate_ssa_registers(
+            storage_, f, vreg_of_register_,
+            static_cast<u32>(body_.vreg_types.size()), width_);
+        break;
+      }
+    }
+    std::vector<bool> addressed(body_.vreg_reg.size(), false);
+    for (const MInst& inst : body_.insts) {
+      for (u32 k = 0; k < inst.count; ++k) {
+        if (const SlotRef* ref = std::get_if<SlotRef>(&inst.ops[k]);
+            ref != nullptr && ref->vreg < addressed.size()) {
+          addressed[ref->vreg] = true;
+        }
+        if (const Mem* mem = std::get_if<Mem>(&inst.ops[k]); mem != nullptr) {
+          for (const auto& part : {mem->base, mem->index}) {
+            if (!part.has_value()) {
+              continue;
+            }
+            if (const VReg* v = std::get_if<VReg>(&*part);
+                v != nullptr && v->index < addressed.size()) {
+              addressed[v->index] = true;
+            }
+          }
+        }
+      }
+    }
+    for (u32 v = 0; v < addressed.size(); ++v) {
+      if (addressed[v]) {
+        body_.vreg_reg[v].reset();
+      }
+    }
   }
   return base::make_ok(std::move(body_));
 }
