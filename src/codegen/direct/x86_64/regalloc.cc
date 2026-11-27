@@ -76,10 +76,12 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
   }
   // entry params
   std::vector<bool> selected(nregs, false);
+  std::vector<bool> entry_param(nregs, false);
   for (ir::BlockParamIdx p : state.blocks[fn.blocks.head()].block_params) {
     auto r = state.block_params[p].reg;
     if (r.idx < nregs) {
       selected[r.idx] = true;
+      entry_param[r.idx] = true;
     }
   }
   // single-block values with one def and all uses in that block
@@ -164,6 +166,9 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     const auto type = state.registers[RegisterIdx{r}].type;
     const auto tag = state.types[type.idx].tag;
     if (storage.layout_of(type, width).size != 8 || ir::is_float_type(tag)) {
+      continue;
+    }
+    if (entry_param[r] && is_caller_saved(ALLOCATABLE[next])) {
       continue;
     }
     result[found->second] = ALLOCATABLE[next++];
