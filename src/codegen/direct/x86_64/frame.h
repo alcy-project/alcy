@@ -16,8 +16,10 @@ namespace codegen::direct::x86_64 {
 
 constexpr Reg ALLOCATABLE[] = {Reg::Rbx, Reg::R12, Reg::R13, Reg::R14,
                                Reg::R15, Reg::R8,  Reg::R9};
-constexpr i32 allocatable_save_disp(const u32 index) {
-  return -static_cast<i32>(index * 8) - 8;
+constexpr u32 ALLOCATABLE_SAVE_BYTES = 56;
+constexpr i32 allocatable_save_disp(const u32 frame_size, const u32 index) {
+  return -static_cast<i32>(frame_size) +
+         static_cast<i32>(ALLOCATABLE_SAVE_BYTES - index * 8 - 8);
 }
 
 // The frame one body occupies: where every vreg's slot sits below `rbp`,

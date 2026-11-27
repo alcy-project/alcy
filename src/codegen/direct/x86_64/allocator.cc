@@ -643,8 +643,9 @@ void allocate(Body& body, const Frame& frame) {
       }
       for (u32 i = std::size(ALLOCATABLE); i-- > 0;) {
         if (frame.allocatable_mask & (1u << i)) {
-          push_labeled(make_inst(MOp::Mov, 8, Operand{ALLOCATABLE[i]},
-                                 Operand{slot(allocatable_save_disp(i))}));
+          push_labeled(
+              make_inst(MOp::Mov, 8, Operand{ALLOCATABLE[i]},
+                        Operand{slot(allocatable_save_disp(frame.size, i))}));
         }
       }
       push_labeled(

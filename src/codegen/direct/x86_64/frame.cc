@@ -120,6 +120,9 @@ Frame layout_frame(const Body& body,
     }
   }
   frame.uses_allocatable = frame.allocatable_mask != 0;
+  if (frame.uses_allocatable) {
+    cursor += ALLOCATABLE_SAVE_BYTES;
+  }
   frame.size = static_cast<u32>(align_up(cursor, 16));
   return frame;
 }
