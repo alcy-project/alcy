@@ -239,6 +239,30 @@ bool writes_reg(const MInst& inst, const Reg reg) {
          std::get<Reg>(inst.ops[0]) == reg;
 }
 
+// True when `reg` is not read again before an instruction overwrites it.
+// Instructions that use registers implicitly (calls, divides, string
+// copies) are treated as reads, since they may need the old value.
+bool dead_after(const std::vector<MInst>& out, u32 at, const Reg reg) {
+  for (u32 j = at; j < out.size(); ++j) {
+    const MInst& next = out[j];
+    if (next.label != MInst::NO_LABEL) {
+      return false;
+    }
+    if (writes_reg(next, reg)) {
+      if (!shape_of(next.op).write0 || next.count == 0 ||
+          !std::holds_alternative<Reg>(next.ops[0]) ||
+          std::get<Reg>(next.ops[0]) != reg) {
+        return false;
+      }
+      return true;
+    }
+    if (reads_reg(next, reg)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // A copy whose only use is the store right after it is dead: the store can
 // name the source register itself. The copy is kept while the intermediate
 // register is still live further down the same block.
@@ -260,22 +284,7 @@ void fold_copy_store(std::vector<MInst>& out) {
         std::get<Reg>(store.ops[1]) != *through) {
       continue;
     }
-    bool dead = true;
-    for (u32 j = at + 2; j < out.size(); ++j) {
-      const MInst& next = out[j];
-      if (next.label != MInst::NO_LABEL) {
-        dead = false;
-        break;
-      }
-      if (writes_reg(next, *through)) {
-        break;
-      }
-      if (reads_reg(next, *through)) {
-        dead = false;
-        break;
-      }
-    }
-    if (!dead) {
+    if (!dead_after(out, at + 2, *through)) {
       continue;
     }
     store.ops[1] = Operand{*value};
@@ -329,6 +338,49 @@ void lower_parallel_copies(std::vector<MInst>& out) {
     out.erase(out.begin() + at, out.begin() + end);
     out.insert(out.begin() + at, lowered.begin(), lowered.end());
     at += static_cast<u32>(lowered.size()) + 1;
+  }
+}
+
+// A value loaded into a scratch register and immediately copied again can
+// be copied directly when the scratch has no other use before it is
+// overwritten.
+void fold_copy_chain(std::vector<MInst>& out) {
+  for (u32 at = 0; at + 1 < out.size(); ++at) {
+    const MInst& first = out[at];
+    if (first.op != MOp::Mov || first.count != 2 ||
+        first.label != MInst::NO_LABEL) {
+      continue;
+    }
+    const Reg* through = std::get_if<Reg>(&first.ops[0]);
+    if (through == nullptr) {
+      continue;
+    }
+    const auto* source = std::get_if<Reg>(&first.ops[1]);
+    const auto* source_mem = std::get_if<Mem>(&first.ops[1]);
+    if ((source == nullptr && source_mem == nullptr) ||
+        (source != nullptr && *source == *through) ||
+        (source_mem != nullptr &&
+         ((source_mem->base.has_value() &&
+           std::holds_alternative<Reg>(*source_mem->base) &&
+           std::get<Reg>(*source_mem->base) == *through) ||
+          (source_mem->index.has_value() &&
+           std::holds_alternative<Reg>(*source_mem->index) &&
+           std::get<Reg>(*source_mem->index) == *through)))) {
+      continue;
+    }
+    MInst& second = out[at + 1];
+    if (second.op != MOp::Mov || second.count != 2 ||
+        second.label != MInst::NO_LABEL ||
+        !std::holds_alternative<Reg>(second.ops[0]) ||
+        !std::holds_alternative<Reg>(second.ops[1]) ||
+        std::get<Reg>(second.ops[1]) != *through) {
+      continue;
+    }
+    if (!dead_after(out, at + 2, *through)) {
+      continue;
+    }
+    second.ops[1] = first.ops[1];
+    out.erase(out.begin() + at);
   }
 }
 
@@ -1228,6 +1280,7 @@ void allocate(Body& body, const Frame& frame) {
   lower_parallel_copies(out);
   fold_addressed_memory(out);
   fold_copy_store(out);
+  fold_copy_chain(out);
   fold_store_load(out, addressed);
   fold_bool_branch(out);
 
