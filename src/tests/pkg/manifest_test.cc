@@ -56,6 +56,20 @@ constexpr std::string_view VALID_MANIFEST =
 
 }  // namespace
 
+TEST_CASE("Manifest rejects unknown package keys") {
+  Fixture f;
+  constexpr std::string_view BYTES =
+      "[package]\n"
+      "name = \"hello\"\n"
+      "version = \"0.1.0\"\n"
+      "license = \"\"\n"
+      "frobnicator = 3\n";
+  const base::Result<PackageManifest, diag::Reported> result =
+      parse_manifest(BYTES, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
+  CHECK(result.is_err());
+  CHECK(f.bag.has_errors());
+}
+
 TEST_CASE("Version parses strict X.Y.Z") {
   CHECK(parse_version("0.1.0").unwrap() == Version{0, 1, 0});
   CHECK(parse_version("12.34.56").unwrap() == Version{12, 34, 56});

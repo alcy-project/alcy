@@ -59,8 +59,7 @@ base::Result<Toolchain, diag::Reported> parse_toolchain(
       }
       freestanding = *flag;
       continue;
-    }
-    if (name == "linker") {
+    } else if (name == "linker") {
       const auto text = node.value<std::string_view>();
       if (!text.has_value()) {
         const u32 index = bag.emit<i18n::Key::PkgToolchainLinkerNotAString>(
@@ -70,8 +69,7 @@ base::Result<Toolchain, diag::Reported> parse_toolchain(
       }
       linker = copy_str(arena, *text);
       continue;
-    }
-    if (name == "link-args") {
+    } else if (name == "link-args") {
       if (!node.is_array()) {
         const u32 index = bag.emit<i18n::Key::PkgToolchainLinkArgsNotStrings>(
             DiagCode::ToolchainSemanticError, filename);
@@ -79,6 +77,10 @@ base::Result<Toolchain, diag::Reported> parse_toolchain(
         return base::make_err(diag::Reported{});
       }
       link_args = node.as_array();
+    } else {
+      bag.emit<i18n::Key::PkgToolchainUnknownKey>(
+          DiagCode::ToolchainSemanticError, filename, name);
+      return base::make_err(diag::Reported{});
     }
   }
 

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string_view>
 
@@ -12,9 +13,31 @@
 #include "fpag/base/result.h"
 #include "fpag/term/color_mode.h"
 #include "i18n/language.h"
+#include "opt/features.h"
+#include "opt/options.h"
 #include "pipeline/emit_mode.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
+
+template <>
+struct arg::Converter<opt::OptOverride> {
+  static base::Result<opt::OptOverride, arg::GetError> from_string(
+      std::string_view v) {
+    using arg::GetError;
+    const usize split = v.find('=');
+    if (split == std::string_view::npos) {
+      return base::make_err(GetError::InvalidArgument);
+    }
+    const std::optional<opt::Feature> feature =
+        opt::feature_from_name(v.substr(0, split));
+    const std::string_view state = v.substr(split + 1);
+    if (!feature.has_value() || (state != "on" && state != "off")) {
+      return base::make_err(GetError::InvalidArgument);
+    }
+    return base::make_ok(
+        opt::OptOverride{.feature = *feature, .on = state == "on"});
+  }
+};
 
 template <>
 struct arg::Converter<i18n::Language> {

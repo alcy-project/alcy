@@ -21,6 +21,7 @@ source_set("codegen") {
     "//src:base_modules",
     "//src/diag",
     "//src/ir",
+    "//src/opt",
     "//src/overlay",
     "//src/symbol",
     "//src/target",

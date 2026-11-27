@@ -16,6 +16,7 @@
 #include "fpag/io/io_util.h"
 #include "fpag/io/temp_dir.h"
 #include "i18n/language.h"
+#include "opt/options.h"
 #include "path/path.h"
 #include "pipeline/build.h"
 #include "pipeline/build_plan.h"
@@ -156,8 +157,11 @@ TEST_CASE("Pipeline release build produces a working executable") {
                                std::string(path::executable_suffix());
   auto res = pipeline::build_single_file(
       ctx, dir.join("main.al"), exe_path,
-      BuildPlan{.profile = BuildProfile{.optimize = true},
-                .link = LinkOptions{}},
+      BuildPlan{
+          .profile = BuildProfile{.optimize = true,
+                                  .optimizations = opt::default_options(true)},
+          .link = LinkOptions{}},
+
       pipeline::EmitMode::Executable, pipeline::full_std_selection());
   CHECK(res.is_ok());
   if (res.is_err()) {
@@ -203,8 +207,11 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
     PipelineContext ctx{i18n::Language::EnUs};
     base::Result<std::string, diag::Reported> built = build_single_file(
         ctx, dir.join("main.al"), target,
-        BuildPlan{.profile = BuildProfile{.optimize = optimize},
+        BuildPlan{.profile = BuildProfile{.optimize = optimize,
+                                          .optimizations =
+                                              opt::default_options(optimize)},
                   .link = LinkOptions{}},
+
         pipeline::EmitMode::LlvmIr, pipeline::full_std_selection());
     CHECK(built.is_ok());
   }

@@ -4,10 +4,12 @@
 #pragma once
 
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include "diag/bag.h"
 #include "fpag/base/result.h"
+#include "opt/options.h"
 #include "path/path.h"
 #include "pipeline/pipeline_context.h"
 #include "pkg/profile.h"
@@ -25,6 +27,8 @@ struct BuildProfile {
   // Whether the source arithmetic's checks are materialized; `debug` and
   // a profile the file defines say on, `release` says off.
   bool overflow_checks = true;
+  // The resolved optimizer configuration; backends see this, not names.
+  opt::OptimizationOptions optimizations;
 };
 
 // What the command line selected: a profile name, and the keys an
@@ -35,6 +39,8 @@ struct ProfileRequest {
   std::optional<pkg::OnPanic> on_panic = std::nullopt;
   std::optional<bool> optimize = std::nullopt;
   std::optional<bool> overflow_checks = std::nullopt;
+  // Invocation-scoped overrides, applied after the profile's own table.
+  std::span<const opt::OptOverride> opt_overrides;
 };
 
 // Loads `.alcy/profile.toml` beside `root`. An absent file is an empty

@@ -20,10 +20,6 @@ struct InlineFact {
   InlineDecision decision;
 };
 
-// Advisory facts travel beside the IR. A backend may ignore them and
-// still emit correct code; they only describe work the optimizer has
-// already proved or chosen. `overlay::Overlay` is the separate,
-// correctness-critical check table.
 class OptimizationTable {
  public:
   const InlineDecision* inline_decision(ir::FunctionIdx fn) const {

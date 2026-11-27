@@ -31,8 +31,8 @@ struct Toolchain {
   bool freestanding = false;
 };
 
-// Parses `.alcy/toolchain.toml` bytes. Unknown keys are ignored, like
-// alcy.toml; a mistyped known key is an error.
+// Parses `.alcy/toolchain.toml` bytes. Unknown keys and mistyped known
+// keys are both errors.
 base::Result<Toolchain, diag::Reported> parse_toolchain(
     std::string_view bytes,
     std::string_view filename,

@@ -5,6 +5,7 @@
 
 #include "fpag/debug/profiler/profiler.h"
 #include "ir/storage.h"
+#include "opt/options.h"
 #include "opt/table.h"
 
 namespace opt {
@@ -12,6 +13,7 @@ namespace opt {
 // Computes advisory facts from the final IR. No table is built when the
 // optimize profile is off.
 OptimizationTable analyze(const ir::Storage& storage,
+                          const OptimizationOptions& options,
                           debug::Profiler* profiler = nullptr);
 
 }  // namespace opt

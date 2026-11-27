@@ -66,6 +66,8 @@ tools, so a build with no LLVM still answers either.
 | `--on-panic` | `abort`, `backtrace` | `abort` | Panic behavior; overrides the profile |
 | `--optimize` | `on`, `off` | on | Run the optimizer |
 | `--overflow-checks` | `on`, `off` | on | Abort on integer overflow |
+| `--opt NAME=on\|off` | name | (built-in profile) | Override one optimizer feature. Repeatable; a later occurrence wins. |
+| `--list-optimizations` | flag | off | List the optimizer feature names and their defaults, then exit. |
 
 `--profile` for a package's own `[fast]` means there is no such profile:
 `compile` takes no `.alcy/`, so `--profile fast` is an unknown profile.

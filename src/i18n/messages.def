@@ -418,7 +418,10 @@
   F(PkgManifestInvalid, Error, Pkg, "Manifest '{}': {}") \
   F(PkgManifestUnknownKey, Error, Pkg, "Manifest '{}': unknown key '{}'") \
   F(PkgProfileKeyNotTable, Error, Pkg, "Profile '{}': key '{}' is not a profile table") \
+  F(PkgProfileUnknownKey, Error, Pkg, "Profile '{}': unknown key '{}'") \
   F(PkgProfileNotLoaded, Error, Pipeline, "Profile '{}' is not a loaded file") \
+  F(PkgProfileOptNotBool, Error, Pkg, "Profile '{}': optimizer feature '{}' must be a bool") \
+  F(PkgProfileOptNotTable, Error, Pkg, "Profile '{}': opt must be a table") \
   F(PkgProfileOnPanicUnknown, Error, Pkg, "Profile '{}': on-panic must be 'abort' or 'backtrace'") \
   F(PkgProfileOptimizeNotBool, Error, Pkg, "Profile '{}': optimize must be a bool") \
   F(PkgProfileOverflowChecksNotBool, Error, Pkg, "Profile '{}': overflow-checks must be a bool") \
@@ -434,6 +437,7 @@
   F(PkgToolchainLinkerNotAString, Error, Pkg, "Toolchain '{}': linker must be a string") \
   F(PkgToolchainNotLoaded, Error, Pipeline, "Toolchain '{}' is not a loaded file") \
   F(PkgToolchainTomlSyntaxError, Error, Pkg, "Toolchain '{}': TOML syntax error: {}") \
+  F(PkgToolchainUnknownKey, Error, Pkg, "Toolchain '{}': unknown key '{}'") \
   /* pipeline */ \
   F(PipelineBackendNoOptimizer, Error, Pipeline, "The '{}' backend does not optimize; build with a profile that does not") \
   F(PipelineBackendNotBuilt, Error, Pipeline, "The '{}' backend is not part of this build of the compiler") \
@@ -605,6 +609,8 @@
   F(CliNoSubcommand, Note, Pipeline, "No subcommand given") \
   F(CliOnPanicHelp, Note, Pipeline, "What a panic does before it aborts: abort writes the message, backtrace names the frames it can walk.") \
   F(CliOptimizeHelp, Note, Pipeline, "Whether the middle end and the release passes run. Overrides the selected profile's optimize.") \
+  F(CliOptHelp, Note, Pipeline, "Override one optimizer feature, spelled NAME=on or NAME=off. Repeatable; a later occurrence of the same feature wins.") \
+  F(CliListOptimizationsHelp, Note, Pipeline, "List the optimizer feature names and their defaults, then exit without compiling.") \
   F(CliOverflowChecksHelp, Note, Pipeline, "Whether source arithmetic aborts on overflow. Overrides the selected profile's overflow-checks.") \
   F(CliPackageAddedToSuite, Note, Pipeline, " (added to suite {})") \
   F(CliPackageCreatedAt, Note, Pipeline, "'{}' in {}") \
@@ -689,6 +695,7 @@
   F(LintConfigOptionNotInteger, Error, Lint, "the max-args option of lint rule '{}' in {} must be an integer") \
   F(LintConfigRuleNotTable, Error, Lint, "lint rule '{}' in {} must be a level string or a table") \
   F(LintConfigSyntaxError, Error, Lint, "cannot parse {}: {}") \
+  F(LintConfigUnknownKey, Error, Lint, "unknown key '{}' in {}") \
   F(LintConfigUnknownLevel, Error, Lint, "unknown lint level '{}' in {}") \
   F(LintConfigUnknownRule, Error, Lint, "unknown lint rule '{}' in {}") \
   F(LintCliUnknownRule, Error, Lint, "unknown lint rule '{}' on the command line") \

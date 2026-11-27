@@ -30,6 +30,7 @@
 #include "fpag/term/color_mode.h"
 #include "i18n/language.h"
 #include "i18n/messages.h"
+#include "opt/options.h"
 #include "pipeline/emit_mode.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
@@ -121,6 +122,17 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   if (auto setting = matches.get<pkg::OnOff>("overflow-checks");
       setting.is_ok()) {
     c.overflow_checks = std::move(setting).unwrap() == pkg::OnOff::On;
+  }
+  c.opt_list = matches.get<bool>("list-optimizations").unwrap_or(false);
+  if (auto overrides = matches.get_all<opt::OptOverride>("opt");
+      overrides.is_ok()) {
+    c.opt_overrides = std::move(overrides).unwrap();
+  } else if (std::move(overrides).unwrap_err() != arg::GetError::OutOfRange) {
+    ParseFailure failure;
+    failure.errors.emplace_back(
+        arg::ErrorCode::InvalidValue, "opt",
+        "must be NAME=on or NAME=off with a known optimizer feature");
+    return base::make_err(std::move(failure));
   }
   // The choices above already rejected anything else, so an unknown value
   // here means the default, not an error to report a second time.
@@ -413,6 +425,14 @@ arg::Parser build_parser(i18n::Language language) {
                        .choices({"on", "off"})
                        .value_name("ON|OFF")
                        .build())
+          .add_arg(arg::ArgBuilder("opt")
+                       .help(usage.text(i18n::Key::CliOptHelp))
+                       .value_name("NAME=ON|OFF")
+                       .build())
+          .add_arg(arg::ArgBuilder("list-optimizations")
+                       .help(usage.text(i18n::Key::CliListOptimizationsHelp))
+                       .is_flag(true)
+                       .build())
           .add_arg(arg::ArgBuilder("freestanding")
                        .help(usage.text(i18n::Key::CliFreestandingHelp))
                        .is_flag(true)
@@ -490,6 +510,14 @@ arg::Parser build_parser(i18n::Language language) {
                        .help(usage.text(i18n::Key::CliOverflowChecksHelp))
                        .choices({"on", "off"})
                        .value_name("ON|OFF")
+                       .build())
+          .add_arg(arg::ArgBuilder("opt")
+                       .help(usage.text(i18n::Key::CliOptHelp))
+                       .value_name("NAME=ON|OFF")
+                       .build())
+          .add_arg(arg::ArgBuilder("list-optimizations")
+                       .help(usage.text(i18n::Key::CliListOptimizationsHelp))
+                       .is_flag(true)
                        .build())
           .add_arg(arg::ArgBuilder("freestanding")
                        .help(usage.text(i18n::Key::CliFreestandingHelp))

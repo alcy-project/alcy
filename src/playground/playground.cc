@@ -175,6 +175,7 @@ extern "C" i32 alcy_compile(const u8* src, usize len, AlcyResult* out) {
       .options = codegen::EmitOptions{.freestanding = false,
                                       .backtrace = false,
                                       .optimize = false,
+                                      .optimizations = {},
                                       .parts = 1,
                                       .workers = 1,
                                       .profiler = ctx.profiler},

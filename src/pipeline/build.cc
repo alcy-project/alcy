@@ -36,6 +36,7 @@
 #include "ir/verifier.h"
 #include "ir/write_input.h"
 #include "lowering/lowering.h"
+#include "opt/analyzer.h"
 #include "opt/opt.h"
 #include "overlay/overlay.h"
 #include "path/path.h"
@@ -358,6 +359,7 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
 struct Emission {
   std::vector<str::StringPoolId> site_names;
   overlay::Overlay checks;
+  std::optional<opt::OptimizationTable> facts;
   // A library's surface functions, by index: what a dependent links by.
   std::vector<ir::FunctionIdx> exported_functions;
   std::optional<codegen::EmitRequest> request;
@@ -380,6 +382,11 @@ struct Emission {
     // with the checks off computes nothing.
     if (profile.overflow_checks) {
       checks = overlay::build(*package.storage, true, site_names);
+    }
+    if (profile.optimize) {
+      PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "analyze", "opt");
+      facts =
+          opt::analyze(*package.storage, profile.optimizations, ctx.profiler);
     }
     // A summary row with code is what a dependent links by name
     // ; a parametric body is cloned from the summary instead
@@ -410,6 +417,7 @@ struct Emission {
         .emit_entry = !is_lib,
         .exported_functions = surface,
         .overlay = profile.overflow_checks ? &checks : nullptr,
+        .facts = profile.optimize ? &*facts : nullptr,
         .kind = kind,
         .options =
             codegen::EmitOptions{
@@ -417,6 +425,7 @@ struct Emission {
                 .asm_syntax = ctx.asm_syntax,
                 .backtrace = profile.on_panic == pkg::OnPanic::Backtrace,
                 .optimize = profile.optimize,
+                .optimizations = profile.optimizations,
                 .parts = parts,
                 .workers = workers,
                 .profiler = ctx.profiler,
@@ -1113,6 +1122,7 @@ base::Result<std::string, diag::Reported> emit_target(
         .optimize = plan.profile.optimize,
         .overflow_checks = plan.profile.overflow_checks,
         .backtrace = plan.profile.on_panic == pkg::OnPanic::Backtrace,
+        .optimizations = plan.profile.optimizations,
         .backend = codegen::backend_name(ctx.backend),
     });
     object_entry = ObjectCacheEntry{

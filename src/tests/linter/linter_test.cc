@@ -544,6 +544,24 @@ TEST_CASE("an unknown level is a config error") {
   CHECK(ctx.bag.has_errors());
 }
 
+TEST_CASE("an unknown config key is an error") {
+  pipeline::PipelineContext ctx{i18n::Language::EnUs};
+  base::Result<LintConfig, diag::Reported> parsed =
+      parse_lint_config("frobnicator = 3\n", "lint.toml", source::UNKNOWN_FILE,
+                        ctx.bag, ctx.arena);
+  CHECK(parsed.is_err());
+  CHECK(ctx.bag.has_errors());
+}
+
+TEST_CASE("an unknown rule option is an error") {
+  pipeline::PipelineContext ctx{i18n::Language::EnUs};
+  base::Result<LintConfig, diag::Reported> parsed =
+      parse_lint_config("[rules]\nunused-variable = { frobnicator = 3 }\n",
+                        "lint.toml", source::UNKNOWN_FILE, ctx.bag, ctx.arena);
+  CHECK(parsed.is_err());
+  CHECK(ctx.bag.has_errors());
+}
+
 TEST_CASE("borrow-checks = false lints a program the borrow pass refuses") {
   const std::string_view source =
       "fn main() -> i32 {\n"

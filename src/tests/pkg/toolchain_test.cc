@@ -55,16 +55,12 @@ TEST_CASE("Toolchain without a linker means defaults") {
   CHECK(!f.bag.has_errors());
 }
 
-TEST_CASE("Toolchain ignores unknown keys") {
+TEST_CASE("Toolchain rejects unknown keys") {
   Fixture f;
   base::Result<Toolchain, diag::Reported> result =
       parse(f, "linker = \"lld\"\nfrobnicator = 3\n");
-  CHECK(result.is_ok());
-  if (!result.is_ok()) {
-    return;
-  }
-  CHECK(std::move(result).unwrap().linker == "lld");
-  CHECK(!f.bag.has_errors());
+  CHECK(result.is_err());
+  CHECK(f.bag.has_errors());
 }
 
 TEST_CASE("Toolchain rejects a mistyped linker") {

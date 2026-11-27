@@ -12,6 +12,7 @@
 #include "fpag/base/result.h"
 #include "fpag/debug/profiler/profile_scope.h"
 #include "i18n/messages.h"
+#include "opt/options.h"
 #include "path/path.h"
 #include "pipeline/config_lookup.h"
 #include "pipeline/diag_code.h"
@@ -30,7 +31,8 @@ namespace {
 // values, and says `optimize = true` itself.
 pkg::ProfileSettings builtin_base(std::string_view name) {
   if (name == "release") {
-    return pkg::ProfileSettings{.optimize = true, .overflow_checks = false};
+    return pkg::ProfileSettings{
+        .optimize = true, .overflow_checks = false, .opt_overrides = {}};
   }
   return pkg::ProfileSettings{};
 }
@@ -110,10 +112,23 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
   if (request.overflow_checks.has_value()) {
     settings.overflow_checks = request.overflow_checks;
   }
+  const bool release = settings.optimize.value_or(name == "release");
+  opt::OptimizationOptions optimizations = opt::default_options(release);
+
+  if (table != nullptr) {
+    for (const opt::OptOverride& override : table->settings.opt_overrides) {
+      optimizations.features[static_cast<u32>(override.feature)] = override.on;
+    }
+  }
+  for (const opt::OptOverride& override : request.opt_overrides) {
+    optimizations.features[static_cast<u32>(override.feature)] = override.on;
+  }
+  optimizations.enabled = settings.optimize.value_or(false);
   return base::make_ok(
       BuildProfile{.optimize = settings.optimize.value_or(false),
                    .on_panic = settings.on_panic.value_or(pkg::OnPanic::Abort),
-                   .overflow_checks = settings.overflow_checks.value_or(true)});
+                   .overflow_checks = settings.overflow_checks.value_or(true),
+                   .optimizations = optimizations});
 }
 
 }  // namespace pipeline

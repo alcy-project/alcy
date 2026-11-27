@@ -1,0 +1,10 @@
+// Copyright 2026 The Alcy Project Authors
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+// The optimizer's user-visible features, one entry each. Included with
+// different adapters to build the enum, the metadata table, and the CLI
+// choice lists, so a name has exactly one definition and cannot drift
+// between the flag, the profile key, and the documentation.
+//
+// name, spelling,     debug, release, help
+ALCY_OPT_FEATURE(inline_plan, "inline-plan", false, true, "IR-side inline decisions")

@@ -22,6 +22,7 @@ source_set("pkg") {
     "//src:base_modules",
     "//src/diag",
     "//src/i18n",
+    "//src/opt",
     "//src/source",
     "//src/target",
     "//third_party/toml",

@@ -3,6 +3,8 @@
 
 #include "pkg/manifest.h"
 
+#include <algorithm>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <string>

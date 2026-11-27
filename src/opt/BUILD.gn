@@ -6,10 +6,15 @@ source_set("opt") {
     "analysis_util.h",
     "analyzer.cc",
     "analyzer.h",
+    "features.cc",
+    "features.def",
+    "features.h",
     "inline_plan.cc",
     "inline_plan.h",
     "opt.cc",
     "opt.h",
+    "options.cc",
+    "options.h",
     "table.h",
   ]
   deps = [

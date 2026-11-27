@@ -13,6 +13,7 @@
 #include "fpag/base/numeric.h"
 #include "fpag/term/color_mode.h"
 #include "i18n/language.h"
+#include "opt/options.h"
 #include "pipeline/emit_mode.h"
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
@@ -77,6 +78,11 @@ struct CliConfig {
   // The boolean keys an explicit flag overrides on the resolved profile.
   std::optional<bool> optimize = std::nullopt;
   std::optional<bool> overflow_checks = std::nullopt;
+  // Individual optimizer feature overrides, in command-line order. A
+  // later occurrence of the same feature wins.
+  std::vector<opt::OptOverride> opt_overrides;
+  // Print the optimizer feature registry and exit, without compiling.
+  bool opt_list = false;
   // Skip the build cache for this invocation: no lookup and no store.
   bool no_cache = false;
   // First positional, read as each subcommand's input (empty when

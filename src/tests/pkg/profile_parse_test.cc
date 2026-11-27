@@ -76,10 +76,18 @@ TEST_CASE("Profile without a key leaves it unset") {
   CHECK(!f.bag.has_errors());
 }
 
-TEST_CASE("Profile ignores unknown keys") {
+TEST_CASE("Profile rejects unknown keys") {
   Fixture f;
   base::Result<Profiles, diag::Reported> result =
       parse(f, "[release]\noptimize = true\nfrobnicator = 3\n");
+  CHECK(result.is_err());
+  CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Profile parses optimizer feature overrides") {
+  Fixture f;
+  base::Result<Profiles, diag::Reported> result = parse(
+      f, "[release]\noptimize = true\n[release.opt]\ninline-plan = false\n");
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
@@ -89,9 +97,14 @@ TEST_CASE("Profile ignores unknown keys") {
   if (profiles.tables.size() != 1) {
     return;
   }
-  CHECK(profiles.tables[0].name == "release");
-  CHECK(profiles.tables[0].settings.optimize == true);
+  CHECK(profiles.tables[0].settings.opt_overrides.size() == 1);
   CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("Profile rejects unknown optimizer features") {
+  Fixture f;
+  CHECK(parse(f, "[release.opt]\nfrobnicator = true\n").is_err());
+  CHECK(f.bag.has_errors());
 }
 
 TEST_CASE("Profile keeps table order") {

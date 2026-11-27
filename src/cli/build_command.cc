@@ -65,7 +65,8 @@ ResultCode run_build(const CliConfig& config,
             pipeline::ProfileRequest{.name = config.profile,
                                      .on_panic = config.on_panic,
                                      .optimize = config.optimize,
-                                     .overflow_checks = config.overflow_checks},
+                                     .overflow_checks = config.overflow_checks,
+                                     .opt_overrides = config.opt_overrides},
             pkg::Profiles{}, ctx.bag);
     if (resolved.is_err() || ctx.bag.has_errors()) {
       return failed;
@@ -142,7 +143,8 @@ ResultCode run_build(const CliConfig& config,
           pipeline::ProfileRequest{.name = config.profile,
                                    .on_panic = config.on_panic,
                                    .optimize = config.optimize,
-                                   .overflow_checks = config.overflow_checks},
+                                   .overflow_checks = config.overflow_checks,
+                                   .opt_overrides = config.opt_overrides},
           tables, ctx.bag);
   if (profile.is_err()) {
     return failed;

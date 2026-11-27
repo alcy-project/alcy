@@ -10,6 +10,7 @@
 #include "diag/bag.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
+#include "opt/options.h"
 #include "source/source.h"
 
 namespace pkg {
@@ -38,6 +39,8 @@ struct ProfileSettings {
   std::optional<bool> optimize = std::nullopt;
   std::optional<OnPanic> on_panic = std::nullopt;
   std::optional<bool> overflow_checks = std::nullopt;
+  // Keys of an `[<profile>.opt]` table, in file order.
+  std::span<const opt::OptOverride> opt_overrides;
 };
 
 // One named table. The name is copied out of the parse's buffers, so it
@@ -52,8 +55,8 @@ struct Profiles {
   std::span<const ProfileTable> tables;
 };
 
-// Parses `.alcy/profile.toml` bytes. Unknown keys are ignored, like
-// alcy.toml; a mistyped known key is an error.
+// Parses `.alcy/profile.toml` bytes. Unknown keys and mistyped known
+// keys are both errors.
 base::Result<Profiles, diag::Reported> parse_profile(std::string_view bytes,
                                                      std::string_view filename,
                                                      source::FileId /*file*/,

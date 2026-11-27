@@ -7,12 +7,15 @@
 #include <span>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "diag/bag.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
 #include "i18n/messages.h"
+#include "opt/features.h"
+#include "opt/options.h"
 #include "pkg/arena_copy.h"
 #include "source/source.h"
 
@@ -32,14 +35,15 @@ namespace pkg {
 
 namespace {
 
-// Reads one table's keys. A key this parser does not know is ignored,
-// like an unknown key in alcy.toml; a known key with the wrong type is
-// an error.
+// Reads one table's keys. Unknown keys and mistyped known keys are both
+// errors, as in every other configuration file.
 base::Result<ProfileSettings, diag::Reported> parse_settings(
     const toml::table& table,
     std::string_view filename,
-    diag::DiagBag& bag) {
+    diag::DiagBag& bag,
+    mem::Arena& arena) {
   ProfileSettings settings;
+  std::vector<opt::OptOverride> opt_overrides;
   for (const auto& [key, node] : table) {
     const std::string_view name = key.str();
     if (name == "optimize") {
@@ -51,8 +55,7 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
         return base::make_err(diag::Reported{});
       }
       settings.optimize = *flag;
-    }
-    if (name == "on-panic") {
+    } else if (name == "on-panic") {
       const auto text = node.value<std::string_view>();
       const std::optional<OnPanic> value =
           text.has_value() ? on_panic_from_name(*text) : std::nullopt;
@@ -63,8 +66,7 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
         return base::make_err(diag::Reported{});
       }
       settings.on_panic = *value;
-    }
-    if (name == "overflow-checks") {
+    } else if (name == "overflow-checks") {
       const auto flag = node.value<bool>();
       if (!flag.has_value()) {
         const u32 index = bag.emit<i18n::Key::PkgProfileOverflowChecksNotBool>(
@@ -73,7 +75,44 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
         return base::make_err(diag::Reported{});
       }
       settings.overflow_checks = *flag;
+    } else if (name == "opt") {
+      if (!node.is_table()) {
+        bag.emit<i18n::Key::PkgProfileOptNotTable>(
+            DiagCode::ProfileSemanticError, filename);
+        return base::make_err(diag::Reported{});
+      }
+      for (const auto& [feature_key, feature_node] : *node.as_table()) {
+        const std::string_view feature_name = feature_key.str();
+        const std::optional<opt::Feature> feature =
+            opt::feature_from_name(feature_name);
+        if (!feature.has_value()) {
+          bag.emit<i18n::Key::PkgProfileUnknownKey>(
+              DiagCode::ProfileSemanticError, filename, feature_name);
+          return base::make_err(diag::Reported{});
+        }
+        const std::optional<bool> flag = feature_node.value<bool>();
+        if (!flag.has_value()) {
+          bag.emit<i18n::Key::PkgProfileOptNotBool>(
+              DiagCode::ProfileSemanticError, filename, feature_name);
+          return base::make_err(diag::Reported{});
+        }
+        opt_overrides.push_back(
+            opt::OptOverride{.feature = *feature, .on = *flag});
+      }
+    } else {
+      bag.emit<i18n::Key::PkgProfileUnknownKey>(DiagCode::ProfileSemanticError,
+                                                filename, name);
+      return base::make_err(diag::Reported{});
     }
+  }
+  if (!opt_overrides.empty()) {
+    opt::OptOverride* copied = static_cast<opt::OptOverride*>(
+        arena.alloc(sizeof(opt::OptOverride) * opt_overrides.size(),
+                    alignof(opt::OptOverride)));
+    for (usize i = 0; i < opt_overrides.size(); ++i) {
+      copied[i] = opt_overrides[i];
+    }
+    settings.opt_overrides = {copied, opt_overrides.size()};
   }
   return base::make_ok(settings);
 }
@@ -130,7 +169,7 @@ base::Result<Profiles, diag::Reported> parse_profile(std::string_view bytes,
       return base::make_err(diag::Reported{});
     }
     base::Result<ProfileSettings, diag::Reported> settings =
-        parse_settings(*node.as_table(), filename, bag);
+        parse_settings(*node.as_table(), filename, bag, arena);
     if (settings.is_err()) {
       return base::make_err(diag::Reported{});
     }

@@ -32,11 +32,13 @@
 #include "cli/version.h"
 #include "debug/fatal.h"
 #include "diag/diagnostic.h"
+#include "fmt/format.h"
 #include "fpag/arg/parser.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/io/io_util.h"
 #include "i18n/language.h"
+#include "opt/features.h"
 #include "pipeline/pipeline_context.h"
 
 namespace cli {
@@ -134,6 +136,16 @@ i32 cli_main(i32 argc, char** argv) {
     FdSink err_sink{io::STDERR_FD};
     const Logger out{&FdSink::write, &out_sink};
     const Logger err{&FdSink::write, &err_sink};
+    if (config.opt_list) {
+      std::string features;
+      for (const opt::FeatureInfo& info : opt::FEATURES) {
+        features +=
+            fmt::format("{:<14} debug={:<5} release={:<5} {}\n", info.spelling,
+                        info.debug_default, info.release_default, info.help);
+      }
+      out.block(features);
+      return result_code(ResultCode::Success);
+    }
     // Validation has already rejected `--json` on a verb that has no
     // result document to report, so the flag and the renderer agree.
     const bool json = config.json;

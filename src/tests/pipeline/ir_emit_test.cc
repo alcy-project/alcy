@@ -21,6 +21,7 @@
 #include "ir/summary.h"
 #include "ir/type.h"
 #include "ir/write_input.h"
+#include "opt/options.h"
 #include "path/path.h"
 #include "pipeline/build.h"
 #include "pipeline/build_plan.h"
@@ -250,21 +251,27 @@ TEST_CASE("The ir mode answers a release build the same artifact") {
   io::TempDir dir = io::TempDir::create_unique("alcy_ir_release_test_");
   CHECK(dir.write_file("main.al", PROGRAM));
   PipelineContext ctx{i18n::Language::EnUs};
-  const base::Result<std::string, diag::Reported> built =
-      build_single_file(ctx, dir.join("main.al"), "",
-                        BuildPlan{.profile = BuildProfile{.optimize = true},
-                                  .link = LinkOptions{}},
-                        EmitMode::Ir, full_std_selection());
+  const base::Result<std::string, diag::Reported> built = build_single_file(
+      ctx, dir.join("main.al"), "",
+      BuildPlan{
+          .profile = BuildProfile{.optimize = true,
+                                  .optimizations = opt::default_options(true)},
+          .link = LinkOptions{}},
+      EmitMode::Ir, full_std_selection());
+
   // The unoptimized IR form is the cacheable artifact and does not
   // follow the profile, so a release build is answered, not refused.
   CHECK(built.is_ok());
 
   PipelineContext binary_ctx{i18n::Language::EnUs};
-  const base::Result<std::string, diag::Reported> binary =
-      build_single_file(binary_ctx, dir.join("main.al"), "",
-                        BuildPlan{.profile = BuildProfile{.optimize = true},
-                                  .link = LinkOptions{}},
-                        EmitMode::IrBinary, full_std_selection());
+  const base::Result<std::string, diag::Reported> binary = build_single_file(
+      binary_ctx, dir.join("main.al"), "",
+      BuildPlan{
+          .profile = BuildProfile{.optimize = true,
+                                  .optimizations = opt::default_options(true)},
+          .link = LinkOptions{}},
+      EmitMode::IrBinary, full_std_selection());
+
   CHECK(binary.is_ok());
 }
 

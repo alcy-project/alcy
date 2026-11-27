@@ -143,8 +143,7 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
         settings[i].level = level;
       }
       continue;
-    }
-    if (name == "borrow-checks") {
+    } else if (name == "borrow-checks") {
       const std::optional<bool> flag = node.value<bool>();
       if (!flag.has_value()) {
         const u32 index = bag.emit<i18n::Key::LintConfigBorrowChecksNotBool>(
@@ -154,8 +153,7 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
       }
       config.borrow_checks = *flag;
       continue;
-    }
-    if (name == "deny-warnings") {
+    } else if (name == "deny-warnings") {
       const std::optional<bool> flag = node.value<bool>();
       if (!flag.has_value()) {
         const u32 index = bag.emit<i18n::Key::LintConfigDenyWarningsNotBool>(
@@ -165,8 +163,7 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
       }
       config.deny_warnings = *flag;
       continue;
-    }
-    if (name == "rules") {
+    } else if (name == "rules") {
       if (!node.is_table()) {
         const u32 index = bag.emit<i18n::Key::LintConfigRuleNotTable>(
             LintCode::ConfigSemanticError, name, filename);
@@ -175,6 +172,10 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
       }
       overrides = node.as_table();
       continue;
+    } else {
+      bag.emit<i18n::Key::LintConfigUnknownKey>(LintCode::ConfigSemanticError,
+                                                name, filename);
+      return base::make_err(diag::Reported{});
     }
   }
 
@@ -222,8 +223,7 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
         }
         settings[index].level = level;
         continue;
-      }
-      if (option_name == "max-args") {
+      } else if (option_name == "max-args") {
         const std::optional<i64> value = option.value<i64>();
         if (!value.has_value() || *value < 1) {
           const u32 emitted = bag.emit<i18n::Key::LintConfigOptionNotInteger>(
@@ -233,8 +233,7 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
         }
         settings[index].max_args = static_cast<u32>(*value);
         continue;
-      }
-      if (option_name == "ignore") {
+      } else if (option_name == "ignore") {
         const std::optional<std::span<const std::string_view>> names =
             read_ignore(option, arena);
         if (!names.has_value()) {
@@ -245,6 +244,10 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
         }
         settings[index].ignore = *names;
         continue;
+      } else {
+        bag.emit<i18n::Key::LintConfigUnknownKey>(LintCode::ConfigSemanticError,
+                                                  option_name, filename);
+        return base::make_err(diag::Reported{});
       }
     }
   }

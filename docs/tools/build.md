@@ -59,6 +59,8 @@ artifact it cannot verify.
 | `--on-panic` | `abort`, `backtrace` | `abort` | What a panic does before the process ends; overrides the profile's `on-panic` |
 | `--optimize` | `on`, `off` | on | Run the optimizer; overrides the profile's `optimize` |
 | `--overflow-checks` | `on`, `off` | on | Abort on integer overflow; overrides the profile's `overflow-checks` |
+| `--opt NAME=on\|off` | name | (profile) | Override one optimizer feature. Repeatable; a later occurrence wins. |
+| `--list-optimizations` | flag | off | List the optimizer feature names and their defaults, then exit. |
 
 `--release` and `--profile` may not be given together.
 
@@ -155,7 +157,9 @@ overflow-checks = false
 
 Known keys are `on-panic` (`abort` or `backtrace`), `optimize`, and
 `overflow-checks`, and the value grammar for booleans is the TOML-native
-`true`/`false`. A declared `[fast]` is what `alcy build --profile fast`
+`true`/`false`. A `[<profile>.opt]` table overrides individual optimizer
+features, named as `--opt` spells them; an unknown key anywhere in the
+file is an error. A declared `[fast]` is what `alcy build --profile fast`
 selects. A package may override only the three built-in keys in the
 built-in tables; a table of its own may use them with their own values,
 or derive ones it names from defaults.

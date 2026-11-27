@@ -14,6 +14,8 @@
 #include "fpag/arg/parser.h"
 #include "fpag/term/color_mode.h"
 #include "ir/type.h"
+#include "opt/features.h"
+#include "opt/options.h"
 #include "pipeline/emit_mode.h"
 #include "pipeline/profile.h"
 #include "pipeline/vcs.h"
@@ -51,6 +53,8 @@ TEST_CASE("Parse build subcommand") {
                             .allow_unsupported_targets = false,
                             .profile = "release",
                             .release = true,
+                            .opt_overrides = {},
+                            .opt_list = false,
                             .input = "mydir",
                             .file = "",
                             .output = "",
@@ -76,6 +80,27 @@ TEST_CASE("Parse build subcommand") {
                             .test_no_run = false,
                             .test_execution = testgen::Execution::MultiProcess,
                             .jobs = 0});
+}
+
+TEST_CASE("Parse optimizer feature overrides") {
+  const std::string_view args[] = {
+      "alcy",  "build",          "--opt", "inline-plan=off",
+      "--opt", "inline-plan=on", "mydir"};
+  const CliConfig config = parse_ok(args);
+  CHECK(config.opt_overrides.size() == 2);
+  if (config.opt_overrides.size() != 2) {
+    return;
+  }
+  CHECK(config.opt_overrides[0].feature == opt::Feature::inline_plan);
+  CHECK(!config.opt_overrides[0].on);
+  CHECK(config.opt_overrides[1].feature == opt::Feature::inline_plan);
+  CHECK(config.opt_overrides[1].on);
+}
+
+TEST_CASE("An unknown optimizer feature is a parse error") {
+  const std::string_view args[] = {"alcy", "build", "--opt", "nope=on",
+                                   "mydir"};
+  CHECK(parse(args).is<ParseFailure>());
 }
 
 TEST_CASE("Parse profile flag") {

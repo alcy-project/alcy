@@ -13,6 +13,7 @@
 #include "fpag/base/numeric.h"
 #include "ir/type.h"
 #include "ir/write_input.h"
+#include "opt/options.h"
 
 namespace lowering {
 struct LoweredPackage;
@@ -100,6 +101,9 @@ struct ObjectCacheInputs {
   bool optimize = false;
   bool overflow_checks = false;
   bool backtrace = false;
+  // Each optimizer feature participates in the key: a build that turned
+  // one off must not reuse an object built with it on.
+  opt::OptimizationOptions optimizations;
   std::string_view backend;
 };
 

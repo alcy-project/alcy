@@ -18,6 +18,7 @@
 #include "ir/common.h"
 #include "ir/storage.h"
 #include "ir/symbol_table.h"
+#include "opt/options.h"
 #include "overlay/overlay.h"
 
 namespace opt {
@@ -78,6 +79,9 @@ struct EmitOptions {
   // `NoOptimizer` rather than emitting unoptimized code under a release
   // command.
   bool optimize = false;
+  // The resolved optimizer configuration. Backends without a middle end
+  // ignore it; the LLVM backend uses it to gate individual features.
+  opt::OptimizationOptions optimizations;
   // How many objects code generation may be split into, for a backend
   // that can write more than one. The count follows the program; a
   // profile with no middle end also bounds it by the reader threads.
