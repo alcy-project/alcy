@@ -96,6 +96,7 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
 
   // entry params
   std::vector<bool> selected(nregs, false);
+  std::vector<bool> crosses_call(nregs, false);
   std::vector<bool> entry_param(nregs, false);
   for (ir::BlockParamIdx p : state.blocks[fn.blocks.head()].block_params) {
     auto r = state.block_params[p].reg;
@@ -174,21 +175,19 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
           default: break;
         }
       }
-      bool crosses_call = false;
-      for (u32 i = def_at; i <= use_at && i < blocks[owner].end; ++i) {
-        if (state.instrs[InstructionIdx{i}].op == ir::Opcode::Call) {
-          crosses_call = true;
-          break;
+      if (arithmetic && def_at <= use_at && use_at != UINT32_MAX) {
+        for (u32 i = def_at; i <= use_at; ++i) {
+          if (state.instrs[InstructionIdx{i}].op == ir::Opcode::Call) {
+            crosses_call[r] = true;
+            break;
+          }
         }
-      }
-      if (arithmetic && !crosses_call && def_at <= use_at &&
-          use_at != UINT32_MAX) {
         selected[r] = true;
       }
     }
   }
-  u32 next = 0;
-  for (u32 r = 0; r < nregs && next < std::size(ALLOCATABLE); ++r) {
+  std::vector<std::pair<u32, u32>> candidates;
+  for (u32 r = 0; r < nregs; ++r) {
     if (!selected[r]) {
       continue;
     }
@@ -201,10 +200,24 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     if (storage.layout_of(type, width).size != 8 || ir::is_float_type(tag)) {
       continue;
     }
-    if (entry_param[r] && is_caller_saved(ALLOCATABLE[next])) {
+    u32 uses = 0;
+    for (const Block& b : blocks) {
+      uses += b.uses[r] ? 1 : 0;
+    }
+    candidates.emplace_back(uses, r);
+  }
+  std::sort(candidates.rbegin(), candidates.rend());
+  u32 next = 0;
+  for (const auto& candidate : candidates) {
+    if (next >= std::size(ALLOCATABLE)) {
+      break;
+    }
+    const u32 r = candidate.second;
+    if ((entry_param[r] || crosses_call[r]) &&
+        is_caller_saved(ALLOCATABLE[next])) {
       continue;
     }
-    result[found->second] = ALLOCATABLE[next++];
+    result[vreg_of_register.at(r)] = ALLOCATABLE[next++];
   }
   return result;
 }

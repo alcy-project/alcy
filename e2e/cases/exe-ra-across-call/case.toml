@@ -1,0 +1,6 @@
+[program]
+build_args = ["--optimize=on"]
+
+[program.expect]
+exit = 0
+stdout = "55\n"
