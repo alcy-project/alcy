@@ -1243,7 +1243,7 @@ void allocate(Body& body, const Frame& frame) {
     if ((identity || inst.op == MOp::Nop) && inst.label == MInst::NO_LABEL) {
       continue;
     }
-    if (inst.op == MOp::Jmp && inst.ops.size() == 1 &&
+    if (inst.op == MOp::Jmp && inst.count == 1 &&
         std::holds_alternative<Label>(inst.ops[0]) && at + 1 < out.size() &&
         out[at + 1].label == std::get<Label>(inst.ops[0]).id) {
       if (inst.label != MInst::NO_LABEL) {
