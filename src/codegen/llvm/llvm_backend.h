@@ -77,6 +77,11 @@ base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
                                                     debug::Profiler* profiler,
                                                     bool freestanding = false);
 
+// Cross-function inlining before a module is split. Cheaper than the full
+// O3 pipeline, but keeps the inlining decisions that the parts need.
+base::Result<void, ObjectEmitError> inline_module(llvm::Module& module,
+                                                  const Target& target);
+
 // The module as LLVM's textual IR. This is the only output that can be
 // read, diffed, and checked by a tool outside this compiler: an object
 // file is written straight from a TargetMachine, so nothing but the

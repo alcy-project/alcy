@@ -227,18 +227,26 @@ Llvm::emit_artifacts(codegen::EmitRequest request) {
   if (!supports(request.kind, request.target)) {
     return base::make_err(codegen::EmitError::Unsupported);
   }
-  // The module is built whole, then partitioned. With a middle end the
-  // whole module is optimized before the split, keeping cross-function
-  // inlining; `optimize_in_parts` then runs a ThinLTO backend on each
-  // partition, importing what the others define. Without one there is no
-  // link step and only code generation is spread over the parts.
+  // The module is built whole, then partitioned. With a middle end only
+  // cross-function inlining runs before the split; the full middle end
+  // runs once per partition in `optimize_in_parts`. Running it twice was
+  // the dominant cost of a release build. Without a middle end there is
+  // no link step and only code generation is spread over the parts.
   // `SplitModule` writes partitions a linker accepts, which is what lets
   // the caller link them back into one image.
   const bool optimize_parts = request.options.optimize;
+  if (optimize_parts) {
+    request.options.optimize = false;
+  }
   EmittedModule emitted;
   base::Result<void, codegen::EmitError> built = emitted.build(request);
   if (built.is_err()) {
     return base::make_err(std::move(built).unwrap_err());
+  }
+  if (optimize_parts) {
+    if (inline_module(*emitted.module, request.target).is_err()) {
+      return base::make_err(codegen::EmitError::CannotOptimize);
+    }
   }
   std::vector<std::unique_ptr<::llvm::Module>> split;
   split.reserve(parts);

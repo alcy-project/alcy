@@ -173,6 +173,68 @@ base::Result<void, ObjectEmitError> configure_target(::llvm::Module& module,
   return base::make_ok();
 }
 
+base::Result<void, ObjectEmitError> inline_module(llvm::Module& module,
+                                                  const Target& target) {
+  // The backtrace call-site table holds BlockAddress constants naming
+  // blocks in user functions. Cloning for a split cannot remap them
+  // once the inliner has run: the clone asserts on the mismatch. Skip
+  // the pre-split pass for such modules; the per-part ThinLTO inliner
+  // still sees them, as it does on the unsplit path.
+  std::vector<const ::llvm::Value*> work;
+  for (const ::llvm::GlobalVariable& global : module.globals()) {
+    if (global.hasInitializer()) {
+      work.push_back(global.getInitializer());
+    }
+  }
+  for (const ::llvm::Function& fn : module) {
+    for (const ::llvm::BasicBlock& block : fn) {
+      for (const ::llvm::Instruction& inst : block) {
+        for (const ::llvm::Use& use : inst.operands()) {
+          work.push_back(use.get());
+        }
+      }
+    }
+  }
+  while (!work.empty()) {
+    const ::llvm::Value* value = work.back();
+    work.pop_back();
+    if (::llvm::isa<::llvm::BlockAddress>(value)) {
+      return base::make_ok();
+    }
+    if (const auto* constant = ::llvm::dyn_cast<::llvm::Constant>(value)) {
+      for (const ::llvm::Use& use : constant->operands()) {
+        work.push_back(use.get());
+      }
+    }
+  }
+  base::Result<std::unique_ptr<llvm::TargetMachine>, ObjectEmitError> machine =
+      target_machine(target, llvm::CodeGenOptLevel::Default);
+  if (machine.is_err()) {
+    return base::make_err(std::move(machine).unwrap_err());
+  }
+  llvm::LoopAnalysisManager lam;
+  llvm::FunctionAnalysisManager fam;
+  llvm::CGSCCAnalysisManager cgam;
+  llvm::ModuleAnalysisManager mam;
+  llvm::PassInstrumentationCallbacks pic;
+  llvm::StandardInstrumentations si(module.getContext(), false);
+  si.registerCallbacks(pic, &mam);
+  llvm::PipelineTuningOptions tuning;
+  tuning.InlinerThreshold = O3_INLINER_THRESHOLD;
+  std::unique_ptr<llvm::TargetMachine> owned = std::move(machine).unwrap();
+  llvm::PassBuilder pb(owned.get(), tuning, std::nullopt, &pic);
+  pb.registerModuleAnalyses(mam);
+  pb.registerCGSCCAnalyses(cgam);
+  pb.registerFunctionAnalyses(fam);
+  pb.registerLoopAnalyses(lam);
+  pb.crossRegisterProxies(lam, fam, cgam, mam);
+  llvm::ModulePassManager mpm;
+  mpm.addPass(pb.buildModuleInlinerPipeline(llvm::OptimizationLevel::O3,
+                                            llvm::ThinOrFullLTOPhase::None));
+  mpm.run(module, mam);
+  return base::make_ok();
+}
+
 base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
                                                     const Target& target,
                                                     debug::Profiler* profiler,
@@ -271,10 +333,6 @@ base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
   std::unique_ptr<::llvm::TargetMachine> owned = std::move(machine).unwrap();
   ::llvm::PipelineTuningOptions tuning;
   tuning.InlinerThreshold = O3_INLINER_THRESHOLD;
-  // The call-graph profile drives repeated devirtualization rounds. On a
-  // whole module it costs more than the devirtualization it enables;
-  // the ThinLTO stage still sees profile data from its own summaries.
-  tuning.CallGraphProfile = false;
   ::llvm::PassBuilder pb(owned.get(), tuning, std::nullopt, &pic);
   pb.registerModuleAnalyses(mam);
   pb.registerCGSCCAnalyses(cgam);
