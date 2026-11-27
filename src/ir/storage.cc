@@ -65,16 +65,20 @@ EnumNiche enum_niche(const StorageState& state, TypeIdx idx) {
   const TypeTag payload_tag = state.types[niche.payload].tag;
   // A one-field struct around a pointer is itself pointer-shaped: the
   // pointer's null pattern is free, so an enum carrying it needs no
-  // discriminant. `Box` is the motivating case.
+  // discriminant. `Box` is the motivating case. A fat reference has no
+  // single null pattern and is left with a discriminant.
   if (payload_tag == TypeTag::Struct) {
     const StructType& wrapper =
         state.struct_types[state.types[niche.payload].as_struct()];
     if (wrapper.fields.size() == 1) {
       const TypeIdx inner = wrapper.fields[0];
       const TypeTag inner_tag = state.types[inner].tag;
+      const bool thin_ref =
+          (inner_tag == TypeTag::Ref || inner_tag == TypeTag::MutRef) &&
+          state.types[state.ref_types[state.types[inner].as_ref()].pointee]
+                  .tag != TypeTag::Slice;
       if (inner_tag == TypeTag::Ptr || inner_tag == TypeTag::RawPtr ||
-          inner_tag == TypeTag::RawMutPtr || inner_tag == TypeTag::Ref ||
-          inner_tag == TypeTag::MutRef) {
+          inner_tag == TypeTag::RawMutPtr || thin_ref) {
         niche.payload = inner;
         niche.slot = inner;
         niche.sentinel = 0;
