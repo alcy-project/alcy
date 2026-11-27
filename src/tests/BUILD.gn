@@ -79,6 +79,7 @@ executable("tests") {
     "lsp/will_rename_test.cc",
     "lsp/workspace_symbols_test.cc",
     "opt/inline_test.cc",
+    "opt/opt_test.cc",
     "opt/table_test.cc",
     "overlay/overlay_test.cc",
     "parser/attribute_test.cc",

@@ -104,6 +104,9 @@ void allocate(Body& body, const Frame& frame) {
                    Operand{Imm{-static_cast<i64>(frame.size)}}));
   }
   for (u32 i = 0; i < std::size(SAVED_REGS); ++i) {
+    if (!frame.save_reg[i]) {
+      continue;
+    }
     push(make_inst(MOp::Sd, 8, Operand{SAVED_REGS[i]},
                    address(save_disp(frame.size, i))));
   }
@@ -287,6 +290,9 @@ void allocate(Body& body, const Frame& frame) {
     push(make_inst(MOp::Ld, 8, Operand{S0}, address(frame.size - 24)));
   }
   for (u32 i = 0; i < std::size(SAVED_REGS); ++i) {
+    if (!frame.save_reg[i]) {
+      continue;
+    }
     push(make_inst(MOp::Ld, 8, Operand{SAVED_REGS[i]},
                    address(save_disp(frame.size, i))));
   }

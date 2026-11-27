@@ -31,6 +31,11 @@ struct Frame {
   std::vector<i32> vreg_disp;
   std::vector<u32> vreg_size;
   std::vector<bool> vreg_signed;
+  // One entry per `SAVED_REGS`: whether the body touches that register.
+  // The slots stay laid out for every entry so the panic-time frame walk
+  // reads the same addresses, but a register the body never names needs
+  // neither a store nor a load.
+  std::vector<bool> save_reg;
 };
 
 [[nodiscard]] Frame layout_frame(const Body& body);

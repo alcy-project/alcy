@@ -4,13 +4,54 @@
 #include "codegen/direct/riscv64/frame.h"
 
 #include <algorithm>
+#include <iterator>
+#include <variant>
 
+#include "codegen/direct/riscv64/isa.h"
 #include "codegen/direct/riscv64/minst.h"
 
 namespace codegen::direct::riscv64 {
+namespace {
+
+// Whether an operand names one of the callee-saved registers, either
+// directly or as the base of a memory reference.
+bool names(const Operand& operand, const Reg reg) {
+  if (const Reg* named = std::get_if<Reg>(&operand); named != nullptr) {
+    return *named == reg;
+  }
+  if (const Mem* mem = std::get_if<Mem>(&operand);
+      mem != nullptr && mem->base.has_value()) {
+    if (const Reg* named = std::get_if<Reg>(&*mem->base);
+        named != nullptr && *named == reg) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
 
 Frame layout_frame(const Body& body) {
   Frame frame;
+  frame.save_reg.assign(std::size(SAVED_REGS), false);
+  // The frame pointer is the root of the walk, so its slot is always
+  // written. `x25` is a scratch the allocator uses for wide constants
+  // after layout, so the scan cannot see it and it is always saved.
+  for (u32 i = 0; i < frame.save_reg.size(); ++i) {
+    frame.save_reg[i] = SAVED_REGS[i] == S1 || SAVED_REGS[i] == Reg::X25;
+  }
+  for (const MInst& inst : body.insts) {
+    if (inst.op == MOp::Jal || inst.op == MOp::Jalr) {
+      frame.save_reg[0] = true;
+    }
+    for (u32 k = 0; k < inst.count; ++k) {
+      for (u32 i = 0; i < frame.save_reg.size(); ++i) {
+        if (!frame.save_reg[i] && names(inst.ops[k], SAVED_REGS[i])) {
+          frame.save_reg[i] = true;
+        }
+      }
+    }
+  }
   frame.vreg_size = body.vreg_sizes;
   frame.vreg_disp.resize(frame.vreg_size.size(), 0);
   frame.vreg_signed = body.vreg_signed;
