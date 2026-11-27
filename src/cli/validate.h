@@ -45,6 +45,8 @@ enum class ConfigError : u8 {
   ReleaseWithProfile,
   // Reading the pipe and also naming files is a contradiction.
   FmtStdinWithFiles,
+  // A host profiler cannot capture a wasm module, and vice versa.
+  ProfilerTargetMismatch,
 };
 
 // Semantic validation of a parsed config, kept separate from grammar

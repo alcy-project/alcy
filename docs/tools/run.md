@@ -9,7 +9,9 @@ exit status stand.
 ```console
 $ alcy run [--release | --profile <NAME>] [--linker DRIVER] [--link-args ARG]...
          [--on-panic abort|backtrace] [--optimize on|off] [--overflow-checks on|off]
-         [--no-cache] [--freestanding] [PACKAGE-DIR] [-- ARGS...]
+         [--profiler off|native|wasm] [--profile-out DIR]
+         [--target TRIPLE] [--no-cache] [--freestanding]
+         [PACKAGE-DIR] [-- ARGS...]
 ```
 
 `PACKAGE-DIR` defaults to the current directory. A positional ending
@@ -68,6 +70,18 @@ panic at main.al:7:5: boom
 ```
 
 `--on-panic` overrides the profile's `on-panic` key.
+
+## Profiling the program
+
+`--profiler=native` wraps the started program in the host's sampling
+profiler: `perf` on Linux and `xctrace` on macOS. `--profiler=wasm`
+profiles a wasm target with the JavaScript engine's CPU profiler, so it
+requires a wasm target. The default `off` leaves the started program
+unwrapped.
+
+`--profile-out DIR` names the bundle directory. Without it the bundle is
+written under the package's build output directory, in
+`out/profiles/<target>-<timestamp>/`. Nothing is written under `.alcy`.
 
 ## Exit codes
 

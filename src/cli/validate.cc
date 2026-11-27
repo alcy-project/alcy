@@ -11,6 +11,7 @@
 #include "i18n/language.h"
 #include "i18n/messages.h"
 #include "path/path.h"
+#include "pipeline/profiler.h"
 
 namespace cli {
 
@@ -35,6 +36,14 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config) {
   if (config.subcommand == Subcommand::Test &&
       path::has_source_extension(config.input)) {
     return base::make_err(ConfigError::TestSingleFile);
+  }
+  if (config.profiler == pipeline::ProfilerKind::Native &&
+      config.target.is_wasm()) {
+    return base::make_err(ConfigError::ProfilerTargetMismatch);
+  }
+  if (config.profiler == pipeline::ProfilerKind::Wasm &&
+      !config.target.is_wasm()) {
+    return base::make_err(ConfigError::ProfilerTargetMismatch);
   }
   if (config.subcommand == Subcommand::Fmt && config.fmt_stdin &&
       !config.fmt_files.empty()) {
@@ -99,6 +108,8 @@ std::string describe_config_error(ConfigError error, i18n::Language language) {
       return i18n::format<Key::CliReleaseWithProfile>(language);
     case ConfigError::FmtStdinWithFiles:
       return i18n::format<Key::CliFmtStdinTakesNoFiles>(language);
+    case ConfigError::ProfilerTargetMismatch:
+      return i18n::format<Key::CliProfilerTargetMismatch>(language);
   }
   return i18n::format<Key::CliInvalidConfiguration>(language);
 }

@@ -587,6 +587,9 @@
   F(CliPackageAddedToSuite, Note, Pipeline, " (added to suite {})") \
   F(CliPackageCreatedAt, Note, Pipeline, "'{}' in {}") \
   F(CliProfileHelp, Note, Pipeline, "Build profile to use: debug (the default), release, or one that .alcy/profile.toml defines.") \
+  F(CliProfilerHelp, Note, Pipeline, "Profile the program `run` starts: off (the default), native (perf on Linux, xctrace on macOS), or wasm (the JavaScript engine's CPU profiler).") \
+  F(CliProfileOutHelp, Note, Pipeline, "Directory for the profile bundle. Empty writes it under the package's build output directory.") \
+  F(CliProfilerTargetMismatch, Error, Pipeline, "The profiler cannot capture the selected target; native profiles a host program and wasm profiles a wasm module") \
   F(CliProgramArgsOnlyForRun, Note, Pipeline, "Program arguments are only accepted by `run`") \
   F(CliReleaseHelp, Note, Pipeline, "Build with optimizations. The same as --profile release.") \
   F(CliReleaseWithProfile, Note, Pipeline, "`--release` is the same as `--profile release`; give one or the other") \

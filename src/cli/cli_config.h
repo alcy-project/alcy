@@ -16,6 +16,7 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
+#include "pipeline/profiler.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
 #include "pkg/toolchain.h"
@@ -178,6 +179,12 @@ struct CliConfig {
   // How a run executes the tests: a process of its own for each, or one
   // process for all of them.
   testgen::Execution test_execution = testgen::Execution::MultiProcess;
+  // Which profiler wraps the program `run` starts. `off` leaves the spawn
+  // path untouched; the other values select a host or wasm capture.
+  pipeline::ProfilerKind profiler = pipeline::ProfilerKind::Off;
+  // Directory the profile bundle is written to. Empty asks the pipeline
+  // for the default under the package's build output directory.
+  std::string_view profile_out = "";
   // How many threads may read the source at once. Zero means the command
   // line did not say, which the pipeline answers with one.
   u32 jobs = 0;

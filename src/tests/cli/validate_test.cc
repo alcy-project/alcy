@@ -7,6 +7,7 @@
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
 #include "i18n/language.h"
+#include "pipeline/profiler.h"
 
 namespace cli {
 
@@ -117,6 +118,28 @@ TEST_CASE("Config validation refuses fmt --stdin beside a named file") {
   CliConfig bare{};
   bare.subcommand = Subcommand::Fmt;
   CHECK(validate_cli_config(bare).is_ok());
+}
+
+TEST_CASE("Config validation refuses a profiler on the wrong target") {
+  CliConfig host{};
+  host.subcommand = Subcommand::Run;
+  host.profiler = pipeline::ProfilerKind::Native;
+  host.target.triple = "wasm32-unknown-emscripten";
+  CHECK(validate_cli_config(host).is_err());
+  CHECK(describe_config_error(ConfigError::ProfilerTargetMismatch,
+                              i18n::Language::EnUs) ==
+        "The profiler cannot capture the selected target; native profiles a "
+        "host program and wasm profiles a wasm module");
+
+  CliConfig wasm{};
+  wasm.subcommand = Subcommand::Run;
+  wasm.profiler = pipeline::ProfilerKind::Wasm;
+  CHECK(validate_cli_config(wasm).is_err());
+
+  CliConfig native{};
+  native.subcommand = Subcommand::Run;
+  native.profiler = pipeline::ProfilerKind::Native;
+  CHECK(validate_cli_config(native).is_ok());
 }
 
 }  // namespace cli

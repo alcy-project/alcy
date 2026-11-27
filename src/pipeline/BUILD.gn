@@ -117,6 +117,8 @@ source_set("pipeline") {
     "pipeline_context.h",
     "profile.cc",
     "profile.h",
+    "profiler.cc",
+    "profiler.h",
     "run.cc",
     "run.h",
     "spawn.cc",

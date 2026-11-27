@@ -16,6 +16,7 @@
 #include "ir/type.h"
 #include "pipeline/emit_mode.h"
 #include "pipeline/profile.h"
+#include "pipeline/profiler.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
 
@@ -463,6 +464,17 @@ TEST_CASE("Parse fmt exclude suffixes") {
     CHECK(config.fmt_exclude[0] == "gen/");
     CHECK(config.fmt_exclude[1] == "vendor.al");
   }
+}
+
+TEST_CASE("Parse run profiling flags") {
+  const std::string_view args[] = {"alcy",     "run",           "--profiler",
+                                   "native",   "--profile-out", "out/prof",
+                                   "--target", "host"};
+  const CliConfig config = parse_ok(args);
+  CHECK(config.subcommand == Subcommand::Run);
+  CHECK(config.profiler == pipeline::ProfilerKind::Native);
+  CHECK(config.profile_out == "out/prof");
+  CHECK(config.target.triple == codegen::host_triple());
 }
 
 TEST_CASE("Parse argv overload") {

@@ -31,6 +31,7 @@
 #include "i18n/language.h"
 #include "i18n/messages.h"
 #include "pipeline/emit_mode.h"
+#include "pipeline/profiler.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
 #include "testgen/driver.h"
@@ -94,6 +95,14 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   } else if (c.release) {
     c.profile = "release";
   }
+  // `--profiler` selects the capture for a run; `--profile-out` names its
+  // bundle directory. Both are separate from the build profile above.
+  if (auto profiler = matches.get<pipeline::ProfilerKind>("profiler");
+      profiler.is_ok()) {
+    c.profiler = std::move(profiler).unwrap();
+  }
+  c.profile_out =
+      matches.get<std::string_view>("profile-out").unwrap_or(c.profile_out);
   // `--on-panic` overrides the selected profile's key; the choices above
   // already rejected any other spelling.
   if (auto behavior = matches.get<pkg::OnPanic>("on-panic"); behavior.is_ok()) {
@@ -517,6 +526,15 @@ arg::Parser build_parser(i18n::Language language) {
                        .help(usage.text(i18n::Key::CliProfileHelp))
                        .value_name("NAME")
                        .build())
+          .add_arg(arg::ArgBuilder("profiler")
+                       .help(usage.text(i18n::Key::CliProfilerHelp))
+                       .choices({"off", "native", "wasm"})
+                       .value_name("KIND")
+                       .build())
+          .add_arg(arg::ArgBuilder("profile-out")
+                       .help(usage.text(i18n::Key::CliProfileOutHelp))
+                       .value_name("DIR")
+                       .build())
           .add_arg(arg::ArgBuilder("on-panic")
                        .help(usage.text(i18n::Key::CliOnPanicHelp))
                        .choices({"abort", "backtrace"})
@@ -539,6 +557,11 @@ arg::Parser build_parser(i18n::Language language) {
           .add_arg(arg::ArgBuilder("freestanding")
                        .help(usage.text(i18n::Key::CliFreestandingHelp))
                        .is_flag(true)
+                       .build())
+          .add_arg(arg::ArgBuilder("target")
+                       .help(usage.text(i18n::Key::CliTargetHelp))
+                       .choices(codegen::target_names())
+                       .value_name("TRIPLE")
                        .build())
           .add_arg(arg::ArgBuilder("linker")
                        .help(usage.text(i18n::Key::CliLinkerOverrideHelp))
