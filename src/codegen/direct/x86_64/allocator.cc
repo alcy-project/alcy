@@ -457,6 +457,31 @@ void fold_store_load(std::vector<MInst>& out,
   }
 }
 
+// A load that immediately follows a store of the same slot can read the
+// stored register directly. The store stays, so other readers of the
+// slot still see the value.
+void fold_store_copy(std::vector<MInst>& out) {
+  for (u32 at = 0; at + 1 < out.size(); ++at) {
+    MInst& store = out[at];
+    if (store.op != MOp::Mov || store.count != 2 ||
+        store.label != MInst::NO_LABEL) {
+      continue;
+    }
+    const Mem* written = std::get_if<Mem>(&store.ops[0]);
+    const Reg* value = std::get_if<Reg>(&store.ops[1]);
+    MInst& load = out[at + 1];
+    const Mem* read = std::get_if<Mem>(&load.ops[1]);
+    if (written == nullptr || value == nullptr || !same_mem(*written, *read) ||
+        load.op != MOp::Mov || load.count != 2 ||
+        load.label != MInst::NO_LABEL ||
+        !std::holds_alternative<Reg>(load.ops[0]) ||
+        store.width != load.width) {
+      continue;
+    }
+    load.ops[1] = Operand{*value};
+  }
+}
+
 // Turns `cmp; setcc; store bool; load bool; test bool; jcc` into a
 // conditional branch on the original comparison. The boolean has no
 // other use on this path, and the comparison's flags survive until the
@@ -1282,6 +1307,7 @@ void allocate(Body& body, const Frame& frame) {
   fold_copy_store(out);
   fold_copy_chain(out);
   fold_store_load(out, addressed);
+  fold_store_copy(out);
   fold_bool_branch(out);
 
   std::vector<MInst> linked;
