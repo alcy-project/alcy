@@ -1236,7 +1236,7 @@ void allocate(Body& body, const Frame& frame) {
   for (u32 at = 0; at < out.size(); ++at) {
     MInst& inst = out[at];
     const bool identity =
-        inst.op == MOp::Mov && inst.ops.size() == 2 &&
+        inst.op == MOp::Mov && inst.count == 2 &&
         std::holds_alternative<Reg>(inst.ops[0]) &&
         std::holds_alternative<Reg>(inst.ops[1]) &&
         std::get<Reg>(inst.ops[0]) == std::get<Reg>(inst.ops[1]);
