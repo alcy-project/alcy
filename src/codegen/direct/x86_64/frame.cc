@@ -69,9 +69,30 @@ Frame layout_frame(const Body& body,
   // Outgoing arguments past the registers live in the bytes below the
   // locals, so a call never writes over a live slot.
   cursor += body.outgoing;
-  // Two callee-saved XMM registers are borrowed as float scratch; their
-  // 16-byte save slots sit at the bottom of the frame.
-  cursor += 32;
+  // Two callee-saved XMM registers are borrowed as float scratch. A body
+  // without a float neither borrows nor saves them.
+  for (const u32 raw : body.vreg_types) {
+    const ir::TypeTag tag = storage.types()[ir::TypeIdx(raw)].tag;
+    if (tag == ir::TypeTag::F32 || tag == ir::TypeTag::F64) {
+      frame.uses_xmm = true;
+    }
+  }
+  for (const MInst& inst : body.insts) {
+    switch (inst.op) {
+      case MOp::Fadd:
+      case MOp::Fsub:
+      case MOp::Fmul:
+      case MOp::Fdiv:
+      case MOp::Fcom:
+      case MOp::CvtI2F:
+      case MOp::CvtF2I:
+      case MOp::Movdqu: frame.uses_xmm = true; break;
+      default: break;
+    }
+  }
+  if (frame.uses_xmm) {
+    cursor += 32;
+  }
   frame.size = static_cast<u32>(align_up(cursor, 16));
   return frame;
 }

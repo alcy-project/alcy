@@ -138,19 +138,21 @@ void allocate(Body& body, const Frame& frame) {
   }
   // Spill the callee-saved XMM scratch into the two slots reserved at
   // the bottom of the frame (the last 32 bytes below rbp).
-  out.push_back(make_inst(MOp::Movdqu, 16,
-                          Operand{Mem{.base = Reg::Rbp,
-                                      .index = std::nullopt,
-                                      .scale = 1,
-                                      .disp = -static_cast<i32>(frame.size)}},
-                          Operand{Reg::Xmm14}));
-  out.push_back(
-      make_inst(MOp::Movdqu, 16,
-                Operand{Mem{.base = Reg::Rbp,
-                            .index = std::nullopt,
-                            .scale = 1,
-                            .disp = -static_cast<i32>(frame.size - 16)}},
-                Operand{Reg::Xmm15}));
+  if (frame.uses_xmm) {
+    out.push_back(make_inst(MOp::Movdqu, 16,
+                            Operand{Mem{.base = Reg::Rbp,
+                                        .index = std::nullopt,
+                                        .scale = 1,
+                                        .disp = -static_cast<i32>(frame.size)}},
+                            Operand{Reg::Xmm14}));
+    out.push_back(
+        make_inst(MOp::Movdqu, 16,
+                  Operand{Mem{.base = Reg::Rbp,
+                              .index = std::nullopt,
+                              .scale = 1,
+                              .disp = -static_cast<i32>(frame.size - 16)}},
+                  Operand{Reg::Xmm15}));
+  }
 
   u32 next_scratch = 0;
   const std::span<const Reg> read_pool = std::span<const Reg>(READ_SCRATCHES);
@@ -287,18 +289,20 @@ void allocate(Body& body, const Frame& frame) {
     if (inst.op == MOp::Ret) {
       // The exit, where the IR ended: restore the borrowed XMM scratch
       // and give the frame back to the caller.
-      push_labeled(
-          make_inst(MOp::Movdqu, 16, Operand{Reg::Xmm14},
-                    Operand{Mem{.base = Reg::Rbp,
-                                .index = std::nullopt,
-                                .scale = 1,
-                                .disp = -static_cast<i32>(frame.size)}}));
-      push_labeled(
-          make_inst(MOp::Movdqu, 16, Operand{Reg::Xmm15},
-                    Operand{Mem{.base = Reg::Rbp,
-                                .index = std::nullopt,
-                                .scale = 1,
-                                .disp = -static_cast<i32>(frame.size - 16)}}));
+      if (frame.uses_xmm) {
+        push_labeled(
+            make_inst(MOp::Movdqu, 16, Operand{Reg::Xmm14},
+                      Operand{Mem{.base = Reg::Rbp,
+                                  .index = std::nullopt,
+                                  .scale = 1,
+                                  .disp = -static_cast<i32>(frame.size)}}));
+        push_labeled(make_inst(
+            MOp::Movdqu, 16, Operand{Reg::Xmm15},
+            Operand{Mem{.base = Reg::Rbp,
+                        .index = std::nullopt,
+                        .scale = 1,
+                        .disp = -static_cast<i32>(frame.size - 16)}}));
+      }
       push_labeled(
           make_inst(MOp::Mov, 8, Operand{Reg::Rsp}, Operand{Reg::Rbp}));
       push_labeled(make_inst(MOp::Pop, 8, Operand{Reg::Rbp}));
@@ -856,7 +860,33 @@ void allocate(Body& body, const Frame& frame) {
     }
   }
 
-  body.insts = std::move(out);
+  std::vector<MInst> linked;
+  linked.reserve(out.size());
+  for (u32 at = 0; at < out.size(); ++at) {
+    MInst& inst = out[at];
+    const bool identity =
+        inst.op == MOp::Mov && inst.ops.size() == 2 &&
+        std::holds_alternative<Reg>(inst.ops[0]) &&
+        std::holds_alternative<Reg>(inst.ops[1]) &&
+        std::get<Reg>(inst.ops[0]) == std::get<Reg>(inst.ops[1]);
+    if ((identity || inst.op == MOp::Nop) && inst.label == MInst::NO_LABEL) {
+      continue;
+    }
+    if (inst.op == MOp::Jmp && inst.ops.size() == 1 &&
+        std::holds_alternative<Label>(inst.ops[0]) && at + 1 < out.size() &&
+        out[at + 1].label == std::get<Label>(inst.ops[0]).id) {
+      if (inst.label != MInst::NO_LABEL) {
+        if (out[at + 1].label != MInst::NO_LABEL) {
+          linked.push_back(inst);
+          continue;
+        }
+        out[at + 1].label = inst.label;
+      }
+      continue;
+    }
+    linked.push_back(inst);
+  }
+  body.insts = std::move(linked);
 }
 
 }  // namespace codegen::direct::x86_64

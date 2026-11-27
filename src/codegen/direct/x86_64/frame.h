@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "codegen/direct/x86_64/isa.h"
 #include "codegen/direct/x86_64/minst.h"
 #include "fpag/base/numeric.h"
 #include "ir/storage.h"
@@ -20,6 +21,9 @@ struct Frame {
   // Total bytes below `rbp`, a multiple of 16 so a call's stack stays
   // aligned.
   u32 size = 0;
+  // Whether any value or operation needs the two borrowed XMM scratch
+  // registers. A body without floats need not save or restore them.
+  bool uses_xmm = false;
   // One entry per vreg: the slot's displacement from `rbp`, always
   // negative.
   std::vector<i32> vreg_disp;
