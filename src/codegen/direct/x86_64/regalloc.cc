@@ -74,6 +74,26 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     }
     blocks.push_back(std::move(info));
   }
+  std::vector<u32> pred_count(blocks.size(), 0);
+  for (u32 b = 0; b < blocks.size(); ++b) {
+    const auto& blk = state.blocks[fn.blocks.head() + b];
+    if (blk.instrs.size() == 0) {
+      continue;
+    }
+    const auto& term =
+        state.instrs[blk.instrs.head() + (blk.instrs.size() - 1)];
+    for (ir::OperandIdx o : term.operands) {
+      const auto& op = state.operands[o];
+      if (!op.is<ir::BlockIdx>()) {
+        continue;
+      }
+      const u32 t = op.as_block().idx - fn.blocks.head().idx;
+      if (t < blocks.size()) {
+        ++pred_count[t];
+      }
+    }
+  }
+
   // entry params
   std::vector<bool> selected(nregs, false);
   std::vector<bool> entry_param(nregs, false);
@@ -82,6 +102,19 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     if (r.idx < nregs) {
       selected[r.idx] = true;
       entry_param[r.idx] = true;
+    }
+  }
+  // block parameters reached from exactly one predecessor
+  for (u32 b = 0; b < blocks.size(); ++b) {
+    if (pred_count[b] != 1) {
+      continue;
+    }
+    for (ir::BlockParamIdx p :
+         state.blocks[fn.blocks.head() + b].block_params) {
+      const auto r = state.block_params[p].reg;
+      if (r.idx < nregs) {
+        selected[r.idx] = true;
+      }
     }
   }
   // single-block values with one def and all uses in that block
