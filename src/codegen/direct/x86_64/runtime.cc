@@ -262,6 +262,10 @@ Body build_panic(RoData& rodata) {
   // The message and the place it was written arrive in the argument
   // registers, and both outlive the writes between them, so they move to
   // the registers a call preserves.
+  body.insts.push_back(make_inst(MOp::Push, 8, Operand{Reg::Rbx}));
+  body.insts.push_back(make_inst(MOp::Push, 8, Operand{Reg::R12}));
+  body.insts.push_back(make_inst(MOp::Push, 8, Operand{Reg::R13}));
+  body.insts.push_back(make_inst(MOp::Push, 8, Operand{Reg::R14}));
   body.insts.push_back(
       make_inst(MOp::Mov, 8, Operand{Reg::Rbx}, Operand{Reg::Rdi}));
   body.insts.push_back(
@@ -270,10 +274,6 @@ Body build_panic(RoData& rodata) {
       make_inst(MOp::Mov, 8, Operand{Reg::R13}, Operand{Reg::Rdx}));
   body.insts.push_back(
       make_inst(MOp::Mov, 8, Operand{Reg::R14}, Operand{Reg::Rcx}));
-  body.insts.push_back(make_inst(MOp::Push, 8, Operand{Reg::Rbx}));
-  body.insts.push_back(make_inst(MOp::Push, 8, Operand{Reg::R12}));
-  body.insts.push_back(make_inst(MOp::Push, 8, Operand{Reg::R13}));
-  body.insts.push_back(make_inst(MOp::Push, 8, Operand{Reg::R14}));
 
   const SymbolRef prefix = text(body, rodata, "panic at ");
   const SymbolRef bare = text(body, rodata, "panic: ");

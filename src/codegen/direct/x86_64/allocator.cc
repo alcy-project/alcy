@@ -283,6 +283,55 @@ void fold_copy_store(std::vector<MInst>& out) {
   }
 }
 
+// A branch that fills block parameters emits one move per parameter. When
+// those parameters live in registers, two moves can form a cycle (a <- b,
+// b <- a); one scratch register breaks every such chain.
+void lower_parallel_copies(std::vector<MInst>& out) {
+  for (u32 at = 0; at < out.size();) {
+    u32 end = at;
+    while (end < out.size() && out[end].op == MOp::Mov && out[end].count == 2 &&
+           std::holds_alternative<Reg>(out[end].ops[0]) &&
+           std::holds_alternative<Reg>(out[end].ops[1]) &&
+           out[end].label == MInst::NO_LABEL) {
+      ++end;
+    }
+    if (end == at || end >= out.size() ||
+        (out[end].op != MOp::Jmp && out[end].op != MOp::Jcc &&
+         out[end].op != MOp::Ret)) {
+      at = end + 1;
+      continue;
+    }
+    std::vector<std::pair<Reg, Reg>> moves;
+    for (u32 i = at; i < end; ++i) {
+      moves.emplace_back(std::get<Reg>(out[i].ops[0]),
+                         std::get<Reg>(out[i].ops[1]));
+    }
+    bool is_destination[32] = {};
+    for (const auto& move : moves) {
+      is_destination[static_cast<u8>(move.first)] = true;
+    }
+    std::vector<MInst> lowered;
+    for (u32 i = 0; i < moves.size(); ++i) {
+      Reg dst = moves[i].first;
+      Reg src = moves[i].second;
+      if (is_destination[static_cast<u8>(src)] && src != dst) {
+        lowered.push_back(
+            make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{dst}));
+        for (u32 j = i + 1; j < moves.size(); ++j) {
+          if (moves[j].second == dst) {
+            moves[j].second = Reg::Rax;
+          }
+        }
+        src = Reg::Rax;
+      }
+      lowered.push_back(make_inst(MOp::Mov, 8, Operand{dst}, Operand{src}));
+    }
+    out.erase(out.begin() + at, out.begin() + end);
+    out.insert(out.begin() + at, lowered.begin(), lowered.end());
+    at += static_cast<u32>(lowered.size()) + 1;
+  }
+}
+
 // Replaces an address computed into a scratch with the frame reference it
 // names. An alloca's value is rematerialized at every use, so computing
 // it into a register only to dereference that register is dead work.
@@ -1152,6 +1201,7 @@ void allocate(Body& body, const Frame& frame) {
     }
   }
 
+  lower_parallel_copies(out);
   fold_addressed_memory(out);
   fold_copy_store(out);
   fold_store_load(out, addressed);
