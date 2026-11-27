@@ -3,6 +3,7 @@
 
 #include "codegen/direct/x86_64/allocator.h"
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <optional>
@@ -119,6 +120,202 @@ bool register_sized(const u32 size) {
 // it runs.
 Reg reg_of(const RegRef& ref) {
   return std::get<Reg>(ref);
+}
+
+bool same_ref(const std::optional<RegRef>& a, const std::optional<RegRef>& b) {
+  if (a.has_value() != b.has_value()) {
+    return false;
+  }
+  if (!a.has_value()) {
+    return true;
+  }
+  if (a->index() != b->index()) {
+    return false;
+  }
+  if (const Reg* reg = std::get_if<Reg>(&*a); reg != nullptr) {
+    return *reg == std::get<Reg>(*b);
+  }
+  return std::get<VReg>(*a).index == std::get<VReg>(*b).index;
+}
+
+bool same_mem(const Mem& a, const Mem& b) {
+  return same_ref(a.base, b.base) && same_ref(a.index, b.index) &&
+         a.scale == b.scale && a.disp == b.disp;
+}
+
+bool is_prologue(const MInst& inst) {
+  return inst.op == MOp::Push && inst.count == 1 &&
+         std::holds_alternative<Reg>(inst.ops[0]) &&
+         std::get<Reg>(inst.ops[0]) == Reg::Rbp;
+}
+
+// How many instructions in this body name the same bytes. A slot a loop
+// reads at its head can be live across the back edge even when that read
+// appears before the store, so a forward scan alone is not enough.
+u32 use_count(const std::vector<MInst>& out, const u32 at, const Mem& mem) {
+  u32 start = at;
+  while (start > 0) {
+    --start;
+    if (is_prologue(out[start])) {
+      ++start;
+      break;
+    }
+  }
+  u32 count = 0;
+  for (u32 i = start; i < out.size(); ++i) {
+    if (i > at && is_prologue(out[i])) {
+      break;
+    }
+    for (u32 k = 0; k < out[i].count; ++k) {
+      if (const Mem* other = std::get_if<Mem>(&out[i].ops[k]);
+          other != nullptr && same_mem(mem, *other)) {
+        ++count;
+      }
+    }
+  }
+  return count;
+}
+
+// The branch that tests a boolean for false takes the opposite condition
+// from the one that produced it.
+Cond invert(const Cond cond) {
+  switch (cond) {
+    case Cond::O: return Cond::No;
+    case Cond::No: return Cond::O;
+    case Cond::E: return Cond::Ne;
+    case Cond::Ne: return Cond::E;
+    case Cond::L: return Cond::Ge;
+    case Cond::Le: return Cond::G;
+    case Cond::G: return Cond::Le;
+    case Cond::Ge: return Cond::L;
+    case Cond::B: return Cond::Ae;
+    case Cond::Be: return Cond::A;
+    case Cond::A: return Cond::Be;
+    case Cond::Ae: return Cond::B;
+    case Cond::S: return Cond::Ns;
+    case Cond::Ns: return Cond::S;
+    case Cond::P: return Cond::Np;
+    case Cond::Np: return Cond::P;
+  }
+  return Cond::E;
+}
+
+// Replaces an address computed into a scratch with the frame reference it
+// names. An alloca's value is rematerialized at every use, so computing
+// it into a register only to dereference that register is dead work.
+void fold_addressed_memory(std::vector<MInst>& out) {
+  for (u32 at = 0; at + 1 < out.size(); ++at) {
+    MInst& addr = out[at];
+    if (addr.op != MOp::Lea || addr.count != 2) {
+      continue;
+    }
+    const Reg* into = std::get_if<Reg>(&addr.ops[0]);
+    const Mem* from = std::get_if<Mem>(&addr.ops[1]);
+    if (into == nullptr || from == nullptr || !from->base.has_value() ||
+        !std::holds_alternative<Reg>(*from->base) ||
+        std::get<Reg>(*from->base) != Reg::Rbp) {
+      continue;
+    }
+    MInst& use = out[at + 1];
+    for (u32 k = 0; k < use.count; ++k) {
+      Mem* mem = std::get_if<Mem>(&use.ops[k]);
+      if (mem == nullptr || !mem->base.has_value() ||
+          !std::holds_alternative<Reg>(*mem->base) ||
+          std::get<Reg>(*mem->base) != *into) {
+        continue;
+      }
+      if (mem->index.has_value() && std::holds_alternative<Reg>(*mem->index) &&
+          std::get<Reg>(*mem->index) == *into) {
+        break;
+      }
+      mem->base = Reg::Rbp;
+      mem->disp += from->disp;
+      if (use.label == MInst::NO_LABEL) {
+        use.label = addr.label;
+      }
+      out.erase(out.begin() + at);
+      --at;
+      break;
+    }
+  }
+}
+
+// Forwards a stored register to the load that immediately reads it. A
+// slot whose address is never taken and which no later instruction names
+// cannot be observed between the two, so the store is dead.
+void fold_store_load(std::vector<MInst>& out,
+                     const std::vector<i32>& addressed) {
+  for (u32 at = 0; at + 1 < out.size(); ++at) {
+    MInst& store = out[at];
+    if (store.op != MOp::Mov || store.count != 2 ||
+        store.label != MInst::NO_LABEL) {
+      continue;
+    }
+    const Mem* written = std::get_if<Mem>(&store.ops[0]);
+    const Reg* value = std::get_if<Reg>(&store.ops[1]);
+    MInst& load = out[at + 1];
+    const Mem* read = std::get_if<Mem>(&load.ops[1]);
+    if (written == nullptr || value == nullptr || load.op != MOp::Mov ||
+        load.count != 2 || load.label != MInst::NO_LABEL ||
+        !std::holds_alternative<Reg>(load.ops[0]) || read == nullptr ||
+        !same_mem(*written, *read) || written->index.has_value() ||
+        !written->base.has_value() ||
+        !std::holds_alternative<Reg>(*written->base) ||
+        std::get<Reg>(*written->base) != Reg::Rbp ||
+        std::find(addressed.begin(), addressed.end(), written->disp) !=
+            addressed.end() ||
+        use_count(out, at, *written) != 2) {
+      continue;
+    }
+    load.ops[1] = Operand{*value};
+    out.erase(out.begin() + at);
+    --at;
+  }
+}
+
+// Turns `cmp; setcc; store bool; load bool; test bool; jcc` into a
+// conditional branch on the original comparison. The boolean has no
+// other use on this path, and the comparison's flags survive until the
+// branch once the intervening copies are gone.
+void fold_bool_branch(std::vector<MInst>& out) {
+  for (u32 at = 0; at + 5 < out.size(); ++at) {
+    const MInst& cmp = out[at];
+    const MInst& set = out[at + 1];
+    const MInst& store = out[at + 2];
+    const MInst& load = out[at + 3];
+    const MInst& test = out[at + 4];
+    MInst& branch = out[at + 5];
+    if ((cmp.op != MOp::Cmp && cmp.op != MOp::Test) || cmp.count != 2 ||
+        set.op != MOp::Setcc || set.count != 1 ||
+        !std::holds_alternative<Reg>(set.ops[0]) || store.op != MOp::Mov ||
+        store.count != 2 || !std::holds_alternative<Mem>(store.ops[0]) ||
+        !std::holds_alternative<Reg>(store.ops[1]) ||
+        std::get<Reg>(store.ops[1]) != std::get<Reg>(set.ops[0]) ||
+        (load.op != MOp::Mov && load.op != MOp::Movzx) || load.count != 2 ||
+        !std::holds_alternative<Reg>(load.ops[0]) ||
+        !std::holds_alternative<Reg>(test.ops[0]) ||
+        std::get<Reg>(test.ops[0]) != std::get<Reg>(load.ops[0]) ||
+        !std::holds_alternative<Mem>(load.ops[1]) ||
+        !same_mem(std::get<Mem>(store.ops[0]), std::get<Mem>(load.ops[1])) ||
+        test.op != MOp::Cmp || test.count != 2 ||
+        !std::holds_alternative<Imm>(test.ops[1]) ||
+        std::get<Imm>(test.ops[1]).value != 0 || branch.op != MOp::Jcc ||
+        branch.count != 1 ||
+        (branch.cond != Cond::Ne && branch.cond != Cond::E)) {
+      continue;
+    }
+    bool labeled = false;
+    for (u32 k = 1; k < 5; ++k) {
+      if (out[at + k].label != MInst::NO_LABEL) {
+        labeled = true;
+      }
+    }
+    if (labeled || use_count(out, at + 2, std::get<Mem>(store.ops[0])) != 2) {
+      continue;
+    }
+    branch.cond = branch.cond == Cond::Ne ? set.cond : invert(set.cond);
+    out.erase(out.begin() + at + 1, out.begin() + at + 5);
+  }
 }
 
 }  // namespace
@@ -859,6 +1056,22 @@ void allocate(Body& body, const Frame& frame) {
                              Operand{*result}));
     }
   }
+
+  std::vector<i32> addressed;
+  for (const MInst& inst : out) {
+    if (inst.op == MOp::Lea && inst.count == 2) {
+      if (const Mem* mem = std::get_if<Mem>(&inst.ops[1]);
+          mem != nullptr && !mem->index.has_value() && mem->base.has_value() &&
+          std::holds_alternative<Reg>(*mem->base) &&
+          std::get<Reg>(*mem->base) == Reg::Rbp) {
+        addressed.push_back(mem->disp);
+      }
+    }
+  }
+
+  fold_addressed_memory(out);
+  fold_store_load(out, addressed);
+  fold_bool_branch(out);
 
   std::vector<MInst> linked;
   linked.reserve(out.size());
