@@ -49,6 +49,7 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     std::vector<bool> defs, uses;
   };
   std::vector<Block> blocks;
+  std::vector<u32> use_counts(nregs, 0);
   for (ir::BlockIdx b : fn.blocks) {
     const auto& blk = state.blocks[b];
     Block info{blk.instrs.head().idx, blk.instrs.head().idx + blk.instrs.size(),
@@ -69,6 +70,7 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
         const auto& op = state.operands[o];
         if (op.is<RegisterIdx>() && op.as_register().idx < nregs) {
           info.uses[op.as_register().idx] = true;
+          ++use_counts[op.as_register().idx];
         }
       }
     }
@@ -118,35 +120,42 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
       }
     }
   }
-  // single-block values with one def and all uses in that block
+  // values with one def and arithmetic uses
   for (u32 r = 0; r < nregs; ++r) {
     if (selected[r]) {
       continue;
     }
-    u32 owner = blocks.size(), defs = 0;
-    bool used_elsewhere = false;
-    for (u32 b = 0; b < blocks.size(); ++b) {
-      if (blocks[b].defs[r]) {
-        owner = b;
+    u32 defs = 0;
+    for (const Block& b : blocks) {
+      if (b.defs[r]) {
         ++defs;
       }
-      if (blocks[b].uses[r] && owner != b && owner != blocks.size()) {
-        used_elsewhere = true;
-      }
     }
-    if (defs == 1 && owner < blocks.size() && !used_elsewhere) {
-      // require the def to come before the first use in that block
-      u32 def_at = UINT32_MAX, use_at = UINT32_MAX;
-      for (u32 i = blocks[owner].begin; i < blocks[owner].end; ++i) {
-        const auto& inst = state.instrs[InstructionIdx{i}];
-        if (inst.dst.is_valid() && inst.dst.idx == r && def_at == UINT32_MAX) {
-          def_at = i;
-        }
-        for (ir::OperandIdx o : inst.operands) {
-          const auto& op = state.operands[o];
-          if (op.is<RegisterIdx>() && op.as_register().idx == r &&
-              use_at == UINT32_MAX) {
-            use_at = i;
+    if (defs == 1) {
+      // The single def dominates every use in well-formed SSA. Find its
+      // position and the span the value stays live across.
+      bool crosses_blocks = false;
+      u32 def_at = UINT32_MAX, use_at = UINT32_MAX, last_use = UINT32_MAX;
+      u32 def_block = blocks.size();
+      for (u32 b = 0; b < blocks.size(); ++b) {
+        for (u32 i = blocks[b].begin; i < blocks[b].end; ++i) {
+          const auto& inst = state.instrs[InstructionIdx{i}];
+          if (inst.dst.is_valid() && inst.dst.idx == r &&
+              def_at == UINT32_MAX) {
+            def_at = i;
+            def_block = b;
+          }
+          for (ir::OperandIdx o : inst.operands) {
+            const auto& op = state.operands[o];
+            if (op.is<RegisterIdx>() && op.as_register().idx == r) {
+              if (use_at == UINT32_MAX) {
+                use_at = i;
+              }
+              last_use = i;
+              if (b != def_block) {
+                crosses_blocks = true;
+              }
+            }
           }
         }
       }
@@ -176,7 +185,10 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
         }
       }
       if (arithmetic && def_at <= use_at && use_at != UINT32_MAX) {
-        for (u32 i = def_at; i <= use_at; ++i) {
+        // A use in another block may be reached through a loop that
+        // passes a call after the last use in layout order.
+        crosses_call[r] = crosses_blocks;
+        for (u32 i = def_at; i <= last_use; ++i) {
           if (state.instrs[InstructionIdx{i}].op == ir::Opcode::Call) {
             crosses_call[r] = true;
             break;
@@ -200,11 +212,7 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     if (storage.layout_of(type, width).size != 8 || ir::is_float_type(tag)) {
       continue;
     }
-    u32 uses = 0;
-    for (const Block& b : blocks) {
-      uses += b.uses[r] ? 1 : 0;
-    }
-    candidates.emplace_back(uses, r);
+    candidates.emplace_back(use_counts[r], r);
   }
   std::sort(candidates.rbegin(), candidates.rend());
   u32 next = 0;
