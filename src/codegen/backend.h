@@ -20,6 +20,10 @@
 #include "ir/symbol_table.h"
 #include "overlay/overlay.h"
 
+namespace opt {
+class OptimizationTable;
+}
+
 namespace codegen {
 
 // Which emitter family produces the machine code. The direct family has
@@ -117,6 +121,9 @@ struct EmitRequest {
   // backend reads an entry in place of the profile, which never reaches
   // it.
   const overlay::Overlay* overlay = nullptr;
+  // Advisory optimization facts, null when release optimization is off.
+  // Only the LLVM backend consumes them today.
+  const opt::OptimizationTable* facts = nullptr;
   OutputKind kind = OutputKind::Object;
   EmitOptions options;
 };

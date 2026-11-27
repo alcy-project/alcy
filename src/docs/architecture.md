@@ -553,6 +553,14 @@ That order comes from measurements; one stage is blocked by a data structure
 rather than scratch. A target without threads runs each of those units inline,
 which is why none of them needs a second path.
 
+## IR optimization
+
+`opt` runs after borrow checking in release builds. Its passes rewrite
+verified IR and rebuild it through the verifier, so every backend sees
+the same optimized program. `OptimizationTable` is a side table beside
+the IR: it carries advisory facts that a backend may use or ignore.
+When `optimize` is off, no pass runs and no table is built.
+
 ## LLVM integration
 
 The compiler links against a private LLVM fork

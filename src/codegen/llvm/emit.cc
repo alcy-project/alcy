@@ -26,6 +26,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
+#include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Verifier.h"
@@ -51,6 +52,20 @@ struct EmittedModule {
   // output kind is written from it, and a caller that skipped it would
   // have every consumer reading unoptimized IR.
   base::Result<void, codegen::EmitError> build(codegen::EmitRequest& request) {
+    // LLVM reports pass diagnostics through its own stderr handler. Keep
+    // them out of release output: the compiler's user-facing diagnostics
+    // belong to `cli`. In debug builds the log is still visible through
+    // DLOG, and real failures surface through verifyModule/EmitError.
+    context.setDiagnosticHandlerCallBack(
+        [](const ::llvm::DiagnosticInfo* info, void*) {
+          if (info == nullptr) {
+            return;
+          }
+          DLOG("llvm diagnostic: severity={} kind={}",
+               static_cast<i32>(info->getSeverity()),
+               static_cast<i32>(info->getKind()));
+        },
+        nullptr);
     module = std::make_unique<::llvm::Module>("alcy_module", context);
     // Before the emitter, not after: the emitter asks the layout for
     // `TypeSizeOf` and `TypeAlignOf`, and a module that still carries
@@ -61,12 +76,12 @@ struct EmittedModule {
     }
     // Entry synthesis wraps a `main` for binaries only; a library object
     // carries its items unwrapped, even one named `main`.
-    LlvmIrEmitter emitter(module.get(), std::move(request.storage),
-                          request.strings, request.target, request.emit_entry,
-                          request.exported_functions,
-                          request.options.freestanding, request.overlay,
-                          request.options.profiler, request.options.backtrace,
-                          request.instr_spans, request.instr_site_names);
+    LlvmIrEmitter emitter(
+        module.get(), std::move(request.storage), request.strings,
+        request.target, request.emit_entry, request.exported_functions,
+        request.options.freestanding, request.overlay, request.options.profiler,
+        request.options.backtrace, request.instr_spans,
+        request.instr_site_names, request.facts);
     EmittedBacktrace named = std::move(emitter).emit();
     // Before the optimizer, so the runtime is inlined and folded like
     // any other code, and after the program, so its definitions land in
@@ -207,7 +222,6 @@ Llvm::emit_artifacts(codegen::EmitRequest request) {
   // `SplitModule` writes partitions a linker accepts, which is what lets
   // the caller link them back into one image.
   const bool optimize_parts = request.options.optimize;
-  request.options.optimize = false;
   EmittedModule emitted;
   base::Result<void, codegen::EmitError> built = emitted.build(request);
   if (built.is_err()) {

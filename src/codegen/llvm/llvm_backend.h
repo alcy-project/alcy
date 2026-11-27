@@ -17,6 +17,11 @@ class Module;
 
 namespace codegen::llvm {
 
+// The default O3 budget leaves small helpers as calls, so their bounds
+// checks cannot fold across the call boundary. Both the whole-module
+// and the per-part middle ends use this budget.
+inline constexpr i32 O3_INLINER_THRESHOLD = 2000;
+
 enum class ObjectEmitError : u8 {
   UnknownTriple,
   NoTargetMachine,

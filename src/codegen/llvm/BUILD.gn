@@ -29,6 +29,7 @@ source_set("llvm") {
   deps = [
     "//src:base_modules",
     "//src/diag",
+    "//src/opt",
     "//src/source",
     "//src/symbol",
   ]

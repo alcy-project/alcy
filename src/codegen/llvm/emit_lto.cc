@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/llvm/llvm_backend.h"
 #include "fpag/debug/profiler/profile_scope.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringSet.h"
@@ -54,6 +55,7 @@ optimize_in_parts(std::vector<std::unique_ptr<::llvm::Module>>& split,
   ::llvm::lto::Config config;
   config.CPU = "generic";
   config.OptLevel = 3;
+  config.PTO.InlinerThreshold = O3_INLINER_THRESHOLD;
   config.CGFileType = ::llvm::CodeGenFileType::ObjectFile;
   config.Options = ::llvm::TargetOptions();
   // A freestanding program has no libc, so the thin link's middle end

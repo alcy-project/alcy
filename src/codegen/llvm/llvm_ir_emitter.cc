@@ -39,6 +39,7 @@
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/Module.h"
+#include "opt/table.h"
 #include "overlay/overlay.h"
 #include "source/source.h"
 #include "symbol/mangle.h"
@@ -61,7 +62,8 @@ LlvmIrEmitter::LlvmIrEmitter(
     debug::Profiler* profiler,
     bool backtrace,
     std::span<const diag::Span> instr_spans,
-    std::span<const str::StringPoolId> site_names)
+    std::span<const str::StringPoolId> site_names,
+    const opt::OptimizationTable* facts)
     : module_(module),
       storage_(std::move(storage)),
       builder_(std::make_unique<IRBuilder>(module_->getContext())),
@@ -75,7 +77,8 @@ LlvmIrEmitter::LlvmIrEmitter(
       overlay_(overlay),
       backtrace_(backtrace),
       instr_spans_(instr_spans),
-      site_names_(site_names) {}
+      site_names_(site_names),
+      facts_(facts) {}
 
 void LlvmIrEmitter::check_state() {
   DCHECK_MSG(module_, "LLVM Module is null");
@@ -466,6 +469,23 @@ EmittedBacktrace LlvmIrEmitter::emit() && noexcept {
       llvm_function = create_function(function.meta);
     }
     values_.add_function(function_idx, llvm_function);
+    // A source-level hint is the author's decision and wins. Otherwise
+    // the IR optimizer's advisory plan becomes the backend's attribute;
+    // an inliner without them still keeps its own cost model.
+    if (facts_ != nullptr &&
+        function.meta.inline_kind == ir::InlineKind::None) {
+      if (const opt::InlineDecision* decision =
+              facts_->inline_decision(function_idx)) {
+        switch (*decision) {
+          case opt::InlineDecision::Always:
+            llvm_function->addFnAttr(::llvm::Attribute::AlwaysInline);
+            break;
+          case opt::InlineDecision::Never:
+            llvm_function->addFnAttr(::llvm::Attribute::NoInline);
+            break;
+        }
+      }
+    }
     // A binary defines the whole image: nothing outside can call these
     // symbols, so the middle end may drop the instantiations no caller
     // reached. A library keeps its surface external.
@@ -938,7 +958,6 @@ void LlvmIrEmitter::emit_control(const ir::Instruction& instr) {
     }
     case Op::Call: {
       DCHECK(ops.size() >= 1);
-
       const ir::Operand& callee_op = storage_->operands()[ops.head()];
       if (!callee_op.is<ir::FunctionIdx>() &&
           !callee_op.is<ir::ExternalFunctionIdx>()) {

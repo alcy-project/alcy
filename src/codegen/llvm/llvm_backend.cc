@@ -146,6 +146,9 @@ target_machine(const Target& target, ::llvm::CodeGenOptLevel level) {
     return base::make_err(ObjectEmitError::UnknownTriple);
   }
   ::llvm::TargetOptions options;
+  // The baseline target is what the host guarantees, not a micro-
+  // architecture the binary may not run on. A native-feature request
+  // chooses the CPU; a portable build never raises the floor itself.
   std::unique_ptr<::llvm::TargetMachine> machine(
       backend->createTargetMachine(triple, "generic", "", options,
                                    ::llvm::Reloc::PIC_, std::nullopt, level));
@@ -266,8 +269,9 @@ base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
   // The machine outlives the builder: unwrap() moves into a temporary,
   // so taking .get() off it would dangle past this statement.
   std::unique_ptr<::llvm::TargetMachine> owned = std::move(machine).unwrap();
-  ::llvm::PassBuilder pb(owned.get(), ::llvm::PipelineTuningOptions(),
-                         std::nullopt, &pic);
+  ::llvm::PipelineTuningOptions tuning;
+  tuning.InlinerThreshold = O3_INLINER_THRESHOLD;
+  ::llvm::PassBuilder pb(owned.get(), tuning, std::nullopt, &pic);
   pb.registerModuleAnalyses(mam);
   pb.registerCGSCCAnalyses(cgam);
   pb.registerFunctionAnalyses(fam);
