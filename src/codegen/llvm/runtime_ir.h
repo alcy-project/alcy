@@ -23,8 +23,8 @@ namespace codegen::llvm {
 //
 // Pointer-sized values follow `target.width`, which must be the width the
 // program was lowered with, and the libc bindings follow the target's OS:
-// a Windows target gets `_write` and `_aligned_malloc` whoever is
-// building it. A freestanding runtime reaches the kernel through raw
+// a Windows target gets `_write`, `VirtualAlloc` and `VirtualFree`,
+// whoever is building it. A freestanding runtime reaches the kernel through raw
 // syscalls instead, so its pieces carry no libc call at all.
 //
 // With `backtrace`, `alcy_panic` also walks the frame chain and names
