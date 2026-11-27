@@ -6,7 +6,7 @@ stage never reaches into another stage's private state.
 
 ## Entry point
 
-- `optimize(VerifiedStorage, Profiler*) ->
+- `optimize(VerifiedStorage, const OptimizationTable*, Profiler*) ->
   base::Result<VerifiedStorage, VerificationError>`. The result is rebuilt
   through the verifier, so callers keep the same proof type they handed in.
 
@@ -22,6 +22,8 @@ runs and no side table is built on that path.
 | `analysis_util.h` | Shared value-slot tracing, dominators, and predecessor sets. |
 | `inline_plan.cc`, `inline_plan.h` | Decides which heavily called nested-loop functions stay out of line. |
 | `table.h` | `OptimizationTable`: advisory facts that travel beside the IR. |
+| `features.def`, `features.h`, `features.cc` | The named feature registry. |
+| `options.h`, `options.cc` | Resolved feature settings from the CLI and profile. |
 
 ## Invariants
 
@@ -44,7 +46,7 @@ runs and no side table is built on that path.
 - A semantics-preserving rewrite that every backend should see belongs
   in this module, before emission, so direct backends do not each need
   their own copy.
-- Keep the pass function-local where possible; cross-block facts need a
+- Keep the pass function-local where possible; cross-block facts need an
   explicit analysis and a comment saying why they are safe.
 
 ## Outside this module

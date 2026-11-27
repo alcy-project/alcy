@@ -155,14 +155,14 @@ optimize = true
 overflow-checks = false
 ```
 
-Known keys are `on-panic` (`abort` or `backtrace`), `optimize`, and
-`overflow-checks`, and the value grammar for booleans is the TOML-native
-`true`/`false`. A `[<profile>.opt]` table overrides individual optimizer
-features, named as `--opt` spells them; an unknown key anywhere in the
+Known keys are `on-panic` (`abort` or `backtrace`), `optimize`,
+`overflow-checks`, and `opt`, and the value grammar for booleans is the
+TOML-native `true`/`false`. A `[<profile>.opt]` table overrides individual
+optimizer features, named as `--opt` spells them; an unknown key anywhere in the
 file is an error. A declared `[fast]` is what `alcy build --profile fast`
-selects. A package may override only the three built-in keys in the
-built-in tables; a table of its own may use them with their own values,
-or derive ones it names from defaults.
+selects. A package may override the built-in keys in the built-in tables; a
+table of its own may use them with their own values, or derive ones it names
+from defaults.
 
 ## Where LLVM lives
 

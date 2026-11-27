@@ -22,10 +22,9 @@ that still carries LLVM's default layout answers those for the host.
   `emit_object(module, target)` writes a relocatable object buffer into
   memory, `emit_ir` and `emit_bitcode` the module in the two forms a tool
   outside the compiler can read. An optimized executable with enough
-  functions is optimized in two stages: whole-module O3 before
-  partitioning, then a ThinLTO O3 in each part. The pre-split stage uses
-  `O3_INLINER_THRESHOLD` in `llvm_backend.h`, and so does the per-part
-  stage.
+  functions is optimized in two stages: cross-function inlining before
+  partitioning, then a ThinLTO O3 in each part. Both stages use
+  `O3_INLINER_THRESHOLD` in `llvm_backend.h`.
 - `add_runtime_definitions(module, target, freestanding, backtrace)` defines the
   `alcy_*` functions in the module, each only when the program
   declared it. The libc bindings they name follow the target's OS, so
@@ -49,4 +48,7 @@ that still carries LLVM's default layout answers those for the host.
   pipeline is the one deciding.
 - `pipeline` still holds `::llvm::LLVMContext` and `::llvm::Module` itself,
   because emission hands the module back and forth. An opaque module
-  handle owned here would keep LLVM out of the orchestrator.
+  handle owned here would keep LLVM out of the orchestrator.  functions is optimized in two stages: cross-function inlining before
+  partitioning, then a ThinLTO O3 in each part. Both stages use
+  `O3_INLINER_THRESHOLD` in `llvm_backend.h`.
+- `add_runtime_definitions(module, target, freestanding, backtrace)` defines the
