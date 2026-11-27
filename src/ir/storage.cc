@@ -42,6 +42,7 @@ EnumNiche enum_niche(const StorageState& state, TypeIdx idx) {
     return niche;
   }
   bool found_carrying = false;
+  bool found_fieldless = false;
   for (u32 v = 0; v < 2; ++v) {
     const TypeIdxRange fields = state
                                     .enum_variant_types[EnumVariantTypeIdx(
@@ -49,6 +50,7 @@ EnumNiche enum_niche(const StorageState& state, TypeIdx idx) {
                                     .fields;
     if (fields.size() == 0) {
       niche.fieldless = v;
+      found_fieldless = true;
     } else if (fields.size() == 1) {
       niche.carrying = v;
       niche.payload = fields[0];
@@ -57,10 +59,30 @@ EnumNiche enum_niche(const StorageState& state, TypeIdx idx) {
       return niche;
     }
   }
-  if (!found_carrying) {
+  if (!found_carrying || !found_fieldless) {
     return niche;
   }
   const TypeTag payload_tag = state.types[niche.payload].tag;
+  // A one-field struct around a pointer is itself pointer-shaped: the
+  // pointer's null pattern is free, so an enum carrying it needs no
+  // discriminant. `Box` is the motivating case.
+  if (payload_tag == TypeTag::Struct) {
+    const StructType& wrapper =
+        state.struct_types[state.types[niche.payload].as_struct()];
+    if (wrapper.fields.size() == 1) {
+      const TypeIdx inner = wrapper.fields[0];
+      const TypeTag inner_tag = state.types[inner].tag;
+      if (inner_tag == TypeTag::Ptr || inner_tag == TypeTag::RawPtr ||
+          inner_tag == TypeTag::RawMutPtr || inner_tag == TypeTag::Ref ||
+          inner_tag == TypeTag::MutRef) {
+        niche.payload = inner;
+        niche.slot = inner;
+        niche.sentinel = 0;
+        niche.has = true;
+      }
+    }
+    return niche;
+  }
   if (payload_tag == TypeTag::Ref || payload_tag == TypeTag::MutRef) {
     // Only a thin reference has a spare null pattern. A reference to a
     // slice is fat - a data pointer and a length - and a fieldless
