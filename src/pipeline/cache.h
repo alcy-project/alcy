@@ -100,6 +100,9 @@ struct ObjectCacheInputs {
   bool optimize = false;
   bool overflow_checks = false;
   bool backtrace = false;
+  // Frame pointers change the generated object for a sampling profiler
+  // even when no panic backtrace was asked for.
+  bool frame_pointers = false;
   std::string_view backend;
 };
 

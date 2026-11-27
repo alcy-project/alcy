@@ -25,6 +25,10 @@ struct BuildProfile {
   // Whether the source arithmetic's checks are materialized; `debug` and
   // a profile the file defines say on, `release` says off.
   bool overflow_checks = true;
+  // Whether generated functions keep a frame pointer. A profiler needs
+  // one for call-graph sampling; a panic backtrace needs one too and
+  // sets it independently.
+  bool frame_pointers = false;
 };
 
 // What the command line selected: a profile name, and the keys an
@@ -35,6 +39,9 @@ struct ProfileRequest {
   std::optional<pkg::OnPanic> on_panic = std::nullopt;
   std::optional<bool> optimize = std::nullopt;
   std::optional<bool> overflow_checks = std::nullopt;
+  // An execution profiler's unwinding requirement, never read from
+  // .alcy/profile.toml: it belongs to the run that captures a profile.
+  std::optional<bool> frame_pointers = std::nullopt;
 };
 
 // Loads `.alcy/profile.toml` beside `root`. An absent file is an empty

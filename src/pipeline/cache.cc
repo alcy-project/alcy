@@ -104,6 +104,7 @@ base::Digest128 object_cache_key(const ObjectCacheInputs& inputs) {
   canonical.push_back(inputs.optimize ? 1 : 0);
   canonical.push_back(inputs.overflow_checks ? 1 : 0);
   canonical.push_back(inputs.backtrace ? 1 : 0);
+  canonical.push_back(inputs.frame_pointers ? 1 : 0);
   for (const char ch : inputs.backend) {
     canonical.push_back(static_cast<u8>(ch));
   }

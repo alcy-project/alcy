@@ -77,20 +77,20 @@ struct EmittedModule {
                               request.options.freestanding,
                               request.options.backtrace);
     }
-    if (request.options.backtrace) {
-      // The frames the walk reads and the names it prints: every
-      // generated function keeps a frame pointer, and one table names
-      // the program's functions while another names the call sites a
-      // frame returns to. Tail calls are off so the panic's own frame
-      // stays a frame of its own; an inlined caller still has no frame
-      // to find, which is the best-effort part. All three are what an
-      // on-panic profile asked for and absent when it did not.
-      define_backtrace_table(*module, named.functions);
-      define_callsite_table(*module, named.sites);
+    if (request.options.backtrace || request.options.frame_pointers) {
+      // A panic walk and a sampling profiler both need a frame chain.
+      // The tables that name frames and call sites belong to the panic
+      // walk alone; a profiler reads the ELF symbol table instead.
+      if (request.options.backtrace) {
+        define_backtrace_table(*module, named.functions);
+        define_callsite_table(*module, named.sites);
+      }
       for (llvm::Function& function : *module) {
         if (!function.isDeclaration()) {
           function.addFnAttr("frame-pointer", "all");
-          function.addFnAttr("disable-tail-calls", "true");
+          if (request.options.backtrace) {
+            function.addFnAttr("disable-tail-calls", "true");
+          }
         }
       }
     }

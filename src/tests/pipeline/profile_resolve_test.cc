@@ -195,6 +195,23 @@ TEST_CASE("Profile defaults the checks on, and the release turns them off") {
   CHECK(!f.bag.has_errors());
 }
 
+TEST_CASE("Profile carries a profiler's frame-pointer request") {
+  Fixture f;
+  base::Result<BuildProfile, diag::Reported> plain =
+      resolve_profile(ProfileRequest{}, pkg::Profiles{}, f.bag);
+  CHECK(plain.is_ok());
+  if (plain.is_ok()) {
+    CHECK(!std::move(plain).unwrap().frame_pointers);
+  }
+  base::Result<BuildProfile, diag::Reported> profiled = resolve_profile(
+      ProfileRequest{.frame_pointers = true}, pkg::Profiles{}, f.bag);
+  CHECK(profiled.is_ok());
+  if (profiled.is_ok()) {
+    CHECK(std::move(profiled).unwrap().frame_pointers);
+  }
+  CHECK(!f.bag.has_errors());
+}
+
 TEST_CASE("Profile applies a declared overflow-checks key") {
   Fixture f;
   const pkg::ProfileTable table{

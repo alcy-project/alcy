@@ -30,6 +30,7 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
+#include "pipeline/profiler.h"
 #include "pipeline/run.h"
 #include "pkg/manifest.h"
 #include "pkg/profile.h"
@@ -155,10 +156,13 @@ i32 run_run(const CliConfig& config,
     const pkg::Profiles tables = std::move(profiles).unwrap();
     base::Result<pipeline::BuildProfile, diag::Reported> profile =
         pipeline::resolve_profile(
-            pipeline::ProfileRequest{.name = config.profile,
-                                     .on_panic = config.on_panic,
-                                     .optimize = config.optimize,
-                                     .overflow_checks = config.overflow_checks},
+            pipeline::ProfileRequest{
+                .name = config.profile,
+                .on_panic = config.on_panic,
+                .optimize = config.optimize,
+                .overflow_checks = config.overflow_checks,
+                .frame_pointers =
+                    config.profiler == pipeline::ProfilerKind::Native},
             tables, ctx.bag);
     if (profile.is_err()) {
       return failed;

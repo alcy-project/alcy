@@ -386,6 +386,8 @@ struct Emission {
                 .freestanding = ctx.freestanding,
                 .asm_syntax = ctx.asm_syntax,
                 .backtrace = profile.on_panic == pkg::OnPanic::Backtrace,
+                .frame_pointers = profile.frame_pointers ||
+                                  profile.on_panic == pkg::OnPanic::Backtrace,
                 .optimize = profile.optimize,
                 .parts = parts,
                 .workers = workers,
@@ -1080,6 +1082,8 @@ base::Result<std::string, diag::Reported> emit_target(
         .optimize = plan.profile.optimize,
         .overflow_checks = plan.profile.overflow_checks,
         .backtrace = plan.profile.on_panic == pkg::OnPanic::Backtrace,
+        .frame_pointers = plan.profile.frame_pointers ||
+                          plan.profile.on_panic == pkg::OnPanic::Backtrace,
         .backend = codegen::backend_name(ctx.backend),
     });
     object_entry = ObjectCacheEntry{

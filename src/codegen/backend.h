@@ -68,6 +68,10 @@ struct EmitOptions {
   // table the walk reads; the direct wasm backend writes the message and
   // its site and no frames.
   bool backtrace = false;
+  // Whether generated functions keep a frame pointer for an execution
+  // profiler's call-graph sampling. The LLVM backend adds the attribute
+  // on top of whatever a panic backtrace already requires.
+  bool frame_pointers = false;
   // Whether to run the middle end. A backend without one answers
   // `NoOptimizer` rather than emitting unoptimized code under a release
   // command.

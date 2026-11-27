@@ -114,10 +114,14 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
   if (request.overflow_checks.has_value()) {
     settings.overflow_checks = request.overflow_checks;
   }
+  // Frame pointers come from the run's profiler request, never from a
+  // profile file; there is no profile key that spells them.
+  const bool frame_pointers = request.frame_pointers.value_or(false);
   return base::make_ok(
       BuildProfile{.optimize = settings.optimize.value_or(false),
                    .on_panic = settings.on_panic.value_or(pkg::OnPanic::Abort),
-                   .overflow_checks = settings.overflow_checks.value_or(true)});
+                   .overflow_checks = settings.overflow_checks.value_or(true),
+                   .frame_pointers = frame_pointers});
 }
 
 }  // namespace pipeline
