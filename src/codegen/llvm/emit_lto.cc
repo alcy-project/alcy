@@ -56,6 +56,9 @@ optimize_in_parts(std::vector<std::unique_ptr<::llvm::Module>>& split,
   config.CPU = "generic";
   config.OptLevel = 3;
   config.PTO.InlinerThreshold = O3_INLINER_THRESHOLD;
+  // The whole-module stage already made the devirtualization decisions
+  // this profile would repeat.
+  config.PTO.CallGraphProfile = false;
   config.CGFileType = ::llvm::CodeGenFileType::ObjectFile;
   config.Options = ::llvm::TargetOptions();
   // A freestanding program has no libc, so the thin link's middle end

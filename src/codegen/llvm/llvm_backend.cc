@@ -271,6 +271,10 @@ base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
   std::unique_ptr<::llvm::TargetMachine> owned = std::move(machine).unwrap();
   ::llvm::PipelineTuningOptions tuning;
   tuning.InlinerThreshold = O3_INLINER_THRESHOLD;
+  // The call-graph profile drives repeated devirtualization rounds. On a
+  // whole module it costs more than the devirtualization it enables;
+  // the ThinLTO stage still sees profile data from its own summaries.
+  tuning.CallGraphProfile = false;
   ::llvm::PassBuilder pb(owned.get(), tuning, std::nullopt, &pic);
   pb.registerModuleAnalyses(mam);
   pb.registerCGSCCAnalyses(cgam);
