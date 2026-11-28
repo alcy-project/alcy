@@ -108,7 +108,7 @@ what implements it lives in `src/`.
 - `docs/` - the language's own documentation: the specification
   (`docs/spec/`), the user-facing guide
   (`docs/guide/`), and where the language is going (`principles.md`,
-  `roadmap.md`, `backlog.md`).
+  `roadmap.md`).
 - `src/` - the toolchain. One directory per module, each with a
   `BUILD.gn`, which is also the unit the language will call a package once
   it is self-hosted. The compiler's stages flow in one line

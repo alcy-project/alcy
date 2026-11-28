@@ -363,5 +363,5 @@ Write `=0.5.0` in place of `0.5.x` to pin the version exactly.
 
 The language is far from finished: generic functions take no bounds
 yet, a closure that captures borrows its frame, and several
-standard-library packages are declared but empty. The
-[backlog](../../backlog.md) tracks what is being worked on.
+standard-library packages are declared but empty. Known limitations are
+recorded in [deferred features](../../spec/deferred.md).

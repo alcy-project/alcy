@@ -15,7 +15,7 @@
 - **Always read first:** `CONTRIBUTING.md` (formatting, tooling, commits).
 - **Read as needed:** `src/docs/architecture.md` (pipeline, IR, modules),
   `docs/spec/` (language rules; the record a change is reviewed against — a
-  change that revisits a rule amends it), `docs/backlog.md`, `docs/roadmap.md`.
+  change that revisits a rule amends it), `docs/roadmap.md`.
 
 ## C++20 & Style Rules
 

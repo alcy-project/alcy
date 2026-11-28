@@ -2,8 +2,9 @@
 
 Near-term work on the language's foundations. Ordered, and one at a
 time: the next task is the only one started, and the rest wait. The
-peripheral work lives in `backlog.md`. The language record lives in
-`docs/spec/`; entries below cite the specification, not the history.
+language-level limitations are recorded in `docs/spec/deferred.md`.
+The language record lives in `docs/spec/`; entries below cite the
+specification, not the history.
 
 ## Next
 
