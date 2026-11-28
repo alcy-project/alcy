@@ -107,11 +107,8 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
       entry_param[r.idx] = true;
     }
   }
-  // block parameters reached from exactly one predecessor
+  // block parameters, whose incoming copies are lowered as parallel moves
   for (u32 b = 0; b < blocks.size(); ++b) {
-    if (pred_count[b] != 1) {
-      continue;
-    }
     for (ir::BlockParamIdx p :
          state.blocks[fn.blocks.head() + b].block_params) {
       const auto r = state.block_params[p].reg;
