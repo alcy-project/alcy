@@ -107,13 +107,17 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
       entry_param[r.idx] = true;
     }
   }
-  // block parameters, whose incoming copies are lowered as parallel moves
+  // block parameters, whose incoming copies are lowered as parallel moves.
+  // A phi's copies sit at the end of a predecessor and its uses can follow
+  // calls in the loop body, so it must never take a caller-saved register.
+  std::vector<bool> block_param(nregs, false);
   for (u32 b = 0; b < blocks.size(); ++b) {
     for (ir::BlockParamIdx p :
          state.blocks[fn.blocks.head() + b].block_params) {
       const auto r = state.block_params[p].reg;
       if (r.idx < nregs) {
         selected[r.idx] = true;
+        block_param[r.idx] = true;
       }
     }
   }
@@ -218,7 +222,7 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
       break;
     }
     const u32 r = candidate.second;
-    if ((entry_param[r] || crosses_call[r]) &&
+    if ((entry_param[r] || block_param[r] || crosses_call[r]) &&
         is_caller_saved(ALLOCATABLE[next])) {
       continue;
     }

@@ -1019,8 +1019,12 @@ std::optional<bool> Selector::emit_control(const ir::Instruction& instr,
         if (!value.has_value()) {
           return false;
         }
+        const ir::TypeTag tag = storage_.types()[block_param.type].tag;
+        const MOp op = tag == ir::TypeTag::F32   ? MOp::Movss
+                       : tag == ir::TypeTag::F64 ? MOp::Movsd
+                                                 : MOp::Mov;
         push(make_inst(
-            MOp::Mov, 8,
+            op, width_of(tag),
             Operand{VReg{vreg_of(block_param.reg, block_param.type)}}, *value));
       }
       push(make_inst(MOp::Jmp, 8,

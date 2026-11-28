@@ -287,6 +287,14 @@ void fold_copy_store(std::vector<MInst>& out) {
     if (!dead_after(out, at + 2, *through)) {
       continue;
     }
+    // The copy may open a block. Keep that label on the surviving store;
+    // two labels cannot share one instruction, so leave both in place.
+    if (copy.label != MInst::NO_LABEL) {
+      if (store.label != MInst::NO_LABEL) {
+        continue;
+      }
+      store.label = copy.label;
+    }
     store.ops[1] = Operand{*value};
     out.erase(out.begin() + at);
   }
@@ -370,24 +378,47 @@ void lower_parallel_copies(std::vector<MInst>& out) {
         at_cycle = next;
       }
     } else {
-      bool is_destination[32] = {};
-      for (const auto& move : moves) {
-        is_destination[static_cast<u8>(move.first)] = true;
-      }
-      for (u32 i = 0; i < moves.size(); ++i) {
-        Reg dst = moves[i].first;
-        Reg src = moves[i].second;
-        if (is_destination[static_cast<u8>(src)] && src != dst) {
-          lowered.push_back(
-              make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{dst}));
-          for (u32 j = i + 1; j < moves.size(); ++j) {
-            if (moves[j].second == dst) {
-              moves[j].second = Reg::Rax;
+      // Emit only moves whose source is no longer a destination, so a
+      // chain `a <- b, b <- c` runs as `b <- c` then `a <- b`. A real
+      // cycle has no such move; pin one source in Rax to break it.
+      while (!moves.empty()) {
+        bool ready = false;
+        for (u32 i = 0; i < moves.size(); ++i) {
+          const Reg dst = moves[i].first;
+          const Reg src = moves[i].second;
+          if (dst == src) {
+            moves.erase(moves.begin() + i);
+            ready = true;
+            break;
+          }
+          // A destination still named as another pending move's source
+          // must wait: that move needs the old value it holds.
+          bool needed_as_source = false;
+          for (u32 j = 0; j < moves.size(); ++j) {
+            if (j != i && moves[j].second == dst) {
+              needed_as_source = true;
+              break;
             }
           }
-          src = Reg::Rax;
+          if (!needed_as_source) {
+            lowered.push_back(
+                make_inst(MOp::Mov, 8, Operand{dst}, Operand{src}));
+            moves.erase(moves.begin() + i);
+            ready = true;
+            break;
+          }
         }
-        lowered.push_back(make_inst(MOp::Mov, 8, Operand{dst}, Operand{src}));
+        if (ready) {
+          continue;
+        }
+        const Reg pinned = moves.front().second;
+        lowered.push_back(
+            make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{pinned}));
+        for (auto& move : moves) {
+          if (move.second == pinned) {
+            move.second = Reg::Rax;
+          }
+        }
       }
     }
     out.erase(out.begin() + at, out.begin() + end);
@@ -473,11 +504,14 @@ void fold_addressed_memory(std::vector<MInst>& out) {
           std::get<Reg>(*mem->index) == *into) {
         break;
       }
-      mem->base = Reg::Rbp;
-      mem->disp += from->disp;
-      if (use.label == MInst::NO_LABEL) {
+      if (addr.label != MInst::NO_LABEL) {
+        if (use.label != MInst::NO_LABEL) {
+          continue;
+        }
         use.label = addr.label;
       }
+      mem->base = Reg::Rbp;
+      mem->disp += from->disp;
       out.erase(out.begin() + at);
       --at;
       break;
@@ -785,13 +819,23 @@ void allocate(Body& body, const Frame& frame) {
                                            .scale = 1,
                                            .disp = frame.xmm_save_disp + 16}}));
       }
-      if ((1u + std::popcount(frame.allocatable_mask)) % 2 == 1) {
-        push_labeled(
-            make_inst(MOp::Add, 8, Operand{Reg::Rsp}, Operand{Imm{8}}));
-      }
+      // The prologue pushed the saved registers in increasing index
+      // order just below `rbp`, before reserving the rest of the frame.
+      // Read them back from those slots: popping from `rsp` here would
+      // land inside the frame the body used, and `mov rsp, rbp` below
+      // means the stack pointer needs no unwinding.
       for (u32 i = std::size(ALLOCATABLE); i-- > 0;) {
         if (frame.allocatable_mask & (1u << i)) {
-          push_labeled(make_inst(MOp::Pop, 8, Operand{ALLOCATABLE[i]}));
+          // The prologue pushes only the registers the mask names, so
+          // register i sits at rbp minus one word per earlier push.
+          const u32 earlier = static_cast<u32>(
+              std::popcount(frame.allocatable_mask & ((1u << i) - 1u)));
+          push_labeled(make_inst(
+              MOp::Mov, 8, Operand{ALLOCATABLE[i]},
+              Operand{Mem{.base = Reg::Rbp,
+                          .index = std::nullopt,
+                          .scale = 1,
+                          .disp = -static_cast<i32>((earlier + 1) * 8)}}));
         }
       }
       push_labeled(
