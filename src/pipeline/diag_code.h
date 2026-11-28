@@ -118,6 +118,8 @@ enum class DiagCode : u8 {
   ProfileDirectoryFailed = 33,
   // No execution profiler is available for this host.
   ProfilerUnavailable = 34,
+  // Neither Node nor Bun is on PATH to start a wasm module.
+  WasmInterpreterUnavailable = 35,
 };
 
 }  // namespace pipeline

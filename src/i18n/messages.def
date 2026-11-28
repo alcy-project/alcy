@@ -451,6 +451,7 @@
   F(PipelineCannotExecute, Error, Pipeline, "Cannot execute '{}'") \
   F(PipelineProfileDirectoryFailed, Error, Pipeline, "Cannot create the profile directory '{}'") \
   F(PipelineProfilerUnavailable, Error, Pipeline, "Execution profiling is not available on this host") \
+  F(PipelineWasmInterpreterUnavailable, Error, Pipeline, "Neither node nor bun is on PATH, so a wasm program cannot be run") \
   F(PipelineCannotInitPackage, Error, Pipeline, "Cannot init package '{}'") \
   F(PipelineCannotOptimize, Error, Pipeline, "Cannot optimize the module") \
   F(PipelineCrossLinkDriverMissing, Error, Pipeline, "Cross-building for '{}' needs a linker driver; set 'linker' and 'link-args' in the package's .alcy/toolchain.toml") \

@@ -49,20 +49,22 @@ base::Result<RunOutcome, diag::Reported> execute(
   argv.reserve(args.size() + 3);
   if (plan.profiler == ProfilerKind::Off) {
     argv.emplace_back(exe_path);
-  } else if (plan.profiler == ProfilerKind::Native) {
+  } else if (plan.profiler == ProfilerKind::Native ||
+             plan.profiler == ProfilerKind::Wasm) {
     if (!plan.profile_out.has_value()) {
       const u32 index = ctx.bag.emit<i18n::Key::PipelineProfileDirectoryFailed>(
           DiagCode::ProfileDirectoryFailed, diag::Span{}, ".");
       (void)index;
       return base::make_err(diag::Reported{});
     }
+    const ExecutionProfile profile{.kind = plan.profiler,
+                                   .out_dir = *plan.profile_out,
+                                   .target_name = std::string(target),
+                                   .exe_path = exe_path,
+                                   .args = args};
     base::Result<ProfileCommand, diag::Reported> capture =
-        native_command(ExecutionProfile{.kind = plan.profiler,
-                                        .out_dir = *plan.profile_out,
-                                        .target_name = std::string(target),
-                                        .exe_path = exe_path,
-                                        .args = args},
-                       ctx.bag);
+        plan.profiler == ProfilerKind::Native ? native_command(profile, ctx.bag)
+                                              : wasm_command(profile, ctx.bag);
     if (capture.is_err()) {
       return base::make_err(std::move(capture).unwrap_err());
     }
@@ -145,8 +147,9 @@ base::Result<RunOutcome, diag::Reported> run_package(
   // one a build runs - cache included, so a run after a build rebuilds
   // nothing.
   io::TempDir scratch = io::TempDir::create_unique("alcy_run_");
-  const std::string exe_path =
-      scratch.join(std::string("main") + std::string(exe_suffix()));
+  const std::string suffix =
+      ctx.target.is_wasm() ? std::string(".wasm") : std::string(exe_suffix());
+  const std::string exe_path = scratch.join(std::string("main") + suffix);
   const PlannedArtifact planned{&bin, EmitMode::Executable, exe_path};
   std::optional<FrontCache> front_cache;
   base::Result<lowering::LoweredPackage, diag::Reported> lowered =

@@ -10,9 +10,10 @@ import { readFileSync } from "node:fs";
 import { WASI } from "node:wasi";
 
 const path = process.argv[2];
+const programArgs = process.argv.slice(3);
 const wasi = new WASI({
   version: "preview1",
-  args: [path],
+  args: [path, ...programArgs],
   env: {},
   returnOnExit: true,
 });

@@ -52,4 +52,11 @@ base::Result<ProfileCommand, diag::Reported> native_command(
     const ExecutionProfile& request,
     diag::DiagBag& bag);
 
+// Writes the embedded WASI shim into the bundle and builds the
+// JavaScript engine's argv. The cpuprofile name is engine-chosen, so
+// `raw_path` names the directory the capture lands in.
+base::Result<ProfileCommand, diag::Reported> wasm_command(
+    const ExecutionProfile& request,
+    diag::DiagBag& bag);
+
 }  // namespace pipeline
