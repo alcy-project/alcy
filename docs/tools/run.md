@@ -83,6 +83,10 @@ unwrapped.
 written under the package's build output directory, in
 `out/profiles/<target>-<timestamp>/`. Nothing is written under `.alcy`.
 
+The bundle holds the tool's raw capture, `folded.txt`, `profile.pb`, and
+`flamegraph.svg`. `tools/check_profile.py` checks the capture and the
+converted files; its fake mode runs without the host profiler.
+
 ## Exit codes
 
 | Code | Meaning |
