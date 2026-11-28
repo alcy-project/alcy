@@ -47,6 +47,8 @@ enum class ConfigError : u8 {
   FmtStdinWithFiles,
   // A host profiler cannot capture a wasm module, and vice versa.
   ProfilerTargetMismatch,
+  // A bundle directory was named without asking for a profile.
+  ProfileOutWithoutProfiler,
 };
 
 // Semantic validation of a parsed config, kept separate from grammar

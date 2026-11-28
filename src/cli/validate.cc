@@ -45,6 +45,10 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config) {
       !config.target.is_wasm()) {
     return base::make_err(ConfigError::ProfilerTargetMismatch);
   }
+  if (!config.profile_out.empty() &&
+      config.profiler == pipeline::ProfilerKind::Off) {
+    return base::make_err(ConfigError::ProfileOutWithoutProfiler);
+  }
   if (config.subcommand == Subcommand::Fmt && config.fmt_stdin &&
       !config.fmt_files.empty()) {
     return base::make_err(ConfigError::FmtStdinWithFiles);
@@ -110,6 +114,8 @@ std::string describe_config_error(ConfigError error, i18n::Language language) {
       return i18n::format<Key::CliFmtStdinTakesNoFiles>(language);
     case ConfigError::ProfilerTargetMismatch:
       return i18n::format<Key::CliProfilerTargetMismatch>(language);
+    case ConfigError::ProfileOutWithoutProfiler:
+      return i18n::format<Key::CliProfileOutWithoutProfiler>(language);
   }
   return i18n::format<Key::CliInvalidConfiguration>(language);
 }

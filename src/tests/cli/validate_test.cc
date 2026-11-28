@@ -142,4 +142,14 @@ TEST_CASE("Config validation refuses a profiler on the wrong target") {
   CHECK(validate_cli_config(native).is_ok());
 }
 
+TEST_CASE("Config validation refuses a bundle directory without a profiler") {
+  CliConfig config{};
+  config.subcommand = Subcommand::Run;
+  config.profile_out = "out/prof";
+  CHECK(validate_cli_config(config).is_err());
+  CHECK(describe_config_error(ConfigError::ProfileOutWithoutProfiler,
+                              i18n::Language::EnUs) ==
+        "`--profile-out` needs `--profiler=native` or `--profiler=wasm`");
+}
+
 }  // namespace cli
