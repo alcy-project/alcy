@@ -70,9 +70,6 @@ Frame layout_frame(const Body& body,
     frame.vreg_signed[at] = is_signed_narrow(tag, layout.size);
     frame.vreg_disp[at] = static_cast<i32>(-cursor);
   }
-  // Outgoing arguments past the registers live in the bytes below the
-  // locals, so a call never writes over a live slot.
-  cursor += body.outgoing;
   // Two callee-saved XMM registers are borrowed as float scratch. A body
   // without a float neither borrows nor saves them.
   for (const u32 raw : body.vreg_types) {
@@ -95,7 +92,8 @@ Frame layout_frame(const Body& body,
     }
   }
   if (frame.uses_xmm) {
-    cursor += 32;
+    cursor = align_up(cursor, 16) + 32;
+    frame.xmm_save_disp = -static_cast<i32>(cursor);
   }
   for (const std::optional<Reg>& reg : body.vreg_reg) {
     if (reg.has_value()) {
@@ -121,9 +119,13 @@ Frame layout_frame(const Body& body,
   }
   frame.uses_allocatable = frame.allocatable_mask != 0;
   if (frame.uses_allocatable) {
-    cursor += ALLOCATABLE_SAVE_BYTES;
+    cursor = align_up(cursor, 8) + ALLOCATABLE_SAVE_BYTES;
+    frame.gpr_save_disp = -static_cast<i32>(cursor);
   }
-  frame.size = static_cast<u32>(align_up(cursor, 16));
+  // Outgoing arguments occupy the lowest bytes, where rsp points, and
+  // are padded to keep the frame aligned at every call.
+  cursor = align_up(cursor, 16) + align_up(body.outgoing, 16);
+  frame.size = static_cast<u32>(cursor);
   return frame;
 }
 

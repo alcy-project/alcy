@@ -16,11 +16,7 @@ namespace codegen::direct::x86_64 {
 
 constexpr Reg ALLOCATABLE[] = {Reg::Rbx, Reg::R12, Reg::R13, Reg::R14,
                                Reg::R15, Reg::R8,  Reg::R9};
-constexpr u32 ALLOCATABLE_SAVE_BYTES = 56;
-constexpr i32 allocatable_save_disp(const u32 frame_size, const u32 index) {
-  return -static_cast<i32>(frame_size) +
-         static_cast<i32>(ALLOCATABLE_SAVE_BYTES - index * 8 - 8);
-}
+constexpr u32 ALLOCATABLE_SAVE_BYTES = 8 * std::size(ALLOCATABLE);
 
 // The frame one body occupies: where every vreg's slot sits below `rbp`,
 // and how many bytes the entry has to reserve. Layout runs before
@@ -35,6 +31,11 @@ struct Frame {
   bool uses_xmm = false;
   bool uses_allocatable = false;
   u32 allocatable_mask = 0;
+  // Displacement of the highest byte in the borrowed GPR and XMM save
+  // areas. The GPR area holds one word per allocatable register; the XMM
+  // area holds two 16-byte scratch registers.
+  i32 gpr_save_disp = 0;
+  i32 xmm_save_disp = 0;
   // One entry per vreg: the slot's displacement from `rbp`, always
   // negative.
   std::vector<i32> vreg_disp;

@@ -605,7 +605,8 @@ void allocate(Body& body, const Frame& frame) {
   for (u32 i = 0; i < std::size(ALLOCATABLE); ++i) {
     if (frame.allocatable_mask & (1u << i)) {
       out.push_back(make_inst(
-          MOp::Mov, 8, Operand{slot(allocatable_save_disp(frame.size, i))},
+          MOp::Mov, 8,
+          Operand{slot(frame.gpr_save_disp - static_cast<i32>(i * 8))},
           Operand{ALLOCATABLE[i]}));
     }
   }
@@ -771,24 +772,22 @@ void allocate(Body& body, const Frame& frame) {
       // The exit, where the IR ended: restore the borrowed XMM scratch
       // and give the frame back to the caller.
       if (frame.uses_xmm) {
-        push_labeled(
-            make_inst(MOp::Movdqu, 16, Operand{Reg::Xmm14},
-                      Operand{Mem{.base = Reg::Rbp,
-                                  .index = std::nullopt,
-                                  .scale = 1,
-                                  .disp = -static_cast<i32>(frame.size)}}));
-        push_labeled(make_inst(
-            MOp::Movdqu, 16, Operand{Reg::Xmm15},
-            Operand{Mem{.base = Reg::Rbp,
-                        .index = std::nullopt,
-                        .scale = 1,
-                        .disp = -static_cast<i32>(frame.size - 16)}}));
+        push_labeled(make_inst(MOp::Movdqu, 16, Operand{Reg::Xmm14},
+                               Operand{Mem{.base = Reg::Rbp,
+                                           .index = std::nullopt,
+                                           .scale = 1,
+                                           .disp = frame.xmm_save_disp}}));
+        push_labeled(make_inst(MOp::Movdqu, 16, Operand{Reg::Xmm15},
+                               Operand{Mem{.base = Reg::Rbp,
+                                           .index = std::nullopt,
+                                           .scale = 1,
+                                           .disp = frame.xmm_save_disp + 16}}));
       }
       for (u32 i = std::size(ALLOCATABLE); i-- > 0;) {
         if (frame.allocatable_mask & (1u << i)) {
-          push_labeled(
-              make_inst(MOp::Mov, 8, Operand{ALLOCATABLE[i]},
-                        Operand{slot(allocatable_save_disp(frame.size, i))}));
+          push_labeled(make_inst(
+              MOp::Mov, 8, Operand{ALLOCATABLE[i]},
+              Operand{slot(frame.gpr_save_disp - static_cast<i32>(i * 8))}));
         }
       }
       push_labeled(
