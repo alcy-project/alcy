@@ -30,8 +30,13 @@ std::string_view trim(std::string_view value) {
 std::string_view frame_name(std::string_view line) {
   const std::string_view text = trim(line);
   const usize paren = text.find('(');
-  const std::string_view name =
+  std::string_view name =
       trim(paren == std::string_view::npos ? text : text.substr(0, paren));
+  // perf prints an address before the symbol: "ffffffff81000000 leaf".
+  const usize space = name.find_last_of(" \t");
+  if (space != std::string_view::npos) {
+    name = name.substr(space + 1);
+  }
   return name.empty() ? std::string_view("[unknown]") : name;
 }
 
@@ -106,14 +111,21 @@ FoldedStacks from_cpuprofile(std::string_view json) {
   std::map<usize, usize> parent;
   std::map<usize, std::string> names;
   for (const text::JsonValue& node : nodes->as_array()) {
-    const usize id = static_cast<usize>(node.find("id")->number_or(-1));
+    const text::JsonValue* id_value = node.find("id");
+    if (id_value == nullptr) {
+      continue;
+    }
+    const usize id = static_cast<usize>(id_value->number_or(-1));
     const text::JsonValue* frame = node.find("callFrame");
-    std::string name =
-        frame == nullptr
-            ? std::string("[unknown]")
-            : std::string(
-                  frame->find("functionName")
-                      ->string_or(frame->find("url")->string_or("[unknown]")));
+    const text::JsonValue* function =
+        frame == nullptr ? nullptr : frame->find("functionName");
+    const text::JsonValue* url =
+        frame == nullptr ? nullptr : frame->find("url");
+    std::string name = function != nullptr && !function->string_or("").empty()
+                           ? std::string(function->string_or(""))
+                       : url != nullptr && !url->string_or("").empty()
+                           ? std::string(url->string_or(""))
+                           : std::string("[unknown]");
     if (name.empty()) {
       name = "[unknown]";
     }
