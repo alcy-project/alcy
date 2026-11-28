@@ -5,6 +5,8 @@ source_set("profile") {
   sources = [
     "folded.cc",
     "folded.h",
+    "report.cc",
+    "report.h",
   ]
   deps = [
     "//src:base_modules",

@@ -59,4 +59,10 @@ base::Result<ProfileCommand, diag::Reported> wasm_command(
     const ExecutionProfile& request,
     diag::DiagBag& bag);
 
+// Converts the raw capture into folded stacks and writes the bundle's
+// folded.txt, profile.pb, and flamegraph.svg beside it.
+base::Result<void, diag::Reported> write_bundle(const ExecutionProfile& request,
+                                                const ProfileCommand& command,
+                                                diag::DiagBag& bag);
+
 }  // namespace pipeline

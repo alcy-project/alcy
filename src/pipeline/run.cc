@@ -47,6 +47,8 @@ base::Result<RunOutcome, diag::Reported> execute(
     u64 build_ns) {
   std::vector<std::string> argv;
   argv.reserve(args.size() + 3);
+  std::optional<ExecutionProfile> active_profile;
+  std::optional<ProfileCommand> capture;
   if (plan.profiler == ProfilerKind::Off) {
     argv.emplace_back(exe_path);
   } else if (plan.profiler == ProfilerKind::Native ||
@@ -62,13 +64,15 @@ base::Result<RunOutcome, diag::Reported> execute(
                                    .target_name = std::string(target),
                                    .exe_path = exe_path,
                                    .args = args};
-    base::Result<ProfileCommand, diag::Reported> capture =
+    base::Result<ProfileCommand, diag::Reported> command =
         plan.profiler == ProfilerKind::Native ? native_command(profile, ctx.bag)
                                               : wasm_command(profile, ctx.bag);
-    if (capture.is_err()) {
-      return base::make_err(std::move(capture).unwrap_err());
+    if (command.is_err()) {
+      return base::make_err(std::move(command).unwrap_err());
     }
-    argv = std::move(capture).unwrap().argv;
+    capture = std::move(command).unwrap();
+    active_profile = profile;
+    argv = capture->argv;
   } else {
     // wasm capture is added with the wasm run path; asking for it on a
     // native target is a configuration error before this point.
@@ -96,6 +100,13 @@ base::Result<RunOutcome, diag::Reported> execute(
         DiagCode::LinkError, exe_path);
     (void)index;
     return base::make_err(diag::Reported{});
+  }
+  if (active_profile.has_value() && capture.has_value()) {
+    base::Result<void, diag::Reported> converted =
+        write_bundle(*active_profile, *capture, ctx.bag);
+    if (converted.is_err()) {
+      return base::make_err(std::move(converted).unwrap_err());
+    }
   }
   const SpawnOutcome ending = std::move(executed).unwrap();
   // A program a signal ended has no exit status to hand on, and a run

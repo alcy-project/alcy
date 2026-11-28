@@ -120,6 +120,8 @@ enum class DiagCode : u8 {
   ProfilerUnavailable = 34,
   // Neither Node nor Bun is on PATH to start a wasm module.
   WasmInterpreterUnavailable = 35,
+  // A captured profile could not be read or converted.
+  ProfileConversionFailed = 36,
 };
 
 }  // namespace pipeline
