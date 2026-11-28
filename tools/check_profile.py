@@ -65,6 +65,15 @@ MAIN = """fn main() -> i32 {
 }
 """
 
+BUSY_MAIN = """fn main() -> i32 {
+  mut i := 0
+  while i < 100000000 {
+    i = i + 1
+  }
+  ret 0
+}
+"""
+
 
 def alcy_binary(build_subdir: str) -> Path:
     binary = project_root_dir / "out" / build_subdir / "alcy"
@@ -92,7 +101,7 @@ def check_bundle(directory: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-subdir", default="build")
-    parser.add_argument("--mode", choices=("fake", "real"), default="fake")
+    parser.add_argument("--mode", choices=("fake", "real", "wasm"), default="fake")
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
@@ -105,7 +114,9 @@ def main() -> int:
         package = root / "pkg"
         package.mkdir()
         (package / "alcy.toml").write_text(MANIFEST, encoding="utf-8")
-        (package / "main.al").write_text(MAIN, encoding="utf-8")
+        (package / "main.al").write_text(
+            BUSY_MAIN if args.mode == "real" else MAIN, encoding="utf-8"
+        )
         out = root / "out"
         env = os.environ.copy()
         fake_dir = root / "bin"
@@ -116,14 +127,12 @@ def main() -> int:
             perf.chmod(0o755)
             env["PATH"] = f"{fake_dir}{os.pathsep}{env.get('PATH', '')}"
         timing.mark("setup")
-        command = [
-            str(binary),
-            "run",
-            "--profiler=native",
-            "--profile-out",
-            str(out),
-            str(package),
-        ]
+        command = [str(binary), "run"]
+        if args.mode == "wasm":
+            command += ["--target=wasm32-unknown-emscripten", "--profiler=wasm"]
+        else:
+            command += ["--profiler=native"]
+        command += ["--profile-out", str(out), str(package)]
         result = subprocess.run(command, env=env, capture_output=True, text=True)
         if result.returncode != 0:
             print(result.stdout, file=sys.stdout)
@@ -133,9 +142,18 @@ def main() -> int:
         if args.mode == "fake":
             check_bundle(out)
         else:
-            for name in ("folded.txt", "profile.pb", "flamegraph.svg"):
-                if not (out / name).is_file():
+            names = ["folded.txt", "profile.pb", "flamegraph.svg"]
+            if args.mode == "wasm":
+                names.append("profile.cpuprofile")
+            for name in names:
+                path = out / name
+                if not path.is_file() or path.stat().st_size == 0:
                     raise SystemExit(f"profile bundle is missing {name}")
+            if not (out / "folded.txt").read_text(encoding="utf-8").strip():
+                if sys.platform.startswith("linux"):
+                    print("profile: skipped (perf produced no samples)")
+                    return 0
+                raise SystemExit("folded stacks are empty")
         timing.mark("bundle")
     print("profile: ok")
     return 0
