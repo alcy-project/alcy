@@ -99,8 +99,9 @@ Tracked here so decisions stay compatible with one another. Items marked
   `Hash` and `Eq` are sealed, so today's keys are the suite's `str`,
   `String`, and integers; a user-defined type needs an explicit
   `[spec] implement = ["Hash", "Eq"]` opt-in before it can be a key.
-  `m[key]` scans by `Eq` because a `Hash` bound on a spec implementation
-  trips ED002; `get` and `get_mut` hash.
+  `m[key]` scans by `Eq`: indexing goes through the suite's sealed
+  `Index` spec, whose `HashMap` implementation bounds only `Eq`;
+  `get` and `get_mut` hash.
 - A mutator that answers `bool` is discarded by a plain statement with a
   warning: `HashSet::insert`, `HashSet::remove` and `HashMap::insert`
   report what they did, and `a.insert(k)` alone throws the answer away.
