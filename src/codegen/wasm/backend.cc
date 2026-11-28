@@ -7,13 +7,14 @@
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/capability.h"
 #include "codegen/target.h"
 #include "codegen/wasm/emit.h"
 
 namespace codegen::wasm {
 
 bool Wasm::supports(codegen::OutputKind kind, const codegen::Target& target) {
-  return kind == codegen::OutputKind::Module && target.is_wasm();
+  return codegen::supports(ID, kind, target);
 }
 
 base::Result<std::vector<u8>, codegen::EmitError> Wasm::emit(

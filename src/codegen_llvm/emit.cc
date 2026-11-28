@@ -11,6 +11,7 @@
 
 #include "base/for_each.h"
 #include "codegen/backend.h"
+#include "codegen/capability.h"
 #include "codegen/target.h"
 #include "codegen_llvm/common.h"
 #include "codegen_llvm/emit_lto.h"
@@ -128,12 +129,7 @@ bool Llvm::supports(codegen::OutputKind kind, const codegen::Target& target) {
   // Whether the linked LLVM has the target's backend is answered when the
   // target machine is resolved; a target it does not know fails emission
   // with UnknownTarget, which is a better message than a silent false.
-  if (kind == codegen::OutputKind::Assembly) {
-    // A wasm module has no textual assembly form; leaving this true would
-    // let selection print a meaningless .s for a wasm target.
-    return !target.is_wasm();
-  }
-  return kind != codegen::OutputKind::Module;
+  return codegen::supports(ID, kind, target);
 }
 
 base::Result<std::vector<u8>, codegen::EmitError> Llvm::emit(

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/capability.h"
 #include "codegen/diag_code.h"
 #include "codegen/function_symbols.h"
 #include "codegen/object/elf64.h"
@@ -43,10 +44,7 @@ namespace codegen::x86_64 {
 
 bool X8664::supports(const codegen::OutputKind kind,
                      const codegen::Target& target) {
-  return (kind == codegen::OutputKind::Object ||
-          kind == codegen::OutputKind::Assembly) &&
-         target.triple.rfind("x86_64", 0) == 0 &&
-         target.triple.find("linux") != std::string::npos;
+  return codegen::supports(ID, kind, target);
 }
 
 base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/capability.h"
 #include "codegen/diag_code.h"
 #include "codegen/function_symbols.h"
 #include "codegen/object/elf64.h"
@@ -40,10 +41,7 @@ namespace codegen::riscv64 {
 
 bool Riscv64::supports(const codegen::OutputKind kind,
                        const codegen::Target& target) {
-  return (kind == codegen::OutputKind::Object ||
-          kind == codegen::OutputKind::Assembly) &&
-         target.triple.rfind("riscv64", 0) == 0 &&
-         target.triple.find("linux") != std::string::npos;
+  return codegen::supports(ID, kind, target);
 }
 
 // Widen out-of-range branches and jumps to an auipc/jalr pair. Inserting

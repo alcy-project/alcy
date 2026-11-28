@@ -3,11 +3,11 @@
 
 #include "pipeline/backend_emit.h"
 
-#include <optional>
 #include <utility>
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/capability.h"
 #include "codegen/target.h"
 #include "fpag/base/result.h"
 #include "pipeline/emit_mode.h"
@@ -29,46 +29,15 @@ namespace pipeline {
 bool backend_supports(codegen::Backend backend,
                       codegen::OutputKind kind,
                       const codegen::Target& target) {
-  // A build with no implementation leaves these unused; the only answer
-  // such a build has is false, below.
-  (void)kind;
-  (void)target;
-  switch (backend) {
-    case codegen::Backend::None: return false;
-    case codegen::Backend::Llvm:
-#if ALCY_BACKEND_LLVM
-      return codegen_llvm::Llvm::supports(kind, target);
-#else
-      return false;
-#endif
-    case codegen::Backend::DirectWasm:
-      return codegen::wasm::Wasm::supports(kind, target);
-    case codegen::Backend::DirectX86_64:
-      return codegen::x86_64::X8664::supports(kind, target);
-    case codegen::Backend::DirectRiscv64:
-      return codegen::riscv64::Riscv64::supports(kind, target);
-  }
-  return false;
+  // Availability and capability live in one table: an implementation this
+  // binary did not compile cannot answer, and neither can one whose rules
+  // refuse this target or output kind.
+  return codegen::is_available(backend, target) &&
+         codegen::supports(backend, kind, target);
 }
 
 bool backend_can_optimize(codegen::Backend backend) {
-  switch (backend) {
-    case codegen::Backend::None: return false;
-    case codegen::Backend::Llvm:
-#if ALCY_BACKEND_LLVM
-      return true;
-#else
-      return false;
-#endif
-    case codegen::Backend::DirectWasm:
-    case codegen::Backend::DirectX86_64:
-    case codegen::Backend::DirectRiscv64:
-      // The direct emitters have no middle end of their own; the
-      // pipeline's IR passes are the optimizer, and they run before
-      // any backend is chosen.
-      return true;
-  }
-  return false;
+  return codegen::can_optimize(backend);
 }
 
 bool backend_writes_final_module(codegen::Backend backend,
@@ -98,46 +67,7 @@ codegen::OutputKind output_kind_for(EmitMode mode,
 codegen::Backend select_backend(const codegen::Target& target,
                                 codegen::OutputKind kind,
                                 bool optimize) {
-  // A native x86_64 or riscv64 Linux debug build uses the matching
-  // direct backend: it writes the final object without LLVM.
-  // An optimized build keeps LLVM, which still carries the release
-  // pipeline.
-  constexpr codegen::Backend kNativeDirect[] = {codegen::Backend::DirectRiscv64,
-                                                codegen::Backend::DirectX86_64};
-  const auto direct = [&]() -> std::optional<codegen::Backend> {
-    if (optimize) {
-      return std::nullopt;
-    }
-    for (const codegen::Backend candidate : kNativeDirect) {
-      if (backend_supports(candidate, codegen::OutputKind::Object, target)) {
-        return candidate;
-      }
-    }
-    return std::nullopt;
-  };
-  const auto native = direct();
-  const codegen::Backend preferred =
-      native.has_value() ? *native : codegen::default_backend(target);
-  const auto usable = [&](codegen::Backend backend) {
-    if (!codegen::backend_available(backend)) {
-      return false;
-    }
-    if (!backend_supports(backend, kind, target)) {
-      return false;
-    }
-    return !optimize || backend_can_optimize(backend);
-  };
-  if (usable(preferred)) {
-    return preferred;
-  }
-  for (const codegen::Backend candidate :
-       {codegen::Backend::Llvm, codegen::Backend::DirectWasm,
-        codegen::Backend::DirectX86_64, codegen::Backend::DirectRiscv64}) {
-    if (candidate != preferred && usable(candidate)) {
-      return candidate;
-    }
-  }
-  return preferred;
+  return codegen::select_backend(target, kind, optimize);
 }
 
 base::Result<std::vector<std::vector<u8>>, codegen::EmitError>

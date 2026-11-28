@@ -5,6 +5,8 @@ source_set("codegen") {
   sources = [
     "backend.cc",
     "backend.h",
+    "capability.cc",
+    "capability.h",
     "diag_code.h",
     "function_symbols.cc",
     "function_symbols.h",
