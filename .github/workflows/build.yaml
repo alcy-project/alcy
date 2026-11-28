@@ -216,6 +216,11 @@ jobs:
 
       # A sample kept as an example still compiles, links, and prints, so
       # what it shows is the platform's answer to those three.
+      - name: Run Profiler Smoke
+        if: matrix.plat == 'macos'
+        shell: bash
+        run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_profile.py --mode=real --build-subdir=build
+
       - name: Run Samples
         shell: bash
         run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_cases.py --steps=program --cases-root=samples --build-subdir=build

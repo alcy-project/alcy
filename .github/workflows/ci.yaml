@@ -415,6 +415,10 @@ jobs:
             command: uv run ./tools/check_borrow_rules.py --build-subdir=build
             bun: false
             qemu: false
+          - name: Profile Checker
+            command: uv run ./tools/check_profile.py --mode=fake --build-subdir=build
+            bun: false
+            qemu: false
           - name: Wasm Acceptance
             command: uv run ./tools/check_cases.py --cases-root=e2e/wasm --steps=cli,program --mode=wasm --build-subdir=build
             bun: true
