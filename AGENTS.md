@@ -4,9 +4,9 @@
 
 - **Host:** Linux (`x86_64`, `arm64`), macOS (`aarch64`, `x86_64`),
   Windows (`x64`, `arm64`).
-- **Targets:** Native binaries (LLVM, or `direct-x86_64` for x86_64 Linux
-  debug and `direct-riscv64` for riscv64 Linux debug), WASI
-  (`--backend=direct-wasm`), `wasm32-unknown-emscripten`.
+- **Targets:** Native binaries (LLVM, or `--backend=direct` for x86_64 and
+  riscv64 Linux debug), WASI (`--backend=direct` with
+  `--target=wasm32-unknown-emscripten`).
   Freestanding builds need no `libc` (see `README.md`, "What Alcy is", and
   `docs/spec/ffi.md`).
 

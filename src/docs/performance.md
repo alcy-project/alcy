@@ -698,7 +698,7 @@ subcommand it ran.
 ```text
 perf.py corpus --shape print --modules 1200
 perf.py instructions out/perf/print1200 out/opt/alcy \\
-    --subcommand "build --no-cache --backend direct-x86_64"
+    --subcommand "build --no-cache --backend direct"
 ```
 
 `tools/check_perf.py` is the gate over these numbers: it builds the

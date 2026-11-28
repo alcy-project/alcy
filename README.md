@@ -43,15 +43,14 @@ compiles today may need an edit tomorrow.
 
 ## What Alcy is
 
-Alcy compiles to stand-alone binaries or to WebAssembly. On native
-x86_64 Linux a debug build uses Alcy's own x86_64 emitter
-(`--backend=direct-x86_64`), which writes the object without LLVM;
-an optimized build uses the LLVM backend. WebAssembly uses
-`--backend=direct-wasm`, Alcy's own WASI emitter, with no LLVM and no
-linker behind it. See [Backends and output formats](docs/tools/backends.md)
-for the output each backend writes and how the choice changes it.
-There is no interpreter and no runtime to ship: a
-compiled program runs on its own.
+Alcy compiles to stand-alone binaries or to WebAssembly. On native x86_64 Linux
+a debug build uses Alcy's own emitter (`--backend=direct`), which writes the
+object without LLVM; an optimized build uses LLVM. WebAssembly uses the same
+direct backend with `--target=wasm32-unknown-emscripten`, Alcy's own WASI
+emitter, with no LLVM and no linker behind it. See
+[Backends and output formats](docs/tools/backends.md) for the output each
+backend writes and how the choice changes it. There is no interpreter and no
+runtime to ship: a compiled program runs on its own.
 
 `alcy` is a single command for the whole development loop: it compiles
 packages and single files, checks and tests them, formats and lints

@@ -79,10 +79,11 @@ uv run ./tools/site.py serve          # http://127.0.0.1:8000/
 ```
 
 `build` reuses the compiler module it finds under
-`out/playground/alcy_playground.js` unless `--with-compiler` builds one
-first; `--compiler-dir` points it at artifacts somewhere else.
-`--with-compiler` defaults to the `playground` target and passes
-`alcy_backends=[]` to GN; both are overridable.
+`out/playground/alcy_playground.js` unless `--with-compiler` builds one first;
+`--compiler-dir` points it at artifacts somewhere else. `--with-compiler`
+defaults to the `playground` target and passes
+`alcy_backends=["direct"] alcy_direct_targets=["wasm32"]` to GN; both are
+overridable.
 
 The assembled site is:
 
@@ -136,10 +137,9 @@ The workflow builds the compiler module, assembles the site, and deploys
 ## Compiler artifacts
 
 The site consumes exactly two files from the compiler build:
-`alcy_playground.js` and its `alcy_playground.wasm` sidecar, which the
-wasm release archive also carries under those names. The Pages workflow
-builds them with
-`tools/build.py --target=playground --target-os=emscripten
---gn-arg='alcy_backends=[]'`, runs `tools/check_playground.py` over the
-result, and only then assembles the site, so a broken module fails in CI
-rather than in the browser.
+`alcy_playground.js` and its `alcy_playground.wasm` sidecar, which the wasm
+release archive also carries under those names. The Pages workflow builds them
+with
+`tools/build.py --target=playground --target-os=emscripten --gn-arg='alcy_backends=["direct"] alcy_direct_targets=["wasm32"]'`,
+runs `tools/check_playground.py` over the result, and only then assembles the
+site, so a broken module fails in CI rather than in the browser.

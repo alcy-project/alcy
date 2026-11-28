@@ -1,62 +1,89 @@
 # Backends and output formats
 
-The compiler carries several backends. Which one writes a build is a
+The compiler carries two backend families. Which one writes a build is a
 property of the target and the profile, not of the source file, and the
 answer changes what an artifact looks like. This page collects the rules
 and the differences a script or a test has to account for.
 
 ## Choosing a backend
 
+`--backend` names a family: `llvm` or `direct`. `--target` names the
+machine, including its architecture and OS. The direct family has one
+emitter per architecture and picks it from the target.
+
 | Target and profile | Backend |
 | --- | --- |
-| Native x86_64 Linux, unoptimized (the default debug build) | `direct-x86_64` |
-| Native riscv64 Linux, unoptimized (the default debug build) | `direct-riscv64` |
+| Native x86_64 Linux, unoptimized (the default debug build) | `direct` |
+| Native riscv64 Linux, unoptimized (the default debug build) | `direct` |
+| A wasm target | `direct` |
 | Any other native target, and optimized builds | `llvm` |
-| A wasm target | `direct-wasm` |
 
-`--backend` overrides this table; the build fails with a diagnostic if
-the named backend is not part of this compiler or cannot write the
-requested artifact. `--emit=ir` and `--emit=ir-bc` need no backend at all
-and ignore `--backend`.
+`--backend` overrides this table; a request whose backend cannot write
+the target and output kind fails with a diagnostic that lists the
+backends this binary can use instead. When neither flag is named, the
+compiler tries usable backends in the order above. An explicit
+`--backend` is never silently replaced.
+
+`--emit=ir` and `--emit=ir-bc` need no backend at all and ignore the
+flag. The direct emitters write ELF64 objects, so they answer only for
+Linux targets; Windows, macOS and other architectures use LLVM. The
+direct wasm emitter writes the final module instead.
 
 ## What each backend writes
 
-| Output kind | `llvm` | `direct-x86_64` | `direct-riscv64` | `direct-wasm` |
-| --- | --- | --- | --- | --- |
-| `executable` | object, then the system linker | object, then the system linker | object, then the system linker (freestanding) | final WASI module |
-| `object` | relocatable object | relocatable ELF64 object | relocatable ELF64 object | - |
-| `asm` | textual assembly | textual assembly, AT&T or Intel | textual RISC-V assembly | rejected, see below |
-| `llvm-ir`, `llvm-bc` | textual IR / bitcode | - | - | - |
-| `ir`, `ir-bc` | Alcy IR, written by the pipeline | Alcy IR, written by the pipeline | Alcy IR, written by the pipeline | Alcy IR, written by the pipeline |
+| Output kind | `llvm` | `direct` |
+| --- | --- | --- |
+| `executable` | object, then the system linker | object, then the system linker on native Linux; final WASI module on a wasm target |
+| `object` | relocatable object | relocatable ELF64 object on native Linux; - on wasm |
+| `asm` | textual assembly | textual assembly on native Linux; rejected on wasm, see below |
+| `llvm-ir`, `llvm-bc` | textual IR / bitcode | - |
+| `ir`, `ir-bc` | Alcy IR, written by the pipeline | Alcy IR, written by the pipeline |
 
 `--emit=asm` writes one assembly source per target, with a `.s`
 suffix. It replaces an unnamed output's suffix like the other modes; it
 stops before linking. `-j` does not split an assembly output, the same
 as `--emit=llvm-ir`.
 
-The direct x86_64 backend writes AT&T syntax by default; `--asm-syntax=intel`
-selects Intel syntax. RISC-V has one assembly spelling, and LLVM prints its
-own assembly; both ignore the flag.
+The direct x86_64 emitter writes AT&T syntax by default;
+`--asm-syntax=intel` selects Intel syntax. RISC-V has one assembly
+spelling, and LLVM prints its own assembly; both ignore the flag.
+
+## Which implementations a binary carries
+
+GN selects implementations at backend-architecture granularity:
+
+```gn
+alcy_backends = [ "all" ]         # all, llvm, direct, or a subset
+alcy_llvm_targets = [ "all" ]     # x86_64, riscv64, wasm32, aarch64
+alcy_direct_targets = [ "all" ]   # x86_64, riscv64, wasm32
+```
+
+`all` expands to every implementation the source tree has, so a full
+compiler carries them all. The playground sets `alcy_backends` to
+`["direct"]` and `alcy_direct_targets` to `["wasm32"]`, which leaves no
+LLVM in the wasm binary. A backend's availability is a build-time fact;
+its capability for a target and output kind is a separate question, so
+a refusal can say whether to use another backend or rebuild with one.
 
 ## Consequences of the choice
 
 - **Debug and release can produce different text.** A native unoptimized
-  build selects `direct-x86_64` or `direct-riscv64`, while an optimized build
-  selects LLVM.
-  These write different assembly and different object bytes for the
-  same source, just as different optimization levels do. Pin `--backend`
-  when the text or bytes have to stay comparable across builds; a test
-  that compares generated assembly must name its backend. The riscv64
-  printer emits fixed-width instructions with `.option norvc`, so its
-  `.s` assembles to the same instructions as its object.
-- **Assembly is equivalent, not identical.** The direct x86_64 backend's `.s`
-  assembles to the same program as its object, but not to the same bytes.
-  LLVM's own printer includes directives such as `.file` and
+  build selects the direct emitter, while an optimized build selects
+  LLVM. These write different assembly and different object bytes for
+  the same source, just as different optimization levels do. Pin
+  `--backend` when the text or bytes have to stay comparable across
+  builds; a test that compares generated assembly must name its
+  backend. The riscv64 printer emits fixed-width instructions with
+  `.option norvc`, so its `.s` assembles to the same instructions as its
+  object.
+- **Assembly is equivalent, not identical.** The direct x86_64 emitter's
+  `.s` assembles to the same program as its object, but not to the same
+  bytes. LLVM's own printer includes directives such as `.file` and
   `.prefalign`; those need LLVM's integrated assembler, which `clang -c`
   provides. The direct backend's output targets GNU `as`.
-- **The riscv64 backend links freestanding executables through the system
-  linker.** Its program cases are linked without a C runtime and run under
-  qemu-user with `--mode=qemu` in the case harness.
+- **The riscv64 emitter links freestanding executables through the system
+  linker.** Its program cases are linked without a C runtime and run
+  under qemu-user with `--mode=qemu` in the case harness.
 - **wasm has no assembly form.** `--emit=asm` with a wasm target is
   refused with a diagnostic. Use `--emit=executable` for a WASI module.
 
