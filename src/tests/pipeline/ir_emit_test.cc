@@ -28,6 +28,7 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
+#include "pipeline/profiler.h"
 #include "pipeline/std_select.h"
 #include "source/source.h"
 
@@ -253,7 +254,9 @@ TEST_CASE("The ir mode answers a release build the same artifact") {
   const base::Result<std::string, diag::Reported> built =
       build_single_file(ctx, dir.join("main.al"), "",
                         BuildPlan{.profile = BuildProfile{.optimize = true},
-                                  .link = LinkOptions{}},
+                                  .link = LinkOptions{},
+                                  .profiler = pipeline::ProfilerKind::Off,
+                                  .profile_out = std::nullopt},
                         EmitMode::Ir, full_std_selection());
   // The unoptimized IR form is the cacheable artifact and does not
   // follow the profile, so a release build is answered, not refused.
@@ -263,7 +266,9 @@ TEST_CASE("The ir mode answers a release build the same artifact") {
   const base::Result<std::string, diag::Reported> binary =
       build_single_file(binary_ctx, dir.join("main.al"), "",
                         BuildPlan{.profile = BuildProfile{.optimize = true},
-                                  .link = LinkOptions{}},
+                                  .link = LinkOptions{},
+                                  .profiler = pipeline::ProfilerKind::Off,
+                                  .profile_out = std::nullopt},
                         EmitMode::IrBinary, full_std_selection());
   CHECK(binary.is_ok());
 }

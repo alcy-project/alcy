@@ -1,6 +1,7 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -22,6 +23,7 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
+#include "pipeline/profiler.h"
 #include "pipeline/spawn.h"
 #include "pipeline/std_select.h"
 #include "pipeline/std_stage.h"
@@ -156,7 +158,9 @@ TEST_CASE("Pipeline release build produces a working executable") {
   auto res = pipeline::build_single_file(
       ctx, dir.join("main.al"), exe_path,
       BuildPlan{.profile = BuildProfile{.optimize = true},
-                .link = LinkOptions{}},
+                .link = LinkOptions{},
+                .profiler = pipeline::ProfilerKind::Off,
+                .profile_out = std::nullopt},
       pipeline::EmitMode::Executable, pipeline::full_std_selection());
   CHECK(res.is_ok());
   if (res.is_err()) {
@@ -203,7 +207,9 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
     base::Result<std::string, diag::Reported> built = build_single_file(
         ctx, dir.join("main.al"), target,
         BuildPlan{.profile = BuildProfile{.optimize = optimize},
-                  .link = LinkOptions{}},
+                  .link = LinkOptions{},
+                  .profiler = pipeline::ProfilerKind::Off,
+                  .profile_out = std::nullopt},
         pipeline::EmitMode::LlvmIr, pipeline::full_std_selection());
     CHECK(built.is_ok());
   }

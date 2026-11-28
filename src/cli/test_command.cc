@@ -32,6 +32,7 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
+#include "pipeline/profiler.h"
 #include "pipeline/test.h"
 #include "pkg/manifest.h"
 #include "pkg/profile.h"
@@ -156,7 +157,10 @@ i32 run_test(const CliConfig& config,
     }
     const pipeline::BuildProfile selected = std::move(profile).unwrap();
     resolve_backend_options(config, ctx, selected);
-    const pipeline::BuildPlan plan{.profile = selected, .link = link};
+    const pipeline::BuildPlan plan{.profile = selected,
+                                   .link = link,
+                                   .profiler = pipeline::ProfilerKind::Off,
+                                   .profile_out = std::nullopt};
 
     base::Result<pipeline::TestPackage, diag::Reported> package =
         pipeline::resolve_test_package(ctx, member.root, member.manifest,

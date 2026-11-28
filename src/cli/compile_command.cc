@@ -3,6 +3,7 @@
 
 #include "cli/compile_command.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -23,6 +24,7 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
+#include "pipeline/profiler.h"
 #include "pipeline/std_select.h"
 #include "pkg/manifest.h"
 #include "pkg/profile.h"
@@ -121,7 +123,10 @@ ResultCode run_compile(const CliConfig& config,
   }
   const pipeline::BuildProfile profile = std::move(resolved).unwrap();
   resolve_backend_options(config, ctx, profile);
-  const pipeline::BuildPlan plan{.profile = profile, .link = link};
+  const pipeline::BuildPlan plan{.profile = profile,
+                                 .link = link,
+                                 .profiler = pipeline::ProfilerKind::Off,
+                                 .profile_out = std::nullopt};
   // Validation guarantees one of these: an input, or the pipe with a
   // named output.
   if (config.stdin_source) {

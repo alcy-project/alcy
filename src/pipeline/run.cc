@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "diag/bag.h"
+#include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/io/temp_dir.h"
@@ -25,6 +26,7 @@
 #include "pipeline/diag_code.h"
 #include "pipeline/emit_mode.h"
 #include "pipeline/pipeline_context.h"
+#include "pipeline/profiler.h"
 #include "pipeline/spawn.h"
 #include "source/source.h"
 
@@ -35,6 +37,7 @@ namespace {
 // Executes a linked program with inherited stdio, forwarding args to it.
 base::Result<RunOutcome, diag::Reported> execute(
     PipelineContext& ctx,
+    const BuildPlan& plan,
     const std::string& exe_path,
     std::string_view target,
     std::span<const std::string_view> args,
@@ -43,8 +46,35 @@ base::Result<RunOutcome, diag::Reported> execute(
     AnnounceBuilt announce_built,
     u64 build_ns) {
   std::vector<std::string> argv;
-  argv.reserve(args.size() + 1);
-  argv.emplace_back(exe_path);
+  argv.reserve(args.size() + 3);
+  if (plan.profiler == ProfilerKind::Off) {
+    argv.emplace_back(exe_path);
+  } else if (plan.profiler == ProfilerKind::Native) {
+    if (!plan.profile_out.has_value()) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineProfileDirectoryFailed>(
+          DiagCode::ProfileDirectoryFailed, diag::Span{}, ".");
+      (void)index;
+      return base::make_err(diag::Reported{});
+    }
+    base::Result<ProfileCommand, diag::Reported> capture =
+        native_command(ExecutionProfile{.kind = plan.profiler,
+                                        .out_dir = *plan.profile_out,
+                                        .target_name = std::string(target),
+                                        .exe_path = exe_path,
+                                        .args = args},
+                       ctx.bag);
+    if (capture.is_err()) {
+      return base::make_err(std::move(capture).unwrap_err());
+    }
+    argv = std::move(capture).unwrap().argv;
+  } else {
+    // wasm capture is added with the wasm run path; asking for it on a
+    // native target is a configuration error before this point.
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineProfilerUnavailable>(
+        DiagCode::ProfilerUnavailable, diag::Span{});
+    (void)index;
+    return base::make_err(diag::Reported{});
+  }
   for (std::string_view arg : args) {
     argv.emplace_back(arg);
   }
@@ -79,7 +109,7 @@ base::Result<RunOutcome, diag::Reported> run_package(
     const path::Path& root,
     source::FileId manifest_file,
     std::string_view manifest_name,
-    BuildPlan plan,
+    const BuildPlan& plan,
     std::span<const std::string_view> args,
     AnnounceExec announce,
     const void* announce_ctx,
@@ -133,7 +163,7 @@ base::Result<RunOutcome, diag::Reported> run_package(
       static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count());
-  return execute(ctx, exe_path, bin.name, args, announce, announce_ctx,
+  return execute(ctx, plan, exe_path, bin.name, args, announce, announce_ctx,
                  announce_built, build_ns);
 }
 

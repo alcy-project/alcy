@@ -3,8 +3,12 @@
 
 #pragma once
 
+#include <optional>
+
+#include "path/path.h"
 #include "pipeline/link_options.h"
 #include "pipeline/profile.h"
+#include "pipeline/profiler.h"
 
 namespace pipeline {
 
@@ -15,6 +19,10 @@ namespace pipeline {
 struct BuildPlan {
   BuildProfile profile;
   LinkOptions link;
+  // Execution profile capture requested for a run. `off` leaves the
+  // started program unwrapped; `out_dir` is empty only in that case.
+  ProfilerKind profiler = ProfilerKind::Off;
+  std::optional<path::Path> profile_out;
 };
 
 }  // namespace pipeline

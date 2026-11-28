@@ -114,6 +114,10 @@ enum class DiagCode : u8 {
   // hold two of that name and resolution would point at the generated
   // module rather than the reader's.
   TestDriverReserved = 32,
+  // The profile bundle's directory could not be created.
+  ProfileDirectoryFailed = 33,
+  // No execution profiler is available for this host.
+  ProfilerUnavailable = 34,
 };
 
 }  // namespace pipeline

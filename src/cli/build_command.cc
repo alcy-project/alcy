@@ -28,6 +28,7 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
+#include "pipeline/profiler.h"
 #include "pipeline/std_select.h"
 #include "pkg/manifest.h"
 #include "pkg/profile.h"
@@ -71,7 +72,10 @@ ResultCode run_build(const CliConfig& config,
     }
     const pipeline::BuildProfile profile = std::move(resolved).unwrap();
     resolve_backend_options(config, ctx, profile);
-    const pipeline::BuildPlan plan{.profile = profile, .link = link};
+    const pipeline::BuildPlan plan{.profile = profile,
+                                   .link = link,
+                                   .profiler = pipeline::ProfilerKind::Off,
+                                   .profile_out = std::nullopt};
     base::Result<std::string, diag::Reported> res = pipeline::build_single_file(
         ctx, config.file, config.output, plan, config.emit, selection);
     envelope.trace = trace.take_events();
@@ -122,7 +126,10 @@ ResultCode run_build(const CliConfig& config,
   }
   const pipeline::BuildProfile selected = std::move(profile).unwrap();
   resolve_backend_options(config, ctx, selected);
-  const pipeline::BuildPlan plan{.profile = selected, .link = link};
+  const pipeline::BuildPlan plan{.profile = selected,
+                                 .link = link,
+                                 .profiler = pipeline::ProfilerKind::Off,
+                                 .profile_out = std::nullopt};
   // A suite directory builds every member; a package directory builds
   // itself.
   const std::optional<std::string_view> manifest_bytes =

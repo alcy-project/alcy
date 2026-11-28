@@ -49,7 +49,7 @@ base::Result<RunOutcome, diag::Reported> run_package(
     const path::Path& root,
     source::FileId manifest_file,
     std::string_view manifest_name,
-    BuildPlan plan,
+    const BuildPlan& plan,
     std::span<const std::string_view> args,
     AnnounceExec announce = nullptr,
     const void* announce_ctx = nullptr,

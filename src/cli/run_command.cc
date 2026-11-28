@@ -3,6 +3,7 @@
 
 #include "cli/run_command.h"
 
+#include <chrono>
 #include <optional>
 #include <span>
 #include <string>
@@ -18,12 +19,14 @@
 #include "cli/trace.h"
 #include "diag/bag.h"
 #include "diag/render.h"
+#include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/io/io_util.h"
 #include "fpag/term/color_style.h"
 #include "fpag/term/console.h"
 #include "i18n/messages.h"
+#include "path/path.h"
 #include "pipeline/artifact.h"
 #include "pipeline/build_plan.h"
 #include "pipeline/diag_code.h"
@@ -39,6 +42,12 @@
 namespace cli {
 
 namespace {
+
+std::string profile_timestamp() {
+  const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+      std::chrono::system_clock::now().time_since_epoch());
+  return std::to_string(now.count());
+}
 
 // The announcement is written to standard error, so it is styled by
 // what standard error can do rather than by what standard output can:
@@ -169,8 +178,32 @@ i32 run_run(const CliConfig& config,
     }
     const pipeline::BuildProfile selected = std::move(profile).unwrap();
     resolve_backend_options(config, ctx, selected);
+    std::optional<path::Path> profile_out;
+    if (config.profiler != pipeline::ProfilerKind::Off) {
+      if (!config.profile_out.empty()) {
+        base::Result<path::Path, path::PathError> parsed =
+            path::Path::from_native(config.profile_out);
+        if (parsed.is_err()) {
+          const u32 index =
+              ctx.bag.emit<i18n::Key::PipelineProfileDirectoryFailed>(
+                  pipeline::DiagCode::ProfileDirectoryFailed, diag::Span{},
+                  config.profile_out);
+          (void)index;
+          return failed;
+        }
+        profile_out = std::move(parsed).unwrap();
+      } else {
+        profile_out =
+            found.root.join(path::DEFAULT_OUT_DIR)
+                .join("profiles")
+                .join(found.manifest_name + "-" + profile_timestamp());
+      }
+    }
     const Announcement announcement{announce_options, err, ctx, prefixes[i]};
-    const pipeline::BuildPlan plan{.profile = selected, .link = link};
+    const pipeline::BuildPlan plan{.profile = selected,
+                                   .link = link,
+                                   .profiler = config.profiler,
+                                   .profile_out = profile_out};
     base::Result<pipeline::RunOutcome, diag::Reported> result =
         pipeline::run_package(
             ctx, found.root, found.manifest, found.manifest_name, plan, args,
