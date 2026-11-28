@@ -34,9 +34,6 @@ namespace pipeline {
 
 namespace {
 
-// The raw profile record is only readable by the process that spawned it.
-constexpr mode_t PROFILE_RECORD_MODE = 0600;
-
 #if BUILD_FLAG(IS_OS_WIN)
 
 // Minimal Windows quoting: wrap arguments containing whitespace or
@@ -185,6 +182,8 @@ base::Result<SpawnOutcome, SpawnError> run_command_profiled(
   (void)output_path;
   return base::make_err(SpawnError::SpawnFailed);
 #else
+  // The raw profile record is only readable by the process that spawned it.
+  constexpr mode_t PROFILE_RECORD_MODE = 0600;
   const i32 fd = ::open(output_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC,
                         PROFILE_RECORD_MODE);
   if (fd < 0) {
