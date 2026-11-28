@@ -221,6 +221,26 @@ jobs:
         shell: bash
         run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_profile.py --mode=real --build-subdir=build
 
+      - name: Run Memory Profiler Smoke
+        if: matrix.plat == 'macos'
+        shell: bash
+        run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_profile.py --mode=memory --build-subdir=build
+
+      - name: Run Sampled Memory Profiler Smoke
+        if: matrix.plat == 'macos'
+        shell: bash
+        run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_profile.py --mode=sampling --build-subdir=build
+
+      - name: Run Combined Profiler Smoke
+        if: matrix.plat == 'macos'
+        shell: bash
+        run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_profile.py --mode=combined --build-subdir=build
+
+      - name: Run Test Profiler Smoke
+        if: matrix.plat == 'macos'
+        shell: bash
+        run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_profile.py --mode=test --build-subdir=build
+
       - name: Run Samples
         shell: bash
         run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_cases.py --steps=program --cases-root=samples --build-subdir=build

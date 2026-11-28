@@ -423,8 +423,40 @@ jobs:
             command: uv run ./tools/check_profile.py --mode=wasm --build-subdir=build
             bun: true
             qemu: false
+          - name: Memory Profiler Refusal
+            command: uv run ./tools/check_profile.py --mode=unavailable --build-subdir=build
+            bun: false
+            qemu: false
+          - name: Windows Memory Profiler Refusal
+            command: uv run ./tools/check_profile.py --mode=unavailable-windows --build-subdir=build
+            bun: false
+            qemu: false
+          - name: Debug Backend Memory Profiler Refusal
+            command: uv run ./tools/check_profile.py --mode=unavailable-debug --build-subdir=build
+            bun: false
+            qemu: false
+          - name: JSON Test Memory Profiler Refusal
+            command: uv run ./tools/check_profile.py --mode=unavailable-json --build-subdir=build
+            bun: false
+            qemu: false
           - name: Perf Profile Smoke
             command: uv run ./tools/check_profile.py --mode=real --build-subdir=build
+            bun: false
+            qemu: false
+          - name: Memory Profile Smoke
+            command: uv run ./tools/check_profile.py --mode=memory --build-subdir=build
+            bun: false
+            qemu: false
+          - name: Sampled Memory Profile
+            command: uv run ./tools/check_profile.py --mode=sampling --build-subdir=build
+            bun: false
+            qemu: false
+          - name: Combined CPU And Memory Profile
+            command: uv run ./tools/check_profile.py --mode=combined --build-subdir=build
+            bun: false
+            qemu: false
+          - name: Test Profile Smoke
+            command: uv run ./tools/check_profile.py --mode=test --build-subdir=build
             bun: false
             qemu: false
           - name: Wasm Acceptance
