@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -111,7 +112,18 @@ void layout(const FlameNode& node,
 
 }  // namespace
 
-std::vector<u8> write_pprof(const FoldedStacks& stacks) {
+namespace {
+
+struct PprofSample {
+  std::string_view frames;
+  std::vector<u64> values;
+};
+
+std::vector<u8> encode_pprof(std::span<const PprofSample> samples,
+                             std::string_view first_type,
+                             std::string_view first_unit,
+                             std::string_view second_type,
+                             std::string_view second_unit) {
   std::vector<std::string> strings{""};
   std::map<std::string, u64, std::less<>> string_ids;
   const auto intern = [&](std::string_view text) -> u64 {
@@ -150,18 +162,25 @@ std::vector<u8> write_pprof(const FoldedStacks& stacks) {
   };
 
   Message root;
-  root.field_message(1, value_type("samples", "count"));
-  for (const FoldedStack& stack : stacks) {
-    Message sample;
-    const std::vector<std::string_view> frames = split_frames(stack.frames);
+  root.field_message(1, value_type(first_type, first_unit));
+  if (!second_type.empty()) {
+    root.field_message(1, value_type(second_type, second_unit));
+    // pprof's default view of an allocation profile is the byte total.
+    root.field_varint(14, 1);
+  }
+  for (const PprofSample& sample : samples) {
+    Message encoded;
+    const std::vector<std::string_view> frames = split_frames(sample.frames);
     // pprof lists sample locations from the leaf back to the root.
     const std::vector<std::string_view> reversed(frames.rbegin(),
                                                  frames.rend());
     for (const std::string_view frame : reversed) {
-      sample.field_varint(1, intern_frame(frame));
+      encoded.field_varint(1, intern_frame(frame));
     }
-    sample.field_varint(2, stack.count);
-    root.field_message(2, sample.bytes);
+    for (const u64 value : sample.values) {
+      encoded.field_varint(2, value);
+    }
+    root.field_message(2, encoded.bytes);
   }
   Message mapping;
   mapping.field_varint(1, 1);
@@ -191,6 +210,45 @@ std::vector<u8> write_pprof(const FoldedStacks& stacks) {
     root.field_bytes(6, text);
   }
   return root.bytes;
+}
+
+}  // namespace
+
+std::vector<u8> write_pprof(const FoldedStacks& stacks) {
+  std::vector<PprofSample> samples;
+  samples.reserve(stacks.size());
+  for (const FoldedStack& stack : stacks) {
+    samples.push_back({stack.frames, {stack.count}});
+  }
+  return encode_pprof(samples, "samples", "count", {}, {});
+}
+
+FoldedStacks to_folded(const AllocationProfile& profile) {
+  FoldedStacks folded;
+  folded.reserve(profile.size());
+  for (const AllocationSite& site : profile) {
+    folded.push_back({site.frames, site.bytes});
+  }
+  return folded;
+}
+
+std::vector<u8> write_pprof(const AllocationProfile& profile) {
+  std::vector<PprofSample> samples;
+  samples.reserve(profile.size());
+  for (const AllocationSite& site : profile) {
+    samples.push_back({site.frames, {site.objects, site.bytes}});
+  }
+  return encode_pprof(samples, "alloc_objects", "count", "alloc_space",
+                      "bytes");
+}
+
+std::string to_text(const AllocationProfile& profile) {
+  return to_text(to_folded(profile));
+}
+
+std::string write_flamegraph(const AllocationProfile& profile,
+                             std::string_view title) {
+  return write_flamegraph(to_folded(profile), title);
 }
 
 std::string write_flamegraph(const FoldedStacks& stacks,

@@ -40,4 +40,19 @@ TEST_CASE("flamegraph writer emits one rectangle per frame") {
   CHECK(write_flamegraph(stacks, "profile") == svg);
 }
 
+TEST_CASE("allocation profiles carry objects and bytes in pprof") {
+  AllocationProfile profile{{"main;alloc", 1024, 2}};
+  const std::vector<u8> bytes = write_pprof(profile);
+  const std::string text(reinterpret_cast<const char*>(bytes.data()),
+                         bytes.size());
+  CHECK(text.find("alloc_objects") != std::string::npos);
+  CHECK(text.find("alloc_space") != std::string::npos);
+  CHECK(to_text(profile) == "main;alloc 1024\n");
+  CHECK(write_flamegraph(profile, "memory").find("(1024)") !=
+        std::string::npos);
+  // 1024 as a pprof varint, so the byte total is checked in the encoded
+  // output rather than by calling the writer a second time.
+  CHECK(text.find(std::string("\x80\x08", 2)) != std::string::npos);
+}
+
 }  // namespace profile
