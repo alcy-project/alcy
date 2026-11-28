@@ -166,11 +166,19 @@ FoldedStacks from_cpuprofile(std::string_view json) {
 FoldedStacks from_xctrace_xml(std::string_view xml) {
   FoldedStacks out;
   std::vector<std::string> frames;
+  bool in_frame = false;
+  std::string frame_text;
   usize cursor = 0;
   while (cursor < xml.size()) {
     const usize tag = xml.find('<', cursor);
     if (tag == std::string_view::npos) {
       break;
+    }
+    if (in_frame) {
+      const std::string_view text = trim(xml.substr(cursor, tag - cursor));
+      if (!text.empty()) {
+        frame_text.append(text);
+      }
     }
     const usize close = xml.find('>', tag);
     if (close == std::string_view::npos) {
@@ -184,10 +192,22 @@ FoldedStacks from_xctrace_xml(std::string_view xml) {
         const usize end = element.find('"', start);
         if (end != std::string_view::npos) {
           frames.emplace_back(element.substr(start, end - start));
+          in_frame = false;
+          frame_text.clear();
         }
+      } else if (element.find("/>") == std::string_view::npos) {
+        in_frame = true;
+        frame_text.clear();
       }
+    } else if (element.starts_with("</frame")) {
+      if (in_frame && !trim(frame_text).empty()) {
+        frames.emplace_back(trim(frame_text));
+      }
+      in_frame = false;
+      frame_text.clear();
     } else if (element.starts_with("</stack") ||
-               element.starts_with("</sample")) {
+               element.starts_with("</sample") ||
+               element.starts_with("</trace")) {
       std::reverse(frames.begin(), frames.end());
       push_sample(out, frames);
     }

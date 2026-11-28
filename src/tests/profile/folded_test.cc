@@ -34,6 +34,14 @@ TEST_CASE("a cpuprofile's samples are counted by their leaf stacks") {
   CHECK(text == "(root);main 1\n(root);main;work 2\n");
 }
 
+TEST_CASE("xctrace frames may carry their name as text") {
+  constexpr std::string_view xml =
+      "<trace><sample><frame>main</frame><frame>work</frame></sample>"
+      "</trace>";
+  const std::string text = to_text(from_xctrace_xml(xml));
+  CHECK(text == "main;work 1\n");
+}
+
 TEST_CASE("xctrace frames become folded stacks") {
   constexpr std::string_view xml =
       "<trace><stack><frame name=\"main\"/><frame name=\"work\"/>"
