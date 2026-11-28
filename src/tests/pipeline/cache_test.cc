@@ -303,6 +303,56 @@ TEST_CASE("A no-cache build consults nothing and stores nothing") {
   CHECK(second.outcome == CacheOutcome::Off);
 }
 
+TEST_CASE("Object cache entries round-trip and reject damage") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_object_cache_test_");
+  const base::Digest128 key = base::hash128("object");
+  const std::vector<std::vector<u8>> parts = {{1, 2, 3}, {4, 5}};
+  ObjectCacheEntry entry{
+      .dir = std::string(dir.path()), .path = dir.join("entry"), .key = key};
+  const std::vector<u8> blob = object_cache_serialize(key, parts);
+  CHECK(dir.write_file(
+      "entry", std::string_view(reinterpret_cast<const char*>(blob.data()),
+                                blob.size())));
+  const auto loaded = object_cache_load(entry);
+  CHECK(loaded.has_value());
+  if (loaded.has_value()) {
+    CHECK(loaded.value() == parts);
+  }
+
+  entry.key = base::hash128("other");
+  CHECK(!object_cache_load(entry).has_value());
+  entry.key = key;
+  CHECK(dir.write_file("entry", "too short"));
+  CHECK(!object_cache_load(entry).has_value());
+  std::string bad(reinterpret_cast<const char*>(blob.data()), blob.size());
+  bad[0] = 'X';
+  CHECK(dir.write_file("entry", bad));
+  CHECK(!object_cache_load(entry).has_value());
+}
+
+TEST_CASE("The object key carries the backend and profiling axes") {
+  ObjectCacheInputs inputs{.lowered = base::hash128("lowered"),
+                           .backend = "llvm"};
+  const base::Digest128 plain = object_cache_key(inputs);
+  inputs.frame_pointers = true;
+  CHECK(object_cache_key(inputs) != plain);
+  inputs.memory_profiler = true;
+  const base::Digest128 instrumented = object_cache_key(inputs);
+  CHECK(instrumented !=
+        object_cache_key(ObjectCacheInputs{.lowered = base::hash128("lowered"),
+                                           .frame_pointers = true,
+                                           .backend = "llvm"}));
+  inputs.memory_sample_rate = 4;
+  CHECK(object_cache_key(inputs) != instrumented);
+  inputs.memory_profiler = false;
+  const base::Digest128 unsampled = object_cache_key(inputs);
+  inputs.memory_sample_rate = 1;
+  CHECK(object_cache_key(inputs) == unsampled);
+  inputs.backend = "direct";
+  CHECK(object_cache_key(inputs) != unsampled);
+  CHECK(cache_entry_path("dir", plain).find(plain.hex()) != std::string::npos);
+}
+
 }  // namespace
 
 }  // namespace pipeline

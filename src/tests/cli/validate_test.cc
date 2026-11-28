@@ -7,6 +7,7 @@
 
 #include "cli/cli_config.h"
 #include "doctest/doctest.h"
+#include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "i18n/language.h"
 #include "pipeline/profiler.h"
@@ -165,6 +166,15 @@ TEST_CASE("Config validation refuses a bundle directory without a profiler") {
   CHECK(describe_config_error(ConfigError::ProfileOutWithoutProfiler,
                               i18n::Language::EnUs) ==
         "`--profile-out` needs at least one `--profiler` value");
+}
+
+TEST_CASE("Every configuration error renders a message") {
+  for (u8 i = 0; i <= static_cast<u8>(ConfigError::MemorySampleRateInvalid);
+       ++i) {
+    CHECK(!describe_config_error(static_cast<ConfigError>(i),
+                                 i18n::Language::EnUs)
+               .empty());
+  }
 }
 
 }  // namespace cli
