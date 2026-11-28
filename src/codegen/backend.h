@@ -22,6 +22,19 @@
 
 namespace codegen {
 
+// The raw profile event ABI a program's runtime and the host reader
+// share: the descriptor the runtime writes to and the size of one
+// allocation record, two little-endian 64-bit totals.
+constexpr i32 PROFILE_EVENT_FD = 3;
+constexpr usize PROFILE_RECORD_BYTES = 16;
+constexpr usize PROFILE_FIELD_BYTES = 8;
+constexpr usize PROFILE_BYTES_FIELD = 0;
+constexpr usize PROFILE_OBJECTS_FIELD = PROFILE_FIELD_BYTES;
+constexpr std::string_view PROFILE_DUMP_NAME = "alcy_profile_dump";
+constexpr std::string_view PROFILE_BYTES_NAME = "alcy_profile_bytes";
+constexpr std::string_view PROFILE_OBJECTS_NAME = "alcy_profile_objects";
+constexpr std::string_view PROFILE_ORDINAL_NAME = "alcy_profile_ordinal";
+
 // Which emitter family produces the machine code. The direct family has
 // one emitter per target architecture, chosen from the target rather than
 // named here; LLVM covers every architecture its build linked. `None` is
@@ -74,6 +87,9 @@ struct EmitOptions {
   // profiler's call-graph sampling. The LLVM backend adds the attribute
   // on top of whatever a panic backtrace already requires.
   bool frame_pointers = false;
+  // Whether the runtime records allocation totals to descriptor 3.
+  bool memory_profiler = false;
+  u32 memory_sample_rate = 1;
   // Whether to run the middle end. A backend without one answers
   // `NoOptimizer` rather than emitting unoptimized code under a release
   // command.

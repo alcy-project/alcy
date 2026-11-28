@@ -59,14 +59,19 @@ struct EmittedModule {
     if (configure_target(*module, request.target).is_err()) {
       return base::make_err(codegen::EmitError::UnknownTarget);
     }
+    if (request.options.memory_profiler) {
+      module->getOrInsertFunction(
+          PROFILE_DUMP_NAME, ::llvm::FunctionType::get(
+                                 ::llvm::Type::getVoidTy(context), {}, false));
+    }
     // Entry synthesis wraps a `main` for binaries only; a library object
     // carries its items unwrapped, even one named `main`.
-    LlvmIrEmitter emitter(module.get(), std::move(request.storage),
-                          request.strings, request.target, request.emit_entry,
-                          request.exported_functions,
-                          request.options.freestanding, request.overlay,
-                          request.options.profiler, request.options.backtrace,
-                          request.instr_spans, request.instr_site_names);
+    LlvmIrEmitter emitter(
+        module.get(), std::move(request.storage), request.strings,
+        request.target, request.emit_entry, request.exported_functions,
+        request.options.freestanding, request.overlay, request.options.profiler,
+        request.options.backtrace, request.instr_spans,
+        request.instr_site_names, request.options.memory_profiler);
     EmittedBacktrace named = std::move(emitter).emit();
     // Before the optimizer, so the runtime is inlined and folded like
     // any other code, and after the program, so its definitions land in
@@ -74,9 +79,10 @@ struct EmittedModule {
     {
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(request.options.profiler,
                                                "runtime", "backend");
-      add_runtime_definitions(*module, request.target,
-                              request.options.freestanding,
-                              request.options.backtrace);
+      add_runtime_definitions(
+          *module, request.target, request.options.freestanding,
+          request.options.backtrace, request.options.memory_profiler,
+          request.options.memory_sample_rate);
     }
     if (request.options.backtrace || request.options.frame_pointers) {
       // A panic walk and a sampling profiler both need a frame chain.

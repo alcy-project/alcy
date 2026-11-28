@@ -37,6 +37,8 @@ namespace codegen::llvm {
 void add_runtime_definitions(::llvm::Module& module,
                              const Target& target,
                              bool freestanding = false,
-                             bool backtrace = false);
+                             bool backtrace = false,
+                             bool memory_profiler = false,
+                             u32 memory_sample_rate = 1);
 
 }  // namespace codegen::llvm

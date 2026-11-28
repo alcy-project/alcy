@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "codegen/backend.h"
 #include "codegen/llvm/common.h"
 #include "codegen/llvm/target.h"
 #include "config/build_config.h"
@@ -61,7 +62,8 @@ LlvmIrEmitter::LlvmIrEmitter(
     debug::Profiler* profiler,
     bool backtrace,
     std::span<const diag::Span> instr_spans,
-    std::span<const str::StringPoolId> site_names)
+    std::span<const str::StringPoolId> site_names,
+    bool memory_profiler)
     : module_(module),
       storage_(std::move(storage)),
       builder_(std::make_unique<IRBuilder>(module_->getContext())),
@@ -75,7 +77,8 @@ LlvmIrEmitter::LlvmIrEmitter(
       overlay_(overlay),
       backtrace_(backtrace),
       instr_spans_(instr_spans),
-      site_names_(site_names) {}
+      site_names_(site_names),
+      memory_profiler_(memory_profiler) {}
 
 void LlvmIrEmitter::check_state() {
   DCHECK_MSG(module_, "LLVM Module is null");
@@ -1690,6 +1693,9 @@ void LlvmIrEmitter::emit_entry_body(::llvm::Function* wrapper,
     builder_->CreateCall(entry_function, {result_slot});
   } else {
     result = builder_->CreateCall(entry_function);
+  }
+  if (memory_profiler_) {
+    builder_->CreateCall(module_->getFunction(PROFILE_DUMP_NAME));
   }
   const auto result_tag = [&]() -> ::llvm::Value* {
     if (storage_->state().types[entry_return.idx].tag == ir::TypeTag::Enum &&

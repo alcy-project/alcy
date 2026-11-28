@@ -14,15 +14,17 @@ that still carries LLVM's default layout answers those for the host.
 ## Entry points
 
 - `Target`, `host_triple()`, `configure_target(module, target)`.
-- `LlvmIrEmitter(module, storage, interner, target, emit_entry)` +
-  `emit()`. `storage` is `ir::VerifiedStorage` proof: the emitter never
-  sees unverified IR, and the unreachable opcode/shape cases rely on it.
-  The only way to build a proof is `StorageBuilder::build`.
+- `LlvmIrEmitter(module, storage, interner, target, emit_entry, ..., memory_profiler)` +
+  `emit()`. `memory_profiler` makes the entry dump the runtime's allocation
+  counters. `storage` is `ir::VerifiedStorage` proof: the emitter never sees
+  unverified IR, and the unreachable opcode/shape cases rely on it. The only way
+  to build a proof is `StorageBuilder::build`.
 - `optimize_module(module, target)` runs the middle-end pipeline;
   `emit_object(module, target)` writes a relocatable object buffer into
   memory, `emit_ir` and `emit_bitcode` the module in the two forms a tool
   outside the compiler can read.
-- `add_runtime_definitions(module, target, freestanding)` defines the
+- `add_runtime_definitions(module, target, freestanding, backtrace,
+  memory_profiler, memory_sample_rate)` defines the
   `alcy_*` functions in the module, each only when the program
   declared it. The libc bindings they name follow the target's OS, so
   a Windows target gets `_write` and `_aligned_malloc` whoever is

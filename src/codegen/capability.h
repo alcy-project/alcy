@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "codegen/backend.h"
@@ -40,6 +41,15 @@ enum class TargetArch : u8 { Unknown, X86_64, Riscv64, Wasm32, Aarch64 };
 // Whether a backend carries its own middle end. The direct emitters rely
 // on the pipeline's IR passes instead and answer true here.
 [[nodiscard]] bool can_optimize(Backend backend);
+
+// Whether a memory profile can be recorded: the target's runtime has
+// counters, the resolved backend is LLVM, the build is hosted, and the
+// raw descriptor is free. An unset backend leaves the target-and-output
+// rule to validation before a command resolves it.
+[[nodiscard]] bool supports_memory_profile(const Target& target,
+                                           std::optional<Backend> backend,
+                                           bool freestanding,
+                                           bool captures_stdout);
 
 // The backends this binary can use for a request, in fallback order.
 [[nodiscard]] std::vector<Backend> capable_backends(const Target& target,
