@@ -3,12 +3,12 @@
 
 #include <iterator>
 
-#include "codegen/riscv64/frame.h"
-#include "codegen/riscv64/isa.h"
-#include "codegen/riscv64/minst.h"
+#include "codegen/direct/riscv64/frame.h"
+#include "codegen/direct/riscv64/isa.h"
+#include "codegen/direct/riscv64/minst.h"
 #include "doctest/doctest.h"
 
-namespace codegen::riscv64 {
+namespace codegen::direct::riscv64 {
 namespace {
 
 u32 saved_index(const Reg reg) {
@@ -40,4 +40,4 @@ TEST_CASE("The riscv64 frame keeps only the registers a body touches") {
   CHECK(using_s2.save_reg[saved_index(S2)]);
 }
 
-}  // namespace codegen::riscv64
+}  // namespace codegen::direct::riscv64

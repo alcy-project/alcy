@@ -16,6 +16,7 @@
 #include "fpag/io/temp_dir.h"
 #include "i18n/language.h"
 #include "ir/write_input.h"
+#include "opt/options.h"
 #include "pipeline/artifact.h"
 #include "pipeline/build.h"
 #include "pipeline/build_plan.h"
@@ -333,6 +334,7 @@ TEST_CASE("Object cache entries round-trip and reject damage") {
 
 TEST_CASE("The object key carries the backend axis") {
   ObjectCacheInputs inputs{.lowered = base::hash128("lowered"),
+                           .optimizations = opt::default_options(true),
                            .backend = "llvm"};
   const base::Digest128 plain = object_cache_key(inputs);
   inputs.optimize = true;

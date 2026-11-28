@@ -47,8 +47,8 @@ that still carries LLVM's default layout answers those for the host.
   there is no `-O`. A flag needs a value on `Target` or beside it, and the
   pipeline is the one deciding.
 - `pipeline` still holds `::llvm::LLVMContext` and `::llvm::Module` itself,
-  because emission hands the module back and forth. An opaque module
-  handle owned here would keep LLVM out of the orchestrator.  functions is optimized in two stages: cross-function inlining before
-  partitioning, then a ThinLTO O3 in each part. Both stages use
-  `O3_INLINER_THRESHOLD` in `llvm_backend.h`.
+  because emission hands the module back and forth. An opaque module handle
+  owned here would keep LLVM out of the orchestrator. functions is optimized in
+  two stages: cross-function inlining before partitioning, then a ThinLTO O3 in
+  each part. Both stages use `O3_INLINER_THRESHOLD` in `llvm_backend.h`.
 - `add_runtime_definitions(module, target, freestanding, backtrace)` defines the

@@ -7,12 +7,12 @@
 #include <unordered_map>
 #include <vector>
 
-#include "codegen/x86_64/isa.h"
+#include "codegen/direct/x86_64/isa.h"
 #include "ir/common.h"
 #include "ir/storage.h"
 #include "ir/type.h"
 
-namespace codegen::x86_64 {
+namespace codegen::direct::x86_64 {
 
 [[nodiscard]] std::vector<std::optional<Reg>> allocate_ssa_registers(
     const ir::Storage& storage,
@@ -21,4 +21,4 @@ namespace codegen::x86_64 {
     u32 vreg_count,
     ir::PointerWidth width);
 
-}  // namespace codegen::x86_64
+}  // namespace codegen::direct::x86_64

@@ -173,7 +173,7 @@ base::Result<void, ObjectEmitError> configure_target(::llvm::Module& module,
   return base::make_ok();
 }
 
-base::Result<void, ObjectEmitError> inline_module(llvm::Module& module,
+base::Result<void, ObjectEmitError> inline_module(::llvm::Module& module,
                                                   const Target& target) {
   // The backtrace call-site table holds BlockAddress constants naming
   // blocks in user functions. Cloning for a split cannot remap them
@@ -207,30 +207,30 @@ base::Result<void, ObjectEmitError> inline_module(llvm::Module& module,
       }
     }
   }
-  base::Result<std::unique_ptr<llvm::TargetMachine>, ObjectEmitError> machine =
-      target_machine(target, llvm::CodeGenOptLevel::Default);
+  base::Result<std::unique_ptr<::llvm::TargetMachine>, ObjectEmitError>
+      machine = target_machine(target, ::llvm::CodeGenOptLevel::Default);
   if (machine.is_err()) {
     return base::make_err(std::move(machine).unwrap_err());
   }
-  llvm::LoopAnalysisManager lam;
-  llvm::FunctionAnalysisManager fam;
-  llvm::CGSCCAnalysisManager cgam;
-  llvm::ModuleAnalysisManager mam;
-  llvm::PassInstrumentationCallbacks pic;
-  llvm::StandardInstrumentations si(module.getContext(), false);
+  ::llvm::LoopAnalysisManager lam;
+  ::llvm::FunctionAnalysisManager fam;
+  ::llvm::CGSCCAnalysisManager cgam;
+  ::llvm::ModuleAnalysisManager mam;
+  ::llvm::PassInstrumentationCallbacks pic;
+  ::llvm::StandardInstrumentations si(module.getContext(), false);
   si.registerCallbacks(pic, &mam);
-  llvm::PipelineTuningOptions tuning;
+  ::llvm::PipelineTuningOptions tuning;
   tuning.InlinerThreshold = O3_INLINER_THRESHOLD;
-  std::unique_ptr<llvm::TargetMachine> owned = std::move(machine).unwrap();
-  llvm::PassBuilder pb(owned.get(), tuning, std::nullopt, &pic);
+  std::unique_ptr<::llvm::TargetMachine> owned = std::move(machine).unwrap();
+  ::llvm::PassBuilder pb(owned.get(), tuning, std::nullopt, &pic);
   pb.registerModuleAnalyses(mam);
   pb.registerCGSCCAnalyses(cgam);
   pb.registerFunctionAnalyses(fam);
   pb.registerLoopAnalyses(lam);
   pb.crossRegisterProxies(lam, fam, cgam, mam);
-  llvm::ModulePassManager mpm;
-  mpm.addPass(pb.buildModuleInlinerPipeline(llvm::OptimizationLevel::O3,
-                                            llvm::ThinOrFullLTOPhase::None));
+  ::llvm::ModulePassManager mpm;
+  mpm.addPass(pb.buildModuleInlinerPipeline(::llvm::OptimizationLevel::O3,
+                                            ::llvm::ThinOrFullLTOPhase::None));
   mpm.run(module, mam);
   return base::make_ok();
 }

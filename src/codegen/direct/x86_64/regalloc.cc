@@ -1,17 +1,18 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-#include "codegen/x86_64/regalloc.h"
+#include "codegen/direct/x86_64/regalloc.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
-#include "codegen/x86_64/frame.h"
-#include "codegen/x86_64/isa.h"
+#include "codegen/direct/x86_64/frame.h"
+#include "codegen/direct/x86_64/isa.h"
 #include "ir/block.h"
 #include "ir/common.h"
 #include "ir/function.h"
@@ -23,7 +24,7 @@
 #include "ir/type.h"
 #include "ir/type_util.h"
 
-namespace codegen::x86_64 {
+namespace codegen::direct::x86_64 {
 
 using ir::InstructionIdx;
 using ir::RegisterIdx;
@@ -230,5 +231,4 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
   }
   return result;
 }
-
-}  // namespace codegen::x86_64
+}  // namespace codegen::direct::x86_64

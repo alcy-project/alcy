@@ -21,6 +21,9 @@ namespace codegen::llvm {
 // checks cannot fold across the call boundary. Both the whole-module
 // and the per-part middle ends use this budget.
 inline constexpr i32 O3_INLINER_THRESHOLD = 2000;
+// The baseline target is what the host guarantees, not a
+// micro-architecture the binary may not run on.
+inline constexpr char GENERIC_CPU[] = "generic";
 
 enum class ObjectEmitError : u8 {
   UnknownTriple,
@@ -79,7 +82,7 @@ base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
 
 // Cross-function inlining before a module is split. Cheaper than the full
 // O3 pipeline, but keeps the inlining decisions that the parts need.
-base::Result<void, ObjectEmitError> inline_module(llvm::Module& module,
+base::Result<void, ObjectEmitError> inline_module(::llvm::Module& module,
                                                   const Target& target);
 
 // The module as LLVM's textual IR. This is the only output that can be

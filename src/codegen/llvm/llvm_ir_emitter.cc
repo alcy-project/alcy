@@ -63,6 +63,7 @@ LlvmIrEmitter::LlvmIrEmitter(
     bool backtrace,
     std::span<const diag::Span> instr_spans,
     std::span<const str::StringPoolId> site_names,
+
     const opt::OptimizationTable* facts)
     : module_(module),
       storage_(std::move(storage)),
