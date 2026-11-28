@@ -402,7 +402,7 @@ void lower_parallel_copies(std::vector<MInst>& out) {
 void fold_copy_chain(std::vector<MInst>& out) {
   for (u32 at = 0; at + 1 < out.size(); ++at) {
     const MInst& first = out[at];
-    if (first.op != MOp::Mov || first.count != 2 ||
+    if ((first.op != MOp::Mov && first.op != MOp::Lea) || first.count != 2 ||
         first.label != MInst::NO_LABEL) {
       continue;
     }
@@ -410,9 +410,12 @@ void fold_copy_chain(std::vector<MInst>& out) {
     if (through == nullptr) {
       continue;
     }
-    const auto* source = std::get_if<Reg>(&first.ops[1]);
+    const auto* address =
+        first.op == MOp::Lea ? std::get_if<Mem>(&first.ops[1]) : nullptr;
+    const auto* source =
+        address != nullptr ? nullptr : std::get_if<Reg>(&first.ops[1]);
     const auto* source_mem = std::get_if<Mem>(&first.ops[1]);
-    if ((source == nullptr && source_mem == nullptr) ||
+    if ((source == nullptr && source_mem == nullptr && address == nullptr) ||
         (source != nullptr && *source == *through) ||
         (source_mem != nullptr &&
          ((source_mem->base.has_value() &&
@@ -433,6 +436,9 @@ void fold_copy_chain(std::vector<MInst>& out) {
     }
     if (!dead_after(out, at + 2, *through)) {
       continue;
+    }
+    if (address != nullptr) {
+      second.op = MOp::Lea;
     }
     second.ops[1] = first.ops[1];
     out.erase(out.begin() + at);
