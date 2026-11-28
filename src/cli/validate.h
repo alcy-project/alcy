@@ -45,10 +45,12 @@ enum class ConfigError : u8 {
   ReleaseWithProfile,
   // Reading the pipe and also naming files is a contradiction.
   FmtStdinWithFiles,
-  // A host profiler cannot capture a wasm module, and vice versa.
-  ProfilerTargetMismatch,
   // A bundle directory was named without asking for a profile.
   ProfileOutWithoutProfiler,
+  // The same profiler was named more than once.
+  DuplicateProfiler,
+  // A memory profile's sampling rate must be positive.
+  MemorySampleRateInvalid,
 };
 
 // Semantic validation of a parsed config, kept separate from grammar

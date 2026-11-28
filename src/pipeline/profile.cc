@@ -117,11 +117,18 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
   // Frame pointers come from the run's profiler request, never from a
   // profile file; there is no profile key that spells them.
   const bool frame_pointers = request.frame_pointers.value_or(false);
-  return base::make_ok(
-      BuildProfile{.optimize = settings.optimize.value_or(false),
-                   .on_panic = settings.on_panic.value_or(pkg::OnPanic::Abort),
-                   .overflow_checks = settings.overflow_checks.value_or(true),
-                   .frame_pointers = frame_pointers});
+  const bool memory_profiler = request.memory_profiler.value_or(false);
+  const u32 memory_sample_rate = request.memory_sample_rate.value_or(1);
+  const bool memory_profile_captures_stdout =
+      request.memory_profile_captures_stdout.value_or(false);
+  return base::make_ok(BuildProfile{
+      .optimize = settings.optimize.value_or(false),
+      .on_panic = settings.on_panic.value_or(pkg::OnPanic::Abort),
+      .overflow_checks = settings.overflow_checks.value_or(true),
+      .frame_pointers = frame_pointers,
+      .memory_profiler = memory_profiler,
+      .memory_sample_rate = memory_sample_rate,
+      .memory_profile_captures_stdout = memory_profile_captures_stdout});
 }
 
 }  // namespace pipeline

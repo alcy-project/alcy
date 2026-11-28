@@ -208,6 +208,27 @@ TEST_CASE("A source without an extension still gets an output name") {
   CHECK(read_file(dir.join("noext")) == PROGRAM);
 }
 
+TEST_CASE("A memory profile on a backend without counters is refused") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_memory_refusal_test_");
+  CHECK(dir.write_file("main.al", PROGRAM));
+
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = codegen::Backend::Direct;
+  BuildPlan plan{};
+  plan.profile.memory_profiler = true;
+  const base::Result<std::string, diag::Reported> refused =
+      build_single_file(ctx, dir.join("main.al"), dir.join("main.o"), plan,
+                        EmitMode::Object, pipeline::full_std_selection());
+  CHECK(refused.is_err());
+  const diag::Diagnostic* const only = ctx.bag.at(0);
+  CHECK(only != nullptr);
+  if (only != nullptr) {
+    CHECK(only->code ==
+          diag::Code{diag::Stage::Pipeline,
+                     static_cast<u8>(DiagCode::MemoryProfilerUnavailable)});
+  }
+}
+
 TEST_CASE("A dot in a directory name is not an extension") {
   // `sub.dir/main.al` must lose `.al` and keep `.dir`, whichever dot
   // comes last in the whole string.

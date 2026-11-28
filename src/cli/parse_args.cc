@@ -97,12 +97,14 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   }
   // `--profiler` selects the capture for a run; `--profile-out` names its
   // bundle directory. Both are separate from the build profile above.
-  if (auto profiler = matches.get<pipeline::ProfilerKind>("profiler");
-      profiler.is_ok()) {
-    c.profiler = std::move(profiler).unwrap();
+  if (auto profilers = matches.get_all<pipeline::ProfilerKind>("profiler");
+      profilers.is_ok()) {
+    c.profilers = std::move(profilers).unwrap();
   }
   c.profile_out =
       matches.get<std::string_view>("profile-out").unwrap_or(c.profile_out);
+  c.memory_sample_rate =
+      matches.get<u32>("memory-sample-rate").unwrap_or(c.memory_sample_rate);
   // `--on-panic` overrides the selected profile's key; the choices above
   // already rejected any other spelling.
   if (auto behavior = matches.get<pkg::OnPanic>("on-panic"); behavior.is_ok()) {
@@ -321,6 +323,24 @@ arg::Arg suite_arg(const UsageText& usage) {
       .build();
 }
 
+arg::CommandBuilder add_profiling_args(arg::CommandBuilder command,
+                                       const UsageText& usage) {
+  command.add_arg(arg::ArgBuilder("profiler")
+                      .help(usage.text(i18n::Key::CliProfilerHelp))
+                      .choices({"cpu", "memory"})
+                      .value_name("KIND")
+                      .build());
+  command.add_arg(arg::ArgBuilder("profile-out")
+                      .help(usage.text(i18n::Key::CliProfileOutHelp))
+                      .value_name("DIR")
+                      .build());
+  command.add_arg(arg::ArgBuilder("memory-sample-rate")
+                      .help(usage.text(i18n::Key::CliMemorySampleRateHelp))
+                      .value_name("N")
+                      .build());
+  return command;
+}
+
 // The tags `--lang` accepts, taken from the catalog rather than written
 // out here: a language the cli does not offer is a language the catalogs
 // do not cover.
@@ -515,7 +535,9 @@ arg::Parser build_parser(i18n::Language language) {
                        .build())
           .build());
   builder.add_subcommand(
-      build_subcommand("run", std::string(usage.text(i18n::Key::CliRunAbout)))
+      add_profiling_args(build_subcommand("run", std::string(usage.text(
+                                                     i18n::Key::CliRunAbout))),
+                         usage)
           .add_arg(arg::ArgBuilder("release")
                        .help(usage.text(i18n::Key::CliReleaseHelp))
                        .is_flag(true)
@@ -523,15 +545,6 @@ arg::Parser build_parser(i18n::Language language) {
           .add_arg(arg::ArgBuilder("profile")
                        .help(usage.text(i18n::Key::CliProfileHelp))
                        .value_name("NAME")
-                       .build())
-          .add_arg(arg::ArgBuilder("profiler")
-                       .help(usage.text(i18n::Key::CliProfilerHelp))
-                       .choices({"off", "native", "wasm"})
-                       .value_name("KIND")
-                       .build())
-          .add_arg(arg::ArgBuilder("profile-out")
-                       .help(usage.text(i18n::Key::CliProfileOutHelp))
-                       .value_name("DIR")
                        .build())
           .add_arg(arg::ArgBuilder("on-panic")
                        .help(usage.text(i18n::Key::CliOnPanicHelp))
@@ -589,7 +602,10 @@ arg::Parser build_parser(i18n::Language language) {
                        .build())
           .build());
   builder.add_subcommand(
-      build_subcommand("test", std::string(usage.text(i18n::Key::CliTestAbout)))
+      add_profiling_args(
+          build_subcommand("test",
+                           std::string(usage.text(i18n::Key::CliTestAbout))),
+          usage)
           .add_arg(arg::ArgBuilder("release")
                        .help(usage.text(i18n::Key::CliReleaseHelp))
                        .is_flag(true)

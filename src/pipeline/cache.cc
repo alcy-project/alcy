@@ -27,6 +27,8 @@
 
 namespace {
 
+constexpr usize BITS_PER_BYTE = 8;
+
 // A backslash separates only on Windows. Elsewhere it is an ordinary
 // filename byte, and splitting on it would create directories the
 // caller never named.
@@ -105,6 +107,13 @@ base::Digest128 object_cache_key(const ObjectCacheInputs& inputs) {
   canonical.push_back(inputs.overflow_checks ? 1 : 0);
   canonical.push_back(inputs.backtrace ? 1 : 0);
   canonical.push_back(inputs.frame_pointers ? 1 : 0);
+  canonical.push_back(inputs.memory_profiler ? 1 : 0);
+  if (inputs.memory_profiler) {
+    for (usize shift = 0; shift < sizeof(u32) * BITS_PER_BYTE;
+         shift += BITS_PER_BYTE) {
+      canonical.push_back(static_cast<u8>(inputs.memory_sample_rate >> shift));
+    }
+  }
   for (const char ch : inputs.backend) {
     canonical.push_back(static_cast<u8>(ch));
   }
@@ -126,7 +135,8 @@ std::vector<u8> object_cache_serialize(const base::Digest128& key,
   constexpr char kMagic[8] = {'A', 'L', 'C', 'Y', 'O', 'B', 'J', '1'};
   blob.insert(blob.end(), kMagic, kMagic + 8);
   const auto put_u32 = [&blob](u32 value) {
-    for (usize shift = 0; shift < 32; shift += 8) {
+    for (usize shift = 0; shift < sizeof(u32) * BITS_PER_BYTE;
+         shift += BITS_PER_BYTE) {
       blob.push_back(static_cast<u8>((value >> shift) & 0xFF));
     }
   };

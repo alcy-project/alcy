@@ -19,6 +19,7 @@
 #include "pipeline/profiler.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
+#include "testgen/driver.h"
 
 namespace cli {
 
@@ -64,7 +65,17 @@ TEST_CASE("Parse build subcommand") {
                             .fmt_stdin = false,
                             .fmt_stdout = false,
                             .fmt_diff = false,
-                            .fmt_exclude = {}});
+                            .fmt_exclude = {},
+                            .vcs = pipeline::Vcs::Git,
+                            .suite = "",
+                            .json = false,
+                            .test_filter = "",
+                            .test_list = false,
+                            .test_no_run = false,
+                            .test_execution = testgen::Execution::MultiProcess,
+                            .profilers = {},
+                            .profile_out = "",
+                            .jobs = 0});
 }
 
 TEST_CASE("Parse profile flag") {
@@ -467,12 +478,16 @@ TEST_CASE("Parse fmt exclude suffixes") {
 }
 
 TEST_CASE("Parse run profiling flags") {
-  const std::string_view args[] = {"alcy",     "run",           "--profiler",
-                                   "native",   "--profile-out", "out/prof",
-                                   "--target", "host"};
+  const std::string_view args[] = {
+      "alcy",   "run",           "--profiler", "cpu",      "--profiler",
+      "memory", "--profile-out", "out/prof",   "--target", "host"};
   const CliConfig config = parse_ok(args);
   CHECK(config.subcommand == Subcommand::Run);
-  CHECK(config.profiler == pipeline::ProfilerKind::Native);
+  CHECK(config.profilers.size() == 2);
+  if (config.profilers.size() == 2) {
+    CHECK(config.profilers[0] == pipeline::ProfilerKind::Cpu);
+    CHECK(config.profilers[1] == pipeline::ProfilerKind::Memory);
+  }
   CHECK(config.profile_out == "out/prof");
   CHECK(config.target.triple == codegen::host_triple());
 }

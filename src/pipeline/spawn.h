@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,13 @@ struct CapturedSpawn {
 // bytes.
 base::Result<SpawnOutcome, SpawnError> run_command(
     const std::vector<std::string>& argv);
+
+// Runs argv with `output_path` opened as the child's descriptor 3, which
+// is where the runtime writes a memory profile's raw event stream.
+// Hosts without that spawn facility refuse the call.
+base::Result<SpawnOutcome, SpawnError> run_command_profiled(
+    std::span<const std::string> argv,
+    const std::string& output_path);
 
 // Runs argv like run_command, except that the child's standard output is a
 // pipe this process drains and counts instead of the terminal, so the bytes

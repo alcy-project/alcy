@@ -24,7 +24,6 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
-#include "pipeline/profiler.h"
 #include "pipeline/std_select.h"
 #include "pkg/manifest.h"
 #include "pkg/profile.h"
@@ -125,7 +124,7 @@ ResultCode run_compile(const CliConfig& config,
   resolve_backend_options(config, ctx, profile);
   const pipeline::BuildPlan plan{.profile = profile,
                                  .link = link,
-                                 .profiler = pipeline::ProfilerKind::Off,
+                                 .profilers = 0,
                                  .profile_out = std::nullopt,
                                  .profile_stamp = ""};
   // Validation guarantees one of these: an input, or the pipe with a

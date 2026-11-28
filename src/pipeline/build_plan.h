@@ -20,9 +20,9 @@ namespace pipeline {
 struct BuildPlan {
   BuildProfile profile;
   LinkOptions link;
-  // Execution profile capture requested for a run. `off` leaves the
-  // started program unwrapped; `out_dir` is empty only in that case.
-  ProfilerKind profiler = ProfilerKind::Off;
+  // Bit mask of ProfilerKind values requested for the run. Zero leaves
+  // the started program unwrapped.
+  u8 profilers = 0;
   // An explicit bundle directory; absent asks the pipeline to place the
   // bundle under the artifact's build output directory instead.
   std::optional<path::Path> profile_out;

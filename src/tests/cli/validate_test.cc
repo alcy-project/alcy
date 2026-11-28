@@ -3,6 +3,8 @@
 
 #include "cli/validate.h"
 
+#include <utility>
+
 #include "cli/cli_config.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
@@ -120,26 +122,39 @@ TEST_CASE("Config validation refuses fmt --stdin beside a named file") {
   CHECK(validate_cli_config(bare).is_ok());
 }
 
-TEST_CASE("Config validation refuses a profiler on the wrong target") {
-  CliConfig host{};
-  host.subcommand = Subcommand::Run;
-  host.profiler = pipeline::ProfilerKind::Native;
-  host.target.triple = "wasm32-unknown-emscripten";
-  CHECK(validate_cli_config(host).is_err());
-  CHECK(describe_config_error(ConfigError::ProfilerTargetMismatch,
-                              i18n::Language::EnUs) ==
-        "The profiler cannot capture the selected target; native profiles a "
-        "host program and wasm profiles a wasm module");
+TEST_CASE("Config validation refuses a repeated profiler") {
+  CliConfig config{};
+  config.subcommand = Subcommand::Run;
+  config.profilers = {pipeline::ProfilerKind::Cpu, pipeline::ProfilerKind::Cpu};
+  base::Result<void, ConfigError> refused = validate_cli_config(config);
+  CHECK(refused.is_err());
+  if (refused.is_err()) {
+    const ConfigError error = std::move(refused).unwrap_err();
+    CHECK(error == ConfigError::DuplicateProfiler);
+    CHECK(describe_config_error(error, i18n::Language::EnUs) ==
+          "The same profiler cannot be named twice");
+  }
 
-  CliConfig wasm{};
-  wasm.subcommand = Subcommand::Run;
-  wasm.profiler = pipeline::ProfilerKind::Wasm;
-  CHECK(validate_cli_config(wasm).is_err());
+  CliConfig both{};
+  both.subcommand = Subcommand::Run;
+  both.profilers = {pipeline::ProfilerKind::Cpu,
+                    pipeline::ProfilerKind::Memory};
+  CHECK(validate_cli_config(both).is_ok());
+}
 
-  CliConfig native{};
-  native.subcommand = Subcommand::Run;
-  native.profiler = pipeline::ProfilerKind::Native;
-  CHECK(validate_cli_config(native).is_ok());
+TEST_CASE("Config validation requires a positive memory sample rate") {
+  CliConfig config{};
+  config.subcommand = Subcommand::Run;
+  config.profilers = {pipeline::ProfilerKind::Memory};
+  config.memory_sample_rate = 0;
+  base::Result<void, ConfigError> refused = validate_cli_config(config);
+  CHECK(refused.is_err());
+  if (refused.is_err()) {
+    const ConfigError error = std::move(refused).unwrap_err();
+    CHECK(error == ConfigError::MemorySampleRateInvalid);
+    CHECK(describe_config_error(error, i18n::Language::EnUs) ==
+          "`--memory-sample-rate` must be at least one");
+  }
 }
 
 TEST_CASE("Config validation refuses a bundle directory without a profiler") {
@@ -149,7 +164,7 @@ TEST_CASE("Config validation refuses a bundle directory without a profiler") {
   CHECK(validate_cli_config(config).is_err());
   CHECK(describe_config_error(ConfigError::ProfileOutWithoutProfiler,
                               i18n::Language::EnUs) ==
-        "`--profile-out` needs `--profiler=native` or `--profiler=wasm`");
+        "`--profile-out` needs at least one `--profiler` value");
 }
 
 }  // namespace cli

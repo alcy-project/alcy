@@ -28,7 +28,6 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
-#include "pipeline/profiler.h"
 #include "pipeline/std_select.h"
 #include "source/source.h"
 
@@ -255,7 +254,7 @@ TEST_CASE("The ir mode answers a release build the same artifact") {
       build_single_file(ctx, dir.join("main.al"), "",
                         BuildPlan{.profile = BuildProfile{.optimize = true},
                                   .link = LinkOptions{},
-                                  .profiler = pipeline::ProfilerKind::Off,
+                                  .profilers = 0,
                                   .profile_out = std::nullopt,
                                   .profile_stamp = ""},
                         EmitMode::Ir, full_std_selection());
@@ -268,7 +267,7 @@ TEST_CASE("The ir mode answers a release build the same artifact") {
       build_single_file(binary_ctx, dir.join("main.al"), "",
                         BuildPlan{.profile = BuildProfile{.optimize = true},
                                   .link = LinkOptions{},
-                                  .profiler = pipeline::ProfilerKind::Off,
+                                  .profilers = 0,
                                   .profile_out = std::nullopt,
                                   .profile_stamp = ""},
                         EmitMode::IrBinary, full_std_selection());

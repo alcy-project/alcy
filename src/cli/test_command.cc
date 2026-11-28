@@ -19,6 +19,7 @@
 #include "codegen/target.h"
 #include "diag/bag.h"
 #include "diag/render.h"
+#include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/io/io_util.h"
@@ -26,6 +27,7 @@
 #include "fpag/term/console.h"
 #include "i18n/language.h"
 #include "i18n/messages.h"
+#include "path/path.h"
 #include "pipeline/artifact.h"
 #include "pipeline/build_plan.h"
 #include "pipeline/diag_code.h"
@@ -113,6 +115,7 @@ i32 run_test(const CliConfig& config,
 
   pipeline::TestSummary total;
   std::string built_exe;
+  std::string profile_stamp;
   for (usize member_index = 0; member_index < chosen_targets.members.size();
        ++member_index) {
     const pipeline::ManifestProbe& member =
@@ -144,13 +147,39 @@ i32 run_test(const CliConfig& config,
     if (profiles.is_err()) {
       return failed;
     }
+    const u8 profiler_mask = pipeline::profiler_mask(config.profilers);
+    std::optional<path::Path> profile_out;
+    if (profiler_mask != 0) {
+      if (!config.profile_out.empty()) {
+        base::Result<path::Path, path::PathError> parsed =
+            path::Path::from_native(config.profile_out);
+        if (parsed.is_err()) {
+          const u32 index =
+              ctx.bag.emit<i18n::Key::PipelineProfileDirectoryFailed>(
+                  pipeline::DiagCode::ProfileDirectoryFailed, diag::Span{},
+                  config.profile_out);
+          (void)index;
+          return failed;
+        }
+        profile_out = std::move(parsed).unwrap();
+      } else if (profile_stamp.empty()) {
+        profile_stamp = pipeline::profile_timestamp();
+      }
+    }
     const pkg::Profiles tables = std::move(profiles).unwrap();
     base::Result<pipeline::BuildProfile, diag::Reported> profile =
         pipeline::resolve_profile(
-            pipeline::ProfileRequest{.name = config.profile,
-                                     .on_panic = config.on_panic,
-                                     .optimize = config.optimize,
-                                     .overflow_checks = config.overflow_checks},
+            pipeline::ProfileRequest{
+                .name = config.profile,
+                .on_panic = config.on_panic,
+                .optimize = config.optimize,
+                .overflow_checks = config.overflow_checks,
+                .frame_pointers = profiler_mask != 0,
+                .memory_profiler = pipeline::profiler_enabled(
+                    profiler_mask, pipeline::ProfilerKind::Memory),
+                .memory_sample_rate = config.memory_sample_rate,
+                .memory_profile_captures_stdout =
+                    config.subcommand == Subcommand::Test && config.json},
             tables, ctx.bag);
     if (profile.is_err()) {
       return failed;
@@ -159,9 +188,9 @@ i32 run_test(const CliConfig& config,
     resolve_backend_options(config, ctx, selected);
     const pipeline::BuildPlan plan{.profile = selected,
                                    .link = link,
-                                   .profiler = pipeline::ProfilerKind::Off,
-                                   .profile_out = std::nullopt,
-                                   .profile_stamp = ""};
+                                   .profilers = profiler_mask,
+                                   .profile_out = profile_out,
+                                   .profile_stamp = profile_stamp};
 
     base::Result<pipeline::TestPackage, diag::Reported> package =
         pipeline::resolve_test_package(ctx, member.root, member.manifest,
@@ -204,6 +233,10 @@ i32 run_test(const CliConfig& config,
         .report = runs ? report_test : nullptr,
         .report_ctx = runs ? static_cast<const void*>(&progress) : nullptr,
         .capture_output = config.json,
+        .profilers = profiler_mask,
+        .profile_out = profile_out,
+        .profile_stamp = profile_stamp,
+        .memory_sample_rate = config.memory_sample_rate,
     };
     base::Result<pipeline::TestSummary, diag::Reported> summary =
         pipeline::run_tests(ctx, {member.root, member.manifest, plan}, built,

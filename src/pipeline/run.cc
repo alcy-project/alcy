@@ -49,33 +49,53 @@ base::Result<RunOutcome, diag::Reported> execute(
   argv.reserve(args.size() + 3);
   std::optional<ExecutionProfile> active_profile;
   std::optional<ProfileCommand> capture;
-  if (plan.profiler == ProfilerKind::Off) {
+  const bool memory = profiler_enabled(plan.profilers, ProfilerKind::Memory);
+  std::string raw_path;
+  if (plan.profilers == 0) {
     argv.emplace_back(exe_path);
-  } else if (plan.profiler == ProfilerKind::Native ||
-             plan.profiler == ProfilerKind::Wasm) {
+  } else {
     if (!plan.profile_out.has_value()) {
       const u32 index = ctx.bag.emit<i18n::Key::PipelineProfileDirectoryFailed>(
           DiagCode::ProfileDirectoryFailed, diag::Span{}, ".");
       (void)index;
       return base::make_err(diag::Reported{});
     }
-    const ExecutionProfile profile{.kind = plan.profiler,
-                                   .out_dir = *plan.profile_out,
-                                   .target_name = std::string(target),
-                                   .exe_path = exe_path,
-                                   .args = args};
-    base::Result<ProfileCommand, diag::Reported> command =
-        plan.profiler == ProfilerKind::Native ? native_command(profile, ctx.bag)
-                                              : wasm_command(profile, ctx.bag);
-    if (command.is_err()) {
-      return base::make_err(std::move(command).unwrap_err());
+    if (memory) {
+      raw_path = std::string(plan.profile_out->as_view()) +
+                 std::string(BUNDLE_PATH_SEPARATOR) +
+                 std::string(MEMORY_RAW_NAME);
     }
-    capture = std::move(command).unwrap();
-    active_profile = profile;
-    argv = capture->argv;
+    if (memory && !profiler_enabled(plan.profilers, ProfilerKind::Cpu)) {
+      base::Result<void, diag::Reported> prepared =
+          prepare_bundle(*plan.profile_out, ctx.bag);
+      if (prepared.is_err()) {
+        return base::make_err(std::move(prepared).unwrap_err());
+      }
+    }
+    if (profiler_enabled(plan.profilers, ProfilerKind::Cpu)) {
+      const ExecutionProfile profile{.out_dir = *plan.profile_out,
+                                     .target_name = std::string(target),
+                                     .exe_path = exe_path,
+                                     .target_is_wasm = ctx.target.is_wasm(),
+                                     .args = args};
+      base::Result<ProfileCommand, diag::Reported> command =
+          cpu_command(profile, ctx.bag);
+      if (command.is_err()) {
+        return base::make_err(std::move(command).unwrap_err());
+      }
+      capture = std::move(command).unwrap();
+      active_profile = profile;
+      argv = capture->argv;
+    } else {
+      argv.emplace_back(exe_path);
+    }
   }
-  for (std::string_view arg : args) {
-    argv.emplace_back(arg);
+  // The CPU wrapper already carries the program's arguments; an
+  // unwrapped start needs them appended here.
+  if (!capture.has_value()) {
+    for (std::string_view arg : args) {
+      argv.emplace_back(arg);
+    }
   }
   // Announced here rather than at the entry point because everything
   // above it is the compiler's own work: until the program starts, the
@@ -87,19 +107,26 @@ base::Result<RunOutcome, diag::Reported> execute(
   if (announce != nullptr) {
     announce(target, announce_ctx);
   }
-  base::Result<SpawnOutcome, SpawnError> executed = run_command(argv);
+  base::Result<SpawnOutcome, SpawnError> executed =
+      memory ? run_command_profiled(argv, raw_path) : run_command(argv);
   if (executed.is_err()) {
     const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotExecute>(
         DiagCode::LinkError, exe_path);
     (void)index;
     return base::make_err(diag::Reported{});
   }
-  if (active_profile.has_value() && capture.has_value()) {
-    base::Result<void, diag::Reported> converted =
-        write_bundle(*active_profile, *capture, ctx.bag);
-    if (converted.is_err()) {
-      return base::make_err(std::move(converted).unwrap_err());
-    }
+  const ProfileBundleRequest request{
+      .profile = active_profile,
+      .capture = capture,
+      .out_dir = plan.profile_out.value_or(
+          path::Path::from_native(BUNDLE_CURRENT_DIR).unwrap()),
+      .target_name = std::string(target),
+      .memory = memory,
+      .sample_rate = plan.profile.memory_sample_rate};
+  base::Result<void, diag::Reported> reports =
+      write_profile_bundles(request, ctx.bag);
+  if (reports.is_err()) {
+    return base::make_err(std::move(reports).unwrap_err());
   }
   const SpawnOutcome ending = std::move(executed).unwrap();
   // A program a signal ended has no exit status to hand on, and a run
@@ -171,8 +198,7 @@ base::Result<RunOutcome, diag::Reported> run_package(
                            std::chrono::steady_clock::now() - started)
                            .count());
   BuildPlan effective = plan;
-  if (!effective.profile_out.has_value() &&
-      effective.profiler != ProfilerKind::Off) {
+  if (!effective.profile_out.has_value() && effective.profilers != 0) {
     const path::Path base =
         bin.output_dir.value_or(root.join(path::DEFAULT_OUT_DIR));
     effective.profile_out =

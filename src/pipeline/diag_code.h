@@ -126,6 +126,8 @@ enum class DiagCode : u8 {
   ProfileShimWriteFailed = 37,
   // A converted report could not be written to the bundle.
   ProfileBundleWriteFailed = 38,
+  // Memory profiling is not available for this build.
+  MemoryProfilerUnavailable = 39,
 };
 
 }  // namespace pipeline

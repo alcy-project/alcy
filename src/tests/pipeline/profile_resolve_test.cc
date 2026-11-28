@@ -1,17 +1,29 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+#include <algorithm>
+#include <cstdlib>
+#include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
+#include "config/build_config.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/stage.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
+#include "fpag/io/io_util.h"
+#include "fpag/io/temp_dir.h"
 #include "fpag/mem/arena.h"
 #include "i18n/language.h"
+#include "path/path.h"
+#include "pipeline/diag_code.h"
 #include "pipeline/profile.h"
+#include "pipeline/profiler.h"
 #include "pkg/profile.h"
 
 namespace pipeline {
@@ -252,6 +264,101 @@ TEST_CASE("Profile lets a flag override optimize") {
   }
   CHECK(std::move(result).unwrap().optimize);
   CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("A memory capture without a record is refused") {
+  Fixture f;
+  io::TempDir dir = io::TempDir::create_unique("alcy_empty_memory_");
+  CHECK(dir.write_file("memory.raw", ""));
+  base::Result<path::Path, path::PathError> out =
+      path::Path::from_native(dir.path());
+  if (out.is_err()) {
+    return;
+  }
+  const base::Result<void, diag::Reported> written =
+      write_memory_bundle(std::move(out).unwrap(), "probe", 1, f.bag);
+  CHECK(written.is_err());
+  const diag::Diagnostic* const only = f.bag.at(0);
+  CHECK(only != nullptr);
+  if (only != nullptr) {
+    CHECK(only->code ==
+          diag::Code{diag::Stage::Pipeline,
+                     static_cast<u8>(DiagCode::ProfileConversionFailed)});
+  }
+}
+
+TEST_CASE("A memory bundle scales the sampled totals") {
+  Fixture f;
+  io::TempDir dir = io::TempDir::create_unique("alcy_scaled_memory_");
+  std::string raw;
+  for (const u64 value : {u64{1024}, u64{2}}) {
+    for (usize i = 0; i < 8; ++i) {
+      raw.push_back(static_cast<char>((value >> (i * 8)) & 0xff));
+    }
+  }
+  CHECK(dir.write_file("memory.raw", raw));
+  base::Result<path::Path, path::PathError> out =
+      path::Path::from_native(dir.path());
+  if (out.is_err()) {
+    return;
+  }
+  const base::Result<void, diag::Reported> written =
+      write_memory_bundle(std::move(out).unwrap(), "probe", 4, f.bag);
+  CHECK(written.is_ok());
+  const std::optional<std::string> folded =
+      io::read_file(dir.join("memory.folded"));
+  CHECK(folded.has_value());
+  if (folded.has_value()) {
+    CHECK(*folded == "allocation 4096\n");
+  }
+}
+
+TEST_CASE("A CPU capture carries the program arguments once") {
+  Fixture f;
+  base::Result<path::Path, path::PathError> out =
+      path::Path::from_native(BUNDLE_CURRENT_DIR);
+  if (out.is_err()) {
+    return;
+  }
+  const std::string_view program_args[] = {"first", "second"};
+  const ExecutionProfile request{.out_dir = std::move(out).unwrap(),
+                                 .target_name = "probe",
+                                 .exe_path = "/probe",
+                                 .args = program_args};
+  base::Result<ProfileCommand, diag::Reported> command =
+      cpu_command(request, f.bag);
+  if (command.is_err()) {
+    CHECK(has_message(f.bag,
+                      "Execution profiling is not available on this host"));
+    return;
+  }
+  const std::vector<std::string> argv = std::move(command).unwrap().argv;
+  CHECK(std::count(argv.begin(), argv.end(), "first") == 1);
+  CHECK(std::count(argv.begin(), argv.end(), "second") == 1);
+}
+
+TEST_CASE("A CPU capture refuses a missing host profiler") {
+#if !BUILD_FLAG(IS_OS_WIN)
+  Fixture f;
+  base::Result<path::Path, path::PathError> out =
+      path::Path::from_native(BUNDLE_CURRENT_DIR);
+  if (out.is_err()) {
+    return;
+  }
+  const char* const saved = std::getenv("PATH");
+  const std::string saved_path = saved == nullptr ? "" : saved;
+  ::setenv("PATH", "/nonexistent", 1);
+  const ExecutionProfile request{.out_dir = std::move(out).unwrap(),
+                                 .target_name = "probe",
+                                 .exe_path = "/probe",
+                                 .args = {}};
+  const base::Result<ProfileCommand, diag::Reported> command =
+      cpu_command(request, f.bag);
+  ::setenv("PATH", saved_path.c_str(), 1);
+  CHECK(command.is_err());
+  CHECK(
+      has_message(f.bag, "Execution profiling is not available on this host"));
+#endif
 }
 
 }  // namespace pipeline

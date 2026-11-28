@@ -28,7 +28,6 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
-#include "pipeline/profiler.h"
 #include "pipeline/std_select.h"
 #include "pkg/manifest.h"
 #include "pkg/profile.h"
@@ -74,7 +73,7 @@ ResultCode run_build(const CliConfig& config,
     resolve_backend_options(config, ctx, profile);
     const pipeline::BuildPlan plan{.profile = profile,
                                    .link = link,
-                                   .profiler = pipeline::ProfilerKind::Off,
+                                   .profilers = 0,
                                    .profile_out = std::nullopt,
                                    .profile_stamp = ""};
     base::Result<std::string, diag::Reported> res = pipeline::build_single_file(
@@ -129,7 +128,7 @@ ResultCode run_build(const CliConfig& config,
   resolve_backend_options(config, ctx, selected);
   const pipeline::BuildPlan plan{.profile = selected,
                                  .link = link,
-                                 .profiler = pipeline::ProfilerKind::Off,
+                                 .profilers = 0,
                                  .profile_out = std::nullopt,
                                  .profile_stamp = ""};
   // A suite directory builds every member; a package directory builds

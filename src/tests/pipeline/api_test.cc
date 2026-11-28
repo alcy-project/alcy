@@ -23,7 +23,6 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
-#include "pipeline/profiler.h"
 #include "pipeline/spawn.h"
 #include "pipeline/std_select.h"
 #include "pipeline/std_stage.h"
@@ -159,7 +158,7 @@ TEST_CASE("Pipeline release build produces a working executable") {
       ctx, dir.join("main.al"), exe_path,
       BuildPlan{.profile = BuildProfile{.optimize = true},
                 .link = LinkOptions{},
-                .profiler = pipeline::ProfilerKind::Off,
+                .profilers = 0,
                 .profile_out = std::nullopt,
                 .profile_stamp = ""},
       pipeline::EmitMode::Executable, pipeline::full_std_selection());
@@ -209,7 +208,7 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
         ctx, dir.join("main.al"), target,
         BuildPlan{.profile = BuildProfile{.optimize = optimize},
                   .link = LinkOptions{},
-                  .profiler = pipeline::ProfilerKind::Off,
+                  .profilers = 0,
                   .profile_out = std::nullopt,
                   .profile_stamp = ""},
         pipeline::EmitMode::LlvmIr, pipeline::full_std_selection());

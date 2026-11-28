@@ -103,6 +103,8 @@ struct ObjectCacheInputs {
   // Frame pointers change the generated object for a sampling profiler
   // even when no panic backtrace was asked for.
   bool frame_pointers = false;
+  bool memory_profiler = false;
+  u32 memory_sample_rate = 1;
   std::string_view backend;
 };
 

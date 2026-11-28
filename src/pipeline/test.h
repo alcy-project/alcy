@@ -71,6 +71,13 @@ struct TestOptions {
   // caller whose own output is a document standard output carries: a test
   // that prints would otherwise write through it.
   bool capture_output = false;
+  // What to capture for each selected test, and where the bundle tree
+  // goes. An absent directory asks the runner to derive one from the
+  // artifact's build output directory.
+  u8 profilers = 0;
+  std::optional<path::Path> profile_out;
+  std::string profile_stamp;
+  u32 memory_sample_rate = 1;
 };
 
 struct TestSummary {

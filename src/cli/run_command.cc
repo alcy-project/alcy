@@ -43,12 +43,6 @@ namespace cli {
 
 namespace {
 
-std::string profile_timestamp() {
-  const auto now = std::chrono::duration_cast<std::chrono::seconds>(
-      std::chrono::system_clock::now().time_since_epoch());
-  return std::to_string(now.count());
-}
-
 // The announcement is written to standard error, so it is styled by
 // what standard error can do rather than by what standard output can:
 // redirecting the program's output to a pipe must not strip the label
@@ -162,6 +156,7 @@ i32 run_run(const CliConfig& config,
     if (profiles.is_err()) {
       return failed;
     }
+    const u8 profiler_mask = pipeline::profiler_mask(config.profilers);
     const pkg::Profiles tables = std::move(profiles).unwrap();
     base::Result<pipeline::BuildProfile, diag::Reported> profile =
         pipeline::resolve_profile(
@@ -170,8 +165,12 @@ i32 run_run(const CliConfig& config,
                 .on_panic = config.on_panic,
                 .optimize = config.optimize,
                 .overflow_checks = config.overflow_checks,
-                .frame_pointers =
-                    config.profiler == pipeline::ProfilerKind::Native},
+                .frame_pointers = profiler_mask != 0,
+                .memory_profiler = pipeline::profiler_enabled(
+                    profiler_mask, pipeline::ProfilerKind::Memory),
+                .memory_sample_rate = config.memory_sample_rate,
+                .memory_profile_captures_stdout =
+                    config.subcommand == Subcommand::Test && config.json},
             tables, ctx.bag);
     if (profile.is_err()) {
       return failed;
@@ -180,7 +179,7 @@ i32 run_run(const CliConfig& config,
     resolve_backend_options(config, ctx, selected);
     std::optional<path::Path> profile_out;
     std::string profile_stamp;
-    if (config.profiler != pipeline::ProfilerKind::Off) {
+    if (profiler_mask != 0) {
       if (!config.profile_out.empty()) {
         base::Result<path::Path, path::PathError> parsed =
             path::Path::from_native(config.profile_out);
@@ -196,13 +195,13 @@ i32 run_run(const CliConfig& config,
       } else {
         // The pipeline knows the artifact's name and its build output
         // directory; the command only chooses the stamp.
-        profile_stamp = profile_timestamp();
+        profile_stamp = pipeline::profile_timestamp();
       }
     }
     const Announcement announcement{announce_options, err, ctx, prefixes[i]};
     const pipeline::BuildPlan plan{.profile = selected,
                                    .link = link,
-                                   .profiler = config.profiler,
+                                   .profilers = profiler_mask,
                                    .profile_out = profile_out,
                                    .profile_stamp = profile_stamp};
     base::Result<pipeline::RunOutcome, diag::Reported> result =

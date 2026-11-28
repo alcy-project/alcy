@@ -15,12 +15,34 @@ $ alcy test [--release | --profile <NAME>] [PACKAGE-DIR]
            [--freestanding]
            [--on-panic abort|backtrace] [--optimize on|off]
            [--overflow-checks on|off]
+           [--profiler cpu] [--profiler memory] [--profile-out DIR]
+           [--memory-sample-rate N]
 ```
 
 `PACKAGE-DIR` defaults to the current directory. A positional ending
 in `.al` is rejected. A suite applies to every listed member: tests run
 member by member, their counts are added into one summary, and each test
 label starts with the member's declared path (`core/cmp::less_is_lt`).
+
+## Profiling tests
+
+`--profiler=cpu` wraps each selected test process. With the default
+`--execution multi-process`, every test gets its own bundle under
+`<out>/profiles/<target>-<timestamp>/<index>-<label>/`; a
+`single-thread` run produces one bundle for the driver process.
+`--profile-out DIR` names the root instead. A test that fails keeps its
+bundle, and `--filter` decides which tests are profiled.
+
+`--profiler=memory` records allocation totals through the same runtime as
+`alcy run`, on a hosted native LLVM build only. The bundle holds
+`memory.folded`, `memory.pb`, and `memory.svg` beside the raw event file.
+`--memory-sample-rate N` records one allocation in N, defaulting to one.
+A memory profile needs the LLVM backend, which `--release` selects; a
+debug build uses the direct backend and is refused. It is also refused
+for a wasm or Windows target and for `--json`, where the test's output
+shares the document's stdout and the raw event descriptor is unavailable. The
+runtime dumps its counters on panic too, so a test that fails still
+leaves a readable memory bundle.
 
 ## How tests enter the program
 
