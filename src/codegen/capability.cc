@@ -178,8 +178,23 @@ std::vector<Backend> capable_backends(const Target& target,
   return answer;
 }
 
-bool backend_available(Backend backend) {
-  return is_available(backend);
+CapabilityAdvice suggestions(UnsupportedReason reason,
+                             const Target& target,
+                             OutputKind kind,
+                             bool optimize) {
+  CapabilityAdvice answer;
+  if (reason == UnsupportedReason::UnknownName) {
+    answer.candidates = capable_backends(target, kind, optimize);
+    return answer;
+  }
+  const TargetArch arch = target_arch(target);
+  const bool compiled_arch = is_available(Backend::Direct, target);
+  const bool elf_arch =
+      arch == TargetArch::X86_64 || arch == TargetArch::Riscv64;
+  answer.os_mismatch = compiled_arch && elf_arch && !is_linux(target) &&
+                       !supports(Backend::Direct, kind, target);
+  answer.candidates = capable_backends(target, kind, optimize);
+  return answer;
 }
 
 Backend default_backend(const Target& target) {

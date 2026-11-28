@@ -44,9 +44,9 @@ source_set("bench_cases") {
     "fixture.h",
   ]
 
-  # The codegen case emits through LLVM; a build that carries none drops
-  # the case with the dependency.
-  if (alcy_use_llvm) {
+  # The codegen case emits through LLVM; a build that carries no LLVM
+  # pair drops the case with the dependency.
+  if (alcy_has_llvm_any) {
     sources += [
       "case_codegen.cc",
       "case_codegen.h",

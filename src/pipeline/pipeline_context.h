@@ -12,6 +12,7 @@
 #include "ast/ast.h"
 #include "base/hash.h"
 #include "codegen/backend.h"
+#include "codegen/capability.h"
 #include "codegen/target.h"
 #include "diag/bag.h"
 #include "fpag/base/numeric.h"

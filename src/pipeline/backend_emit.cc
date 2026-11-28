@@ -37,12 +37,6 @@ emit_direct_artifacts(codegen::EmitRequest request) {
   return codegen::emit_artifacts_with<Impl>(std::move(request));
 }
 
-template <class Impl>
-base::Result<std::vector<u8>, codegen::EmitError> emit_direct(
-    codegen::EmitRequest request) {
-  return codegen::emit_with<Impl>(std::move(request));
-}
-
 }  // namespace
 
 bool backend_supports(codegen::Backend backend,
@@ -53,10 +47,6 @@ bool backend_supports(codegen::Backend backend,
   // refuse this target or output kind.
   return codegen::is_available(backend, target) &&
          codegen::supports(backend, kind, target);
-}
-
-bool backend_can_optimize(codegen::Backend backend) {
-  return codegen::can_optimize(backend);
 }
 
 bool backend_writes_final_module(codegen::Backend backend,
@@ -138,48 +128,16 @@ emit_artifacts_with_backend(codegen::Backend backend,
 base::Result<std::vector<u8>, codegen::EmitError> emit_with_backend(
     codegen::Backend backend,
     codegen::EmitRequest request) {
-  const codegen::Target target = request.target;
-  // A build with no implementation never reaches the storage; the
-  // request is dropped here rather than left unused.
-  (void)request;
-  switch (backend) {
-    case codegen::Backend::None:
-      return base::make_err(codegen::EmitError::Unsupported);
-    case codegen::Backend::Llvm:
-#if ALCY_BACKEND_LLVM
-      return codegen::emit_with<codegen::llvm::Llvm>(std::move(request));
-#else
-      return base::make_err(codegen::EmitError::Unsupported);
-#endif
-    case codegen::Backend::Direct:
-      switch (codegen::target_arch(target)) {
-        case codegen::TargetArch::Wasm32:
-#if ALCY_CODEGEN_HAS_DIRECT_WASM32
-          return emit_direct<codegen::direct::wasm32::Wasm>(std::move(request));
-#else
-          return base::make_err(codegen::EmitError::Unsupported);
-#endif
-        case codegen::TargetArch::X86_64:
-#if ALCY_CODEGEN_HAS_DIRECT_X86_64
-          return emit_direct<codegen::direct::x86_64::X8664>(
-              std::move(request));
-#else
-          return base::make_err(codegen::EmitError::Unsupported);
-#endif
-        case codegen::TargetArch::Riscv64:
-#if ALCY_CODEGEN_HAS_DIRECT_RISCV64
-          return emit_direct<codegen::direct::riscv64::Riscv64>(
-              std::move(request));
-#else
-          return base::make_err(codegen::EmitError::Unsupported);
-#endif
-        case codegen::TargetArch::Aarch64:
-        case codegen::TargetArch::Unknown:
-          return base::make_err(codegen::EmitError::Unsupported);
-      }
-      return base::make_err(codegen::EmitError::Unsupported);
+  // Every backend answers the artifact form first; a single-artifact
+  // backend wraps its one blob in the shared helper. Taking that blob
+  // here keeps the dispatch on architecture in one place.
+  base::Result<std::vector<std::vector<u8>>, codegen::EmitError> artifacts =
+      emit_artifacts_with_backend(backend, std::move(request));
+  if (artifacts.is_err()) {
+    return base::make_err(std::move(artifacts).unwrap_err());
   }
-  return base::make_err(codegen::EmitError::Unsupported);
+  std::vector<std::vector<u8>> parts = std::move(artifacts).unwrap();
+  return base::make_ok(std::move(parts.front()));
 }
 
 }  // namespace pipeline

@@ -173,17 +173,4 @@ base::Result<std::vector<std::vector<u8>>, EmitError> emit_artifacts_with(
 [[nodiscard]] std::string_view backend_name(Backend backend);
 [[nodiscard]] std::optional<Backend> backend_from_name(std::string_view name);
 
-// Whether this build carries the implementation. The answer comes from
-// the build configuration, not from a runtime registry: a backend that
-// was not compiled in has no code to run.
-[[nodiscard]] bool backend_available(Backend backend);
-
-// The backend a command uses when it names none: a wasm target prefers
-// the direct emitter, everything else LLVM, and None when the build
-// carries no backend for that target.
-[[nodiscard]] Backend default_backend(const Target& target);
-
-// The same for the host machine.
-[[nodiscard]] Backend default_backend();
-
 }  // namespace codegen

@@ -19,11 +19,6 @@ namespace pipeline {
                                     codegen::OutputKind kind,
                                     const codegen::Target& target);
 
-// Whether the backend can run the middle end. An implementation with no
-// optimizer behind it answers false, so a release request is not sent to
-// code that would refuse it later.
-[[nodiscard]] bool backend_can_optimize(codegen::Backend backend);
-
 // Whether the backend's output is the target's executable itself. Only a
 // backend that writes a final module finishes a build with no linker;
 // every other backend writes an object a linker still has to turn into

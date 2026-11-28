@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 
+#include "codegen/capability.h"
 #include "codegen/target.h"
 #include "config/build_config.h"
 #include "diag/bag.h"
@@ -38,7 +39,7 @@ TEST_CASE("Backend names round-trip") {
   }
   CHECK(!backend_from_name("native").has_value());
   CHECK(backend_name(Backend::None) == "none");
-  CHECK(!backend_available(Backend::None));
+  CHECK(!is_available(Backend::None));
 }
 
 TEST_CASE("Target names resolve") {
@@ -122,30 +123,30 @@ TEST_CASE("The default backend answers what the request asks for") {
 #if ALCY_BACKEND_LLVM
   // The direct backend is a wasm target's preference, but it only
   // writes a final module; anything else has to reach LLVM.
-  CHECK(select_backend(wasm, codegen::OutputKind::Module, false) ==
+  CHECK(pipeline::select_backend(wasm, codegen::OutputKind::Module, false) ==
         codegen::Backend::Direct);
-  CHECK(select_backend(wasm, codegen::OutputKind::Text, false) ==
+  CHECK(pipeline::select_backend(wasm, codegen::OutputKind::Text, false) ==
         codegen::Backend::Llvm);
-  CHECK(select_backend(wasm, codegen::OutputKind::Bitcode, false) ==
+  CHECK(pipeline::select_backend(wasm, codegen::OutputKind::Bitcode, false) ==
         codegen::Backend::Llvm);
-  CHECK(select_backend(wasm, codegen::OutputKind::Object, false) ==
+  CHECK(pipeline::select_backend(wasm, codegen::OutputKind::Object, false) ==
         codegen::Backend::Llvm);
   // No optimizer lives behind the direct backend, so a release request
   // asks the implementation that has one.
-  CHECK(select_backend(wasm, codegen::OutputKind::Object, true) ==
+  CHECK(pipeline::select_backend(wasm, codegen::OutputKind::Object, true) ==
         codegen::Backend::Llvm);
-  CHECK(select_backend(wasm, codegen::OutputKind::Text, true) ==
+  CHECK(pipeline::select_backend(wasm, codegen::OutputKind::Text, true) ==
         codegen::Backend::Llvm);
   // Neither can optimize a final wasm module; the target default stands
   // so the diagnostic names the backend that was actually chosen.
-  CHECK(select_backend(wasm, codegen::OutputKind::Module, true) ==
+  CHECK(pipeline::select_backend(wasm, codegen::OutputKind::Module, true) ==
         codegen::Backend::Direct);
 #else
-  CHECK(select_backend(wasm, codegen::OutputKind::Module, false) ==
+  CHECK(pipeline::select_backend(wasm, codegen::OutputKind::Module, false) ==
         codegen::Backend::Direct);
   // Nothing in this build writes the other kinds; the target default is
   // still the backend a refusal names.
-  CHECK(select_backend(wasm, codegen::OutputKind::Text, false) ==
+  CHECK(pipeline::select_backend(wasm, codegen::OutputKind::Text, false) ==
         codegen::Backend::Direct);
 #endif
   CHECK(backend_writes_final_module(codegen::Backend::Direct, wasm));
@@ -158,9 +159,9 @@ TEST_CASE("The default backend answers what the request asks for") {
   CHECK(!backend_writes_final_module(codegen::Backend::Llvm, wasm));
   // A native debug build prefers the direct backend; an optimized one
   // stays with LLVM so the release pipeline keeps its optimizer.
-  CHECK(select_backend(native, codegen::OutputKind::Object, false) ==
+  CHECK(pipeline::select_backend(native, codegen::OutputKind::Object, false) ==
         codegen::Backend::Direct);
-  CHECK(select_backend(native, codegen::OutputKind::Object, true) ==
+  CHECK(pipeline::select_backend(native, codegen::OutputKind::Object, true) ==
         codegen::Backend::Llvm);
 #endif
 }
@@ -196,16 +197,16 @@ TEST_CASE("The native debug backend follows the target and output kind") {
   const codegen::Target x86{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
   const codegen::Target riscv{"riscv64-unknown-linux-gnu",
                               ir::PointerWidth::W64};
-  CHECK(select_backend(x86, codegen::OutputKind::Object, false) ==
+  CHECK(pipeline::select_backend(x86, codegen::OutputKind::Object, false) ==
         codegen::Backend::Direct);
-  CHECK(select_backend(x86, codegen::OutputKind::Assembly, false) ==
+  CHECK(pipeline::select_backend(x86, codegen::OutputKind::Assembly, false) ==
         codegen::Backend::Direct);
-  CHECK(select_backend(riscv, codegen::OutputKind::Object, false) ==
+  CHECK(pipeline::select_backend(riscv, codegen::OutputKind::Object, false) ==
         codegen::Backend::Direct);
-  CHECK(select_backend(riscv, codegen::OutputKind::Assembly, false) ==
+  CHECK(pipeline::select_backend(riscv, codegen::OutputKind::Assembly, false) ==
         codegen::Backend::Direct);
 #if ALCY_BACKEND_LLVM
-  CHECK(select_backend(riscv, codegen::OutputKind::Object, true) ==
+  CHECK(pipeline::select_backend(riscv, codegen::OutputKind::Object, true) ==
         codegen::Backend::Llvm);
 #endif
 }
@@ -222,8 +223,8 @@ TEST_CASE("A wasm llvm-ir request reaches LLVM") {
                              ir::PointerWidth::W32};
   PipelineContext ctx{i18n::Language::EnUs};
   // What cli_main asks for when the command names no backend.
-  ctx.backend =
-      select_backend(wasm, output_kind_for(EmitMode::LlvmIr, wasm), false);
+  ctx.backend = pipeline::select_backend(
+      wasm, output_kind_for(EmitMode::LlvmIr, wasm), false);
   CHECK(ctx.backend == codegen::Backend::Llvm);
   ctx.target = wasm;
   const std::string ir_path = dir.join("main.ll");

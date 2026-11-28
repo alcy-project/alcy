@@ -38,6 +38,12 @@ assert(filter_include(alcy_llvm_targets, KNOWN_LLVM_TARGETS + [ "all" ]) ==
 assert(filter_include(alcy_direct_targets, KNOWN_DIRECT_TARGETS + [ "all" ]) ==
            alcy_direct_targets,
        "unknown target in alcy_direct_targets")
+assert(alcy_llvm_targets == [ "all" ] ||
+           filter_include(alcy_llvm_targets, [ "all" ]) == [],
+       "all must be the only entry in alcy_llvm_targets")
+assert(alcy_direct_targets == [ "all" ] ||
+           filter_include(alcy_direct_targets, [ "all" ]) == [],
+       "all must be the only entry in alcy_direct_targets")
 
 selected_backends = []
 if (filter_include(alcy_backends, [ "all" ]) == []) {

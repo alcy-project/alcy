@@ -17,6 +17,14 @@ enum class TargetArch : u8 { Unknown, X86_64, Riscv64, Wasm32, Aarch64 };
 
 [[nodiscard]] TargetArch target_arch(const Target& target);
 
+// The backend a command uses when it names none: a wasm target prefers
+// the direct emitter, everything else LLVM, and None when the build
+// carries no backend for that target.
+[[nodiscard]] Backend default_backend(const Target& target);
+
+// The same for the host machine.
+[[nodiscard]] Backend default_backend();
+
 // Whether this binary carries an emitter for the backend at all, and
 // whether it carries one for this target's architecture.
 [[nodiscard]] bool is_available(Backend backend);
@@ -50,5 +58,23 @@ enum class TargetArch : u8 { Unknown, X86_64, Riscv64, Wasm32, Aarch64 };
 [[nodiscard]] Backend select_backend(const Target& target,
                                      OutputKind kind,
                                      bool optimize);
+
+// Why a named backend could not answer: it is absent from this binary,
+// it cannot write this target and output kind, or the name is unknown.
+enum class UnsupportedReason : u8 { NotBuilt, Incapable, UnknownName };
+
+// The advice a refusal shows. Candidates are the backends this binary
+// can use for the request; the OS mismatch flag says the architecture is
+// compiled in but its object format does not fit the target's OS, which
+// is a different answer from having no emitter for that architecture.
+struct CapabilityAdvice {
+  std::vector<Backend> candidates;
+  bool os_mismatch = false;
+};
+
+[[nodiscard]] CapabilityAdvice suggestions(UnsupportedReason reason,
+                                           const Target& target,
+                                           OutputKind kind,
+                                           bool optimize = false);
 
 }  // namespace codegen

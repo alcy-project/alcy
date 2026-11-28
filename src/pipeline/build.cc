@@ -264,10 +264,18 @@ base::Result<void, diag::Reported> write_output(PipelineContext& ctx,
 // Names the backends this binary can use for this request. The candidates
 // come from the same table selection uses, so a refusal and a default
 // cannot disagree about what is available.
-void emit_backend_suggestions(PipelineContext& ctx, codegen::OutputKind kind) {
+void emit_backend_suggestions(PipelineContext& ctx,
+                              codegen::OutputKind kind,
+                              codegen::UnsupportedReason reason,
+                              bool optimize) {
+  const codegen::CapabilityAdvice advice =
+      codegen::suggestions(reason, ctx.target, kind, optimize);
+  if (advice.os_mismatch) {
+    (void)ctx.bag.emit<i18n::Key::PipelineBackendOsMismatch>(
+        DiagCode::UnsupportedOutput);
+  }
   std::string text;
-  for (const codegen::Backend backend :
-       codegen::capable_backends(ctx.target, kind)) {
+  for (const codegen::Backend backend : advice.candidates) {
     if (!text.empty()) {
       text += ", ";
     }
@@ -289,7 +297,8 @@ void emit_backend_suggestions(PipelineContext& ctx, codegen::OutputKind kind) {
 // reason rather than reaching an emitter that would guess.
 base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
                                                   codegen::OutputKind kind,
-                                                  bool is_lib) {
+                                                  bool is_lib,
+                                                  bool optimize) {
   if (ctx.backend == codegen::Backend::None) {
     const u32 index =
         ctx.bag.emit<i18n::Key::PipelineNoBackend>(DiagCode::NoBackend);
@@ -300,7 +309,8 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
     const u32 index = ctx.bag.emit<i18n::Key::PipelineBackendNotBuilt>(
         DiagCode::NoBackend, codegen::backend_name(ctx.backend));
     (void)index;
-    emit_backend_suggestions(ctx, kind);
+    emit_backend_suggestions(ctx, kind, codegen::UnsupportedReason::NotBuilt,
+                             optimize);
     return base::make_err(diag::Reported{});
   }
   if (kind == codegen::OutputKind::Assembly && ctx.target.is_wasm()) {
@@ -313,7 +323,8 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
     const u32 index = ctx.bag.emit<i18n::Key::PipelineBackendUnsupported>(
         DiagCode::UnsupportedOutput, codegen::backend_name(ctx.backend));
     (void)index;
-    emit_backend_suggestions(ctx, kind);
+    emit_backend_suggestions(ctx, kind, codegen::UnsupportedReason::Incapable,
+                             optimize);
     return base::make_err(diag::Reported{});
   }
   if (ctx.freestanding && !is_lib) {
@@ -457,7 +468,7 @@ base::Result<void, diag::Reported> emit_package_output(
     std::string_view what) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, emission_scope(kind),
                                            "backend");
-  if (check_emission(ctx, kind, is_lib).is_err()) {
+  if (check_emission(ctx, kind, is_lib, profile.optimize).is_err()) {
     return base::make_err(diag::Reported{});
   }
   Emission emission(ctx, package, profile, kind, is_lib, /*parts=*/1,
@@ -499,7 +510,9 @@ base::Result<std::vector<std::string>, diag::Reported> emit_package_objects(
     u32 parts) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "emit-object",
                                            "backend");
-  if (check_emission(ctx, codegen::OutputKind::Object, is_lib).is_err()) {
+  if (check_emission(ctx, codegen::OutputKind::Object, is_lib,
+                     plan.profile.optimize)
+          .is_err()) {
     return base::make_err(diag::Reported{});
   }
   // The split emission carries the same tables as the whole one.
@@ -822,7 +835,8 @@ base::Result<std::string, diag::Reported> emit_output(
       return emit_package_output(ctx, lowered, plan.profile, output_path,
                                  is_lib, codegen::OutputKind::Module, "module");
     }
-    if (ctx.target.is_wasm() && codegen::backend_available(ctx.backend) &&
+    if (ctx.target.is_wasm() &&
+        codegen::is_available(ctx.backend, ctx.target) &&
         !backend_writes_final_module(ctx.backend, ctx.target)) {
       // A wasm executable is one final module, and no wasm linker lives
       // behind this build (puts it at M3). Handing the object
@@ -1099,7 +1113,6 @@ base::Result<std::string, diag::Reported> emit_target(
   std::optional<std::vector<std::vector<u8>>> cached_parts;
   if (front_cache.has_value() && planned.mode == EmitMode::Executable &&
       (ctx.backend == codegen::Backend::Llvm ||
-       ctx.backend == codegen::Backend::Direct ||
        ctx.backend == codegen::Backend::Direct)) {
     const base::Digest128 object_key = object_cache_key(ObjectCacheInputs{
         .lowered = front_cache->key,

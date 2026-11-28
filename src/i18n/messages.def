@@ -437,6 +437,7 @@
   F(PipelineBackendNotBuilt, Error, Pipeline, "The '{}' backend is not part of this build of the compiler") \
   F(PipelineBackendUnsupported, Error, Pipeline, "The '{}' backend cannot write this output") \
   F(PipelineBackendSuggestions, Note, Pipeline, "Available for this target and output: {}") \
+  F(PipelineBackendOsMismatch, Note, Pipeline, "The direct backend's ELF emitters write only for Linux targets; this target's OS is not one of them") \
   F(PipelineWasmHasNoAssembly, Error, Pipeline, "--emit=asm has no assembly form for a wasm target; use --emit=executable or --emit=object") \
   F(PipelineBinArtifactNotDiscovered, Error, Pipeline, "Bin artifact '{}' was not discovered") \
   F(PipelineBinArtifactNotSelected, Error, Pipeline, "Bin artifact '{}' is not in [modules]") \

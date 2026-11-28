@@ -51,9 +51,11 @@ TEST_CASE("Capability lists carry availability and the optimizer question") {
   const Target x86{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
   const std::vector<Backend> debug = capable_backends(x86, OutputKind::Object);
   CHECK(!debug.empty());
-  const bool is_native_debug =
-      debug.front() == Backend::Direct || debug.front() == Backend::Llvm;
-  CHECK(is_native_debug);
+#if ALCY_BACKEND_LLVM
+  CHECK(debug.front() == Backend::Llvm);
+#else
+  CHECK(debug.front() == Backend::Direct);
+#endif
 
   const std::vector<Backend> optimized =
       capable_backends(x86, OutputKind::Object, /*optimize=*/true);
@@ -78,6 +80,46 @@ TEST_CASE("Selection falls back through the same table") {
 #else
   CHECK(chosen == Backend::Direct);
 #endif
+}
+
+TEST_CASE("Suggestions distinguish an OS mismatch from a missing emitter") {
+  const Target windows{"x86_64-pc-windows-msvc", ir::PointerWidth::W64};
+  const Target mac{"x86_64-apple-darwin", ir::PointerWidth::W64};
+  for (const Target& target : {windows, mac}) {
+    const CapabilityAdvice advice =
+        suggestions(UnsupportedReason::Incapable, target, OutputKind::Object);
+    CHECK(advice.os_mismatch);
+#if ALCY_BACKEND_LLVM
+    CHECK(!advice.candidates.empty());
+    CHECK(advice.candidates.front() == Backend::Llvm);
+#else
+    CHECK(advice.candidates.empty());
+#endif
+  }
+
+  const Target aarch64{"aarch64-unknown-linux-gnu", ir::PointerWidth::W64};
+  const CapabilityAdvice other =
+      suggestions(UnsupportedReason::Incapable, aarch64, OutputKind::Object);
+  CHECK(!other.os_mismatch);
+#if ALCY_BACKEND_LLVM
+  CHECK(!other.candidates.empty());
+#else
+  CHECK(other.candidates.empty());
+#endif
+}
+
+TEST_CASE("Unoptimized suggestions respect the optimizer question") {
+  const Target x86{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
+  const CapabilityAdvice debug =
+      suggestions(UnsupportedReason::Incapable, x86, OutputKind::Object);
+  const CapabilityAdvice release =
+      suggestions(UnsupportedReason::Incapable, x86, OutputKind::Object,
+                  /*optimize=*/true);
+  CHECK(!debug.candidates.empty());
+  CHECK(!release.candidates.empty());
+  for (const Backend backend : release.candidates) {
+    CHECK(can_optimize(backend));
+  }
 }
 
 }  // namespace codegen
