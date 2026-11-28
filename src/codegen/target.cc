@@ -21,6 +21,10 @@ bool Target::is_wasm() const {
   return triple.rfind("wasm", 0) == 0;
 }
 
+bool Target::is_linux() const {
+  return triple.find("linux") != std::string::npos;
+}
+
 std::string host_triple() {
   // Spelled from the compiler's own platform macros rather than asked of
   // LLVM, because a build with no LLVM still answers this. The values are

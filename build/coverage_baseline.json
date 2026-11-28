@@ -2,7 +2,9 @@
   "comment": [
     "Recorded by tools/check_coverage.py --update.",
     "A ratchet: check_coverage.py fails when the measured line",
-    "coverage of src/ drops below this. Move it only on purpose."
+    "coverage of src/ drops below this. Move it only on purpose.",
+    "The codegen_llvm bucket was folded into codegen when the LLVM",
+    "emitter moved under codegen/llvm; only the bucket keys changed."
   ],
   "lines": {
     "count": 138993,

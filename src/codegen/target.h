@@ -37,6 +37,10 @@ struct Target {
   // wasm module answers for these and not for the host.
   [[nodiscard]] bool is_wasm() const;
 
+  // Whether the target is Linux, which is what the direct ELF emitters
+  // write object files for.
+  [[nodiscard]] bool is_linux() const;
+
   // One value, so a caller that stores it can compare two of them.
   [[nodiscard]] bool operator==(const Target&) const = default;
 };

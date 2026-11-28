@@ -46,11 +46,6 @@ enum class TargetArch : u8 { Unknown, X86_64, Riscv64, Wasm32, Aarch64 };
                                                     OutputKind kind,
                                                     bool optimize = false);
 
-// The backend a request prefers before fallback: a native Linux debug
-// build uses its direct emitter, every other request uses the target's
-// default.
-[[nodiscard]] Backend preferred_backend(const Target& target, bool optimize);
-
 // The backend a request uses when it names none. The preferred answer
 // stands when it is usable, otherwise the first usable candidate in
 // fallback order; when none is usable it still names the preference so a

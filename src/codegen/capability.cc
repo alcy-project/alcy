@@ -16,10 +16,6 @@ namespace {
 constexpr std::array<Backend, 2> K_FALLBACK_ORDER = {Backend::Llvm,
                                                      Backend::Direct};
 
-bool is_linux(const Target& target) {
-  return target.triple.find("linux") != std::string::npos;
-}
-
 bool has_llvm_pair(TargetArch arch) {
   switch (arch) {
     case TargetArch::Wasm32:
@@ -146,7 +142,7 @@ bool supports(Backend backend, OutputKind kind, const Target& target) {
         case TargetArch::X86_64:
         case TargetArch::Riscv64:
           return (kind == OutputKind::Object || kind == OutputKind::Assembly) &&
-                 is_linux(target);
+                 target.is_linux();
         case TargetArch::Aarch64:
         case TargetArch::Unknown: return false;
       }
@@ -168,15 +164,24 @@ bool can_optimize(Backend backend) {
   return false;
 }
 
+namespace {
+
+bool is_usable(Backend backend,
+               const Target& target,
+               OutputKind kind,
+               bool optimize) {
+  return is_available(backend, target) && supports(backend, kind, target) &&
+         (!optimize || can_optimize(backend));
+}
+
+}  // namespace
+
 std::vector<Backend> capable_backends(const Target& target,
                                       OutputKind kind,
                                       bool optimize) {
   std::vector<Backend> answer;
   for (const Backend backend : K_FALLBACK_ORDER) {
-    if (!is_available(backend, target) || !supports(backend, kind, target)) {
-      continue;
-    }
-    if (optimize && !can_optimize(backend)) {
+    if (!is_usable(backend, target, kind, optimize)) {
       continue;
     }
     answer.push_back(backend);
@@ -197,7 +202,7 @@ CapabilityAdvice suggestions(UnsupportedReason reason,
   const bool compiled_arch = is_available(Backend::Direct, target);
   const bool elf_arch =
       arch == TargetArch::X86_64 || arch == TargetArch::Riscv64;
-  answer.os_mismatch = compiled_arch && elf_arch && !is_linux(target) &&
+  answer.os_mismatch = compiled_arch && elf_arch && !target.is_linux() &&
                        !supports(Backend::Direct, kind, target);
   answer.candidates = capable_backends(target, kind, optimize);
   return answer;
@@ -220,6 +225,8 @@ Backend default_backend() {
   return default_backend(host_target());
 }
 
+namespace {
+
 Backend preferred_backend(const Target& target, bool optimize) {
   if (!optimize && is_available(Backend::Direct, target) &&
       supports(Backend::Direct, OutputKind::Object, target)) {
@@ -228,13 +235,11 @@ Backend preferred_backend(const Target& target, bool optimize) {
   return default_backend(target);
 }
 
+}  // namespace
+
 Backend select_backend(const Target& target, OutputKind kind, bool optimize) {
   const Backend preferred = preferred_backend(target, optimize);
-  const auto usable = [&](const Backend backend) {
-    return is_available(backend, target) && supports(backend, kind, target) &&
-           (!optimize || can_optimize(backend));
-  };
-  if (usable(preferred)) {
+  if (is_usable(preferred, target, kind, optimize)) {
     return preferred;
   }
   for (const Backend backend : capable_backends(target, kind, optimize)) {
