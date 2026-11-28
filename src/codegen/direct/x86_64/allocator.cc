@@ -602,13 +602,15 @@ void allocate(Body& body, const Frame& frame) {
   // Save the borrowed registers into the slots the epilogue reads. Pushing
   // them would leave their values above the frame and make the stack
   // misaligned at every call in the body.
+  u32 saved = 1;  // the frame pointer pushed above
   for (u32 i = 0; i < std::size(ALLOCATABLE); ++i) {
     if (frame.allocatable_mask & (1u << i)) {
-      out.push_back(make_inst(
-          MOp::Mov, 8,
-          Operand{slot(frame.gpr_save_disp - static_cast<i32>(i * 8))},
-          Operand{ALLOCATABLE[i]}));
+      out.push_back(make_inst(MOp::Push, 8, Operand{ALLOCATABLE[i]}));
+      ++saved;
     }
+  }
+  if (saved % 2 == 1) {
+    out.push_back(make_inst(MOp::Push, 8, Operand{Reg::Rax}));
   }
   if (frame.size != 0) {
     out.push_back(
@@ -783,11 +785,13 @@ void allocate(Body& body, const Frame& frame) {
                                            .scale = 1,
                                            .disp = frame.xmm_save_disp + 16}}));
       }
+      if ((1u + std::popcount(frame.allocatable_mask)) % 2 == 1) {
+        push_labeled(
+            make_inst(MOp::Add, 8, Operand{Reg::Rsp}, Operand{Imm{8}}));
+      }
       for (u32 i = std::size(ALLOCATABLE); i-- > 0;) {
         if (frame.allocatable_mask & (1u << i)) {
-          push_labeled(make_inst(
-              MOp::Mov, 8, Operand{ALLOCATABLE[i]},
-              Operand{slot(frame.gpr_save_disp - static_cast<i32>(i * 8))}));
+          push_labeled(make_inst(MOp::Pop, 8, Operand{ALLOCATABLE[i]}));
         }
       }
       push_labeled(

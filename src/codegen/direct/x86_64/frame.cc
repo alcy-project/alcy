@@ -46,8 +46,37 @@ Frame layout_frame(const Body& body,
   frame.vreg_pointee.assign(body.vreg_types.size(), Frame::NO_POINTEE);
 
   // The cursor counts bytes below `rbp`; a slot at cursor `c` holding `n`
-  // bytes occupies `[-(c + n), -c)`.
+  // bytes occupies `[-(c + n), -c)`. The prologue saves the borrowed
+  // registers with pushes at the top of this area, so reserve it before
+  // any value slot is placed.
   u64 cursor = 0;
+  for (const auto& assigned : body.vreg_reg) {
+    if (!assigned.has_value()) {
+      continue;
+    }
+    const Reg value = assigned.value_or(Reg::Rax);
+    for (u32 k = 0; k < std::size(ALLOCATABLE); ++k) {
+      if (ALLOCATABLE[k] == value) {
+        frame.allocatable_mask |= 1u << k;
+      }
+    }
+  }
+  for (const MInst& inst : body.insts) {
+    for (u32 k = 0; k < inst.count; ++k) {
+      if (!std::holds_alternative<Reg>(inst.ops[k])) {
+        continue;
+      }
+      for (u32 a = 0; a < std::size(ALLOCATABLE); ++a) {
+        if (ALLOCATABLE[a] == std::get<Reg>(inst.ops[k])) {
+          frame.allocatable_mask |= 1u << a;
+        }
+      }
+    }
+  }
+  frame.uses_allocatable = frame.allocatable_mask != 0;
+  if (frame.uses_allocatable) {
+    cursor += ALLOCATABLE_SAVE_BYTES;
+  }
   for (const Body::Alloca& alloca : body.allocas) {
     DCHECK(alloca.vreg < body.vreg_types.size());
     // An empty allocation still needs a distinct address; otherwise
@@ -94,33 +123,6 @@ Frame layout_frame(const Body& body,
   if (frame.uses_xmm) {
     cursor = align_up(cursor, 16) + 32;
     frame.xmm_save_disp = -static_cast<i32>(cursor);
-  }
-  for (const std::optional<Reg>& reg : body.vreg_reg) {
-    if (reg.has_value()) {
-      const Reg value = reg.value();
-      for (u32 k = 0; k < std::size(ALLOCATABLE); ++k) {
-        if (ALLOCATABLE[k] == value) {
-          frame.allocatable_mask |= 1u << k;
-        }
-      }
-    }
-  }
-  for (const MInst& inst : body.insts) {
-    for (u32 k = 0; k < inst.count; ++k) {
-      if (!std::holds_alternative<Reg>(inst.ops[k])) {
-        continue;
-      }
-      for (u32 a = 0; a < std::size(ALLOCATABLE); ++a) {
-        if (ALLOCATABLE[a] == std::get<Reg>(inst.ops[k])) {
-          frame.allocatable_mask |= 1u << a;
-        }
-      }
-    }
-  }
-  frame.uses_allocatable = frame.allocatable_mask != 0;
-  if (frame.uses_allocatable) {
-    cursor = align_up(cursor, 8) + ALLOCATABLE_SAVE_BYTES;
-    frame.gpr_save_disp = -static_cast<i32>(cursor);
   }
   // Outgoing arguments occupy the lowest bytes, where rsp points, and
   // are padded to keep the frame aligned at every call.
