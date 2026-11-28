@@ -19,7 +19,7 @@ namespace codegen {
 // them picked by the host the compiler was built on rather than by the
 // target it is building for.
 //
-// This lives here rather than in codegen_llvm because the pipeline needs
+// This lives here rather than in codegen/llvm because the pipeline needs
 // the answer before a backend is chosen: a build with no LLVM still
 // checks, and a check still knows what it is checking for.
 struct Target {

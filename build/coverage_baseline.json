@@ -35,12 +35,8 @@
       "covered": 3353
     },
     "codegen": {
-      "count": 13513,
-      "covered": 9877
-    },
-    "codegen_llvm": {
-      "count": 5764,
-      "covered": 4666
+      "count": 19277,
+      "covered": 14543
     },
     "comp": {
       "count": 2012,

@@ -42,9 +42,9 @@ group("modules") {
     "ast",
     "borrow",
     "codegen",
+    "codegen/direct/wasm32",
+    "codegen/direct/x86_64",
     "codegen/object",
-    "codegen/wasm",
-    "codegen/x86_64",
     "comp",
     "diag",
     "i18n",
@@ -64,7 +64,7 @@ group("modules") {
     "text",
   ]
   if (alcy_use_llvm) {
-    public_deps += [ "codegen_llvm" ]
+    public_deps += [ "codegen/llvm" ]
   }
 }
 

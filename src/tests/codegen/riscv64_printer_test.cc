@@ -4,14 +4,14 @@
 #include <string>
 #include <vector>
 
+#include "codegen/direct/riscv64/isa.h"
+#include "codegen/direct/riscv64/minst.h"
+#include "codegen/direct/riscv64/printer.h"
 #include "codegen/object/elf64.h"
-#include "codegen/riscv64/isa.h"
-#include "codegen/riscv64/minst.h"
-#include "codegen/riscv64/printer.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 
-namespace codegen::riscv64 {
+namespace codegen::direct::riscv64 {
 namespace {
 
 bool contains(const std::string& text, const std::string& part) {
@@ -195,4 +195,4 @@ TEST_CASE("The riscv64 printer writes data sections and every branch") {
   CHECK(contains(text, "\tbltu t0, t1, fn..L0\n"));
 }
 
-}  // namespace codegen::riscv64
+}  // namespace codegen::direct::riscv64

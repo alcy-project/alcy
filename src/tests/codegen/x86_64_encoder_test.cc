@@ -6,13 +6,13 @@
 #include <optional>
 #include <span>
 
-#include "codegen/x86_64/encoder.h"
-#include "codegen/x86_64/isa.h"
-#include "codegen/x86_64/minst.h"
+#include "codegen/direct/x86_64/encoder.h"
+#include "codegen/direct/x86_64/isa.h"
+#include "codegen/direct/x86_64/minst.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 
-namespace codegen::x86_64 {
+namespace codegen::direct::x86_64 {
 
 namespace {
 
@@ -73,4 +73,4 @@ TEST_CASE("call and indirect call keep their expected lengths") {
   }
 }
 
-}  // namespace codegen::x86_64
+}  // namespace codegen::direct::x86_64

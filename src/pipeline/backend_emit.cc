@@ -18,11 +18,11 @@
 // carries no LLVM never includes its headers, and a build with no
 // backend compiles the cases away rather than linking a stub.
 #if ALCY_BACKEND_LLVM
-#include "codegen_llvm/emit.h"
+#include "codegen/llvm/emit.h"
 #endif
-#include "codegen/riscv64/backend.h"
-#include "codegen/wasm/backend.h"
-#include "codegen/x86_64/backend.h"
+#include "codegen/direct/riscv64/backend.h"
+#include "codegen/direct/wasm32/backend.h"
+#include "codegen/direct/x86_64/backend.h"
 
 namespace pipeline {
 
@@ -78,19 +78,19 @@ emit_artifacts_with_backend(codegen::Backend backend,
       return base::make_err(codegen::EmitError::Unsupported);
     case codegen::Backend::Llvm:
 #if ALCY_BACKEND_LLVM
-      return codegen::emit_artifacts_with<codegen_llvm::Llvm>(
+      return codegen::emit_artifacts_with<codegen::llvm::Llvm>(
           std::move(request));
 #else
       return base::make_err(codegen::EmitError::Unsupported);
 #endif
     case codegen::Backend::DirectWasm:
-      return codegen::emit_artifacts_with<codegen::wasm::Wasm>(
+      return codegen::emit_artifacts_with<codegen::direct::wasm32::Wasm>(
           std::move(request));
     case codegen::Backend::DirectX86_64:
-      return codegen::emit_artifacts_with<codegen::x86_64::X8664>(
+      return codegen::emit_artifacts_with<codegen::direct::x86_64::X8664>(
           std::move(request));
     case codegen::Backend::DirectRiscv64:
-      return codegen::emit_artifacts_with<codegen::riscv64::Riscv64>(
+      return codegen::emit_artifacts_with<codegen::direct::riscv64::Riscv64>(
           std::move(request));
   }
   return base::make_err(codegen::EmitError::Unsupported);
@@ -107,16 +107,19 @@ base::Result<std::vector<u8>, codegen::EmitError> emit_with_backend(
       return base::make_err(codegen::EmitError::Unsupported);
     case codegen::Backend::Llvm:
 #if ALCY_BACKEND_LLVM
-      return codegen::emit_with<codegen_llvm::Llvm>(std::move(request));
+      return codegen::emit_with<codegen::llvm::Llvm>(std::move(request));
 #else
       return base::make_err(codegen::EmitError::Unsupported);
 #endif
     case codegen::Backend::DirectWasm:
-      return codegen::emit_with<codegen::wasm::Wasm>(std::move(request));
+      return codegen::emit_with<codegen::direct::wasm32::Wasm>(
+          std::move(request));
     case codegen::Backend::DirectX86_64:
-      return codegen::emit_with<codegen::x86_64::X8664>(std::move(request));
+      return codegen::emit_with<codegen::direct::x86_64::X8664>(
+          std::move(request));
     case codegen::Backend::DirectRiscv64:
-      return codegen::emit_with<codegen::riscv64::Riscv64>(std::move(request));
+      return codegen::emit_with<codegen::direct::riscv64::Riscv64>(
+          std::move(request));
   }
   return base::make_err(codegen::EmitError::Unsupported);
 }

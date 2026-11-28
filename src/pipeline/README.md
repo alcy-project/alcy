@@ -4,7 +4,7 @@ Compilation pipeline: the linear stage flow that wires every module
 together (see `src/docs/architecture.md`).
 
 Stages run discovery and std staging -> parse (lex, parse, desugar) ->
-analyzer (resolve, check) -> lowering -> borrow -> codegen_llvm (emit,
+analyzer (resolve, check) -> lowering -> borrow -> codegen/llvm (emit,
 link) -> run. Each stage takes validated artifacts from the previous one
 and returns `base::Result<T, diag::Reported>`, reporting through the
 shared `DiagBag` in `PipelineContext`. A stage never calls the one after

@@ -205,7 +205,7 @@ state between stages beyond the data explicitly passed along.
 | `playground`              | The compiler as a host API: `alcy_check`, `alcy_compile`, and `alcy_release` over one source buffer, with the CLI's JSON diagnostics array.           | One pipeline context per call; the result owns malloc'd buffers.                |
 | `source`                  | Source file registry: memory-mapped file loading with stable file ids.                                                                                | Mapped files plus small owned tables.                                           |
 | `codegen`                 | The backend seam: `Backend`, `EmitRequest`, `Target`, and the dispatch. Implementations live beside it; the pipeline names only the seam.             | N/A - dispatch only.                                                            |
-| `codegen_llvm`            | Emits LLVM IR from analyzed IR, and the module to an object, textual IR, or bitcode. `Target` says what it builds for.                                | Local API buffers only.                                                         |
+| `codegen/llvm`            | Emits LLVM IR from analyzed IR, and the module to an object, textual IR, or bitcode. `Target` says what it builds for.                                | Local API buffers only.                                                         |
 | `codegen/wasm`            | Alcy's own wasm emitter: verified IR in, a final WASI module out, no LLVM or linker behind it. Reached with `--backend=direct-wasm`.                  | The module is built in memory, one pass.                                        |
 | `codegen/x86_64`          | Alcy's own x86_64 emitter: verified IR in, an ELF64 object out, no LLVM behind it. The native debug default; `--backend=direct-x86_64`.               | One object in memory, emitted in one pass.                                      |
 | `codegen/riscv64`         | Alcy's own riscv64 emitter: verified IR in, an ELF64 object or assembly out, no LLVM behind it. The riscv64 debug default; `--backend=direct-riscv64`.   | One object in memory, emitted in one pass.                                      |
@@ -243,11 +243,11 @@ flowchart TD
 
     subgraph Backend
         borrow --> codegen[codegen: seam]
-        codegen --> codegen_llvm
+        codegen --> codegen/llvm
         codegen --> codegen_wasm[codegen/wasm]
         codegen --> codegen_x86[codegen/x86_64]
         codegen --> codegen_riscv64[codegen/riscv64]
-        codegen_llvm --> llvm
+        codegen/llvm --> llvm
     end
 
     subgraph Subsystems
@@ -273,7 +273,7 @@ In particular:
   compiler pipeline stages.
 - Core representations such as `ast` and `ir` must not depend on code
   generation policy.
-- `codegen_llvm` depends on compiler IR and LLVM APIs, but the IR must remain
+- `codegen/llvm` depends on compiler IR and LLVM APIs, but the IR must remain
   independent of LLVM.
 - Pipeline and cli code coordinate stages rather than embedding their
   implementation details into shared lower-level modules.
@@ -455,7 +455,7 @@ Source bytes
    ▼
 [ codegen ]        -> the backend seam
    │
-   ├─▶ [ codegen_llvm ]   -> LLVM IR / object code
+   ├─▶ [ codegen/llvm ]   -> LLVM IR / object code
    ├─▶ [ codegen/wasm ]   -> a final WASI module
    ├─▶ [ codegen/x86_64 ] -> an ELF64 object, no LLVM
    └─▶ [ codegen/riscv64 ] -> an ELF64 object or assembly, no LLVM

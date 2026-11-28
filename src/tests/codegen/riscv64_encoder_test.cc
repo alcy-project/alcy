@@ -5,13 +5,13 @@
 #include <initializer_list>
 #include <span>
 
-#include "codegen/riscv64/encoder.h"
-#include "codegen/riscv64/isa.h"
-#include "codegen/riscv64/minst.h"
+#include "codegen/direct/riscv64/encoder.h"
+#include "codegen/direct/riscv64/isa.h"
+#include "codegen/direct/riscv64/minst.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 
-namespace codegen::riscv64 {
+namespace codegen::direct::riscv64 {
 
 namespace {
 
@@ -129,4 +129,4 @@ TEST_CASE("forward and backward label patches use the right displacement") {
                {0xe3, 0x8c, 0x62, 0xfe}));
 }
 
-}  // namespace codegen::riscv64
+}  // namespace codegen::direct::riscv64

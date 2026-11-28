@@ -6,11 +6,11 @@
 #include <span>
 #include <vector>
 
-#include "codegen/wasm/writer.h"
+#include "codegen/direct/wasm32/writer.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 
-namespace codegen::wasm {
+namespace codegen::direct::wasm32 {
 
 namespace {
 
@@ -137,4 +137,4 @@ TEST_CASE("Floats are written little-endian") {
   }
 }
 
-}  // namespace codegen::wasm
+}  // namespace codegen::direct::wasm32

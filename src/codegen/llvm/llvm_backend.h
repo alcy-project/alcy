@@ -1,0 +1,92 @@
+// Copyright 2026 The Alcy Project Authors
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "codegen/llvm/target.h"
+#include "fpag/base/numeric.h"
+#include "fpag/base/result.h"
+#include "fpag/debug/profiler/profiler.h"
+
+namespace llvm {
+class Module;
+}  // namespace llvm
+
+namespace codegen::llvm {
+
+enum class ObjectEmitError : u8 {
+  UnknownTriple,
+  NoTargetMachine,
+  CannotEmit,
+};
+
+// Prepares `module` for `target`: registers the linked backends, resolves
+// the target machine, and sets the module's triple and data layout. It
+// must run before the IR emitter, not after: the emitter reads the layout
+// for `TypeSizeOf` and `TypeAlignOf`, and a module that still carries
+// LLVM's default layout answers those for the host.
+//
+// Every entry point below configures the module itself, so this is only
+// for a caller that emits between the two - which the pipeline does.
+base::Result<void, ObjectEmitError> configure_target(::llvm::Module& module,
+                                                     const Target& target);
+
+// Emits a relocatable object file for the module. Only targets linked into
+// the binary are available; anything else reports UnknownTriple without
+// touching the module.
+//
+// The module arrives as it will be emitted: optimization is
+// optimize_module's job, run by the caller beforehand, so that every
+// consumer of a module sees the same one.
+base::Result<std::vector<u8>, ObjectEmitError> emit_object(
+    ::llvm::Module& module,
+    const Target& target,
+    debug::Profiler* profiler,
+    bool optimize);
+
+// Emits the module as its target's textual assembly, from the same target
+// machine and pass pipeline as emit_object. Only the streamer's file type
+// differs, so the two answers describe the same generated code.
+base::Result<std::vector<u8>, ObjectEmitError> emit_assembly(
+    ::llvm::Module& module,
+    const Target& target,
+    debug::Profiler* profiler,
+    bool optimize);
+
+// A freestanding program has no libc for the pipeline to synthesize
+// calls to; passing true says so.
+//
+// Runs the O3 middle-end pipeline over the module in place. The module must
+// verify clean; the pipeline preserves that. Unknown triples fail the same
+// way emission does.
+//
+// With a profiler, each pass run gets its own event under "llvm-pass":
+// an O3 pipeline is hundreds of runs, and the cheapest part of a release
+// build hides there. Without one - tests that only ask whether the
+// pipeline ran - nothing is recorded.
+base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
+                                                    const Target& target,
+                                                    debug::Profiler* profiler,
+                                                    bool freestanding = false);
+
+// The module as LLVM's textual IR. This is the only output that can be
+// read, diffed, and checked by a tool outside this compiler: an object
+// file is written straight from a TargetMachine, so nothing but the
+// compiler itself can say what is in it. It also stops before code
+// generation, so it is the one output that does not need a target.
+//
+// Infallible: printing a module to a string cannot fail.
+std::string emit_ir(::llvm::Module& module);
+
+// The module as LLVM's bitcode: the same content emit_ir prints, written
+// in the binary form that `llvm-dis` and a linker read directly instead of
+// parsing text first. Like emit_ir it stops before code generation, so it
+// needs no target.
+//
+// Infallible: it is written to memory, and nothing there can fail.
+std::vector<u8> emit_bitcode(::llvm::Module& module);
+
+}  // namespace codegen::llvm

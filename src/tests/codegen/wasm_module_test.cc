@@ -9,10 +9,10 @@
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/direct/wasm32/emit.h"
+#include "codegen/direct/wasm32/module.h"
+#include "codegen/direct/wasm32/writer.h"
 #include "codegen/target.h"
-#include "codegen/wasm/emit.h"
-#include "codegen/wasm/module.h"
-#include "codegen/wasm/writer.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -26,7 +26,7 @@
 #include "ir/symbol_table.h"
 #include "ir/type.h"
 
-namespace codegen::wasm {
+namespace codegen::direct::wasm32 {
 
 namespace {
 
@@ -533,4 +533,4 @@ TEST_CASE("A failed wasm allocation panics instead of trapping") {
                     message.end()) != module.end());
 }
 
-}  // namespace codegen::wasm
+}  // namespace codegen::direct::wasm32

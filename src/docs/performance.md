@@ -376,7 +376,7 @@ numbers.
 ## What the job count costs
 
 Two loops spread work: reading the package (`pipeline::parse_files`, a file per
-slice) and asking LLVM for the objects (`codegen_llvm::emit`). Everything after
+slice) and asking LLVM for the objects (`codegen::llvm::emit`). Everything after
 the frontend - checking, lowering, borrow checking - runs on one thread, so the
 job count can only shorten the frontend. `--jobs` defaults to half the machine
 (`PipelineContext::requested_jobs`), four here, and what those four cost is

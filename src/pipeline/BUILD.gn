@@ -163,9 +163,9 @@ source_set("pipeline") {
     "//src/ast",
     "//src/borrow",
     "//src/codegen",
-    "//src/codegen/riscv64",
-    "//src/codegen/wasm",
-    "//src/codegen/x86_64",
+    "//src/codegen/direct/riscv64",
+    "//src/codegen/direct/wasm32",
+    "//src/codegen/direct/x86_64",
     "//src/diag",
     "//src/i18n",
     "//src/ir",
@@ -186,7 +186,7 @@ source_set("pipeline") {
   # has nothing to reach, and not depending on them is what keeps the
   # prebuilt LLVM out of it.
   if (alcy_use_llvm) {
-    deps += [ "//src/codegen_llvm" ]
+    deps += [ "//src/codegen/llvm" ]
   }
   configs += [ "//src:alcy_config" ]
 }

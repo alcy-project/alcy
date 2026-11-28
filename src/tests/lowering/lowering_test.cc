@@ -13,10 +13,10 @@
 #include <vector>
 
 #include "analyzer/types.h"
-#include "codegen_llvm/common.h"
-#include "codegen_llvm/llvm_backend.h"
-#include "codegen_llvm/llvm_ir_emitter.h"
-#include "codegen_llvm/target.h"
+#include "codegen/llvm/common.h"
+#include "codegen/llvm/llvm_backend.h"
+#include "codegen/llvm/llvm_ir_emitter.h"
+#include "codegen/llvm/target.h"
 #include "config/build_config.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
@@ -45,9 +45,9 @@ namespace {
 // The host machine, which is what these cases emit for; the emitter reads
 // the module's layout, so the module is configured the way the pipeline
 // configures it.
-codegen_llvm::Target host_target() {
-  return codegen_llvm::Target{codegen_llvm::host_triple(),
-                              ir::PointerWidth::W64};
+codegen::llvm::Target host_target() {
+  return codegen::llvm::Target{codegen::llvm::host_triple(),
+                               ir::PointerWidth::W64};
 }
 
 }  // namespace
@@ -277,10 +277,10 @@ TEST_CASE("Lower emits verifiable LLVM IR") {
   llvm::LLVMContext context;
   std::unique_ptr<llvm::Module> module =
       std::make_unique<llvm::Module>("lower_emit_test", context);
-  CHECK(codegen_llvm::configure_target(*module, host_target()).is_ok());
-  codegen_llvm::LlvmIrEmitter emitter(module.get(),
-                                      std::move(result.lowered->storage),
-                                      &f.strings, host_target(), true);
+  CHECK(codegen::llvm::configure_target(*module, host_target()).is_ok());
+  codegen::llvm::LlvmIrEmitter emitter(module.get(),
+                                       std::move(result.lowered->storage),
+                                       &f.strings, host_target(), true);
   std::move(emitter).emit();
   CHECK(!llvm::verifyModule(*module));
 }
@@ -303,12 +303,12 @@ TEST_CASE("Lowered panic names the site it was written at") {
   llvm::LLVMContext context;
   std::unique_ptr<llvm::Module> module =
       std::make_unique<llvm::Module>("lower_panic_site_test", context);
-  CHECK(codegen_llvm::configure_target(*module, host_target()).is_ok());
-  codegen_llvm::LlvmIrEmitter emitter(module.get(),
-                                      std::move(result.lowered->storage),
-                                      &f.strings, host_target(), true);
+  CHECK(codegen::llvm::configure_target(*module, host_target()).is_ok());
+  codegen::llvm::LlvmIrEmitter emitter(module.get(),
+                                       std::move(result.lowered->storage),
+                                       &f.strings, host_target(), true);
   std::move(emitter).emit();
-  const std::string text = codegen_llvm::emit_ir(*module);
+  const std::string text = codegen::llvm::emit_ir(*module);
   CHECK(text.find("main.al:2:3") != std::string::npos);
   CHECK(text.find("boom") != std::string::npos);
 }
@@ -337,10 +337,10 @@ TEST_CASE("Lower emits verifiable LLVM IR for print") {
   llvm::LLVMContext context;
   std::unique_ptr<llvm::Module> module =
       std::make_unique<llvm::Module>("lower_emit_print_test", context);
-  CHECK(codegen_llvm::configure_target(*module, host_target()).is_ok());
-  codegen_llvm::LlvmIrEmitter emitter(module.get(),
-                                      std::move(result.lowered->storage),
-                                      &f.strings, host_target(), true);
+  CHECK(codegen::llvm::configure_target(*module, host_target()).is_ok());
+  codegen::llvm::LlvmIrEmitter emitter(module.get(),
+                                       std::move(result.lowered->storage),
+                                       &f.strings, host_target(), true);
   std::move(emitter).emit();
   CHECK(!llvm::verifyModule(*module));
 
@@ -378,16 +378,16 @@ TEST_CASE("Lower emits relocatable objects") {
   llvm::LLVMContext context;
   std::unique_ptr<llvm::Module> module =
       std::make_unique<llvm::Module>("lower_emit_object_test", context);
-  CHECK(codegen_llvm::configure_target(*module, host_target()).is_ok());
-  codegen_llvm::LlvmIrEmitter emitter(module.get(),
-                                      std::move(result.lowered->storage),
-                                      &f.strings, host_target(), true);
+  CHECK(codegen::llvm::configure_target(*module, host_target()).is_ok());
+  codegen::llvm::LlvmIrEmitter emitter(module.get(),
+                                       std::move(result.lowered->storage),
+                                       &f.strings, host_target(), true);
   std::move(emitter).emit();
   CHECK(!llvm::verifyModule(*module));
 
-  base::Result<std::vector<u8>, codegen_llvm::ObjectEmitError> emitted =
-      codegen_llvm::emit_object(*module, host_target(),
-                                /*profiler=*/nullptr, /*optimize=*/true);
+  base::Result<std::vector<u8>, codegen::llvm::ObjectEmitError> emitted =
+      codegen::llvm::emit_object(*module, host_target(),
+                                 /*profiler=*/nullptr, /*optimize=*/true);
   CHECK(emitted.is_ok());
   if (emitted.is_err()) {
     return;
@@ -402,10 +402,10 @@ TEST_CASE("Lower emits relocatable objects") {
       {"riscv64-unknown-linux-gnu", "main_r64.o"},
   };
   for (const auto& [triple, name] : triples) {
-    base::Result<std::vector<u8>, codegen_llvm::ObjectEmitError>
-        triple_emitted = codegen_llvm::emit_object(
+    base::Result<std::vector<u8>, codegen::llvm::ObjectEmitError>
+        triple_emitted = codegen::llvm::emit_object(
             *module,
-            codegen_llvm::Target{std::string(triple), ir::PointerWidth::W64},
+            codegen::llvm::Target{std::string(triple), ir::PointerWidth::W64},
             /*profiler=*/nullptr, /*optimize=*/true);
     CHECK(triple_emitted.is_ok());
     if (triple_emitted.is_err()) {
@@ -434,25 +434,25 @@ TEST_CASE("Optimization promotes stack allocas") {
   llvm::LLVMContext context;
   std::unique_ptr<llvm::Module> module =
       std::make_unique<llvm::Module>("lower_optimize_test", context);
-  CHECK(codegen_llvm::configure_target(*module, host_target()).is_ok());
-  codegen_llvm::LlvmIrEmitter emitter(module.get(),
-                                      std::move(result.lowered->storage),
-                                      &f.strings, host_target(), true);
+  CHECK(codegen::llvm::configure_target(*module, host_target()).is_ok());
+  codegen::llvm::LlvmIrEmitter emitter(module.get(),
+                                       std::move(result.lowered->storage),
+                                       &f.strings, host_target(), true);
   std::move(emitter).emit();
   CHECK(!llvm::verifyModule(*module));
 
   // The emitter spills every local; mem2reg in the O3 pipeline is what
   // promotes this one, so its absence says the pipeline ran.
-  base::Result<void, codegen_llvm::ObjectEmitError> optimized =
-      codegen_llvm::optimize_module(*module, host_target(), nullptr);
+  base::Result<void, codegen::llvm::ObjectEmitError> optimized =
+      codegen::llvm::optimize_module(*module, host_target(), nullptr);
   CHECK(optimized.is_ok());
   CHECK(!llvm::verifyModule(*module));
-  CHECK(codegen_llvm::emit_ir(*module).find("alloca") == std::string::npos);
+  CHECK(codegen::llvm::emit_ir(*module).find("alloca") == std::string::npos);
 
   // Unknown triples fail the same way emission does.
-  CHECK(codegen_llvm::optimize_module(
+  CHECK(codegen::llvm::optimize_module(
             *module,
-            codegen_llvm::Target{"no-such-triple", ir::PointerWidth::W64},
+            codegen::llvm::Target{"no-such-triple", ir::PointerWidth::W64},
             nullptr)
             .is_err());
 }
@@ -475,16 +475,16 @@ TEST_CASE("Optimization records its passes when profiled") {
   llvm::LLVMContext context;
   std::unique_ptr<llvm::Module> module =
       std::make_unique<llvm::Module>("lower_optimize_profile_test", context);
-  CHECK(codegen_llvm::configure_target(*module, host_target()).is_ok());
-  codegen_llvm::LlvmIrEmitter emitter(module.get(),
-                                      std::move(result.lowered->storage),
-                                      &f.strings, host_target(), true);
+  CHECK(codegen::llvm::configure_target(*module, host_target()).is_ok());
+  codegen::llvm::LlvmIrEmitter emitter(module.get(),
+                                       std::move(result.lowered->storage),
+                                       &f.strings, host_target(), true);
   std::move(emitter).emit();
 
   debug::Profiler profiler;
   profiler.start();
-  CHECK(
-      codegen_llvm::optimize_module(*module, host_target(), &profiler).is_ok());
+  CHECK(codegen::llvm::optimize_module(*module, host_target(), &profiler)
+            .is_ok());
   profiler.stop();
 
   // The timer behind these events has to outlive the callbacks that fill
@@ -537,10 +537,10 @@ TEST_CASE("Lower wraps all main forms in a C entry") {
     llvm::LLVMContext context;
     std::unique_ptr<llvm::Module> module =
         std::make_unique<llvm::Module>("lower_entry_test", context);
-    CHECK(codegen_llvm::configure_target(*module, host_target()).is_ok());
-    codegen_llvm::LlvmIrEmitter emitter(module.get(),
-                                        std::move(result.lowered->storage),
-                                        &f.strings, host_target(), true);
+    CHECK(codegen::llvm::configure_target(*module, host_target()).is_ok());
+    codegen::llvm::LlvmIrEmitter emitter(module.get(),
+                                         std::move(result.lowered->storage),
+                                         &f.strings, host_target(), true);
     std::move(emitter).emit();
     CHECK(!llvm::verifyModule(*module));
 
@@ -607,10 +607,10 @@ TEST_CASE("Lower emits verifiable LLVM IR for control flow") {
   llvm::LLVMContext context;
   std::unique_ptr<llvm::Module> module =
       std::make_unique<llvm::Module>("lower_emit_control_test", context);
-  CHECK(codegen_llvm::configure_target(*module, host_target()).is_ok());
-  codegen_llvm::LlvmIrEmitter emitter(module.get(),
-                                      std::move(result.lowered->storage),
-                                      &f.strings, host_target(), true);
+  CHECK(codegen::llvm::configure_target(*module, host_target()).is_ok());
+  codegen::llvm::LlvmIrEmitter emitter(module.get(),
+                                       std::move(result.lowered->storage),
+                                       &f.strings, host_target(), true);
   std::move(emitter).emit();
   CHECK(!llvm::verifyModule(*module));
 }
@@ -659,10 +659,10 @@ TEST_CASE("Lower emits verifiable LLVM IR for enums and calls") {
   llvm::LLVMContext context;
   std::unique_ptr<llvm::Module> module =
       std::make_unique<llvm::Module>("lower_emit_enum_test", context);
-  CHECK(codegen_llvm::configure_target(*module, host_target()).is_ok());
-  codegen_llvm::LlvmIrEmitter emitter(module.get(),
-                                      std::move(result.lowered->storage),
-                                      &f.strings, host_target(), true);
+  CHECK(codegen::llvm::configure_target(*module, host_target()).is_ok());
+  codegen::llvm::LlvmIrEmitter emitter(module.get(),
+                                       std::move(result.lowered->storage),
+                                       &f.strings, host_target(), true);
   std::move(emitter).emit();
   CHECK(!llvm::verifyModule(*module));
 }

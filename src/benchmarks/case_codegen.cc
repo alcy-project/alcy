@@ -11,10 +11,10 @@
 #include "benchmarks/generator.h"
 #include "benchmarks/runner.h"
 #include "benchmarks/sink.h"
-#include "codegen_llvm/common.h"
-#include "codegen_llvm/llvm_backend.h"
-#include "codegen_llvm/llvm_ir_emitter.h"
-#include "codegen_llvm/target.h"
+#include "codegen/llvm/common.h"
+#include "codegen/llvm/llvm_backend.h"
+#include "codegen/llvm/llvm_ir_emitter.h"
+#include "codegen/llvm/target.h"
 #include "config/build_config.h"
 #include "ir/type.h"
 
@@ -24,9 +24,9 @@ namespace {
 
 // The host machine, which is what the benchmark emits for. The pipeline
 // builds this once per run; a case that drives codegen directly names it.
-codegen_llvm::Target host_target() {
-  return codegen_llvm::Target{codegen_llvm::host_triple(),
-                              ir::PointerWidth::W64};
+codegen::llvm::Target host_target() {
+  return codegen::llvm::Target{codegen::llvm::host_triple(),
+                               ir::PointerWidth::W64};
 }
 
 // The emitter reads the module's data layout, so the module is configured
@@ -34,7 +34,7 @@ codegen_llvm::Target host_target() {
 // target always resolves, so a failure here is an environment problem and
 // not a case's answer, and a benchmark has no bag to report it through.
 void configure(llvm::Module& module) {
-  static_cast<void>(codegen_llvm::configure_target(module, host_target()));
+  static_cast<void>(codegen::llvm::configure_target(module, host_target()));
 }
 
 constexpr MeasurementPolicy EMIT = {
@@ -84,11 +84,12 @@ void run_codegen_cases(Runner<SteadyClock>& runner,
     emit(CaseId{"backend", "emit-ir"}, EMIT, runner.measure(EMIT, rebuild, [&] {
       auto module = std::make_unique<llvm::Module>("bench", context);
       configure(*module);
-      codegen_llvm::LlvmIrEmitter emitter(module.get(), fixture->take_storage(),
-                                          &fixture->strings(), host_target(),
-                                          /*emit_entry=*/true, {});
+      codegen::llvm::LlvmIrEmitter emitter(module.get(),
+                                           fixture->take_storage(),
+                                           &fixture->strings(), host_target(),
+                                           /*emit_entry=*/true, {});
       std::move(emitter).emit();
-      static_cast<void>(codegen_llvm::emit_ir(*module));
+      static_cast<void>(codegen::llvm::emit_ir(*module));
     }));
   }
 
@@ -107,24 +108,24 @@ void run_codegen_cases(Runner<SteadyClock>& runner,
     {
       auto warm = std::make_unique<llvm::Module>("warm", context);
       configure(*warm);
-      codegen_llvm::LlvmIrEmitter emitter(warm.get(), fixture->take_storage(),
-                                          &fixture->strings(), host_target(),
-                                          /*emit_entry=*/true, {});
+      codegen::llvm::LlvmIrEmitter emitter(warm.get(), fixture->take_storage(),
+                                           &fixture->strings(), host_target(),
+                                           /*emit_entry=*/true, {});
       std::move(emitter).emit();
-      static_cast<void>(codegen_llvm::emit_object(
+      static_cast<void>(codegen::llvm::emit_object(
           *warm, host_target(), /*profiler=*/nullptr, /*optimize=*/true));
     }
     emit(CaseId{"backend", "emit-object"}, EMIT_OBJECT,
          runner.measure(EMIT_OBJECT, rebuild, [&] {
            auto module = std::make_unique<llvm::Module>("bench", context);
            configure(*module);
-           codegen_llvm::LlvmIrEmitter emitter(
+           codegen::llvm::LlvmIrEmitter emitter(
                module.get(), fixture->take_storage(), &fixture->strings(),
                host_target(), /*emit_entry=*/true, {});
            std::move(emitter).emit();
-           static_cast<void>(codegen_llvm::emit_object(*module, host_target(),
-                                                       /*profiler=*/nullptr,
-                                                       /*optimize=*/true));
+           static_cast<void>(codegen::llvm::emit_object(*module, host_target(),
+                                                        /*profiler=*/nullptr,
+                                                        /*optimize=*/true));
          }));
   }
 #endif  // !BUILD_FLAG(IS_OS_ASMJS)

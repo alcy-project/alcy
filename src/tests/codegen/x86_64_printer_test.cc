@@ -6,14 +6,14 @@
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/direct/x86_64/isa.h"
+#include "codegen/direct/x86_64/minst.h"
+#include "codegen/direct/x86_64/printer.h"
 #include "codegen/object/elf64.h"
-#include "codegen/x86_64/isa.h"
-#include "codegen/x86_64/minst.h"
-#include "codegen/x86_64/printer.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 
-namespace codegen::x86_64 {
+namespace codegen::direct::x86_64 {
 namespace {
 
 bool contains(const std::string& text, const std::string& part) {
@@ -191,5 +191,5 @@ TEST_CASE("The Intel printer spells a shift count as cl") {
   CHECK(contains(text, "\tshl eax, cl\n"));
 }
 
-}  // namespace codegen::x86_64
+}  // namespace codegen::direct::x86_64
 
