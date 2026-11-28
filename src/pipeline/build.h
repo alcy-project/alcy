@@ -32,7 +32,7 @@ namespace pipeline {
 base::Result<lowering::LoweredPackage, diag::Reported> compile_tree(
     PipelineContext& ctx,
     analyzer::ModuleTree tree,
-    BuildPlan plan,
+    const BuildPlan& plan,
     bool needs_entry,
     std::string_view entry_name);
 
@@ -65,7 +65,7 @@ base::Result<void, diag::Reported> link_executable(
 base::Result<std::vector<std::string>, diag::Reported> emit_package_objects(
     PipelineContext& ctx,
     lowering::LoweredPackage& package,
-    BuildPlan plan,
+    const BuildPlan& plan,
     const io::TempDir& scratch,
     bool is_lib,
     u32 parts);
@@ -74,7 +74,7 @@ base::Result<std::string, diag::Reported> build_single_file(
     PipelineContext& ctx,
     std::string_view input,
     std::string_view output,
-    BuildPlan plan,
+    const BuildPlan& plan,
     EmitMode mode,
     const StdSelection& selection);
 
@@ -85,7 +85,7 @@ base::Result<std::string, diag::Reported> build_single_root(
     PipelineContext& ctx,
     source::FileId root,
     std::string_view output,
-    BuildPlan plan,
+    const BuildPlan& plan,
     EmitMode mode,
     const StdSelection& selection);
 
@@ -118,7 +118,7 @@ base::Result<lowering::LoweredPackage, diag::Reported> lower_target(
 base::Result<std::string, diag::Reported> emit_target(
     PipelineContext& ctx,
     const PlannedArtifact& planned,
-    BuildPlan plan,
+    const BuildPlan& plan,
     lowering::LoweredPackage& lowered,
     const std::optional<FrontCache>& front_cache = std::nullopt);
 
@@ -164,7 +164,7 @@ base::Result<BuildResult, diag::Reported> build_package(
     source::FileId manifest_file,
     std::string_view manifest_name,
     std::string_view output,
-    BuildPlan plan,
+    const BuildPlan& plan,
     EmitMode mode,
     const BuildProgressObserver* progress = nullptr);
 
@@ -178,7 +178,7 @@ base::Result<BuildResult, diag::Reported> build_suite(
     source::FileId manifest_file,
     std::string_view manifest_name,
     std::string_view output,
-    BuildPlan plan,
+    const BuildPlan& plan,
     EmitMode mode,
     const BuildProgressObserver* progress = nullptr);
 
