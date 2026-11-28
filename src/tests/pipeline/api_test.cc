@@ -160,7 +160,8 @@ TEST_CASE("Pipeline release build produces a working executable") {
       BuildPlan{.profile = BuildProfile{.optimize = true},
                 .link = LinkOptions{},
                 .profiler = pipeline::ProfilerKind::Off,
-                .profile_out = std::nullopt},
+                .profile_out = std::nullopt,
+                .profile_stamp = ""},
       pipeline::EmitMode::Executable, pipeline::full_std_selection());
   CHECK(res.is_ok());
   if (res.is_err()) {
@@ -209,7 +210,8 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
         BuildPlan{.profile = BuildProfile{.optimize = optimize},
                   .link = LinkOptions{},
                   .profiler = pipeline::ProfilerKind::Off,
-                  .profile_out = std::nullopt},
+                  .profile_out = std::nullopt,
+                  .profile_stamp = ""},
         pipeline::EmitMode::LlvmIr, pipeline::full_std_selection());
     CHECK(built.is_ok());
   }

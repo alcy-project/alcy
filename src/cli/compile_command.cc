@@ -126,7 +126,8 @@ ResultCode run_compile(const CliConfig& config,
   const pipeline::BuildPlan plan{.profile = profile,
                                  .link = link,
                                  .profiler = pipeline::ProfilerKind::Off,
-                                 .profile_out = std::nullopt};
+                                 .profile_out = std::nullopt,
+                                 .profile_stamp = ""};
   // Validation guarantees one of these: an input, or the pipe with a
   // named output.
   if (config.stdin_source) {

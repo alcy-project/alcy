@@ -73,13 +73,6 @@ base::Result<RunOutcome, diag::Reported> execute(
     capture = std::move(command).unwrap();
     active_profile = profile;
     argv = capture->argv;
-  } else {
-    // wasm capture is added with the wasm run path; asking for it on a
-    // native target is a configuration error before this point.
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineProfilerUnavailable>(
-        DiagCode::ProfilerUnavailable, diag::Span{});
-    (void)index;
-    return base::make_err(diag::Reported{});
   }
   for (std::string_view arg : args) {
     argv.emplace_back(arg);
@@ -177,8 +170,17 @@ base::Result<RunOutcome, diag::Reported> run_package(
       static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count());
-  return execute(ctx, plan, exe_path, bin.name, args, announce, announce_ctx,
-                 announce_built, build_ns);
+  BuildPlan effective = plan;
+  if (!effective.profile_out.has_value() &&
+      effective.profiler != ProfilerKind::Off) {
+    const path::Path base =
+        bin.output_dir.value_or(root.join(path::DEFAULT_OUT_DIR));
+    effective.profile_out =
+        base.join("profiles")
+            .join(std::string(bin.name) + "-" + effective.profile_stamp);
+  }
+  return execute(ctx, effective, exe_path, bin.name, args, announce,
+                 announce_ctx, announce_built, build_ns);
 }
 
 }  // namespace pipeline

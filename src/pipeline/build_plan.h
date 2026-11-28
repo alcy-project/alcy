@@ -4,6 +4,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 
 #include "path/path.h"
 #include "pipeline/link_options.h"
@@ -22,7 +23,11 @@ struct BuildPlan {
   // Execution profile capture requested for a run. `off` leaves the
   // started program unwrapped; `out_dir` is empty only in that case.
   ProfilerKind profiler = ProfilerKind::Off;
+  // An explicit bundle directory; absent asks the pipeline to place the
+  // bundle under the artifact's build output directory instead.
   std::optional<path::Path> profile_out;
+  // The timestamp is chosen once by the command, never read by a stage.
+  std::string profile_stamp;
 };
 
 }  // namespace pipeline

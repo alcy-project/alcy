@@ -160,7 +160,8 @@ i32 run_test(const CliConfig& config,
     const pipeline::BuildPlan plan{.profile = selected,
                                    .link = link,
                                    .profiler = pipeline::ProfilerKind::Off,
-                                   .profile_out = std::nullopt};
+                                   .profile_out = std::nullopt,
+                                   .profile_stamp = ""};
 
     base::Result<pipeline::TestPackage, diag::Reported> package =
         pipeline::resolve_test_package(ctx, member.root, member.manifest,

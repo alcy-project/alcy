@@ -256,7 +256,8 @@ TEST_CASE("The ir mode answers a release build the same artifact") {
                         BuildPlan{.profile = BuildProfile{.optimize = true},
                                   .link = LinkOptions{},
                                   .profiler = pipeline::ProfilerKind::Off,
-                                  .profile_out = std::nullopt},
+                                  .profile_out = std::nullopt,
+                                  .profile_stamp = ""},
                         EmitMode::Ir, full_std_selection());
   // The unoptimized IR form is the cacheable artifact and does not
   // follow the profile, so a release build is answered, not refused.
@@ -268,7 +269,8 @@ TEST_CASE("The ir mode answers a release build the same artifact") {
                         BuildPlan{.profile = BuildProfile{.optimize = true},
                                   .link = LinkOptions{},
                                   .profiler = pipeline::ProfilerKind::Off,
-                                  .profile_out = std::nullopt},
+                                  .profile_out = std::nullopt,
+                                  .profile_stamp = ""},
                         EmitMode::IrBinary, full_std_selection());
   CHECK(binary.is_ok());
 }

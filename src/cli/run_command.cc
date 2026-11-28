@@ -179,6 +179,7 @@ i32 run_run(const CliConfig& config,
     const pipeline::BuildProfile selected = std::move(profile).unwrap();
     resolve_backend_options(config, ctx, selected);
     std::optional<path::Path> profile_out;
+    std::string profile_stamp;
     if (config.profiler != pipeline::ProfilerKind::Off) {
       if (!config.profile_out.empty()) {
         base::Result<path::Path, path::PathError> parsed =
@@ -193,17 +194,17 @@ i32 run_run(const CliConfig& config,
         }
         profile_out = std::move(parsed).unwrap();
       } else {
-        profile_out =
-            found.root.join(path::DEFAULT_OUT_DIR)
-                .join("profiles")
-                .join(found.manifest_name + "-" + profile_timestamp());
+        // The pipeline knows the artifact's name and its build output
+        // directory; the command only chooses the stamp.
+        profile_stamp = profile_timestamp();
       }
     }
     const Announcement announcement{announce_options, err, ctx, prefixes[i]};
     const pipeline::BuildPlan plan{.profile = selected,
                                    .link = link,
                                    .profiler = config.profiler,
-                                   .profile_out = profile_out};
+                                   .profile_out = profile_out,
+                                   .profile_stamp = profile_stamp};
     base::Result<pipeline::RunOutcome, diag::Reported> result =
         pipeline::run_package(
             ctx, found.root, found.manifest, found.manifest_name, plan, args,
