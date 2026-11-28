@@ -193,11 +193,17 @@ base::Result<std::string, diag::Reported> default_output_path(
 // Maps a backend failure to the pipeline's message for it. Anything
 // finer is already in the bag; what lands here is the one line the
 // command prints and the code it carries.
+void emit_backend_suggestions(PipelineContext& ctx,
+                              codegen::OutputKind kind,
+                              codegen::UnsupportedReason reason,
+                              bool optimize);
+
 base::Result<void, diag::Reported> report_emit_failure(
     PipelineContext& ctx,
     codegen::EmitError error,
     codegen::OutputKind kind,
-    const std::string& output_path) {
+    const std::string& output_path,
+    bool optimize) {
   // A backend that already reported the construct it could not encode has
   // said what went wrong; a second line saying the output could not be
   // written only buries the span.
@@ -209,6 +215,8 @@ base::Result<void, diag::Reported> report_emit_failure(
       const u32 index = ctx.bag.emit<i18n::Key::PipelineUnknownTarget>(
           DiagCode::UnknownTarget, ctx.target.triple);
       (void)index;
+      emit_backend_suggestions(
+          ctx, kind, codegen::UnsupportedReason::UnknownName, optimize);
       break;
     }
     case codegen::EmitError::CannotOptimize: {
@@ -227,6 +235,8 @@ base::Result<void, diag::Reported> report_emit_failure(
       const u32 index = ctx.bag.emit<i18n::Key::PipelineBackendUnsupported>(
           DiagCode::UnsupportedOutput, codegen::backend_name(ctx.backend));
       (void)index;
+      emit_backend_suggestions(ctx, kind, codegen::UnsupportedReason::Incapable,
+                               optimize);
       break;
     }
     case codegen::EmitError::CannotEmit: {
@@ -477,7 +487,7 @@ base::Result<void, diag::Reported> emit_package_output(
       emit_with_backend(ctx.backend, emission.take_request());
   if (bytes.is_err()) {
     return report_emit_failure(ctx, std::move(bytes).unwrap_err(), kind,
-                               output_path);
+                               output_path, profile.optimize);
   }
   return write_output(ctx, what, output_path, std::move(bytes).unwrap());
 }
@@ -522,7 +532,8 @@ base::Result<std::vector<std::string>, diag::Reported> emit_package_objects(
       emit_artifacts_with_backend(ctx.backend, emission.take_request());
   if (emitted.is_err()) {
     (void)report_emit_failure(ctx, std::move(emitted).unwrap_err(),
-                              codegen::OutputKind::Object, "object");
+                              codegen::OutputKind::Object, "object",
+                              plan.profile.optimize);
     return base::make_err(diag::Reported{});
   }
   std::vector<std::vector<u8>> objects = std::move(emitted).unwrap();

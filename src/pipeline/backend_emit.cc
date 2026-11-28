@@ -29,15 +29,6 @@
 #endif
 
 namespace pipeline {
-namespace {
-
-template <class Impl>
-base::Result<std::vector<std::vector<u8>>, codegen::EmitError>
-emit_direct_artifacts(codegen::EmitRequest request) {
-  return codegen::emit_artifacts_with<Impl>(std::move(request));
-}
-
-}  // namespace
 
 bool backend_supports(codegen::Backend backend,
                       codegen::OutputKind kind,
@@ -97,22 +88,22 @@ emit_artifacts_with_backend(codegen::Backend backend,
       switch (codegen::target_arch(target)) {
         case codegen::TargetArch::Wasm32:
 #if ALCY_CODEGEN_HAS_DIRECT_WASM32
-          return emit_direct_artifacts<codegen::direct::wasm32::Wasm>(
+          return codegen::emit_artifacts_with<codegen::direct::wasm32::Wasm>(
               std::move(request));
 #else
           return base::make_err(codegen::EmitError::Unsupported);
 #endif
         case codegen::TargetArch::X86_64:
 #if ALCY_CODEGEN_HAS_DIRECT_X86_64
-          return emit_direct_artifacts<codegen::direct::x86_64::X8664>(
+          return codegen::emit_artifacts_with<codegen::direct::x86_64::X8664>(
               std::move(request));
 #else
           return base::make_err(codegen::EmitError::Unsupported);
 #endif
         case codegen::TargetArch::Riscv64:
 #if ALCY_CODEGEN_HAS_DIRECT_RISCV64
-          return emit_direct_artifacts<codegen::direct::riscv64::Riscv64>(
-              std::move(request));
+          return codegen::emit_artifacts_with<
+              codegen::direct::riscv64::Riscv64>(std::move(request));
 #else
           return base::make_err(codegen::EmitError::Unsupported);
 #endif

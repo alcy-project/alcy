@@ -204,8 +204,7 @@ state between stages beyond the data explicitly passed along.
 | `pkg`                     | Stands for `package`. Package manifests (`alcy.toml`) and the toolchain file: parsed bytes, never a file opened.                                      | Arena-backed views; no heap allocation in the model itself.                     |
 | `playground`              | The compiler as a host API: `alcy_check`, `alcy_compile`, and `alcy_release` over one source buffer, with the CLI's JSON diagnostics array.           | One pipeline context per call; the result owns malloc'd buffers.                |
 | `source`                  | Source file registry: memory-mapped file loading with stable file ids.                                                                                | Mapped files plus small owned tables.                                           |
-| `codegen`                 | The backend seam: `Backend`, `EmitRequest`, `Target`, and the dispatch. Implementations live beside it; the pipeline names only the seam.             | N/A - dispatch only.                                                            |
-| `codegen/capability`      | The one table of backend availability, target and output-kind capability, default selection, fallback order, and suggestions. Pure data and decisions; diagnostics stay in the pipeline. | N/A - pure queries.                                       |
+| `codegen`                 | The backend seam: `Backend`, `EmitRequest`, `Target`, and the dispatch. `capability.h/.cc` in this module hold the one table of availability, target and output-kind capability, default selection, fallback order, and suggestions; diagnostics stay in the pipeline. Implementations live beside it; the pipeline names only the seam. | N/A - pure queries and dispatch only.                     |
 | `codegen/llvm`            | Emits LLVM IR from analyzed IR, and the module to an object, textual IR, or bitcode. `Target` says what it builds for.                                | Local API buffers only.                                                         |
 | `codegen/direct/wasm32`   | Alcy's own wasm emitter: verified IR in, a final WASI module out, no LLVM or linker behind it. Reached with `--backend=direct` on a wasm target.      | The module is built in memory, one pass.                                        |
 | `codegen/direct/x86_64`   | Alcy's own x86_64 emitter: verified IR in, an ELF64 object out, no LLVM behind it. The native debug default on Linux.                                | One object in memory, emitted in one pass.                                      |
@@ -244,7 +243,6 @@ flowchart TD
 
     subgraph Backend
         borrow --> codegen[codegen: seam]
-        codegen --> codegen/capability
         codegen --> codegen/llvm
         codegen --> codegen_wasm[codegen/direct/wasm32]
         codegen --> codegen_x86[codegen/direct/x86_64]
@@ -457,7 +455,6 @@ Source bytes
    ▼
 [ codegen ]        -> the backend seam
    │
-   ├─▶ [ codegen/capability ]   -> availability and capability
    ├─▶ [ codegen/llvm ]         -> LLVM IR / object code
    ├─▶ [ codegen/direct/wasm32 ]  -> a final WASI module
    ├─▶ [ codegen/direct/x86_64 ]  -> an ELF64 object, no LLVM
