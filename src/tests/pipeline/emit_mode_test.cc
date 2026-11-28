@@ -612,10 +612,10 @@ TEST_CASE("A direct backend writes assembly for its target") {
     const char* needle;
   };
   const Case cases[] = {
-      {codegen::Backend::DirectX86_64,
+      {codegen::Backend::Direct,
        codegen::Target{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64},
        ".text"},
-      {codegen::Backend::DirectRiscv64,
+      {codegen::Backend::Direct,
        codegen::Target{"riscv64-unknown-linux-gnu", ir::PointerWidth::W64},
        ".option norvc"},
   };
@@ -645,7 +645,7 @@ TEST_CASE("A wasm target refuses assembly output") {
   CHECK(dir.write_file("main.al", PROGRAM));
 
   PipelineContext ctx{i18n::Language::EnUs};
-  ctx.backend = codegen::Backend::DirectWasm;
+  ctx.backend = codegen::Backend::Direct;
   ctx.target =
       codegen::Target{"wasm32-unknown-emscripten", ir::PointerWidth::W32};
   base::Result<std::string, diag::Reported> refused = build_single_file(

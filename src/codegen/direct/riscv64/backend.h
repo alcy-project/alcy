@@ -11,7 +11,7 @@
 namespace codegen::direct::riscv64 {
 
 struct Riscv64 {
-  static constexpr codegen::Backend ID = codegen::Backend::DirectRiscv64;
+  static constexpr codegen::Backend ID = codegen::Backend::Direct;
 
   [[nodiscard]] static bool supports(codegen::OutputKind kind,
                                      const codegen::Target& target);

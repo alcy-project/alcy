@@ -4,7 +4,7 @@
 # The playground: the compiler behind a small C ABI, for a host that
 # embeds it. The library builds everywhere; the wasm executable is what
 # the page loads, and it carries no LLVM (build with
-# `alcy_backends = []`).
+# `alcy_backends = ["direct"], alcy_direct_targets = ["wasm32"]`).
 source_set("playground") {
   sources = [
     "playground.cc",

@@ -13,18 +13,37 @@
 #include "pipeline/emit_mode.h"
 
 // The dispatch names every implementation the build carries and nothing
-// else. Keeping the conditionals here is what lets the rest of the
-// pipeline be written against `codegen::Backend` alone: a build that
-// carries no LLVM never includes its headers, and a build with no
-// backend compiles the cases away rather than linking a stub.
+// else: a build that carries one direct architecture never includes the
+// others' headers, and a build with no LLVM never includes its headers.
+#if ALCY_CODEGEN_HAS_DIRECT_WASM32
+#include "codegen/direct/wasm32/backend.h"
+#endif
+#if ALCY_CODEGEN_HAS_DIRECT_X86_64
+#include "codegen/direct/x86_64/backend.h"
+#endif
+#if ALCY_CODEGEN_HAS_DIRECT_RISCV64
+#include "codegen/direct/riscv64/backend.h"
+#endif
 #if ALCY_BACKEND_LLVM
 #include "codegen/llvm/emit.h"
 #endif
-#include "codegen/direct/riscv64/backend.h"
-#include "codegen/direct/wasm32/backend.h"
-#include "codegen/direct/x86_64/backend.h"
 
 namespace pipeline {
+namespace {
+
+template <class Impl>
+base::Result<std::vector<std::vector<u8>>, codegen::EmitError>
+emit_direct_artifacts(codegen::EmitRequest request) {
+  return codegen::emit_artifacts_with<Impl>(std::move(request));
+}
+
+template <class Impl>
+base::Result<std::vector<u8>, codegen::EmitError> emit_direct(
+    codegen::EmitRequest request) {
+  return codegen::emit_with<Impl>(std::move(request));
+}
+
+}  // namespace
 
 bool backend_supports(codegen::Backend backend,
                       codegen::OutputKind kind,
@@ -73,6 +92,7 @@ codegen::Backend select_backend(const codegen::Target& target,
 base::Result<std::vector<std::vector<u8>>, codegen::EmitError>
 emit_artifacts_with_backend(codegen::Backend backend,
                             codegen::EmitRequest request) {
+  const codegen::Target target = request.target;
   switch (backend) {
     case codegen::Backend::None:
       return base::make_err(codegen::EmitError::Unsupported);
@@ -83,15 +103,34 @@ emit_artifacts_with_backend(codegen::Backend backend,
 #else
       return base::make_err(codegen::EmitError::Unsupported);
 #endif
-    case codegen::Backend::DirectWasm:
-      return codegen::emit_artifacts_with<codegen::direct::wasm32::Wasm>(
-          std::move(request));
-    case codegen::Backend::DirectX86_64:
-      return codegen::emit_artifacts_with<codegen::direct::x86_64::X8664>(
-          std::move(request));
-    case codegen::Backend::DirectRiscv64:
-      return codegen::emit_artifacts_with<codegen::direct::riscv64::Riscv64>(
-          std::move(request));
+    case codegen::Backend::Direct:
+      switch (codegen::target_arch(target)) {
+        case codegen::TargetArch::Wasm32:
+#if ALCY_CODEGEN_HAS_DIRECT_WASM32
+          return emit_direct_artifacts<codegen::direct::wasm32::Wasm>(
+              std::move(request));
+#else
+          return base::make_err(codegen::EmitError::Unsupported);
+#endif
+        case codegen::TargetArch::X86_64:
+#if ALCY_CODEGEN_HAS_DIRECT_X86_64
+          return emit_direct_artifacts<codegen::direct::x86_64::X8664>(
+              std::move(request));
+#else
+          return base::make_err(codegen::EmitError::Unsupported);
+#endif
+        case codegen::TargetArch::Riscv64:
+#if ALCY_CODEGEN_HAS_DIRECT_RISCV64
+          return emit_direct_artifacts<codegen::direct::riscv64::Riscv64>(
+              std::move(request));
+#else
+          return base::make_err(codegen::EmitError::Unsupported);
+#endif
+        case codegen::TargetArch::Aarch64:
+        case codegen::TargetArch::Unknown:
+          return base::make_err(codegen::EmitError::Unsupported);
+      }
+      return base::make_err(codegen::EmitError::Unsupported);
   }
   return base::make_err(codegen::EmitError::Unsupported);
 }
@@ -99,6 +138,7 @@ emit_artifacts_with_backend(codegen::Backend backend,
 base::Result<std::vector<u8>, codegen::EmitError> emit_with_backend(
     codegen::Backend backend,
     codegen::EmitRequest request) {
+  const codegen::Target target = request.target;
   // A build with no implementation never reaches the storage; the
   // request is dropped here rather than left unused.
   (void)request;
@@ -111,15 +151,33 @@ base::Result<std::vector<u8>, codegen::EmitError> emit_with_backend(
 #else
       return base::make_err(codegen::EmitError::Unsupported);
 #endif
-    case codegen::Backend::DirectWasm:
-      return codegen::emit_with<codegen::direct::wasm32::Wasm>(
-          std::move(request));
-    case codegen::Backend::DirectX86_64:
-      return codegen::emit_with<codegen::direct::x86_64::X8664>(
-          std::move(request));
-    case codegen::Backend::DirectRiscv64:
-      return codegen::emit_with<codegen::direct::riscv64::Riscv64>(
-          std::move(request));
+    case codegen::Backend::Direct:
+      switch (codegen::target_arch(target)) {
+        case codegen::TargetArch::Wasm32:
+#if ALCY_CODEGEN_HAS_DIRECT_WASM32
+          return emit_direct<codegen::direct::wasm32::Wasm>(std::move(request));
+#else
+          return base::make_err(codegen::EmitError::Unsupported);
+#endif
+        case codegen::TargetArch::X86_64:
+#if ALCY_CODEGEN_HAS_DIRECT_X86_64
+          return emit_direct<codegen::direct::x86_64::X8664>(
+              std::move(request));
+#else
+          return base::make_err(codegen::EmitError::Unsupported);
+#endif
+        case codegen::TargetArch::Riscv64:
+#if ALCY_CODEGEN_HAS_DIRECT_RISCV64
+          return emit_direct<codegen::direct::riscv64::Riscv64>(
+              std::move(request));
+#else
+          return base::make_err(codegen::EmitError::Unsupported);
+#endif
+        case codegen::TargetArch::Aarch64:
+        case codegen::TargetArch::Unknown:
+          return base::make_err(codegen::EmitError::Unsupported);
+      }
+      return base::make_err(codegen::EmitError::Unsupported);
   }
   return base::make_err(codegen::EmitError::Unsupported);
 }

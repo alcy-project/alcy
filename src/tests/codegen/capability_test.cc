@@ -34,18 +34,17 @@ TEST_CASE("Direct capability is keyed by architecture and operating system") {
 
   // The emitter is compiled on every host, but its object format is ELF:
   // availability follows the architecture, capability adds the OS rule.
-  CHECK(is_available(Backend::DirectX86_64, windows));
-  CHECK(is_available(Backend::DirectX86_64, mac));
-  CHECK(is_available(Backend::DirectX86_64, x86));
-  CHECK(is_available(Backend::DirectRiscv64, riscv));
-  CHECK(!supports(Backend::DirectX86_64, OutputKind::Object, windows));
-  CHECK(!supports(Backend::DirectX86_64, OutputKind::Object, mac));
-  CHECK(!supports(Backend::DirectRiscv64, OutputKind::Object, x86));
-  CHECK(supports(Backend::DirectX86_64, OutputKind::Object, x86));
-  CHECK(supports(Backend::DirectRiscv64, OutputKind::Assembly, riscv));
-  CHECK(supports(Backend::DirectWasm, OutputKind::Module, wasm));
-  CHECK(!supports(Backend::DirectWasm, OutputKind::Assembly, wasm));
-  CHECK(!supports(Backend::DirectWasm, OutputKind::Module, x86));
+  CHECK(is_available(Backend::Direct, windows));
+  CHECK(is_available(Backend::Direct, mac));
+  CHECK(is_available(Backend::Direct, x86));
+  CHECK(is_available(Backend::Direct, riscv));
+  CHECK(!supports(Backend::Direct, OutputKind::Object, windows));
+  CHECK(!supports(Backend::Direct, OutputKind::Object, mac));
+  CHECK(supports(Backend::Direct, OutputKind::Object, x86));
+  CHECK(supports(Backend::Direct, OutputKind::Assembly, riscv));
+  CHECK(supports(Backend::Direct, OutputKind::Module, wasm));
+  CHECK(!supports(Backend::Direct, OutputKind::Assembly, wasm));
+  CHECK(!supports(Backend::Direct, OutputKind::Module, x86));
 }
 
 TEST_CASE("Capability lists carry availability and the optimizer question") {
@@ -53,7 +52,7 @@ TEST_CASE("Capability lists carry availability and the optimizer question") {
   const std::vector<Backend> debug = capable_backends(x86, OutputKind::Object);
   CHECK(!debug.empty());
   const bool is_native_debug =
-      debug.front() == Backend::DirectX86_64 || debug.front() == Backend::Llvm;
+      debug.front() == Backend::Direct || debug.front() == Backend::Llvm;
   CHECK(is_native_debug);
 
   const std::vector<Backend> optimized =
@@ -71,12 +70,13 @@ TEST_CASE("Capability lists carry availability and the optimizer question") {
 TEST_CASE("Selection falls back through the same table") {
   const Target windows{"x86_64-pc-windows-msvc", ir::PointerWidth::W64};
   const Backend chosen = select_backend(windows, OutputKind::Object, false);
-  // No direct emitter writes a Windows object; the target's default is
-  // still the backend a refusal names when LLVM is absent.
+  // No direct emitter writes a Windows object. LLVM wins when present;
+  // without it the target's default is still named so the refusal has a
+  // concrete backend to report.
 #if ALCY_BACKEND_LLVM
   CHECK(chosen == Backend::Llvm);
 #else
-  CHECK(chosen == Backend::None);
+  CHECK(chosen == Backend::Direct);
 #endif
 }
 

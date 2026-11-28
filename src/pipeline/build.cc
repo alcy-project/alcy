@@ -16,6 +16,7 @@
 #include "analyzer/resolve.h"
 #include "base/hash.h"
 #include "codegen/backend.h"
+#include "codegen/capability.h"
 #include "codegen/target.h"
 #include "config/build_config.h"
 #include "debug/fatal.h"
@@ -260,6 +261,27 @@ base::Result<void, diag::Reported> write_output(PipelineContext& ctx,
   return base::make_ok();
 }
 
+// Names the backends this binary can use for this request. The candidates
+// come from the same table selection uses, so a refusal and a default
+// cannot disagree about what is available.
+void emit_backend_suggestions(PipelineContext& ctx, codegen::OutputKind kind) {
+  std::string text;
+  for (const codegen::Backend backend :
+       codegen::capable_backends(ctx.target, kind)) {
+    if (!text.empty()) {
+      text += ", ";
+    }
+    text += codegen::backend_name(backend);
+    text += " for ";
+    text += ctx.target.triple;
+  }
+  if (text.empty()) {
+    text = "none";
+  }
+  (void)ctx.bag.emit<i18n::Key::PipelineBackendSuggestions>(
+      DiagCode::UnsupportedOutput, text);
+}
+
 // Refuses an emission the context cannot answer: no backend, a backend
 // this build does not carry, a kind the backend does not support, and a
 // freestanding executable on a target with no exit sequence. Every
@@ -274,10 +296,11 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
     (void)index;
     return base::make_err(diag::Reported{});
   }
-  if (!codegen::backend_available(ctx.backend)) {
+  if (!codegen::is_available(ctx.backend, ctx.target)) {
     const u32 index = ctx.bag.emit<i18n::Key::PipelineBackendNotBuilt>(
         DiagCode::NoBackend, codegen::backend_name(ctx.backend));
     (void)index;
+    emit_backend_suggestions(ctx, kind);
     return base::make_err(diag::Reported{});
   }
   if (kind == codegen::OutputKind::Assembly && ctx.target.is_wasm()) {
@@ -290,6 +313,7 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
     const u32 index = ctx.bag.emit<i18n::Key::PipelineBackendUnsupported>(
         DiagCode::UnsupportedOutput, codegen::backend_name(ctx.backend));
     (void)index;
+    emit_backend_suggestions(ctx, kind);
     return base::make_err(diag::Reported{});
   }
   if (ctx.freestanding && !is_lib) {
@@ -1075,8 +1099,8 @@ base::Result<std::string, diag::Reported> emit_target(
   std::optional<std::vector<std::vector<u8>>> cached_parts;
   if (front_cache.has_value() && planned.mode == EmitMode::Executable &&
       (ctx.backend == codegen::Backend::Llvm ||
-       ctx.backend == codegen::Backend::DirectX86_64 ||
-       ctx.backend == codegen::Backend::DirectRiscv64)) {
+       ctx.backend == codegen::Backend::Direct ||
+       ctx.backend == codegen::Backend::Direct)) {
     const base::Digest128 object_key = object_cache_key(ObjectCacheInputs{
         .lowered = front_cache->key,
         .optimize = plan.profile.optimize,

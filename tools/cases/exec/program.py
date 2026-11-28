@@ -5,7 +5,7 @@
 
 """The `[program]` step: build and execute the program a case produced.
 
-Native, sanitized, and direct-wasm executions share the case's
+Native, sanitized, and direct wasm executions share the case's
 expectation; only the way the program is built and started changes.
 """
 
@@ -30,14 +30,14 @@ SANITIZERS = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
 SYSTEM_CLANG = shutil.which("clang")
 
 WASM_TARGET = "wasm32-unknown-emscripten"
-WASM_BACKEND = "direct-wasm"
+WASM_BACKEND = "direct"
 WASM_MODULE = "main.wasm"
 
 # A riscv64 freestanding program is emitted as an object, linked with the
 # system clang/lld, and run under qemu-user. The backend is young, so a
 # case that names a skip in case.toml is reported as a note, not a failure.
 RISCV_TARGET = "riscv64-unknown-linux-gnu"
-RISCV_BACKEND = "direct-riscv64"
+RISCV_BACKEND = "direct"
 QEMU = shutil.which("qemu-riscv64")
 
 # Bun runs the module against WASI. Without it the differential cannot

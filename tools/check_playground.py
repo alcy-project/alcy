@@ -9,7 +9,8 @@ Expects `out/<build-subdir>/alcy_playground.js` (and its `.wasm` sidecar)
 from:
 
     tools/build.py --target=playground --target-os=emscripten \\
-        --build-subdir=playground --gn-arg='alcy_backends=[]'
+        --build-subdir=playground \\
+        --gn-arg='alcy_backends=["direct"] alcy_direct_targets=["wasm32"]'
 
 and runs `src/playground/js/smoke.mjs` under bun, which loads the
 launcher, compiles a program through the C ABI, runs the module it

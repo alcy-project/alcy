@@ -100,10 +100,13 @@ def build(
     # Inert in release, where no sanitizer is added; forwarded for the same
     # reason as the debug information.
     gn_args += f' alcy_sanitizer="{sanitizer}"'
-    # A build with no LLVM backend never imports llvm.gni, so passing
-    # llvm_install_dir would warn that the argument has no effect.
-    no_llvm = re.search(r"alcy_backends\s*=\s*\[\s*\]", gn_args_extra)
-    if not llvm_dir and llvm_cache and no_llvm is None:
+    # A build with no LLVM pair never imports llvm.gni, so passing
+    # llvm_install_dir would warn that the argument has no effect. An
+    # omitted alcy_backends keeps the default, which selects LLVM.
+    selected = re.search(r"alcy_backends\s*=\s*\[([^\]]*)\]", gn_args_extra)
+    names = selected.group(1) if selected else '"all"'
+    has_llvm = "llvm" in names or "all" in names
+    if not llvm_dir and llvm_cache and has_llvm:
         llvm_dir = shared_llvm_dir(mode, target_os)
     if llvm_dir:
         # A preinstalled LLVM prefix instead of the tag artifact.

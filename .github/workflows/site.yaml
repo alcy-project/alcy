@@ -42,9 +42,9 @@ env:
   # The compiler target the playground page calls: a C ABI with no LLVM,
   # built for Emscripten.
   COMPILER_TARGET: playground
-  # The compiler carries no backend but the direct wasm one
+  # The compiler carries only the direct wasm emitter
   # (see src/backends.gni).
-  ALCY_GN_ARGS: alcy_backends=[]
+  ALCY_GN_ARGS: 'alcy_backends=["direct"] alcy_direct_targets=["wasm32"]'
   BUILD_SUBDIR: playground
 
 jobs:

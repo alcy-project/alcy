@@ -248,7 +248,7 @@ def main() -> int:
         "check_cases.py",
         f"--build-subdir={debug_subdir}",
         "--steps=program",
-        "--backend=direct-x86_64",
+        "--backend=direct",
     )
 
     # The compile-time evaluator, over the acceptance corpus: every
@@ -354,7 +354,7 @@ def main() -> int:
             "--mode=debug",
             f"--build-subdir={playground_subdir}",
             "--target-os=emscripten",
-            "--gn-arg=alcy_backends=[]",
+            '--gn-arg=alcy_backends=["direct"] alcy_direct_targets=["wasm32"]',
         )
         tool("check_playground.py", f"--build-subdir={playground_subdir}")
 

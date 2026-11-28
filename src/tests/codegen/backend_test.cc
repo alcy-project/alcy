@@ -28,9 +28,7 @@
 namespace codegen {
 
 TEST_CASE("Backend names round-trip") {
-  for (const Backend backend :
-       {Backend::Llvm, Backend::DirectWasm, Backend::DirectX86_64,
-        Backend::DirectRiscv64}) {
+  for (const Backend backend : {Backend::Llvm, Backend::Direct}) {
     const std::optional<Backend> found =
         backend_from_name(backend_name(backend));
     CHECK(found.has_value());
@@ -86,12 +84,12 @@ TEST_CASE("The default backend follows the target") {
 #if BUILD_FLAG(IS_OS_ASMJS)
   // The host itself is the wasm machine here, and a wasm machine's
   // default backend is the direct one.
-  CHECK(default_backend(host_target()) == Backend::DirectWasm);
+  CHECK(default_backend(host_target()) == Backend::Direct);
 #else
   CHECK(default_backend(host_target()) == Backend::Llvm);
 #endif
 #endif
-  CHECK(default_backend(wasm) == Backend::DirectWasm);
+  CHECK(default_backend(wasm) == Backend::Direct);
 }
 
 }  // namespace codegen
@@ -125,7 +123,7 @@ TEST_CASE("The default backend answers what the request asks for") {
   // The direct backend is a wasm target's preference, but it only
   // writes a final module; anything else has to reach LLVM.
   CHECK(select_backend(wasm, codegen::OutputKind::Module, false) ==
-        codegen::Backend::DirectWasm);
+        codegen::Backend::Direct);
   CHECK(select_backend(wasm, codegen::OutputKind::Text, false) ==
         codegen::Backend::Llvm);
   CHECK(select_backend(wasm, codegen::OutputKind::Bitcode, false) ==
@@ -141,27 +139,27 @@ TEST_CASE("The default backend answers what the request asks for") {
   // Neither can optimize a final wasm module; the target default stands
   // so the diagnostic names the backend that was actually chosen.
   CHECK(select_backend(wasm, codegen::OutputKind::Module, true) ==
-        codegen::Backend::DirectWasm);
+        codegen::Backend::Direct);
 #else
   CHECK(select_backend(wasm, codegen::OutputKind::Module, false) ==
-        codegen::Backend::DirectWasm);
+        codegen::Backend::Direct);
   // Nothing in this build writes the other kinds; the target default is
   // still the backend a refusal names.
   CHECK(select_backend(wasm, codegen::OutputKind::Text, false) ==
-        codegen::Backend::DirectWasm);
+        codegen::Backend::Direct);
 #endif
-  CHECK(backend_writes_final_module(codegen::Backend::DirectWasm, wasm));
+  CHECK(backend_writes_final_module(codegen::Backend::Direct, wasm));
   // The host is a wasm machine in the emscripten test build, so the
   // native expectation names a native target.
   const codegen::Target native{"x86_64-unknown-linux-gnu",
                                ir::PointerWidth::W64};
-  CHECK(!backend_writes_final_module(codegen::Backend::DirectWasm, native));
+  CHECK(!backend_writes_final_module(codegen::Backend::Direct, native));
 #if ALCY_BACKEND_LLVM
   CHECK(!backend_writes_final_module(codegen::Backend::Llvm, wasm));
   // A native debug build prefers the direct backend; an optimized one
   // stays with LLVM so the release pipeline keeps its optimizer.
   CHECK(select_backend(native, codegen::OutputKind::Object, false) ==
-        codegen::Backend::DirectX86_64);
+        codegen::Backend::Direct);
   CHECK(select_backend(native, codegen::OutputKind::Object, true) ==
         codegen::Backend::Llvm);
 #endif
@@ -179,18 +177,19 @@ TEST_CASE("Every backend answers the kinds its implementation supports") {
       codegen::OutputKind::Assembly};
   for (const codegen::OutputKind kind : kinds) {
     CHECK(!backend_supports(codegen::Backend::None, kind, x86));
-    CHECK(backend_supports(codegen::Backend::DirectWasm, kind, wasm) ==
+    CHECK(backend_supports(codegen::Backend::Direct, kind, wasm) ==
           (kind == codegen::OutputKind::Module));
-    CHECK(backend_supports(codegen::Backend::DirectX86_64, kind, x86) ==
+    CHECK(backend_supports(codegen::Backend::Direct, kind, x86) ==
           (kind == codegen::OutputKind::Object ||
            kind == codegen::OutputKind::Assembly));
-    CHECK(backend_supports(codegen::Backend::DirectRiscv64, kind, riscv) ==
+    CHECK(backend_supports(codegen::Backend::Direct, kind, riscv) ==
           (kind == codegen::OutputKind::Object ||
            kind == codegen::OutputKind::Assembly));
-    CHECK(!backend_supports(codegen::Backend::DirectWasm, kind, x86));
-    CHECK(!backend_supports(codegen::Backend::DirectX86_64, kind, riscv));
-    CHECK(!backend_supports(codegen::Backend::DirectRiscv64, kind, x86));
   }
+  const codegen::Target windows{"x86_64-pc-windows-msvc",
+                                ir::PointerWidth::W64};
+  CHECK(!backend_supports(codegen::Backend::Direct, codegen::OutputKind::Object,
+                          windows));
 }
 
 TEST_CASE("The native debug backend follows the target and output kind") {
@@ -198,13 +197,13 @@ TEST_CASE("The native debug backend follows the target and output kind") {
   const codegen::Target riscv{"riscv64-unknown-linux-gnu",
                               ir::PointerWidth::W64};
   CHECK(select_backend(x86, codegen::OutputKind::Object, false) ==
-        codegen::Backend::DirectX86_64);
+        codegen::Backend::Direct);
   CHECK(select_backend(x86, codegen::OutputKind::Assembly, false) ==
-        codegen::Backend::DirectX86_64);
+        codegen::Backend::Direct);
   CHECK(select_backend(riscv, codegen::OutputKind::Object, false) ==
-        codegen::Backend::DirectRiscv64);
+        codegen::Backend::Direct);
   CHECK(select_backend(riscv, codegen::OutputKind::Assembly, false) ==
-        codegen::Backend::DirectRiscv64);
+        codegen::Backend::Direct);
 #if ALCY_BACKEND_LLVM
   CHECK(select_backend(riscv, codegen::OutputKind::Object, true) ==
         codegen::Backend::Llvm);
@@ -265,7 +264,7 @@ TEST_CASE("A wasm executable from an object backend is refused") {
           diag::Code{diag::Stage::Pipeline,
                      static_cast<u8>(DiagCode::UnsupportedOutput)});
     CHECK(only->message.find("--emit=object") != std::string::npos);
-    CHECK(only->message.find("--backend=direct-wasm") != std::string::npos);
+    CHECK(only->message.find("--backend=direct") != std::string::npos);
   }
 }
 #endif  // ALCY_BACKEND_LLVM

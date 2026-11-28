@@ -87,7 +87,7 @@ jobs:
       # the whole path: launcher, C ABI, compiler, emitted module.
       - name: Build Playground
         shell: bash
-        run: uv run ./tools/build.py --target=playground --mode="$BUILD_TYPE" --build-subdir=playground --target-os=emscripten --gn-arg='alcy_backends=[]'
+        run: uv run ./tools/build.py --target=playground --mode="$BUILD_TYPE" --build-subdir=playground --target-os=emscripten --gn-arg='alcy_backends=["direct"] alcy_direct_targets=["wasm32"]'
 
       - name: Run Playground Smoke
         shell: bash

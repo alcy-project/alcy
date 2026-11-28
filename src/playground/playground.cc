@@ -54,7 +54,7 @@ codegen::Target wasm_target() {
 // does and a host can test either.
 void prepare(pipeline::PipelineContext& ctx) {
   ctx.target = wasm_target();
-  ctx.backend = codegen::Backend::DirectWasm;
+  ctx.backend = codegen::Backend::Direct;
   ctx.profiler = nullptr;
 }
 

@@ -148,20 +148,20 @@ TEST_CASE("Parse build output flag") {
 TEST_CASE("Parse the target and backend") {
   const std::string_view args[] = {"alcy", "compile", "main.al",
                                    "--target=wasm32-unknown-emscripten",
-                                   "--backend=direct-wasm"};
+                                   "--backend=direct"};
   const CliConfig config = parse_ok(args);
   CHECK(config.subcommand == Subcommand::Compile);
   CHECK(config.target.triple == "wasm32-unknown-emscripten");
   CHECK(config.target.width == ir::PointerWidth::W32);
   CHECK(config.target.is_wasm());
-  CHECK(config.backend == codegen::Backend::DirectWasm);
+  CHECK(config.backend == codegen::Backend::Direct);
 }
 
 TEST_CASE("Parse the native direct backend") {
   const std::string_view args[] = {"alcy", "compile", "main.al",
-                                   "--backend=direct-x86_64"};
+                                   "--backend=direct"};
   const CliConfig config = parse_ok(args);
-  CHECK(config.backend == codegen::Backend::DirectX86_64);
+  CHECK(config.backend == codegen::Backend::Direct);
 }
 
 TEST_CASE("Parse rejects an unknown target") {

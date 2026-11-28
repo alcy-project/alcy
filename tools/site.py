@@ -86,10 +86,12 @@ DEFAULT_WASM_TARGET = "playground"
 # mode, or build directory.
 DOCSITE_TARGET = "docsite"
 DOCSITE_BUILD_SUBDIR = "docsite"
-# The site's builds carry no LLVM. The playground needs no backends, and
-# the native generator needs the host C++ library: the pinned libc++ that
-# a normal compiler build expects is not installed in the site job.
-DEFAULT_GN_ARG = "alcy_backends=[] alcy_use_libcxx=false"
+# The site's builds carry no LLVM. The playground needs only the direct
+# wasm emitter, and the native generator needs the host C++ library: the
+# pinned libc++ a normal compiler build expects is not installed here.
+DEFAULT_GN_ARG = (
+    'alcy_backends=["direct"] alcy_direct_targets=["wasm32"] alcy_use_libcxx=false'
+)
 CACHE_DIR = project_root_dir / "out" / "site-cache"
 DEPS_DIR = CACHE_DIR / "deps"
 

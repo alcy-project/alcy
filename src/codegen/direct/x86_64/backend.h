@@ -17,7 +17,7 @@ namespace codegen::direct::x86_64 {
 // program. It exists so a debug build does not wait on LLVM, and it
 // grows its lowering op by op rather than inheriting one.
 struct X8664 {
-  static constexpr codegen::Backend ID = codegen::Backend::DirectX86_64;
+  static constexpr codegen::Backend ID = codegen::Backend::Direct;
 
   static bool supports(codegen::OutputKind kind, const codegen::Target& target);
 

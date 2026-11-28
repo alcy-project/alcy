@@ -13,12 +13,37 @@
 namespace codegen {
 namespace {
 
-constexpr std::array<Backend, 4> K_FALLBACK_ORDER = {
-    Backend::Llvm, Backend::DirectWasm, Backend::DirectX86_64,
-    Backend::DirectRiscv64};
+constexpr std::array<Backend, 2> K_FALLBACK_ORDER = {Backend::Llvm,
+                                                     Backend::Direct};
 
 bool is_linux(const Target& target) {
   return target.triple.find("linux") != std::string::npos;
+}
+
+bool has_direct_pair(TargetArch arch) {
+  switch (arch) {
+    case TargetArch::Wasm32:
+#if ALCY_CODEGEN_HAS_DIRECT_WASM32
+      return true;
+#else
+      return false;
+#endif
+    case TargetArch::X86_64:
+#if ALCY_CODEGEN_HAS_DIRECT_X86_64
+      return true;
+#else
+      return false;
+#endif
+    case TargetArch::Riscv64:
+#if ALCY_CODEGEN_HAS_DIRECT_RISCV64
+      return true;
+#else
+      return false;
+#endif
+    case TargetArch::Aarch64:
+    case TargetArch::Unknown: return false;
+  }
+  return false;
 }
 
 }  // namespace
@@ -49,9 +74,10 @@ bool is_available(Backend backend) {
 #else
       return false;
 #endif
-    case Backend::DirectWasm:
-    case Backend::DirectX86_64:
-    case Backend::DirectRiscv64: return true;
+    case Backend::Direct:
+      return has_direct_pair(TargetArch::Wasm32) ||
+             has_direct_pair(TargetArch::X86_64) ||
+             has_direct_pair(TargetArch::Riscv64);
   }
   return false;
 }
@@ -66,11 +92,7 @@ bool is_available(Backend backend, const Target& target) {
     // unrecognized machine gets its own diagnostic; availability here
     // only asks whether the implementation is in this binary.
     case Backend::Llvm: return true;
-    case Backend::DirectWasm: return target_arch(target) == TargetArch::Wasm32;
-    case Backend::DirectX86_64:
-      return target_arch(target) == TargetArch::X86_64;
-    case Backend::DirectRiscv64:
-      return target_arch(target) == TargetArch::Riscv64;
+    case Backend::Direct: return has_direct_pair(target_arch(target));
   }
   return false;
 }
@@ -83,14 +105,18 @@ bool supports(Backend backend, OutputKind kind, const Target& target) {
       // needs a wasm linker this backend does not carry.
       return kind != OutputKind::Module &&
              (kind != OutputKind::Assembly || !target.is_wasm());
-    case Backend::DirectWasm:
-      return kind == OutputKind::Module && target.is_wasm();
-    case Backend::DirectX86_64:
-      return (kind == OutputKind::Object || kind == OutputKind::Assembly) &&
-             target_arch(target) == TargetArch::X86_64 && is_linux(target);
-    case Backend::DirectRiscv64:
-      return (kind == OutputKind::Object || kind == OutputKind::Assembly) &&
-             target_arch(target) == TargetArch::Riscv64 && is_linux(target);
+    case Backend::Direct:
+      switch (target_arch(target)) {
+        case TargetArch::Wasm32:
+          return kind == OutputKind::Module && target.is_wasm();
+        case TargetArch::X86_64:
+        case TargetArch::Riscv64:
+          return (kind == OutputKind::Object || kind == OutputKind::Assembly) &&
+                 is_linux(target);
+        case TargetArch::Aarch64:
+        case TargetArch::Unknown: return false;
+      }
+      return false;
   }
   return false;
 }
@@ -99,9 +125,7 @@ bool can_optimize(Backend backend) {
   switch (backend) {
     case Backend::None: return false;
     case Backend::Llvm: return is_available(Backend::Llvm);
-    case Backend::DirectWasm:
-    case Backend::DirectX86_64:
-    case Backend::DirectRiscv64:
+    case Backend::Direct:
       // The direct emitters have no middle end of their own; the
       // pipeline's IR passes are the optimizer, and they run before any
       // backend is chosen.
@@ -126,15 +150,19 @@ std::vector<Backend> capable_backends(const Target& target,
   return answer;
 }
 
+bool backend_available(Backend backend) {
+  return is_available(backend);
+}
+
 Backend default_backend(const Target& target) {
-  if (target.is_wasm() && is_available(Backend::DirectWasm, target)) {
-    return Backend::DirectWasm;
+  if (target.is_wasm() && is_available(Backend::Direct, target)) {
+    return Backend::Direct;
   }
   if (is_available(Backend::Llvm, target)) {
     return Backend::Llvm;
   }
-  if (is_available(Backend::DirectWasm, target)) {
-    return Backend::DirectWasm;
+  if (is_available(Backend::Direct, target)) {
+    return Backend::Direct;
   }
   return Backend::None;
 }
@@ -143,19 +171,10 @@ Backend default_backend() {
   return default_backend(host_target());
 }
 
-bool backend_available(Backend backend) {
-  return is_available(backend);
-}
-
 Backend preferred_backend(const Target& target, bool optimize) {
-  if (!optimize) {
-    for (const Backend backend :
-         {Backend::DirectRiscv64, Backend::DirectX86_64}) {
-      if (is_available(backend, target) &&
-          supports(backend, OutputKind::Object, target)) {
-        return backend;
-      }
-    }
+  if (!optimize && is_available(Backend::Direct, target) &&
+      supports(Backend::Direct, OutputKind::Object, target)) {
+    return Backend::Direct;
   }
   return default_backend(target);
 }

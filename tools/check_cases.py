@@ -55,7 +55,7 @@ def main() -> int:
     parser.add_argument(
         "--backend",
         default="",
-        help="backend for native program builds (e.g. direct-x86_64)",
+        help="backend for native program builds (e.g. direct)",
     )
     parser.add_argument("--jobs", type=int, default=0, help="parallel cases")
     log.add_verbose(parser)

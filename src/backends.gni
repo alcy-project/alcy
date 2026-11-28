@@ -1,13 +1,90 @@
 # Copyright 2026 The Alcy Project Authors
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+# Which backend implementations this build compiles. `all` expands to
+# every implementation listed below, so a full compiler needs no platform
+# knowledge and a playground can ask for one pair only.
 declare_args() {
-  # The optional backend implementations compiled into the compiler.
-  # "llvm" brings the prebuilt LLVM, and on native Linux the embedded ELF
-  # linker with it. The direct backends need neither and are always
-  # built, so this list is about what to add, not what to leave out. A
-  # build with no backend still checks.
-  alcy_backends = [ "llvm" ]
+  alcy_backends = [ "all" ]
+  alcy_llvm_targets = [ "all" ]
+  alcy_direct_targets = [ "all" ]
 }
 
-alcy_use_llvm = filter_include(alcy_backends, [ "llvm" ]) != []
+KNOWN_BACKENDS = [
+  "llvm",
+  "direct",
+]
+KNOWN_LLVM_TARGETS = [
+  "aarch64",
+  "riscv64",
+  "wasm32",
+  "x86_64",
+]
+KNOWN_DIRECT_TARGETS = [
+  "riscv64",
+  "wasm32",
+  "x86_64",
+]
+
+assert(alcy_backends == [ "all" ] ||
+           filter_include(alcy_backends, [ "all" ]) == [],
+       "all must be the only entry in alcy_backends")
+assert(
+    filter_include(alcy_backends, KNOWN_BACKENDS + [ "all" ]) == alcy_backends,
+    "unknown backend in alcy_backends")
+assert(filter_include(alcy_llvm_targets, KNOWN_LLVM_TARGETS + [ "all" ]) ==
+           alcy_llvm_targets,
+       "unknown target in alcy_llvm_targets")
+assert(filter_include(alcy_direct_targets, KNOWN_DIRECT_TARGETS + [ "all" ]) ==
+           alcy_direct_targets,
+       "unknown target in alcy_direct_targets")
+
+selected_backends = []
+if (filter_include(alcy_backends, [ "all" ]) == []) {
+  selected_backends = alcy_backends
+} else {
+  selected_backends = KNOWN_BACKENDS
+}
+
+llvm_targets = []
+if (filter_include(alcy_llvm_targets, [ "all" ]) == []) {
+  llvm_targets = alcy_llvm_targets
+} else {
+  llvm_targets = KNOWN_LLVM_TARGETS
+}
+
+direct_targets = []
+if (filter_include(alcy_direct_targets, [ "all" ]) == []) {
+  direct_targets = alcy_direct_targets
+} else {
+  direct_targets = KNOWN_DIRECT_TARGETS
+}
+
+has_llvm = filter_include(selected_backends, [ "llvm" ]) != []
+has_direct = filter_include(selected_backends, [ "direct" ]) != []
+
+assert(!has_llvm || llvm_targets != [],
+       "the llvm backend was selected without any target")
+assert(!has_direct || direct_targets != [],
+       "the direct backend was selected without any target")
+
+alcy_has_llvm_any = has_llvm
+alcy_has_direct_any = has_direct
+alcy_has_llvm_x86_64 =
+    has_llvm && filter_include(llvm_targets, [ "x86_64" ]) != []
+alcy_has_llvm_riscv64 =
+    has_llvm && filter_include(llvm_targets, [ "riscv64" ]) != []
+alcy_has_llvm_wasm32 =
+    has_llvm && filter_include(llvm_targets, [ "wasm32" ]) != []
+alcy_has_llvm_aarch64 =
+    has_llvm && filter_include(llvm_targets, [ "aarch64" ]) != []
+alcy_has_direct_x86_64 =
+    has_direct && filter_include(direct_targets, [ "x86_64" ]) != []
+alcy_has_direct_riscv64 =
+    has_direct && filter_include(direct_targets, [ "riscv64" ]) != []
+alcy_has_direct_wasm32 =
+    has_direct && filter_include(direct_targets, [ "wasm32" ]) != []
+
+# Kept for callers that only ask whether LLVM is in the binary. The pair
+# booleans above are the finer answer a backend's availability reads.
+alcy_use_llvm = alcy_has_llvm_any

@@ -163,9 +163,6 @@ source_set("pipeline") {
     "//src/ast",
     "//src/borrow",
     "//src/codegen",
-    "//src/codegen/direct/riscv64",
-    "//src/codegen/direct/wasm32",
-    "//src/codegen/direct/x86_64",
     "//src/diag",
     "//src/i18n",
     "//src/ir",
@@ -182,9 +179,18 @@ source_set("pipeline") {
     "//src/testgen",
   ]
 
-  # The dispatch reaches the implementations; a build that carries none
-  # has nothing to reach, and not depending on them is what keeps the
-  # prebuilt LLVM out of it.
+  # The dispatch reaches only the implementations this build carries, so
+  # a playground with one direct target still links no LLVM and none of
+  # the other emitters.
+  if (alcy_has_direct_wasm32) {
+    deps += [ "//src/codegen/direct/wasm32" ]
+  }
+  if (alcy_has_direct_x86_64) {
+    deps += [ "//src/codegen/direct/x86_64" ]
+  }
+  if (alcy_has_direct_riscv64) {
+    deps += [ "//src/codegen/direct/riscv64" ]
+  }
   if (alcy_use_llvm) {
     deps += [ "//src/codegen/llvm" ]
   }

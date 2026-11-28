@@ -22,10 +22,12 @@
 
 namespace codegen {
 
-// Which emitter produces the machine code. `None` is a build that carries
-// no backend at all: `check` still works, and a build command reports it
-// rather than producing nothing.
-enum class Backend : u8 { None, Llvm, DirectWasm, DirectX86_64, DirectRiscv64 };
+// Which emitter family produces the machine code. The direct family has
+// one emitter per target architecture, chosen from the target rather than
+// named here; LLVM covers every architecture its build linked. `None` is
+// a build that carries no backend at all: `check` still works, and a
+// build command reports it rather than producing nothing.
+enum class Backend : u8 { None, Llvm, Direct };
 
 // What a backend is asked to write. `Object` is a relocatable object for
 // the linker; `Module` is a final module that needs no link (wasm today);
@@ -176,9 +178,9 @@ base::Result<std::vector<std::vector<u8>>, EmitError> emit_artifacts_with(
 // was not compiled in has no code to run.
 [[nodiscard]] bool backend_available(Backend backend);
 
-// The backend a command uses when it names none: the first implementation
-// that can write for `target` - a wasm target prefers the direct wasm
-// backend, everything else LLVM - and None when the build carries none.
+// The backend a command uses when it names none: a wasm target prefers
+// the direct emitter, everything else LLVM, and None when the build
+// carries no backend for that target.
 [[nodiscard]] Backend default_backend(const Target& target);
 
 // The same for the host machine.

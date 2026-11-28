@@ -14,7 +14,7 @@ namespace codegen::direct::wasm32 {
 // The direct wasm backend: Alcy's own emitter, which answers a wasm
 // target with a final module and needs no linker behind it.
 struct Wasm {
-  static constexpr codegen::Backend ID = codegen::Backend::DirectWasm;
+  static constexpr codegen::Backend ID = codegen::Backend::Direct;
 
   // A final module for a wasm machine, and nothing else: an object, IR,
   // or bitcode request belongs to a backend that has those forms.

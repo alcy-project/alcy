@@ -436,6 +436,7 @@
   F(PipelineBackendNoOptimizer, Error, Pipeline, "The '{}' backend does not optimize; build with a profile that does not") \
   F(PipelineBackendNotBuilt, Error, Pipeline, "The '{}' backend is not part of this build of the compiler") \
   F(PipelineBackendUnsupported, Error, Pipeline, "The '{}' backend cannot write this output") \
+  F(PipelineBackendSuggestions, Note, Pipeline, "Available for this target and output: {}") \
   F(PipelineWasmHasNoAssembly, Error, Pipeline, "--emit=asm has no assembly form for a wasm target; use --emit=executable or --emit=object") \
   F(PipelineBinArtifactNotDiscovered, Error, Pipeline, "Bin artifact '{}' was not discovered") \
   F(PipelineBinArtifactNotSelected, Error, Pipeline, "Bin artifact '{}' is not in [modules]") \
@@ -529,10 +530,10 @@
   F(PipelineUnknownProfile, Error, Pipeline, "Unknown profile '{}'; the built-in profiles are debug and release, and .alcy/profile.toml defines the rest") \
   F(PipelineUnknownTarget, Error, Pipeline, "Cannot build for target '{}'; the compiler was not built with that backend") \
   F(PipelineUnknownSourceFile, Error, Pipeline, "Unknown file id for a source input") \
-  F(PipelineWasmExecutableNeedsModule, Error, Pipeline, "A wasm executable is one final module; the '{}' backend writes an object instead. Use --emit=object, or --backend=direct-wasm") \
+  F(PipelineWasmExecutableNeedsModule, Error, Pipeline, "A wasm executable is one final module; the '{}' backend writes an object instead. Use --emit=object, or --backend=direct") \
   /* cli */ \
   F(CliAbout, Note, Pipeline, "Alcy language compiler") \
-  F(CliBackendHelp, Note, Pipeline, "Which code generation backend writes the machine code: direct-x86_64 (the default for native x86_64 Linux debug builds), direct-riscv64 (the default for riscv64 Linux debug builds), llvm (the default for optimized builds and the other targets), or direct-wasm for Alcy's own wasm emitter.") \
+  F(CliBackendHelp, Note, Pipeline, "Which code generation backend writes the machine code: direct (Alcy's own emitter for native Linux debug builds and wasm modules) or llvm (the default for optimized builds and the other targets). The target is named with --target.") \
   F(CliBuildAbout, Note, Pipeline, "Build a package directory") \
   F(CliBuildFileHelp, Note, Pipeline, "Build one source file instead of a package directory.") \
   F(CliBuildOutputHelp, Note, Pipeline, "Where the output goes. Empty picks the package's out/ directory.") \
