@@ -20,7 +20,6 @@
 #include "path/path.h"
 #include "pipeline/artifact.h"
 #include "pipeline/build.h"
-#include "pipeline/build_plan.h"
 #include "pipeline/diag_code.h"
 #include "pipeline/emit_mode.h"
 #include "pipeline/pipeline_context.h"
