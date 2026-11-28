@@ -1,6 +1,8 @@
 # Copyright 2026 The Alcy Project Authors
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+import("//src/backends.gni")
+
 declare_args() {
   cache_llvm = true
 
@@ -61,30 +63,41 @@ llvm_backend_components = [
   "LLVMPlugins",
 ]
 
-llvm_backend_components += [
-  "LLVMWebAssemblyCodeGen",
-  "LLVMWebAssemblyDesc",
-  "LLVMWebAssemblyInfo",
-  "LLVMWebAssemblyUtils",
-]
+if (alcy_has_llvm_wasm32) {
+  llvm_backend_components += [
+    "LLVMWebAssemblyCodeGen",
+    "LLVMWebAssemblyDesc",
+    "LLVMWebAssemblyInfo",
+    "LLVMWebAssemblyUtils",
+  ]
+}
 
 if (!is_wasm) {
-  llvm_backend_components += [
-    "LLVMX86CodeGen",
-    "LLVMX86Desc",
-    "LLVMX86Info",
-    "LLVMX86AsmParser",
-
-    "LLVMAArch64CodeGen",
-    "LLVMAArch64Desc",
-    "LLVMAArch64Info",
-    "LLVMAArch64Utils",
-    "LLVMAArch64AsmParser",
-
-    "LLVMRISCVCodeGen",
-    "LLVMRISCVDesc",
-    "LLVMRISCVInfo",
-    "LLVMRISCVAsmParser",
+  if (alcy_has_llvm_x86_64) {
+    llvm_backend_components += [
+      "LLVMX86CodeGen",
+      "LLVMX86Desc",
+      "LLVMX86Info",
+      "LLVMX86AsmParser",
+    ]
+  }
+  if (alcy_has_llvm_aarch64) {
+    llvm_backend_components += [
+      "LLVMAArch64CodeGen",
+      "LLVMAArch64Desc",
+      "LLVMAArch64Info",
+      "LLVMAArch64Utils",
+      "LLVMAArch64AsmParser",
+    ]
+  }
+  if (alcy_has_llvm_riscv64) {
+    llvm_backend_components += [
+      "LLVMRISCVCodeGen",
+      "LLVMRISCVDesc",
+      "LLVMRISCVInfo",
+      "LLVMRISCVAsmParser",
+    ]
+  }
 
     # TODO: add all targets
     # "LLVMAMDGPUCodeGen",
@@ -123,7 +136,6 @@ if (!is_wasm) {
     # "LLVMSystemZCodeGen",
     # "LLVMSystemZDesc",
     # "LLVMSystemZInfo",
-  ]
 }
 
 llvm_components = llvm_backend_components + [

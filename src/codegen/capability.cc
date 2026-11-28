@@ -88,10 +88,38 @@ bool is_available(Backend backend, const Target& target) {
   }
   switch (backend) {
     case Backend::None: return false;
-    // LLVM resolves an unknown triple when emission starts, where an
-    // unrecognized machine gets its own diagnostic; availability here
-    // only asks whether the implementation is in this binary.
-    case Backend::Llvm: return true;
+    // LLVM answers for the architectures this binary linked; an
+    // unknown triple is left to emission, where resolving the target
+    // machine names the machine rather than the backend.
+    case Backend::Llvm:
+      switch (target_arch(target)) {
+        case TargetArch::Wasm32:
+#if ALCY_CODEGEN_HAS_LLVM_WASM32
+          return true;
+#else
+          return false;
+#endif
+        case TargetArch::X86_64:
+#if ALCY_CODEGEN_HAS_LLVM_X86_64
+          return true;
+#else
+          return false;
+#endif
+        case TargetArch::Riscv64:
+#if ALCY_CODEGEN_HAS_LLVM_RISCV64
+          return true;
+#else
+          return false;
+#endif
+        case TargetArch::Aarch64:
+#if ALCY_CODEGEN_HAS_LLVM_AARCH64
+          return true;
+#else
+          return false;
+#endif
+        case TargetArch::Unknown: return true;
+      }
+      return true;
     case Backend::Direct: return has_direct_pair(target_arch(target));
   }
   return false;
