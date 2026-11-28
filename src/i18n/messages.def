@@ -453,6 +453,8 @@
   F(PipelineProfilerUnavailable, Error, Pipeline, "Execution profiling is not available on this host") \
   F(PipelineWasmInterpreterUnavailable, Error, Pipeline, "Neither node nor bun is on PATH, so a wasm program cannot be run") \
   F(PipelineProfileConversionFailed, Error, Pipeline, "The execution profile could not be converted") \
+  F(PipelineProfileShimWriteFailed, Error, Pipeline, "The WASI run shim could not be written to '{}'") \
+  F(PipelineProfileBundleWriteFailed, Error, Pipeline, "The converted execution profile could not be written") \
   F(PipelineCannotInitPackage, Error, Pipeline, "Cannot init package '{}'") \
   F(PipelineCannotOptimize, Error, Pipeline, "Cannot optimize the module") \
   F(PipelineCrossLinkDriverMissing, Error, Pipeline, "Cross-building for '{}' needs a linker driver; set 'linker' and 'link-args' in the package's .alcy/toolchain.toml") \
@@ -594,6 +596,7 @@
   F(CliProfilerHelp, Note, Pipeline, "Profile the program `run` starts: off (the default), native (perf on Linux, xctrace on macOS), or wasm (the JavaScript engine's CPU profiler).") \
   F(CliProfileOutHelp, Note, Pipeline, "Directory for the profile bundle. Empty writes it under the package's build output directory.") \
   F(CliProfilerTargetMismatch, Error, Pipeline, "The profiler cannot capture the selected target; native profiles a host program and wasm profiles a wasm module") \
+  F(CliProfileOutWithoutProfiler, Error, Pipeline, "`--profile-out` needs `--profiler=native` or `--profiler=wasm`") \
   F(CliProgramArgsOnlyForRun, Note, Pipeline, "Program arguments are only accepted by `run`") \
   F(CliReleaseHelp, Note, Pipeline, "Build with optimizations. The same as --profile release.") \
   F(CliReleaseWithProfile, Note, Pipeline, "`--release` is the same as `--profile release`; give one or the other") \

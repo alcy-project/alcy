@@ -75,7 +75,7 @@ void push_sample(FoldedStacks& out, std::vector<std::string>& frames) {
 
 }  // namespace
 
-FoldedStacks from_perf_script(std::string_view text) {
+FoldedResult from_perf_script(std::string_view text) {
   FoldedStacks out;
   std::vector<std::string> frames;
   usize begin = 0;
@@ -94,19 +94,19 @@ FoldedStacks from_perf_script(std::string_view text) {
     begin = end + 1;
   }
   push_sample(out, frames);
-  return merged(out);
+  return base::make_ok(merged(out));
 }
 
-FoldedStacks from_cpuprofile(std::string_view json) {
+FoldedResult from_cpuprofile(std::string_view json) {
   auto parsed = text::parse_json(json);
   if (parsed.is_err()) {
-    return {};
+    return base::make_err(FoldedError{"invalid cpuprofile JSON"});
   }
   const text::JsonValue root = std::move(parsed).unwrap();
   const text::JsonValue* nodes = root.find("nodes");
   const text::JsonValue* samples = root.find("samples");
   if (nodes == nullptr || samples == nullptr) {
-    return {};
+    return base::make_err(FoldedError{"cpuprofile has no nodes or samples"});
   }
   std::map<usize, usize> parent;
   std::map<usize, std::string> names;
@@ -160,10 +160,10 @@ FoldedStacks from_cpuprofile(std::string_view json) {
   for (auto& [frames, count] : counts) {
     out.push_back({frames, count});
   }
-  return out;
+  return base::make_ok(std::move(out));
 }
 
-FoldedStacks from_xctrace_xml(std::string_view xml) {
+FoldedResult from_xctrace_xml(std::string_view xml) {
   FoldedStacks out;
   std::vector<std::string> frames;
   bool in_frame = false;
@@ -215,7 +215,7 @@ FoldedStacks from_xctrace_xml(std::string_view xml) {
   }
   std::reverse(frames.begin(), frames.end());
   push_sample(out, frames);
-  return merged(out);
+  return base::make_ok(merged(out));
 }
 
 std::string to_text(const FoldedStacks& stacks) {

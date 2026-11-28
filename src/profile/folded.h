@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "fpag/base/numeric.h"
+#include "fpag/base/result.h"
 
 namespace profile {
 
@@ -21,17 +22,24 @@ struct FoldedStack {
 
 using FoldedStacks = std::vector<FoldedStack>;
 
+// A capture parser's failure: the bytes did not name any samples.
+struct FoldedError {
+  std::string message;
+};
+
+using FoldedResult = base::Result<FoldedStacks, FoldedError>;
+
 // Parses `perf script` output. Frames are printed leaf first, so a
 // sample's frames are reversed before joining them root first.
-FoldedStacks from_perf_script(std::string_view text);
+FoldedResult from_perf_script(std::string_view text);
 
 // Parses a Node/Bun `.cpuprofile` document. `samples` names leaf node
 // ids; the parent links in `nodes` give the rest of each stack.
-FoldedStacks from_cpuprofile(std::string_view json);
+FoldedResult from_cpuprofile(std::string_view json);
 
 // Parses the frame names from an xctrace XML export. Consecutive frame
 // elements form one stack.
-FoldedStacks from_xctrace_xml(std::string_view xml);
+FoldedResult from_xctrace_xml(std::string_view xml);
 
 // Merges equal stacks and writes the canonical text form.
 std::string to_text(const FoldedStacks& stacks);

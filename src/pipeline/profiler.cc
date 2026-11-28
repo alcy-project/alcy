@@ -16,6 +16,7 @@
 #include "diag/bag.h"
 #include "diag/span.h"
 #include "fpag/io/io_util.h"
+#include "fpag/io/temp_dir.h"
 #include "i18n/messages.h"
 #include "pipeline/diag_code.h"
 #include "pipeline/spawn.h"
@@ -35,15 +36,6 @@ std::optional<ProfilerKind> profiler_from_name(std::string_view name) {
     return ProfilerKind::Wasm;
   }
   return std::nullopt;
-}
-
-std::string_view profiler_name(ProfilerKind kind) {
-  switch (kind) {
-    case ProfilerKind::Off: return "off";
-    case ProfilerKind::Native: return "native";
-    case ProfilerKind::Wasm: return "wasm";
-  }
-  return "off";
 }
 
 // The generated translation unit owns the shim's bytes.
@@ -150,8 +142,8 @@ base::Result<ProfileCommand, diag::Reported> wasm_command(
   const std::span<const u8> bytes(K_ALCY_WASM_SHIM,
                                   static_cast<usize>(K_ALCY_WASM_SHIM_LEN));
   if (!io::write_file(bytes, shim)) {
-    const u32 index = bag.emit<i18n::Key::PipelineProfileDirectoryFailed>(
-        DiagCode::ProfileDirectoryFailed, diag::Span{}, shim);
+    const u32 index = bag.emit<i18n::Key::PipelineProfileShimWriteFailed>(
+        DiagCode::ProfileShimWriteFailed, diag::Span{}, shim);
     (void)index;
     return base::make_err(diag::Reported{});
   }
@@ -186,39 +178,57 @@ bool write_text(const std::string& path, std::string_view text) {
 base::Result<void, diag::Reported> write_bundle(const ExecutionProfile& request,
                                                 const ProfileCommand& command,
                                                 diag::DiagBag& bag) {
-  profile::FoldedStacks stacks;
+  const std::string_view dir = request.out_dir.as_view();
+  const auto discard_bundle = [&]() {
+    for (const std::string_view name :
+         {"perf.data", "profile.trace", "profile.cpuprofile", "wasm_run.mjs",
+          "folded.txt", "profile.pb", "flamegraph.svg"}) {
+      io::remove_file(std::string(dir) + "/" + std::string(name));
+    }
+    io::remove_directory(std::string(dir));
+  };
+  std::optional<profile::FoldedResult> parsed;
   if (request.kind == ProfilerKind::Wasm) {
-    stacks = profile::from_cpuprofile(io::read_file(command.raw_path));
+    parsed = profile::from_cpuprofile(io::read_file(command.raw_path));
   } else {
 #if BUILD_FLAG(IS_OS_MAC)
-    const std::string xml =
-        std::string(request.out_dir.as_view()) + "/trace.xml";
+    const io::TempDir scratch = io::TempDir::create_unique("alcy_profile_");
+    const std::string xml = scratch.join("trace.xml");
     auto exported =
         run_command_capture({"xcrun", "xctrace", "export", "--input",
                              command.raw_path, "--output", xml});
     if (exported.is_err()) {
+      discard_bundle();
       bag.emit<i18n::Key::PipelineProfileConversionFailed>(
           DiagCode::ProfileConversionFailed, diag::Span{});
       return base::make_err(diag::Reported{});
     }
-    stacks = profile::from_xctrace_xml(io::read_file(xml));
+    parsed = profile::from_xctrace_xml(io::read_file(xml));
 #else
     auto script =
         run_command_capture({"perf", "script", "-i", command.raw_path});
     if (script.is_err()) {
+      discard_bundle();
       bag.emit<i18n::Key::PipelineProfileConversionFailed>(
           DiagCode::ProfileConversionFailed, diag::Span{});
       return base::make_err(diag::Reported{});
     }
-    stacks = profile::from_perf_script(std::move(script).unwrap().output);
+    parsed = profile::from_perf_script(std::move(script).unwrap().output);
 #endif
   }
-  if (stacks.empty()) {
+  if (!parsed.has_value() || parsed->is_err()) {
+    discard_bundle();
     bag.emit<i18n::Key::PipelineProfileConversionFailed>(
         DiagCode::ProfileConversionFailed, diag::Span{});
     return base::make_err(diag::Reported{});
   }
-  const std::string_view dir = request.out_dir.as_view();
+  const profile::FoldedStacks stacks = std::move(*parsed).unwrap();
+  if (stacks.empty()) {
+    discard_bundle();
+    bag.emit<i18n::Key::PipelineProfileConversionFailed>(
+        DiagCode::ProfileConversionFailed, diag::Span{});
+    return base::make_err(diag::Reported{});
+  }
   const std::vector<u8> pprof = profile::write_pprof(stacks);
   const bool ok =
       write_text(std::string(dir) + "/folded.txt", profile::to_text(stacks)) &&
@@ -228,8 +238,9 @@ base::Result<void, diag::Reported> write_bundle(const ExecutionProfile& request,
       write_text(std::string(dir) + "/flamegraph.svg",
                  profile::write_flamegraph(stacks, request.target_name));
   if (!ok) {
-    bag.emit<i18n::Key::PipelineProfileConversionFailed>(
-        DiagCode::ProfileConversionFailed, diag::Span{});
+    discard_bundle();
+    bag.emit<i18n::Key::PipelineProfileBundleWriteFailed>(
+        DiagCode::ProfileBundleWriteFailed, diag::Span{});
     return base::make_err(diag::Reported{});
   }
   return base::make_ok();

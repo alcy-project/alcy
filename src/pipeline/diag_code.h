@@ -122,6 +122,10 @@ enum class DiagCode : u8 {
   WasmInterpreterUnavailable = 35,
   // A captured profile could not be read or converted.
   ProfileConversionFailed = 36,
+  // The embedded WASI shim could not be written to the bundle.
+  ProfileShimWriteFailed = 37,
+  // A converted report could not be written to the bundle.
+  ProfileBundleWriteFailed = 38,
 };
 
 }  // namespace pipeline

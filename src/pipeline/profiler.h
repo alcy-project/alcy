@@ -26,7 +26,6 @@ enum class ProfilerKind : u8 {
 };
 
 std::optional<ProfilerKind> profiler_from_name(std::string_view name);
-std::string_view profiler_name(ProfilerKind kind);
 
 // The capture a run asked for: where the bundle goes and what program
 // the wrapper has to start. The program's own arguments stay in order
