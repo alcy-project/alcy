@@ -26,9 +26,11 @@ place.
     ./tools/check_coverage.py --report   print the report, no check
     ./tools/check_coverage.py --update   record the current numbers
 
-Only `src/` counts. The vendored dependencies are compiled into the test
-binary and would otherwise dominate the total, and a number that mostly
-measures toml++ says nothing about this compiler.
+Only `src/` counts, except the test and benchmark sources that also live
+there: they measure the suite rather than the compiler it exercises. The
+vendored dependencies are compiled into the test binary and would
+otherwise dominate the total, and a number that mostly measures toml++
+says nothing about this compiler.
 
 A ratchet that anyone can move with --update is not a ratchet, so
 --update is a deliberate act: it is the commit that says coverage is not
@@ -230,7 +232,11 @@ def summarize(export: dict) -> dict:
 
 
 def relative(filename: str) -> str | None:
-    """Path relative to the repository, or None if it is not ours."""
+    """Path to a compiler source under `src/`, or None if it is not ours.
+
+    The unit and benchmark sources live under `src/` too, but coverage of
+    the suite says nothing about coverage of the compiler it runs.
+    """
     path = Path(filename)
     if not path.is_absolute():
         path = REPO_ROOT / path
@@ -239,6 +245,8 @@ def relative(filename: str) -> str | None:
     except ValueError:
         return None
     if not name.startswith("src/"):
+        return None
+    if name.startswith(("src/tests/", "src/benchmarks/")):
         return None
     return name
 
@@ -297,7 +305,8 @@ def write_baseline(current: dict, limit: int) -> None:
         "comment": [
             "Recorded by tools/check_coverage.py --update.",
             "A ratchet: check_coverage.py fails when the measured line",
-            "coverage of src/ drops below this. Move it only on purpose.",
+            "coverage of the compiler sources drops below this. Move it",
+            "only on purpose.",
         ],
         "lines": current["lines"],
         "modules": current["modules"],

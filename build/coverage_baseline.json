@@ -2,47 +2,46 @@
   "comment": [
     "Recorded by tools/check_coverage.py --update.",
     "A ratchet: check_coverage.py fails when the measured line",
-    "coverage of src/ drops below this. Move it only on purpose.",
-    "The codegen_llvm bucket was folded into codegen when the LLVM",
-    "emitter moved under codegen/llvm; only the bucket keys changed."
+    "coverage of the compiler sources drops below this. Move it",
+    "only on purpose."
   ],
   "lines": {
-    "count": 138993,
-    "covered": 115307,
-    "percent": 82.95885404300937
+    "count": 102185,
+    "covered": 81386,
+    "percent": 79.6457405685766
   },
   "modules": {
     "analyzer": {
-      "count": 20520,
-      "covered": 16265
+      "count": 20790,
+      "covered": 16433
     },
     "ast": {
-      "count": 863,
-      "covered": 713
+      "count": 868,
+      "covered": 716
     },
     "base": {
       "count": 155,
       "covered": 151
     },
-    "benchmarks": {
-      "count": 679,
-      "covered": 174
-    },
     "borrow": {
-      "count": 2168,
-      "covered": 1968
+      "count": 2174,
+      "covered": 1974
     },
     "cli": {
-      "count": 3891,
-      "covered": 3353
+      "count": 4033,
+      "covered": 3457
     },
     "codegen": {
-      "count": 19277,
-      "covered": 14543
+      "count": 19636,
+      "covered": 14830
     },
     "comp": {
       "count": 2012,
       "covered": 1318
+    },
+    "config": {
+      "count": 0,
+      "covered": 0
     },
     "cst": {
       "count": 355,
@@ -61,52 +60,52 @@
       "covered": 18
     },
     "fmt": {
-      "count": 1604,
-      "covered": 1401
+      "count": 1632,
+      "covered": 1434
     },
     "i18n": {
       "count": 64,
       "covered": 42
     },
     "ir": {
-      "count": 6279,
-      "covered": 5156
+      "count": 6284,
+      "covered": 5164
     },
     "lexer": {
       "count": 1108,
       "covered": 1029
     },
     "linter": {
-      "count": 2935,
-      "covered": 2208
+      "count": 2981,
+      "covered": 2242
     },
     "lowering": {
-      "count": 13096,
-      "covered": 10758
+      "count": 13138,
+      "covered": 10791
     },
     "lsp": {
-      "count": 8182,
-      "covered": 6104
+      "count": 8219,
+      "covered": 6130
     },
     "opt": {
-      "count": 288,
-      "covered": 251
+      "count": 304,
+      "covered": 269
     },
     "overlay": {
       "count": 185,
       "covered": 168
     },
     "parser": {
-      "count": 5410,
-      "covered": 4593
+      "count": 5481,
+      "covered": 4658
     },
     "path": {
       "count": 137,
       "covered": 134
     },
     "pipeline": {
-      "count": 4743,
-      "covered": 3864
+      "count": 5247,
+      "covered": 4072
     },
     "pkg": {
       "count": 1487,
@@ -116,17 +115,21 @@
       "count": 171,
       "covered": 152
     },
+    "profile": {
+      "count": 454,
+      "covered": 432
+    },
     "source": {
       "count": 83,
       "covered": 79
     },
     "ssg": {
-      "count": 2606,
-      "covered": 1981
+      "count": 2627,
+      "covered": 1998
     },
     "symbol": {
-      "count": 474,
-      "covered": 383
+      "count": 478,
+      "covered": 385
     },
     "tcp": {
       "count": 249,
@@ -136,13 +139,9 @@
       "count": 314,
       "covered": 299
     },
-    "tests": {
-      "count": 38139,
-      "covered": 35197
-    },
     "text": {
       "count": 628,
-      "covered": 512
+      "covered": 518
     }
   }
 }
