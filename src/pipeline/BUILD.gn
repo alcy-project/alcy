@@ -176,6 +176,7 @@ source_set("pipeline") {
     "//src/parser",
     "//src/path",
     "//src/pkg",
+    "//src/profile",
     "//src/source",
     "//src/symbol",
     "//src/testgen",

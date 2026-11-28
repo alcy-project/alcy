@@ -212,8 +212,10 @@ base::Result<CapturedSpawn, SpawnError> run_command_capture(
   u64 total = 0;
   char buffer[65536];
   DWORD read = 0;
+  std::string output;
   while (::ReadFile(read_end, buffer, sizeof buffer, &read, nullptr) != 0) {
     total += static_cast<u64>(read);
+    output.append(buffer, static_cast<usize>(read));
   }
   ::CloseHandle(read_end);
   base::Result<SpawnOutcome, SpawnError> ending = finish_wait(info.hProcess);
@@ -221,6 +223,7 @@ base::Result<CapturedSpawn, SpawnError> run_command_capture(
     return base::make_err(std::move(ending).unwrap_err());
   }
   return base::make_ok(CapturedSpawn{.outcome = std::move(ending).unwrap(),
+                                     .output = std::move(output),
                                      .output_bytes = total});
 #else
   i32 pipefd[2];
@@ -249,12 +252,14 @@ base::Result<CapturedSpawn, SpawnError> run_command_capture(
     return base::make_err(SpawnError::SpawnFailed);
   }
   u64 total = 0;
+  std::string output;
   char buffer[65536];
   bool drained = true;
   for (;;) {
     const isize read = ::read(pipefd[0], buffer, sizeof buffer);
     if (read > 0) {
       total += static_cast<u64>(read);
+      output.append(buffer, static_cast<usize>(read));
       continue;
     }
     if (read == 0 || errno != EINTR) {
@@ -276,6 +281,7 @@ base::Result<CapturedSpawn, SpawnError> run_command_capture(
     return base::make_err(std::move(ending).unwrap_err());
   }
   return base::make_ok(CapturedSpawn{.outcome = std::move(ending).unwrap(),
+                                     .output = std::move(output),
                                      .output_bytes = total});
 #endif
 }

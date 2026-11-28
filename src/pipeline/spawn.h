@@ -33,7 +33,9 @@ struct SpawnOutcome {
 // this process to drain and count it rather than inherit it.
 struct CapturedSpawn {
   SpawnOutcome outcome;
-  // The bytes the child wrote to standard output.
+  // The bytes the child wrote to standard output. A converter reads them
+  // in place; a caller that only counts them ignores the string.
+  std::string output;
   u64 output_bytes = 0;
 };
 
