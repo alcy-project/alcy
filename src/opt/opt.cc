@@ -21,6 +21,7 @@
 #include "ir/type.h"
 #include "ir/type_util.h"
 #include "ir/verifier.h"
+#include "opt/promote.h"
 #include "overlay/overlay.h"
 
 namespace opt {
@@ -411,6 +412,10 @@ base::Result<ir::VerifiedStorage, ir::VerificationError> optimize(
   {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "dce", "opt");
     eliminate_dead(state, checks);
+  }
+  {
+    PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "promote", "opt");
+    promote_allocas(state);
   }
   ir::StorageBuilder builder(std::move(state));
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "verify", "opt");
