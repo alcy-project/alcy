@@ -614,7 +614,7 @@ TEST_CASE("A CPU failure still leaves memory reports") {
 }
 
 TEST_CASE("A profiled spawn writes its raw record") {
-#if !BUILD_FLAG(IS_OS_WIN)
+#if !BUILD_FLAG(IS_OS_WIN) && !BUILD_FLAG(IS_OS_ASMJS)
   Fixture f;
   io::TempDir dir = io::TempDir::create_unique("alcy_profile_spawn_");
   const std::string raw = dir.join("memory.raw");
@@ -627,8 +627,12 @@ TEST_CASE("A profiled spawn writes its raw record") {
 
 TEST_CASE("Memory capability follows the target and backend") {
   const codegen::Target host = codegen::host_target();
+  // The raw memory record is a host descriptor: no Windows host and no
+  // wasm host can open one, even with the LLVM backend selected.
+  const bool host_has_record =
+      !BUILD_FLAG(IS_OS_WIN) && !BUILD_FLAG(IS_OS_ASMJS);
   CHECK(codegen::supports_memory_profile(host, codegen::Backend::Llvm, false,
-                                         false));
+                                         false) == host_has_record);
   CHECK(!codegen::supports_memory_profile(host, codegen::Backend::Direct, false,
                                           false));
   CHECK(!codegen::supports_memory_profile(host, std::nullopt, true, false));
