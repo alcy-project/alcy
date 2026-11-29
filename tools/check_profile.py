@@ -87,7 +87,16 @@ COMBINED_MAIN = """fn main() -> i32 {
     v.push(i)
     i = i + 1
   }
-  ret 0
+  // Time Profiler needs samples as well as the allocation record: a
+  // short CPU burst on a fast host exports an empty trace on macOS.
+  i = 0
+  while i < 100000000 {
+    i = i + 1
+  }
+  if v.len() > 0 {
+    ret 0
+  }
+  ret 1
 }
 """
 
