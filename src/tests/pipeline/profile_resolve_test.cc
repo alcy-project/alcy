@@ -281,6 +281,10 @@ TEST_CASE("Profile lets a flag override optimize") {
   CHECK(!f.bag.has_errors());
 }
 
+base::Result<path::Path, path::PathError> bundle_dir(const io::TempDir& dir) {
+  return path::Path::from_native(dir.path());
+}
+
 #if !BUILD_FLAG(IS_OS_WIN)
 #include <sys/stat.h>
 
@@ -325,9 +329,6 @@ bool write_fake_tool(io::TempDir& dir,
   return chmod(path.c_str(), 0755) == 0;
 }
 
-base::Result<path::Path, path::PathError> bundle_dir(const io::TempDir& dir) {
-  return path::Path::from_native(dir.path());
-}
 #endif
 
 TEST_CASE("Profile resolution carries every profiler key") {
