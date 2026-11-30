@@ -205,6 +205,25 @@ base::Result<void, diag::Reported> prepare_bundle(const path::Path& out_dir,
   return base::make_err(diag::Reported{});
 }
 
+// Puts the program at the end of a capture command. When memory capture
+// runs too, a shell opens the raw record as the program's descriptor 3:
+// redirecting it in the profiler process would give the profiler itself
+// that descriptor instead of its own files.
+void append_target(std::vector<std::string>& argv,
+                   const ExecutionProfile& request) {
+  if (!request.memory_raw_path.empty()) {
+    argv.push_back("/bin/sh");
+    argv.push_back("-c");
+    argv.push_back("exec 3>\"$1\"\nshift\nexec \"$@\"");
+    argv.push_back("sh");
+    argv.push_back(request.memory_raw_path);
+  }
+  argv.push_back(request.exe_path);
+  for (const std::string_view arg : request.args) {
+    argv.emplace_back(arg);
+  }
+}
+
 base::Result<ProfileCommand, diag::Reported> cpu_command(
     const ExecutionProfile& request,
     diag::DiagBag& bag) {
@@ -230,12 +249,8 @@ base::Result<ProfileCommand, diag::Reported> cpu_command(
     const std::string shim = std::string(dir) +
                              std::string(BUNDLE_PATH_SEPARATOR) +
                              std::string(WASM_SHIM_NAME);
-    argv = {*interpreter,
-            "--cpu-prof",
-            "--cpu-prof-dir=" + std::string(dir),
-            "--cpu-prof-name=" + std::string(CPUPROFILE_NAME),
-            shim,
-            request.exe_path};
+    argv = {*interpreter, "--cpu-prof", "--cpu-prof-dir=" + std::string(dir),
+            "--cpu-prof-name=" + std::string(CPUPROFILE_NAME), shim};
     raw = std::string(dir) + std::string(BUNDLE_PATH_SEPARATOR) +
           std::string(CPUPROFILE_NAME);
   } else {
@@ -248,7 +263,7 @@ base::Result<ProfileCommand, diag::Reported> cpu_command(
     raw = std::string(dir) + std::string(BUNDLE_PATH_SEPARATOR) +
           std::string(XCTRACE_TRACE_NAME);
     argv = {"xcrun",    "xctrace", "record",   "--template", "Time Profiler",
-            "--output", raw,       "--launch", "--",         request.exe_path};
+            "--output", raw,       "--launch", "--"};
 #elif BUILD_FLAG(IS_OS_LINUX)
     if (!on_path("perf")) {
       bag.emit<i18n::Key::PipelineProfilerUnavailable>(
@@ -257,17 +272,14 @@ base::Result<ProfileCommand, diag::Reported> cpu_command(
     }
     raw = std::string(dir) + std::string(BUNDLE_PATH_SEPARATOR) +
           std::string(PERF_DATA_NAME);
-    argv = {"perf", "record",        "-F", "99", "-g", "-o", raw,
-            "--",   request.exe_path};
+    argv = {"perf", "record", "-F", "99", "-g", "-o", raw, "--"};
 #else
     bag.emit<i18n::Key::PipelineProfilerUnavailable>(
         DiagCode::ProfilerUnavailable, diag::Span{});
     return base::make_err(diag::Reported{});
 #endif
   }
-  for (const std::string_view arg : request.args) {
-    argv.emplace_back(arg);
-  }
+  append_target(argv, request);
   return base::make_ok(
       ProfileCommand{.argv = std::move(argv), .raw_path = std::move(raw)});
 }

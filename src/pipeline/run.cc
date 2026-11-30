@@ -77,7 +77,8 @@ base::Result<RunOutcome, diag::Reported> execute(
                                      .target_name = std::string(target),
                                      .exe_path = exe_path,
                                      .target_is_wasm = ctx.target.is_wasm(),
-                                     .args = args};
+                                     .args = args,
+                                     .memory_raw_path = raw_path};
       base::Result<ProfileCommand, diag::Reported> command =
           cpu_command(profile, ctx.bag);
       if (command.is_err()) {
@@ -107,8 +108,13 @@ base::Result<RunOutcome, diag::Reported> execute(
   if (announce != nullptr) {
     announce(target, announce_ctx);
   }
+  // A CPU wrapper opens the memory record from a shell around the
+  // target, so this process must not redirect descriptor 3 in the
+  // profiler itself.
+  const bool shell_opens_record = memory && capture.has_value();
   base::Result<SpawnOutcome, SpawnError> executed =
-      memory ? run_command_profiled(argv, raw_path) : run_command(argv);
+      memory && !shell_opens_record ? run_command_profiled(argv, raw_path)
+                                    : run_command(argv);
   if (executed.is_err()) {
     const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotExecute>(
         DiagCode::LinkError, exe_path);

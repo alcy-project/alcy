@@ -71,6 +71,10 @@ struct ExecutionProfile {
   std::string exe_path;
   bool target_is_wasm = false;
   std::span<const std::string_view> args;
+  // When memory capture runs beside a CPU wrapper, the target itself
+  // has to open the raw record: redirecting descriptor 3 in the profiler
+  // process changes what the profiler's own child can see.
+  std::string memory_raw_path;
 };
 
 // A command that captures the profile instead of starting the program

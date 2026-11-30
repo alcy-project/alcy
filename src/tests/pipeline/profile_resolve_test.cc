@@ -413,7 +413,8 @@ TEST_CASE("A CPU capture carries the program arguments once") {
   const ExecutionProfile request{.out_dir = std::move(out).unwrap(),
                                  .target_name = "probe",
                                  .exe_path = "/probe",
-                                 .args = program_args};
+                                 .args = program_args,
+                                 .memory_raw_path = {}};
   base::Result<ProfileCommand, diag::Reported> command =
       cpu_command(request, f.bag);
   if (command.is_err()) {
@@ -440,7 +441,8 @@ TEST_CASE("A CPU capture refuses a missing host profiler") {
   const ExecutionProfile request{.out_dir = std::move(out).unwrap(),
                                  .target_name = "probe",
                                  .exe_path = "/probe",
-                                 .args = {}};
+                                 .args = {},
+                                 .memory_raw_path = {}};
   const base::Result<ProfileCommand, diag::Reported> command =
       cpu_command(request, f.bag);
   ::setenv("PATH", saved_path.c_str(), 1);
@@ -466,7 +468,8 @@ TEST_CASE("A CPU capture writes folded stacks, pprof and a flamegraph") {
   const ExecutionProfile request{.out_dir = std::move(out).unwrap(),
                                  .target_name = "probe",
                                  .exe_path = "/probe",
-                                 .args = {}};
+                                 .args = {},
+                                 .memory_raw_path = {}};
   base::Result<ProfileCommand, diag::Reported> command =
       cpu_command(request, f.bag);
   if (command.is_err()) {
@@ -504,7 +507,8 @@ TEST_CASE("An empty CPU capture is refused and its files are discarded") {
   const ExecutionProfile request{.out_dir = std::move(out).unwrap(),
                                  .target_name = "probe",
                                  .exe_path = "/probe",
-                                 .args = {}};
+                                 .args = {},
+                                 .memory_raw_path = {}};
   base::Result<ProfileCommand, diag::Reported> command =
       cpu_command(request, f.bag);
   if (command.is_err()) {
@@ -550,7 +554,8 @@ TEST_CASE("A wasm CPU capture needs an interpreter and writes a shim") {
                                  .target_name = "probe",
                                  .exe_path = "/probe",
                                  .target_is_wasm = true,
-                                 .args = {}};
+                                 .args = {},
+                                 .memory_raw_path = {}};
   PathGuard path;
   path.set("/nonexistent");
   CHECK(cpu_command(request, f.bag).is_err());
@@ -594,7 +599,8 @@ TEST_CASE("A CPU failure still leaves memory reports") {
   const ExecutionProfile profile{.out_dir = std::move(out).unwrap(),
                                  .target_name = "probe",
                                  .exe_path = "/probe",
-                                 .args = {}};
+                                 .args = {},
+                                 .memory_raw_path = {}};
   base::Result<ProfileCommand, diag::Reported> command =
       cpu_command(profile, f.bag);
   if (command.is_err()) {
@@ -654,7 +660,8 @@ TEST_CASE("A wasm CPU bundle converts a cpuprofile") {
                                  .target_name = "probe",
                                  .exe_path = "/probe",
                                  .target_is_wasm = true,
-                                 .args = {}};
+                                 .args = {},
+                                 .memory_raw_path = {}};
   const ProfileCommand command{.argv = {},
                                .raw_path = dir.join("profile.cpuprofile")};
   constexpr std::string_view kProfile =
@@ -728,7 +735,8 @@ TEST_CASE("A CPU capture refuses a directory it cannot create") {
   const ExecutionProfile request{.out_dir = std::move(out).unwrap(),
                                  .target_name = "probe",
                                  .exe_path = "/probe",
-                                 .args = {}};
+                                 .args = {},
+                                 .memory_raw_path = {}};
   CHECK(cpu_command(request, f.bag).is_err());
   CHECK(has_message_containing(f.bag, "Cannot create the profile directory"));
 #endif
@@ -752,7 +760,8 @@ TEST_CASE("A wasm CPU capture refuses an unwritable shim") {
                                  .target_name = "probe",
                                  .exe_path = "/probe",
                                  .target_is_wasm = true,
-                                 .args = {}};
+                                 .args = {},
+                                 .memory_raw_path = {}};
   CHECK(cpu_command(request, f.bag).is_err());
   CHECK(
       has_message_containing(f.bag, "The WASI run shim could not be written"));

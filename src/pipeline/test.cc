@@ -126,7 +126,8 @@ base::Result<SpawnOutcome, diag::Reported> spawn_watched(
                                  .target_name = bundle_label(profile_label),
                                  .exe_path = exe_path,
                                  .target_is_wasm = ctx.target.is_wasm(),
-                                 .args = args};
+                                 .args = args,
+                                 .memory_raw_path = raw_path};
       base::Result<ProfileCommand, diag::Reported> command =
           cpu_command(*profile, ctx.bag);
       if (command.is_err()) {
@@ -162,8 +163,10 @@ base::Result<SpawnOutcome, diag::Reported> spawn_watched(
     }
     return base::make_ok(std::move(watched).outcome);
   }
+  const bool shell_opens_record = memory && capture.has_value();
   base::Result<SpawnOutcome, SpawnError> executed =
-      memory ? run_command_profiled(argv, raw_path) : run_command(argv);
+      memory && !shell_opens_record ? run_command_profiled(argv, raw_path)
+                                    : run_command(argv);
   if (executed.is_err()) {
     (void)ctx.bag.emit<i18n::Key::PipelineCannotExecute>(
         DiagCode::CannotStartProcess, exe_path);
