@@ -214,7 +214,7 @@ void append_target(std::vector<std::string>& argv,
   if (!request.memory_raw_path.empty()) {
     argv.push_back("/bin/sh");
     argv.push_back("-c");
-    argv.push_back("exec 3>\"$1\"\nshift\nexec \"$@\"");
+    argv.push_back("exec 3>\"$1\"; shift; exec \"$@\"");
     argv.push_back("sh");
     argv.push_back(request.memory_raw_path);
   }
