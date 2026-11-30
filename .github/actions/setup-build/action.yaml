@@ -110,7 +110,11 @@ runs:
           if [[ "$RUNNER_ARCH" == "ARM64" ]]; then
             target_arch=arm64
           fi
-          export PATH="${VCToolsInstallDir}bin/HostX64/${target_arch}:$PATH"
+          # VCToolsInstallDir is a Windows path; its drive colon would
+          # split the POSIX PATH entry and hide MSVC's link.exe behind
+          # Git Bash's own link.exe.
+          msvc_bin="$(cygpath -u "$VCToolsInstallDir")bin/HostX64/${target_arch}"
+          export PATH="$msvc_bin:$PATH"
         fi
         uv python install
         uv sync --frozen
