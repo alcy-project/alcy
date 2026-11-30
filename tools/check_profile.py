@@ -348,7 +348,12 @@ def main() -> int:
             print("profile: ok")
             return 0
         command += ["--profile-out", str(out), str(package)]
-        result = subprocess.run(command, env=env, capture_output=True, text=True)
+        try:
+            result = subprocess.run(
+                command, env=env, capture_output=True, text=True, timeout=300
+            )
+        except subprocess.TimeoutExpired as error:
+            raise SystemExit(f"alcy did not finish in 300s: {error.cmd}") from error
         timing.mark("run")
         if args.mode.startswith("unavailable"):
             check_unavailable(result)
