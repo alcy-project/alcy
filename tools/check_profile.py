@@ -194,10 +194,9 @@ def check_test_bundle(directory: Path) -> None:
         raise SystemExit(f"bundles do not name both selected tests: {names}")
 
 
-def check_unavailable(result: subprocess.CompletedProcess[str]) -> None:
-    if result.returncode == 0:
+def check_unavailable(returncode: int, text: str) -> None:
+    if returncode == 0:
         raise SystemExit("a memory profile on wasm was accepted")
-    text = result.stdout + result.stderr
     if "Memory profiling is not available for this build" not in text:
         raise SystemExit(f"missing memory profiler diagnostic: {text!r}")
 
@@ -348,22 +347,35 @@ def main() -> int:
             print("profile: ok")
             return 0
         command += ["--profile-out", str(out), str(package)]
-        try:
-            result = subprocess.run(
-                command, env=env, capture_output=True, text=True, timeout=300
-            )
-        except subprocess.TimeoutExpired as error:
-            raise SystemExit(f"alcy did not finish in 300s: {error.cmd}") from error
+        # A profiler can leave a helper holding the child's stdout after
+        # alcy has exited. A pipe would then keep communicate() waiting for
+        # an EOF nobody writes; a file has no such dependency.
+        log = root / "alcy.log"
+        with log.open("w", encoding="utf-8", errors="replace") as stream:
+            try:
+                result = subprocess.run(
+                    command,
+                    env=env,
+                    stdout=stream,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    timeout=300,
+                )
+            except subprocess.TimeoutExpired as error:
+                print(
+                    log.read_text(encoding="utf-8", errors="replace"), file=sys.stderr
+                )
+                raise SystemExit(f"alcy did not finish in 300s: {error.cmd}") from error
+        output = log.read_text(encoding="utf-8", errors="replace")
         timing.mark("run")
         if args.mode.startswith("unavailable"):
-            check_unavailable(result)
+            check_unavailable(result.returncode, output)
             timing.mark("bundle")
             print("profile: ok")
             return 0
         allowed = (0, 1) if args.mode == "test" else (0,)
         if result.returncode not in allowed:
-            print(result.stdout, file=sys.stdout)
-            print(result.stderr, file=sys.stderr)
+            print(output, file=sys.stderr)
             raise SystemExit(f"alcy exited {result.returncode}")
         if args.mode == "fake":
             check_bundle(out)
