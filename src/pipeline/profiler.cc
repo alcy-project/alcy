@@ -262,8 +262,9 @@ base::Result<ProfileCommand, diag::Reported> cpu_command(
     }
     raw = std::string(dir) + std::string(BUNDLE_PATH_SEPARATOR) +
           std::string(XCTRACE_TRACE_NAME);
-    argv = {"xcrun",    "xctrace", "record",   "--template", "Time Profiler",
-            "--output", raw,       "--launch", "--"};
+    argv = {"xcrun",         "xctrace",  "record",   "--template",
+            "Time Profiler", "--output", raw,        "--no-prompt",
+            "--time-limit",  "120s",     "--launch", "--"};
 #elif BUILD_FLAG(IS_OS_LINUX)
     if (!on_path("perf")) {
       bag.emit<i18n::Key::PipelineProfilerUnavailable>(
