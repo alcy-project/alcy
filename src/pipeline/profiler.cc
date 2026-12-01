@@ -297,9 +297,10 @@ base::Result<void, diag::Reported> write_cpu_bundle(
 #if BUILD_FLAG(IS_OS_MAC)
     const io::TempDir scratch = io::TempDir::create_unique("alcy_profile_");
     const std::string xml = scratch.join("trace.xml");
-    auto exported = run_command_capture({"xcrun", "xctrace", "export",
-                                         "--input", command.raw_path, "--xpath",
-                                         "//*", "--output", xml});
+    auto exported = run_command_capture(
+        {"xcrun", "xctrace", "export", "--input", command.raw_path, "--xpath",
+         "/trace-toc/run[@number=\"1\"]/data/table[@schema=\"time-profile\"]",
+         "--output", xml});
     if (exported.is_err()) {
       discard_cpu_capture(request.out_dir.as_view());
       bag.emit<i18n::Key::PipelineProfileConversionFailed>(
