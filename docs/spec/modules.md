@@ -2,9 +2,10 @@
 
 ## File and module mapping
 
-- Modules are declared exclusively in `alcy.toml` under `[modules]`.
-  `include` specifies module paths (e.g., `["main", "utils/io"]` or `["*"]`)
-  mapped to files `main.al`, `utils/io.al`. The `mod` keyword is removed.
+- Modules are declared exclusively in `alcy.toml` under `[modules]`, which
+  a package must have. `include` specifies module paths (e.g., `["main",
+  "utils/io"]` or `["*"]`) mapped to files `main.al`, `utils/io.al`. The
+  `mod` keyword is removed.
   Inline modules (`mod foo { ... }`) are no longer allowed.
 - Name resolution runs after shadowing desugar (see `values.md`),
   which constrains pipeline ordering (desugar precedes resolution).

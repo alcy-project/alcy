@@ -252,6 +252,7 @@ TEST_CASE("A package build honours the mode too") {
       dir.write_file(
           "proj/alcy.toml",
           "[package]\nname = \"app\"\nversion = \"0.1.0\"\nlicense = \"\"\n\n"
+          "[modules]\ninclude = [\"*\"]\n\n"
           "[dependencies]\n\"alcy/std/*\" = {}\n\n[[bin]]\n"
           "name = \"app\"\npath = \"main.al\"\n") &&
       dir.write_file("proj/main.al", PROGRAM);
@@ -317,14 +318,14 @@ TEST_CASE("A package's module does not depend on how many jobs read it") {
     include += fmt::format(", \"m{}\"", i);
   }
   include += ']';
-  const bool setup =
-      dir.write_file("proj/alcy.toml",
-                     fmt::format("[package]\nname = \"app\"\nversion = "
-                                 "\"0.1.0\"\nlicense = \"\"\n\n[dependencies]\n"
-                                 "\"alcy/std/*\" = {{}}\n\n[[bin]]\n"
-                                 "name = \"app\"\npath = \"main.al\"\n\n"
-                                 "[modules]\ninclude = {}\n",
-                                 include));
+  const bool setup = dir.write_file(
+      "proj/alcy.toml", fmt::format("[package]\nname = \"app\"\nversion = "
+                                    "\"0.1.0\"\nlicense = \"\"\n\n"
+                                    "[dependencies]\n"
+                                    "\"alcy/std/*\" = {{}}\n\n[[bin]]\n"
+                                    "name = \"app\"\npath = \"main.al\"\n\n"
+                                    "[modules]\ninclude = {}\n",
+                                    include));
   CHECK(setup);
   if (!setup) {
     return;
@@ -404,14 +405,14 @@ TEST_CASE("A package's diagnostics do not depend on how many jobs read it") {
     include += fmt::format(", \"m{}\"", i);
   }
   include += ']';
-  const bool setup =
-      dir.write_file("proj/alcy.toml",
-                     fmt::format("[package]\nname = \"app\"\nversion = "
-                                 "\"0.1.0\"\nlicense = \"\"\n\n[dependencies]\n"
-                                 "\"alcy/std/*\" = {{}}\n\n[[bin]]\n"
-                                 "name = \"app\"\npath = \"main.al\"\n\n"
-                                 "[modules]\ninclude = {}\n",
-                                 include));
+  const bool setup = dir.write_file(
+      "proj/alcy.toml", fmt::format("[package]\nname = \"app\"\nversion = "
+                                    "\"0.1.0\"\nlicense = \"\"\n\n"
+                                    "[dependencies]\n"
+                                    "\"alcy/std/*\" = {{}}\n\n[[bin]]\n"
+                                    "name = \"app\"\npath = \"main.al\"\n\n"
+                                    "[modules]\ninclude = {}\n",
+                                    include));
   CHECK(setup);
   if (!setup) {
     return;
@@ -566,11 +567,13 @@ TEST_CASE("A suite builds every member into its own out/") {
       dir.write_file("tools/cli/alcy.toml",
                      "[package]\nname = \"cli\"\nversion.suite = true\n"
                      "license.suite = true\n\n"
+                     "[modules]\ninclude = [\"*\"]\n\n"
                      "[[bin]]\npath = \"main.al\"\n") &&
       dir.write_file("tools/cli/main.al", "fn main() -> i32 {\n  ret 1\n}\n") &&
       dir.write_file("tools/first-party/other/alcy.toml",
                      "[package]\nname = \"other\"\nversion.suite = true\n"
                      "license.suite = true\n\n"
+                     "[modules]\ninclude = [\"*\"]\n\n"
                      "[[bin]]\npath = \"main.al\"\n") &&
       dir.write_file("tools/first-party/other/main.al",
                      "fn main() -> i32 {\n  ret 2\n}\n");

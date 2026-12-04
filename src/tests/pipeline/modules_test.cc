@@ -39,8 +39,12 @@ constexpr std::string_view BASE_MANIFEST =
     "path = \"main.al\"\n";
 
 pkg::PackageManifest parse_ok(std::string_view text, PipelineContext& ctx) {
+  std::string owned(text);
+  if (owned.find("[modules]") == std::string::npos) {
+    owned += "\n[modules]\ninclude = [\"*\"]\n";
+  }
   base::Result<pkg::PackageManifest, diag::Reported> result =
-      pkg::parse_manifest(text, "alcy.toml", source::UNKNOWN_FILE, ctx.bag,
+      pkg::parse_manifest(owned, "alcy.toml", source::UNKNOWN_FILE, ctx.bag,
                           ctx.arena);
   CHECK(result.is_ok());
   if (result.is_err()) {

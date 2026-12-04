@@ -85,6 +85,8 @@ struct Dependency {
 // lists the public surface for library packages. Views borrow arena
 // storage owned by the caller of parse_manifest().
 struct ModuleSet {
+  // True when the manifest declared [modules]. A package must declare it.
+  bool present = false;
   const std::string_view* include = nullptr;
   u32 include_count = 0;
   bool wildcard = false;
@@ -123,8 +125,7 @@ struct PackageManifest {
   u32 bin_count = 0;
   // The optional library target ([lib] table). Null when absent.
   const LibTarget* lib = nullptr;
-  // Module membership from the [modules] table. Absent means every
-  // discovered source file.
+  // Module membership from the [modules] table, which is required.
   ModuleSet modules;
   // Specs this package seals to its suite, from the optional [spec]
   // table (`suite-only = [...]`); an arena-owned array, possibly
@@ -170,6 +171,7 @@ struct SuiteManifest {
 // Structural failure of a manifest assembled outside parse_manifest.
 enum class ManifestError : u8 {
   EmptyName,
+  MissingModules,
   NullDependencyArray,
   NullBinArray,
   NullModuleInclude,

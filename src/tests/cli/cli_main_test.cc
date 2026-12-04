@@ -112,7 +112,13 @@ namespace cli {
 namespace {
 
 bool write_all(io::TempDir& dir, std::string_view rel, std::string_view text) {
-  return dir.write_file(rel, text);
+  std::string bytes(text);
+  if (rel.ends_with("alcy.toml") &&
+      bytes.find("[package]") != std::string::npos &&
+      bytes.find("[modules]") == std::string::npos) {
+    bytes = "[modules]\ninclude = [\"*\"]\n\n" + bytes;
+  }
+  return dir.write_file(rel, bytes);
 }
 
 i32 run_check_on(io::TempDir& dir, std::string_view rel) {
@@ -649,7 +655,7 @@ bool write_package(io::TempDir& dir,
                    std::string_view program) {
   return write_all(dir, std::string(rel) + "/alcy.toml",
                    "[package]\nname = \"app\"\nversion = \"0.1.0\"\nlicense = "
-                   "\"\"\n\n"
+                   "\"\"\n\n[modules]\ninclude = [\"*\"]\n\n"
                    "[[bin]]\nname = \"app\"\npath = \"main.al\"\n") &&
          write_all(dir, std::string(rel) + "/main.al", program);
 }

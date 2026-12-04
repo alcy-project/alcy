@@ -4,6 +4,7 @@
 #include "pkg/manifest.h"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -99,6 +100,29 @@ base::Result<PackageManifest, diag::Reported> semantic_error(
       DiagCode::ManifestSemanticError, filename, message);
   (void)index;
   return base::make_err(diag::Reported{});
+}
+
+bool known_keys(const toml::table& table,
+                std::span<const std::string_view> known,
+                diag::DiagBag& bag,
+                std::string_view filename) {
+  bool unknown = false;
+  for (const auto& [key, node] : table) {
+    const std::string_view name = key.str();
+    bool found = false;
+    for (const std::string_view candidate : known) {
+      if (candidate == name) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      unknown = true;
+      bag.emit<i18n::Key::PkgManifestUnknownKey>(
+          DiagCode::ManifestSemanticError, filename, name);
+    }
+  }
+  return !unknown;
 }
 
 // Reads an optional string field of a dependency table. Empty and
@@ -456,6 +480,9 @@ base::Result<void, ManifestError> verify_manifest(
   if (manifest.name.empty()) {
     return base::make_err(ManifestError::EmptyName);
   }
+  if (!manifest.modules.present) {
+    return base::make_err(ManifestError::MissingModules);
+  }
   // A resolved manifest has a version and no inheritance marker left;
   // anything else crossed this boundary without inherit_from_suite.
   if (!manifest.has_version || manifest.version_from_suite ||
@@ -539,6 +566,9 @@ void report_manifest_error(ManifestError error,
   std::string_view detail = "invalid manifest";
   switch (error) {
     case ManifestError::EmptyName: detail = "empty [package] name"; break;
+    case ManifestError::MissingModules:
+      detail = "missing [modules] table";
+      break;
     case ManifestError::NullDependencyArray:
       detail = "dependency count without a dependency array";
       break;
@@ -785,7 +815,17 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     }
     return semantic_error(bag, filename, "missing [package] table");
   }
+  constexpr std::string_view kRootKeys[] = {
+      "package", "modules", "dependencies", "bin", "lib", "spec"};
+  if (!known_keys(root, kRootKeys, bag, filename)) {
+    return base::make_err(diag::Reported{});
+  }
   const toml::table* const pkg_table = pkg_it->second.as_table();
+  constexpr std::string_view kPackageKeys[] = {"name", "version", "owner",
+                                               "license", "edition"};
+  if (!known_keys(*pkg_table, kPackageKeys, bag, filename)) {
+    return base::make_err(diag::Reported{});
+  }
 
   const auto name_it = pkg_table->find("name");
   if (name_it == pkg_table->end()) {
@@ -896,6 +936,10 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
         return semantic_error(bag, filename, "[[bin]] entries must be tables");
       }
       const toml::table* const bin_table = node.as_table();
+      constexpr std::string_view kTargetKeys[] = {"path", "name"};
+      if (!known_keys(*bin_table, kTargetKeys, bag, filename)) {
+        return base::make_err(diag::Reported{});
+      }
       const auto path_it = bin_table->find("path");
       if (path_it == bin_table->end()) {
         return semantic_error(bag, filename, "[[bin]] entry needs a path");
@@ -954,15 +998,22 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     };
   }
 
-  // The [modules] table is optional; an absent table selects every
-  // discovered source file, keeping starter packages manifest-light.
+  // The [modules] table is required. A wildcard include keeps short
+  // manifests convenient without leaving module membership implicit.
   ModuleSet modules;
   const auto modules_it = root.find("modules");
-  if (modules_it != root.end()) {
+  if (modules_it == root.end()) {
+    modules.wildcard = true;
+  } else {
     if (!modules_it->second.is_table()) {
       return semantic_error(bag, filename, "[modules] must be a table");
     }
+    modules.present = true;
     const toml::table* const modules_table = modules_it->second.as_table();
+    constexpr std::string_view kModuleKeys[] = {"include", "export"};
+    if (!known_keys(*modules_table, kModuleKeys, bag, filename)) {
+      return base::make_err(diag::Reported{});
+    }
     const auto include_it = modules_table->find("include");
     if (include_it != modules_table->end()) {
       if (!include_it->second.is_array()) {
@@ -1026,8 +1077,6 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       modules.exports = exports;
       modules.export_count = export_filled;
     }
-  } else {
-    modules.wildcard = true;
   }
 
   // The [spec] table names the specs this package seals to its suite,
@@ -1166,11 +1215,20 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
     return suite_semantic_error(bag, filename,
                                 "is a package manifest, not a suite manifest");
   }
+  constexpr std::string_view kSuiteRootKeys[] = {"suite"};
+  if (!known_keys(root, kSuiteRootKeys, bag, filename) || bag.has_errors()) {
+    return base::make_err(diag::Reported{});
+  }
   const auto suite_it = root.find("suite");
   if (suite_it == root.end() || !suite_it->second.is_table()) {
     return suite_semantic_error(bag, filename, "missing [suite] table");
   }
   const toml::table* const suite_table = suite_it->second.as_table();
+  constexpr std::string_view kSuiteKeys[] = {
+      "name", "owner", "version", "license", "packages", "default_run"};
+  if (!known_keys(*suite_table, kSuiteKeys, bag, filename)) {
+    return base::make_err(diag::Reported{});
+  }
 
   base::Result<InheritedString, diag::Reported> owner_field =
       inherited_string(bag, filename, arena, *suite_table, "owner",

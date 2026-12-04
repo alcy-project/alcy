@@ -30,6 +30,19 @@ struct Fixture {
   Fixture() { arena.reserve(1u << 20); }
 };
 
+base::Result<PackageManifest, diag::Reported> parse_with_modules(
+    std::string_view bytes,
+    std::string_view filename,
+    source::FileId file,
+    diag::DiagBag& bag,
+    mem::Arena& arena) {
+  std::string owned(bytes);
+  if (owned.find("[package]") != std::string::npos &&
+      owned.find("[modules]") == std::string::npos) {
+    owned += "\n[modules]\ninclude = [\"*\"]\n";
+  }
+  return parse_manifest(owned, filename, file, bag, arena);
+}
 constexpr std::string_view VALID_MANIFEST =
     "[package]\n"
     "name = \"hello\"\n"
@@ -58,7 +71,7 @@ TEST_CASE("Version parses strict X.Y.Z") {
 
 TEST_CASE("Manifest parses a valid package") {
   Fixture f;
-  base::Result<PackageManifest, diag::Reported> result = parse_manifest(
+  base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
       VALID_MANIFEST, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   if (!result.is_ok()) {
@@ -85,8 +98,8 @@ TEST_CASE("Manifest without dependencies parses") {
   Fixture f;
   constexpr std::string_view bytes =
       "[package]\nname = \"solo\"\nversion = \"2.0.0\"\nlicense = \"\"\n";
-  base::Result<PackageManifest, diag::Reported> result =
-      parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
+  base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
+      bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
@@ -108,8 +121,8 @@ TEST_CASE("Manifest parses binary targets") {
       "[[bin]]\npath = \"main.al\"\n"
       "\n"
       "[[bin]]\nname = \"tool\"\npath = \"tool.al\"\n";
-  base::Result<PackageManifest, diag::Reported> result =
-      parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
+  base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
+      bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
@@ -132,8 +145,8 @@ TEST_CASE("Manifest parses a library target") {
       "[package]\nname = \"hash\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
       "\n"
       "[lib]\nname = \"hash\"\npath = \"lib.al\"\n";
-  base::Result<PackageManifest, diag::Reported> result =
-      parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
+  base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
+      bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
@@ -156,8 +169,8 @@ TEST_CASE("Manifest library names default empty") {
       "[package]\nname = \"hash\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
       "\n"
       "[lib]\npath = \"lib.al\"\n";
-  base::Result<PackageManifest, diag::Reported> result =
-      parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
+  base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
+      bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
@@ -179,7 +192,8 @@ TEST_CASE("Manifest rejects library targets without paths") {
       "[package]\nname = \"hash\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
       "\n"
       "[lib]\nname = \"hash\"\n";
-  CHECK(parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena)
+  CHECK(parse_with_modules(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag,
+                           f.arena)
             .is_err());
   CHECK(f.bag.has_errors());
 }
@@ -190,8 +204,8 @@ TEST_CASE("Manifest parses the [spec] suite-only list") {
       "[package]\nname = \"core\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
       "\n"
       "[spec]\nsuite-only = [\"Index\", \"Eq\"]\n";
-  base::Result<PackageManifest, diag::Reported> result =
-      parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
+  base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
+      bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
@@ -211,8 +225,8 @@ TEST_CASE("Manifest without a [spec] table seals nothing") {
   Fixture f;
   constexpr std::string_view bytes =
       "[package]\nname = \"solo\"\nversion = \"2.0.0\"\nlicense = \"\"\n";
-  base::Result<PackageManifest, diag::Reported> result =
-      parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
+  base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
+      bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   if (result.is_ok()) {
     const PackageManifest manifest = std::move(result).unwrap();
@@ -227,7 +241,7 @@ TEST_CASE("Manifest without a [spec] table seals nothing") {
       "[package]\nname = \"solo\"\nversion = \"2.0.0\"\nlicense = \"\"\n"
       "[spec]\nsuite-only = []\n";
   for (const std::string_view table : {empty_table, empty_list}) {
-    base::Result<PackageManifest, diag::Reported> parsed = parse_manifest(
+    base::Result<PackageManifest, diag::Reported> parsed = parse_with_modules(
         table, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
     CHECK(parsed.is_ok());
     if (!parsed.is_ok()) {
@@ -271,7 +285,7 @@ TEST_CASE("Manifest rejects bad [spec] tables") {
   };
   for (const Case& test_case : cases) {
     Fixture f;
-    base::Result<PackageManifest, diag::Reported> result = parse_manifest(
+    base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
         test_case.bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
     CHECK_MESSAGE(result.is_err(), test_case.bytes);
     CHECK(f.bag.has_errors());
@@ -291,8 +305,8 @@ TEST_CASE("Manifest rejects bad [spec] tables") {
   constexpr std::string_view bytes =
       "[package]\nname = \"x\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
       "[spec]\nimplement = [\"PartialEq\", \"Index\"]\n";
-  base::Result<PackageManifest, diag::Reported> result =
-      parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
+  base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
+      bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   if (result.is_ok()) {
     const PackageManifest manifest = std::move(result).unwrap();
@@ -490,7 +504,8 @@ TEST_CASE("Package manifest names a suite manifest") {
   constexpr std::string_view bytes =
       "[suite]\nname = \"std\"\nlicense = \"\"\nowner = \"alcy\"\n"
       "packages = [\"core\"]\n";
-  CHECK(parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena)
+  CHECK(parse_with_modules(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag,
+                           f.arena)
             .is_err());
   CHECK(f.bag.has_errors());
 }
@@ -501,7 +516,8 @@ TEST_CASE("Manifest rejects binary targets without paths") {
       "[package]\nname = \"app\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
       "\n"
       "[[bin]]\nname = \"tool\"\n";
-  CHECK(parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena)
+  CHECK(parse_with_modules(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag,
+                           f.arena)
             .is_err());
   CHECK(f.bag.has_errors());
 }
@@ -510,7 +526,7 @@ TEST_CASE("Manifest syntax errors carry spans") {
   Fixture f;
   constexpr std::string_view bytes = "[package]\nname = \n";
   base::Result<PackageManifest, diag::Reported> result =
-      parse_manifest(bytes, "alcy.toml", 3, f.bag, f.arena);
+      parse_with_modules(bytes, "alcy.toml", 3, f.bag, f.arena);
   CHECK(result.is_err());
   CHECK(f.bag.has_errors());
   CHECK(f.bag.size() == 1);
@@ -543,7 +559,7 @@ TEST_CASE("Manifest rejects an unfinished table header") {
   for (const std::string_view bytes : {"[\n", "[[\n", "[.\n", "[#\n"}) {
     Fixture f;
     base::Result<PackageManifest, diag::Reported> result =
-        parse_manifest(bytes, "alcy.toml", 3, f.bag, f.arena);
+        parse_with_modules(bytes, "alcy.toml", 3, f.bag, f.arena);
     CHECK(result.is_err());
     CHECK(f.bag.has_errors());
     CHECK(f.bag.size() == 1);
@@ -570,39 +586,39 @@ TEST_CASE("Manifest rejects an unfinished table header") {
 TEST_CASE("Manifest semantic errors are diagnosed") {
   Fixture f;
   constexpr std::string_view no_package = "[other]\n";
-  CHECK(parse_manifest(no_package, "alcy.toml", source::UNKNOWN_FILE, f.bag,
-                       f.arena)
+  CHECK(parse_with_modules(no_package, "alcy.toml", source::UNKNOWN_FILE, f.bag,
+                           f.arena)
             .is_err());
   constexpr std::string_view no_version = "[package]\nname = \"x\"\n";
-  CHECK(parse_manifest(no_version, "alcy.toml", source::UNKNOWN_FILE, f.bag,
-                       f.arena)
+  CHECK(parse_with_modules(no_version, "alcy.toml", source::UNKNOWN_FILE, f.bag,
+                           f.arena)
             .is_err());
   constexpr std::string_view bad_version =
       "[package]\nname = \"x\"\nversion = \"nope\"\nlicense = \"\"\n";
   CHECK(parse_version("nope").is_err());
-  CHECK(parse_manifest(bad_version, "alcy.toml", source::UNKNOWN_FILE, f.bag,
-                       f.arena)
+  CHECK(parse_with_modules(bad_version, "alcy.toml", source::UNKNOWN_FILE,
+                           f.bag, f.arena)
             .is_err());
   constexpr std::string_view registry_dep =
       "[package]\nname = \"x\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
       "[dependencies]\nfoo = \"1.0\"\n";
-  CHECK(parse_manifest(registry_dep, "alcy.toml", source::UNKNOWN_FILE, f.bag,
-                       f.arena)
+  CHECK(parse_with_modules(registry_dep, "alcy.toml", source::UNKNOWN_FILE,
+                           f.bag, f.arena)
             .is_err());
   constexpr std::string_view bad_req =
       "[package]\nname = \"x\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
       "[dependencies]\nfoo = { version = \"1.2\" }\n";
-  CHECK(
-      parse_manifest(bad_req, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena)
-          .is_err());
+  CHECK(parse_with_modules(bad_req, "alcy.toml", source::UNKNOWN_FILE, f.bag,
+                           f.arena)
+            .is_err());
   CHECK(f.bag.error_count() == 5);
 }
 
 namespace {
 
 PackageManifest parse_ok(std::string_view bytes, Fixture& f) {
-  base::Result<PackageManifest, diag::Reported> result =
-      parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
+  base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
+      bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   CHECK(!f.bag.has_errors());
   if (result.is_err()) {
@@ -747,9 +763,9 @@ TEST_CASE("Manifest rejects malformed specifiers and sources") {
     Fixture f;
     std::string bytes(DEPS_HEAD);
     bytes += c.entry;
-    CHECK(
-        parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena)
-            .is_err());
+    CHECK(parse_with_modules(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag,
+                             f.arena)
+              .is_err());
   }
 }
 
@@ -768,11 +784,11 @@ constexpr std::string_view MODULES_MANIFEST =
 TEST_CASE("Manifest parses explicit module sets") {
   Fixture f;
   base::Result<PackageManifest, diag::Reported> result =
-      parse_manifest(std::string(MODULES_MANIFEST) +
-                         "\n[modules]\n"
-                         "include = [\"main\", \"utils/io\"]\n"
-                         "export = [\"api\"]\n",
-                     "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
+      parse_with_modules(std::string(MODULES_MANIFEST) +
+                             "\n[modules]\n"
+                             "include = [\"main\", \"utils/io\"]\n"
+                             "export = [\"api\"]\n",
+                         "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   if (result.is_err()) {
     return;
@@ -792,7 +808,7 @@ TEST_CASE("Manifest parses explicit module sets") {
 
 TEST_CASE("Manifest without modules selects wildcards") {
   Fixture f;
-  base::Result<PackageManifest, diag::Reported> result = parse_manifest(
+  base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
       MODULES_MANIFEST, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   if (result.is_err()) {
@@ -807,10 +823,10 @@ TEST_CASE("Manifest without modules selects wildcards") {
 TEST_CASE("Manifest rejects duplicate module entries") {
   Fixture f;
   base::Result<PackageManifest, diag::Reported> result =
-      parse_manifest(std::string(MODULES_MANIFEST) +
-                         "\n[modules]\n"
-                         "include = [\"main\", \"main\"]\n",
-                     "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
+      parse_with_modules(std::string(MODULES_MANIFEST) +
+                             "\n[modules]\n"
+                             "include = [\"main\", \"main\"]\n",
+                         "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_err());
   CHECK(f.bag.has_errors());
 }
@@ -871,9 +887,9 @@ TEST_CASE("Identity fields refuse shapes that are not a value or a marker") {
         "owner = { suite = true, extra = 1 }\n",
         "[package]\nname = \"x\"\nversion = \"0.1.0\"\nlicense = 1\n"}) {
     Fixture f;
-    CHECK(
-        parse_manifest(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena)
-            .is_err());
+    CHECK(parse_with_modules(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag,
+                             f.arena)
+              .is_err());
     CHECK(f.bag.has_errors());
   }
 }
@@ -894,7 +910,7 @@ TEST_CASE("Manifest warns about a pre-1.0 version range") {
         "\"hash/one\" = { version = \"";
     manifest += version;
     manifest += "\" }\n";
-    base::Result<PackageManifest, diag::Reported> result = parse_manifest(
+    base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
         manifest, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
     CHECK(result.is_ok());
     CHECK(!f.bag.has_errors());

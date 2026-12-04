@@ -53,7 +53,12 @@ bool write_package(
     std::string_view manifest,
     std::initializer_list<std::pair<std::string_view, std::string_view>>
         files) {
-  if (!dir.write_file(std::string(rel) + "/alcy.toml", manifest)) {
+  std::string bytes(manifest);
+  if (bytes.find("[package]") != std::string::npos &&
+      bytes.find("[modules]") == std::string::npos) {
+    bytes = "[modules]\ninclude = [\"*\"]\n\n" + bytes;
+  }
+  if (!dir.write_file(std::string(rel) + "/alcy.toml", bytes)) {
     return false;
   }
   for (const auto& [name, bytes] : files) {

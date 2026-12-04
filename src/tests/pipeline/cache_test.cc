@@ -29,6 +29,7 @@ namespace {
 
 constexpr std::string_view MANIFEST =
     "[package]\nname = \"app\"\nversion = \"0.1.0\"\nlicense = \"\"\n\n"
+    "[modules]\ninclude = [\"*\"]\n\n"
     "[[bin]]\nname = \"app\"\npath = \"main.al\"\n";
 constexpr std::string_view PROGRAM = "fn main() -> i32 {\n  ret 0\n}\n";
 constexpr std::string_view PROGRAM_CHANGED = "fn main() -> i32 {\n  ret 1\n}\n";

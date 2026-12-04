@@ -3,5 +3,8 @@ name = "two"
 version.suite = true
 license.suite = true
 
+[modules]
+include = ["*"]
+
 [[bin]]
 path = "main.al"

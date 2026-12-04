@@ -415,6 +415,7 @@
   F(PkgDependencyTooManySources, Error, Pkg, "Manifest '{}': dependency '{}' names more than one source") \
   F(PkgDependencyUnknownField, Error, Pkg, "Manifest '{}': dependency '{}' has an unknown field '{}'") \
   F(PkgManifestInvalid, Error, Pkg, "Manifest '{}': {}") \
+  F(PkgManifestUnknownKey, Error, Pkg, "Manifest '{}': unknown key '{}'") \
   F(PkgProfileKeyNotTable, Error, Pkg, "Profile '{}': key '{}' is not a profile table") \
   F(PkgProfileNotLoaded, Error, Pipeline, "Profile '{}' is not a loaded file") \
   F(PkgProfileOnPanicUnknown, Error, Pkg, "Profile '{}': on-panic must be 'abort' or 'backtrace'") \

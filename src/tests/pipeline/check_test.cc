@@ -75,6 +75,7 @@ constexpr std::string_view SUITE_MANIFEST =
 constexpr std::string_view MEMBER_MANIFEST =
     "[package]\nname = \"cli\"\nversion.suite = true\n"
     "license.suite = true\n\n"
+    "[modules]\ninclude = [\"*\"]\n\n"
     "[[bin]]\npath = \"main.al\"\n";
 
 // Writes the suite and its member under `tools/`; false on I/O failure.
@@ -351,6 +352,7 @@ namespace {
 
 constexpr std::string_view WHEN_MANIFEST =
     "[package]\nname = \"app\"\nversion = \"0.1.0\"\nlicense = \"\"\n\n"
+    "[modules]\ninclude = [\"*\"]\n\n"
     "[[bin]]\npath = \"main.al\"\n";
 
 constexpr std::string_view WHEN_MAIN =
