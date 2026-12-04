@@ -273,7 +273,7 @@ TEST_CASE("A scaffold reports its own shape, not a padded column") {
   CHECK(line == "Created package 'demo' in demo  (1.00 us)\n");
 }
 
-TEST_CASE("A member's scaffold says which suite it joined") {
+TEST_CASE("A member scaffold says which suite it joined") {
   Envelope envelope;
   envelope.command = "new";
   envelope.status = Status::Ok;

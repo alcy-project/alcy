@@ -146,8 +146,11 @@ is the package name.
 ## `.alcy/` directory
 
 `.alcy/` beside the goal package's manifest holds the files that are not
-the program's own description of itself. Only the goal package's
-`.alcy/` is ever read; a dependency's is invisible.
+the program's own description of itself. For each file the compiler
+looks at the goal package first, then at an enclosing suite root, then
+at built-in defaults. A package-level file replaces the suite's file of
+the same name; the two are not merged by key. A dependency's `.alcy/`
+is invisible.
 
 | File | Holds |
 | --- | --- |

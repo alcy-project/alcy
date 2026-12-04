@@ -206,11 +206,13 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   c.no_std = matches.get<bool>("no-std").unwrap_or(false);
   c.no_cache = matches.get<bool>("no-cache").unwrap_or(false);
   c.freestanding = matches.get<bool>("freestanding").unwrap_or(false);
-  // `vcs` is declared on the two scaffolding verbs only, so the default
+  // `vcs` is declared on `new` and `init` only, so the default
   // stands wherever it is absent.
   c.vcs = matches.get<pipeline::Vcs>("vcs").unwrap_or(c.vcs);
-  // `suite` is declared on the two scaffolding verbs only, like `vcs`.
+  // `suite` is declared on `new` and `init` only, like `vcs`.
   c.suite = matches.get<std::string_view>("suite").unwrap_or(c.suite);
+  // `full` is declared on `new` and `init` only.
+  c.full = matches.get<bool>("full").unwrap_or(c.full);
   if (auto deps = matches.get_all<std::string_view>("deps"); deps.is_ok()) {
     for (std::string_view fragment : std::move(deps).unwrap()) {
       if (!fragment.empty()) {
@@ -320,6 +322,13 @@ arg::Arg suite_arg(const UsageText& usage) {
   return arg::ArgBuilder("suite")
       .help(usage.text(i18n::Key::CliSuiteHelp))
       .default_value("")
+      .build();
+}
+
+arg::Arg full_arg(const UsageText& usage) {
+  return arg::ArgBuilder("full")
+      .help(usage.text(i18n::Key::CliFullHelp))
+      .is_flag(true)
       .build();
 }
 
@@ -587,11 +596,13 @@ arg::Parser build_parser(i18n::Language language) {
       build_subcommand("new", std::string(usage.text(i18n::Key::CliNewAbout)))
           .add_arg(vcs_arg(usage))
           .add_arg(suite_arg(usage))
+          .add_arg(full_arg(usage))
           .build());
   builder.add_subcommand(
       build_subcommand("init", std::string(usage.text(i18n::Key::CliInitAbout)))
           .add_arg(vcs_arg(usage))
           .add_arg(suite_arg(usage))
+          .add_arg(full_arg(usage))
           .build());
   builder.add_subcommand(
       build_subcommand("check",

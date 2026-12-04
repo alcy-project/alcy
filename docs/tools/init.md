@@ -1,14 +1,14 @@
 # `alcy init`
 
 Create a new package (or a new suite) in the directory you are already
-in. The scaffold contents and behavior are those of [`alcy
+in. The templates contents and behavior are those of [`alcy
 new`](new.md); the only difference is where the files land: this verb
 never makes a new directory for you.
 
 ## Usage
 
 ```console
-alcy init [--vcs git|none] [--suite <name>] [directory]
+alcy init [--vcs git|none] [--suite <name>] [--full] [directory]
 ```
 
 Without an argument, the current directory becomes the package's root
@@ -20,7 +20,9 @@ fails the same ways.
 
 A package's manifest, a minimal `main.al`, and nothing else. `alcy.toml`
 with a `[package]` entry and a `[[bin]]` that points at `main.al`; the
-license line is the one thing that starts empty.
+license line is the one thing that starts empty. `--full` writes all
+configurable keys and the `.alcy/` files, as [`alcy new`](new.md)
+describes.
 
 ## Exit codes
 

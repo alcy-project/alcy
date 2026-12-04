@@ -186,6 +186,7 @@ def main() -> int:
     # reference that creeps in is the kind of thing nobody notices until
     # the thing it names moves.
     tool("check_spec.py")
+    tool("check_templates.py")
 
     tool("format.py", "--dry-run")
 

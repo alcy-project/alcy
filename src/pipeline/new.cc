@@ -21,8 +21,12 @@
 #include "pipeline/artifact.h"
 #include "pipeline/diag_code.h"
 #include "pipeline/pipeline_context.h"
+#include "pipeline/templates.h"
 #include "pipeline/vcs.h"
+#include "pkg/config.h"
 #include "pkg/manifest.h"
+#include "pkg/profile.h"
+#include "pkg/toolchain.h"
 
 #if BUILD_FLAG(IS_OS_WIN)
 #include <direct.h>
@@ -34,6 +38,8 @@
 namespace pipeline {
 
 namespace {
+
+constexpr std::string_view LINT_FILE_NAME = "lint.toml";
 
 bool write_text_file(std::string_view path, std::string_view content) {
   // Copy first: fopen requires a null-terminated path, which only an owned
@@ -236,15 +242,71 @@ bool append_member(PipelineContext& ctx,
 // refuses to overwrite existing package files. A member writes no
 // ignore file: the suite root's build output is the suite's, and its
 // `.gitignore` names it.
+std::string render_template(std::string_view text,
+                            std::string_view name,
+                            std::string_view owner,
+                            std::string_view rules) {
+  struct Replacement {
+    std::string_view key;
+    std::string_view value;
+  };
+  const Replacement replacements[] = {
+      {"{{NAME}}", name}, {"{{OWNER}}", owner}, {"{{RULES}}", rules}};
+  std::string out(text);
+  for (const Replacement& item : replacements) {
+    usize at = 0;
+    while ((at = out.find(item.key, at)) != std::string::npos) {
+      out.replace(at, item.key.size(), item.value);
+      at += item.value.size();
+    }
+  }
+  return out;
+}
+
+bool write_dot_alcy_files(PipelineContext& ctx,
+                          const path::Path& package_dir,
+                          std::string_view lint_rules,
+                          std::vector<path::Path>& files) {
+  const path::Path config = package_dir.join(pkg::CONFIG_DIR_NAME);
+  struct File {
+    std::string_view name;
+    std::string_view text;
+  };
+  const std::string lint = render_template(lint_template(), "", "", lint_rules);
+  const File entries[] = {
+      {pkg::TOOLCHAIN_FILE_NAME, toolchain_template()},
+      {pkg::PROFILE_FILE_NAME, profile_template()},
+      {LINT_FILE_NAME, lint},
+  };
+  for (const File& entry : entries) {
+    files.push_back(config.join(entry.name));
+  }
+  if (ensure_directories(ctx, config.as_view()).is_err()) {
+    return false;
+  }
+  for (const File& entry : entries) {
+    if (!write_text_file(config.join(entry.name).as_view(), entry.text)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Writes alcy.toml and main.al for a validated package directory, and
+// refuses to overwrite existing files. A member writes no ignore file
+// and no .alcy/: the suite root owns both.
 bool write_package_files(PipelineContext& ctx,
                          const path::Path& package_dir,
                          std::string_view name,
                          Vcs vcs,
-                         bool in_suite) {
+                         bool in_suite,
+                         bool full,
+                         std::string_view lint_rules) {
   const path::Path manifest_path = package_dir.join(pkg::MANIFEST_FILE_NAME);
   const path::Path main_path = package_dir.join("main.al");
   const path::Path ignore_path = package_dir.join(".gitignore");
   const bool writes_ignore = vcs == Vcs::Git && !in_suite;
+  const bool writes_config = full && !in_suite;
   std::vector<path::Path> files{manifest_path, main_path};
   if (writes_ignore) {
     files.push_back(ignore_path);
@@ -259,47 +321,28 @@ bool write_package_files(PipelineContext& ctx,
     }
   }
 
-  const std::string manifest_template = in_suite ? fmt::format(R"([package]
-name = "{}"
-version.suite = true
-license.suite = true
-
-[modules]
-include = ["main"]
-
-[dependencies]
-"alcy/std/*" = {{}}
-
-[[bin]]
-name = "{}"
-path = "main.al")",
-                                                               name, name)
-                                                 : fmt::format(R"([package]
-name = "{}"
-version = "0.1.0"
-license = ""
-
-[modules]
-include = ["main"]
-
-[dependencies]
-"alcy/std/*" = {{}}
-
-[[bin]]
-name = "{}"
-path = "main.al")",
-                                                               name, name);
-  static constexpr std::string_view MAIN_TEXT =
-      "fn main() {\n  println(\"hello world\")\n}\n";
-  static constexpr std::string_view GIT_IGNORE_TEXT = "/out/\n";
+  std::string_view source;
+  if (in_suite) {
+    source = full ? suite_member_full_template() : suite_member_template();
+  } else {
+    source = full ? package_full_template() : package_template();
+  }
+  const std::string manifest = render_template(source, name, "", "");
 
   if (ensure_directories(ctx, package_dir.as_view()).is_err()) {
     return false;
   }
-  if (!write_text_file(manifest_path.as_view(), manifest_template) ||
-      !write_text_file(main_path.as_view(), MAIN_TEXT) ||
+  if (!write_text_file(manifest_path.as_view(), manifest) ||
+      !write_text_file(main_path.as_view(), main_template()) ||
       (writes_ignore &&
-       !write_text_file(ignore_path.as_view(), GIT_IGNORE_TEXT))) {
+       !write_text_file(ignore_path.as_view(), gitignore_template()))) {
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreatePackageFiles>(
+        DiagCode::IoError, package_dir.as_view());
+    (void)index;
+    return false;
+  }
+  if (writes_config &&
+      !write_dot_alcy_files(ctx, package_dir, lint_rules, files)) {
     const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreatePackageFiles>(
         DiagCode::IoError, package_dir.as_view());
     (void)index;
@@ -314,7 +357,9 @@ bool write_suite_files(PipelineContext& ctx,
                        const path::Path& suite_dir,
                        std::string_view owner,
                        std::string_view name,
-                       Vcs vcs) {
+                       Vcs vcs,
+                       bool full,
+                       std::string_view lint_rules) {
   const path::Path manifest_path = suite_dir.join(pkg::MANIFEST_FILE_NAME);
   const path::Path ignore_path = suite_dir.join(".gitignore");
   const bool writes_ignore = vcs == Vcs::Git;
@@ -332,22 +377,21 @@ bool write_suite_files(PipelineContext& ctx,
     }
   }
 
-  const std::string manifest = fmt::format(R"([suite]
-name = "{}"
-owner = "{}"
-version = "0.1.0"
-license = ""
-packages = []
-)",
-                                           name, owner);
-  static constexpr std::string_view GIT_IGNORE_TEXT = "/out/\n";
+  const std::string manifest = render_template(
+      full ? suite_full_template() : suite_template(), name, owner, "");
 
   if (ensure_directories(ctx, suite_dir.as_view()).is_err()) {
     return false;
   }
   if (!write_text_file(manifest_path.as_view(), manifest) ||
       (writes_ignore &&
-       !write_text_file(ignore_path.as_view(), GIT_IGNORE_TEXT))) {
+       !write_text_file(ignore_path.as_view(), gitignore_template()))) {
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateSuiteFiles>(
+        DiagCode::IoError, suite_dir.as_view());
+    (void)index;
+    return false;
+  }
+  if (full && !write_dot_alcy_files(ctx, suite_dir, lint_rules, files)) {
     const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateSuiteFiles>(
         DiagCode::IoError, suite_dir.as_view());
     (void)index;
@@ -405,7 +449,9 @@ bool valid_package_name(std::string_view name) {
 
 NewResult create_new_package(PipelineContext& ctx,
                              std::string_view input,
-                             Vcs vcs) {
+                             Vcs vcs,
+                             bool full,
+                             std::string_view lint_rules) {
   base::Result<path::Path, path::PathError> root =
       path::Path::from_native(input);
   if (root.is_err()) {
@@ -435,17 +481,22 @@ NewResult create_new_package(PipelineContext& ctx,
       return base::make_err(0);
     }
   }
-  if (!write_package_files(ctx, package_dir, name, vcs, suite.has_value())) {
+  if (!write_package_files(ctx, package_dir, name, vcs, suite.has_value(), full,
+                           lint_rules)) {
     return base::make_err(0);
   }
   if (suite.has_value() && !append_member(ctx, *suite, suite->member)) {
     return base::make_err(0);
   }
   return base::make_ok(
-      ScaffoldResult{.name = std::string(name), .suite = std::move(spelling)});
+      TemplateResult{.name = std::string(name), .suite = std::move(spelling)});
 }
 
-NewResult init_package(PipelineContext& ctx, std::string_view input, Vcs vcs) {
+NewResult init_package(PipelineContext& ctx,
+                       std::string_view input,
+                       Vcs vcs,
+                       bool full,
+                       std::string_view lint_rules) {
   base::Result<path::Path, path::PathError> root =
       path::Path::from_native(input);
   if (root.is_err()) {
@@ -486,20 +537,23 @@ NewResult init_package(PipelineContext& ctx, std::string_view input, Vcs vcs) {
       return base::make_err(0);
     }
   }
-  if (!write_package_files(ctx, package_dir, name, vcs, suite.has_value())) {
+  if (!write_package_files(ctx, package_dir, name, vcs, suite.has_value(), full,
+                           lint_rules)) {
     return base::make_err(0);
   }
   if (suite.has_value() && !append_member(ctx, *suite, suite->member)) {
     return base::make_err(0);
   }
   return base::make_ok(
-      ScaffoldResult{.name = std::string(name), .suite = std::move(spelling)});
+      TemplateResult{.name = std::string(name), .suite = std::move(spelling)});
 }
 
 NewResult create_new_suite(PipelineContext& ctx,
                            std::string_view input,
                            std::string_view spec,
-                           Vcs vcs) {
+                           Vcs vcs,
+                           bool full,
+                           std::string_view lint_rules) {
   std::string owner;
   std::string name;
   if (!parse_suite_spec(ctx, spec, &owner, &name)) {
@@ -515,16 +569,19 @@ NewResult create_new_suite(PipelineContext& ctx,
     (void)index;
     return base::make_err(0);
   }
-  if (!write_suite_files(ctx, std::move(root).unwrap(), owner, name, vcs)) {
+  if (!write_suite_files(ctx, std::move(root).unwrap(), owner, name, vcs, full,
+                         lint_rules)) {
     return base::make_err(0);
   }
-  return base::make_ok(ScaffoldResult{.name = std::move(name), .suite = {}});
+  return base::make_ok(TemplateResult{.name = std::move(name), .suite = {}});
 }
 
 NewResult init_suite(PipelineContext& ctx,
                      std::string_view input,
                      std::string_view spec,
-                     Vcs vcs) {
+                     Vcs vcs,
+                     bool full,
+                     std::string_view lint_rules) {
   std::string owner;
   std::string name;
   if (!parse_suite_spec(ctx, spec, &owner, &name)) {
@@ -538,10 +595,11 @@ NewResult init_suite(PipelineContext& ctx,
     (void)index;
     return base::make_err(0);
   }
-  if (!write_suite_files(ctx, std::move(root).unwrap(), owner, name, vcs)) {
+  if (!write_suite_files(ctx, std::move(root).unwrap(), owner, name, vcs, full,
+                         lint_rules)) {
     return base::make_err(0);
   }
-  return base::make_ok(ScaffoldResult{.name = std::move(name), .suite = {}});
+  return base::make_ok(TemplateResult{.name = std::move(name), .suite = {}});
 }
 
 }  // namespace pipeline

@@ -3,6 +3,32 @@
 
 import("//src/backends.gni")
 
+action("embed_templates") {
+  script = "//tools/embed_templates.py"
+  inputs = [
+    "//src/pipeline/templates/package.toml",
+    "//src/pipeline/templates/package-full.toml",
+    "//src/pipeline/templates/suite-member.toml",
+    "//src/pipeline/templates/suite-member-full.toml",
+    "//src/pipeline/templates/suite.toml",
+    "//src/pipeline/templates/suite-full.toml",
+    "//src/pipeline/templates/main.al",
+    "//src/pipeline/templates/gitignore",
+    "//src/pipeline/templates/dot-alcy/toolchain.toml",
+    "//src/pipeline/templates/dot-alcy/profile.toml",
+    "//src/pipeline/templates/dot-alcy/lint.toml",
+  ]
+  outputs = [ "$target_gen_dir/pipeline/templates_data.cc" ]
+  args = [
+    "--templates-dir",
+    rebase_path("//src/pipeline/templates", root_build_dir),
+    "--output",
+    rebase_path(outputs[0], root_build_dir),
+    "--depfile",
+    rebase_path("$target_gen_dir/pipeline/templates_data.d", root_build_dir),
+  ]
+}
+
 action("embed_std") {
   script = "//tools/embed_std.py"
   inputs = [
@@ -100,6 +126,7 @@ source_set("pipeline") {
   sources = [
     "$target_gen_dir/embedded_std.cc",
     "$target_gen_dir/embedded_wasm_shim.cc",
+    "$target_gen_dir/pipeline/templates_data.cc",
     "artifact.cc",
     "artifact.h",
     "backend_emit.cc",
@@ -113,6 +140,8 @@ source_set("pipeline") {
     "call_sites.h",
     "check.cc",
     "check.h",
+    "config_lookup.cc",
+    "config_lookup.h",
     "dependencies.cc",
     "dependencies.h",
     "diag_code.h",
@@ -146,6 +175,7 @@ source_set("pipeline") {
     "std_select.h",
     "std_stage.cc",
     "std_stage.h",
+    "templates.h",
     "test.cc",
     "test.h",
     "vcs.cc",
@@ -157,6 +187,7 @@ source_set("pipeline") {
   # `gn check` failure, so the pipeline's reach is its declared edges.
   deps = [
     ":embed_std",
+    ":embed_templates",
     ":embed_wasm_shim",
     "//src:base_modules",
     "//src/analyzer",

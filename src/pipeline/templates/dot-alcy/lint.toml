@@ -1,0 +1,6 @@
+borrow-checks = true
+deny-warnings = false
+level = "warn"
+
+[rules]
+# {{RULES}}

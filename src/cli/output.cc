@@ -285,7 +285,7 @@ const char* outcome_name(Outcome outcome) {
 }
 
 // Where the subject of a result line starts, so the lines of a session
-// read as a column. The longest verb is `Compiled`; a scaffold's
+// read as a column. The longest verb is `Compiled`; the scaffold's
 // `Created package` is longer still, and is the one result that is not
 // a build of something, so it takes the column with it and lines up on
 // the words after it.

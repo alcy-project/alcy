@@ -13,6 +13,7 @@
 #include "fpag/debug/profiler/profile_scope.h"
 #include "i18n/messages.h"
 #include "path/path.h"
+#include "pipeline/config_lookup.h"
 #include "pipeline/diag_code.h"
 #include "pipeline/pipeline_context.h"
 #include "pkg/config.h"
@@ -46,23 +47,18 @@ base::Result<pkg::Profiles, diag::Reported> load_profiles(
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "profile", "frontend");
   // The profile file is small, so the probe, load, and parse are one
   // request, with the load the only file access of the three.
-  const path::Path path =
-      root.join(pkg::CONFIG_DIR_NAME).join(pkg::PROFILE_FILE_NAME);
-  base::Result<source::FileId, source::SourceError> file =
-      ctx.sources.load(path.as_view());
-  if (file.is_err()) {
-    // An absent profile file is the ordinary case; one that exists and
-    // cannot be read is not, and a silently default profile would hide
-    // the settings it declared.
-    if (std::move(file).unwrap_err() == source::SourceError::NotFound) {
-      return base::make_ok(pkg::Profiles{});
-    }
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotRead>(
-        DiagCode::IoError, path.as_view());
-    (void)index;
+  base::Result<std::optional<source::FileId>, diag::Reported> found =
+      load_config_file(ctx, root, pkg::PROFILE_FILE_NAME);
+  if (found.is_err()) {
     return base::make_err(diag::Reported{});
   }
-  const source::FileId loaded = std::move(file).unwrap();
+  std::optional<source::FileId> file = std::move(found).unwrap();
+  if (!file.has_value()) {
+    return base::make_ok(pkg::Profiles{});
+  }
+  const source::FileId loaded = *file;
+  const path::Path path =
+      root.join(pkg::CONFIG_DIR_NAME).join(pkg::PROFILE_FILE_NAME);
   ctx.plan_files.push_back(loaded);
   const std::optional<std::string_view> bytes = ctx.sources.bytes(loaded);
   if (!bytes.has_value()) {

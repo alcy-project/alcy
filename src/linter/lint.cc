@@ -19,6 +19,7 @@
 #include "linter/lint.h"
 #include "path/path.h"
 #include "pipeline/artifact.h"
+#include "pipeline/config_lookup.h"
 #include "pipeline/diag_code.h"
 #include "pipeline/frontend.h"
 #include "pipeline/pipeline_context.h"
@@ -112,15 +113,19 @@ base::Result<LintConfig, diag::Reported> load_config(
     const path::Path& package_root) {
   const path::Path path =
       package_root.join(pkg::CONFIG_DIR_NAME).join(LINT_FILE_NAME);
-  base::Result<source::FileId, source::SourceError> file =
-      ctx.sources.load(path.as_view());
-  if (file.is_err()) {
+  base::Result<std::optional<source::FileId>, diag::Reported> found =
+      pipeline::load_config_file(ctx, package_root, LINT_FILE_NAME);
+  if (found.is_err()) {
+    return base::make_err(std::move(found).unwrap_err());
+  }
+  std::optional<source::FileId> file = std::move(found).unwrap();
+  if (!file.has_value()) {
     // An absent file is the defaults, and an empty TOML document parses
     // to exactly those, so the two need no second path.
     return parse_lint_config("", path.as_view(), source::UNKNOWN_FILE, ctx.bag,
                              ctx.arena);
   }
-  const source::FileId loaded = std::move(file).unwrap();
+  const source::FileId loaded = *file;
   const std::optional<std::string_view> bytes = ctx.sources.bytes(loaded);
   if (!bytes.has_value()) {
     return parse_lint_config("", path.as_view(), loaded, ctx.bag, ctx.arena);

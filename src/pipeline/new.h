@@ -19,28 +19,37 @@ bool valid_package_name(std::string_view name);
 // derives a package's from the directory rather than being given it, so
 // the name is the result and not an argument the caller could already
 // have echoed back.
-struct ScaffoldResult {
+struct TemplateResult {
   std::string name;
   // The suite the package joined, spelled `owner/name` or `name`;
   // empty when the package is standalone or the scaffold is a suite.
   std::string suite;
 };
 
-using NewResult = base::Result<ScaffoldResult, i32>;
+using NewResult = base::Result<TemplateResult, i32>;
 
 // Creates the directory and writes alcy.toml, main.al, and (unless the
 // package joins a suite) .gitignore. A path with slashes creates the
 // directories it names, the package name is its last segment, and the
 // package joins the nearest ancestor suite when one encloses it
+// `full` writes every configurable manifest key and the package's
+// `.alcy/` files. `lint_rules` is the rendered `[rules]` body; the
+// pipeline does not reach into the linter's rule registry.
 NewResult create_new_package(PipelineContext& ctx,
                              std::string_view input,
-                             Vcs vcs);
+                             Vcs vcs,
+                             bool full = false,
+                             std::string_view lint_rules = {});
 
 // Creates alcy.toml and main.al inside an existing directory, deriving
 // the package name from the directory itself; "." means the process's
 // own directory. A package created inside a suite joins it, like
 // create_new_package.
-NewResult init_package(PipelineContext& ctx, std::string_view input, Vcs vcs);
+NewResult init_package(PipelineContext& ctx,
+                       std::string_view input,
+                       Vcs vcs,
+                       bool full = false,
+                       std::string_view lint_rules = {});
 
 // Creates a suite manifest. `new` makes the directory, named after the
 // suite unless input names one; `init` writes into an existing
@@ -49,11 +58,15 @@ NewResult init_package(PipelineContext& ctx, std::string_view input, Vcs vcs);
 NewResult create_new_suite(PipelineContext& ctx,
                            std::string_view input,
                            std::string_view spec,
-                           Vcs vcs);
+                           Vcs vcs,
+                           bool full = false,
+                           std::string_view lint_rules = {});
 
 NewResult init_suite(PipelineContext& ctx,
                      std::string_view input,
                      std::string_view spec,
-                     Vcs vcs);
+                     Vcs vcs,
+                     bool full = false,
+                     std::string_view lint_rules = {});
 
 }  // namespace pipeline

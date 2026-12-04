@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "cli/cli_config.h"
+#include "cli/full_rules.h"
 #include "cli/output.h"
 #include "cli/result_code.h"
 #include "pipeline/new.h"
@@ -21,12 +22,14 @@ ResultCode run_init(const CliConfig& config,
   const std::string_view input = config.input.empty() ? "." : config.input;
   const bool creates_suite = !config.suite.empty();
   pipeline::NewResult result =
-      creates_suite ? pipeline::init_suite(ctx, input, config.suite, config.vcs)
-                    : pipeline::init_package(ctx, input, config.vcs);
+      creates_suite ? pipeline::init_suite(ctx, input, config.suite, config.vcs,
+                                           config.full, full_lint_rules())
+                    : pipeline::init_package(ctx, input, config.vcs,
+                                             config.full, full_lint_rules());
   envelope.bag = &ctx.bag;
   envelope.sources = &ctx.sources;
   if (result.is_ok() && !ctx.bag.has_errors()) {
-    const pipeline::ScaffoldResult created = std::move(result).unwrap();
+    const pipeline::TemplateResult created = std::move(result).unwrap();
     envelope.status = Status::Ok;
     envelope.outcome =
         creates_suite ? Outcome::CreatedSuite : Outcome::CreatedPackage;

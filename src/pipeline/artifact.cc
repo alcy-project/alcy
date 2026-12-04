@@ -40,6 +40,7 @@
 #include "ir/write_input.h"
 #include "path/path.h"
 #include "pipeline/cache.h"
+#include "pipeline/config_lookup.h"
 #include "pipeline/dependencies.h"
 #include "pipeline/diag_code.h"
 #include "pipeline/embedded_std.h"
@@ -1283,14 +1284,18 @@ base::Result<pkg::Toolchain, diag::Reported> load_toolchain(
                                            "frontend");
   // The toolchain file is small, so the probe, load, and parse are one
   // request, with the load the only file access of the three.
-  const path::Path path =
-      root.join(pkg::CONFIG_DIR_NAME).join(pkg::TOOLCHAIN_FILE_NAME);
-  base::Result<source::FileId, source::SourceError> file =
-      ctx.sources.load(path.as_view());
-  if (file.is_err()) {
+  base::Result<std::optional<source::FileId>, diag::Reported> found =
+      load_config_file(ctx, root, pkg::TOOLCHAIN_FILE_NAME);
+  if (found.is_err()) {
+    return base::make_err(diag::Reported{});
+  }
+  std::optional<source::FileId> file = std::move(found).unwrap();
+  if (!file.has_value()) {
     return base::make_ok(pkg::Toolchain{});
   }
-  const source::FileId loaded = std::move(file).unwrap();
+  const source::FileId loaded = *file;
+  const path::Path path =
+      root.join(pkg::CONFIG_DIR_NAME).join(pkg::TOOLCHAIN_FILE_NAME);
   ctx.plan_files.push_back(loaded);
   const std::optional<std::string_view> bytes = ctx.sources.bytes(loaded);
   if (!bytes.has_value()) {

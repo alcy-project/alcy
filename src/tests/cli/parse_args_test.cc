@@ -271,7 +271,7 @@ TEST_CASE("Parse other subcommands") {
   CHECK(parse_ok(compile).input == "main.al");
 }
 
-TEST_CASE("Parse scaffolding VCS option") {
+TEST_CASE("Parse new and init VCS option") {
   const std::string_view dflt[] = {"alcy", "new", "mypkg"};
   const std::string_view none[] = {"alcy", "init", "existing", "--vcs=none"};
   const std::string_view git[] = {"alcy", "new", "mypkg", "--vcs=git"};

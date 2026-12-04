@@ -7,7 +7,7 @@ already in; the two differ only in where the files land.
 ## Usage
 
 ```console
-alcy new [--vcs git|none] [--suite <name>] <directory>
+alcy new [--vcs git|none] [--suite <name>] [--full] <directory>
 ```
 
 The trailing operand names a directory path; the package's name is the
@@ -29,19 +29,25 @@ version = "0.1.0"
 license = ""
 
 [modules]
-include = ["main"]
+include = ["*"]
 
 [dependencies]
 "alcy/std/*" = {}
 
 [[bin]]
-name = "my-lib"
 path = "main.al"
 ```
 
 Plus a minimal `main.al`, and a `.gitignore` naming `out/` and nothing
 else when `--vcs git` is selected (the default). `--vcs none` writes
 no ignore file. No repository is created.
+
+`--full` writes every configurable manifest key instead, including the
+bin target's name and the optional tables as comments, plus the three
+`.alcy/` config files with their defaults. A package in a suite joins
+the suite's identity and takes its config from the suite root, so it
+gets no `.alcy/` of its own. A suite root written with `--full` gets
+the three config files and an explicit `default_run` array.
 
 A package created under an existing suite's manifest is added to the
 suite's `packages`, preserving the rest of the file.

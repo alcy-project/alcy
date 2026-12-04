@@ -42,6 +42,8 @@ source_set("cli") {
     "duration.h",
     "fmt_command.cc",
     "fmt_command.h",
+    "full_rules.cc",
+    "full_rules.h",
     "init_command.cc",
     "init_command.h",
     "init_handler.cc",

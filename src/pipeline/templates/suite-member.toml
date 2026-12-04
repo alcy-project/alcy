@@ -1,0 +1,14 @@
+[package]
+name = "{{NAME}}"
+version.suite = true
+owner.suite = true
+license.suite = true
+
+[modules]
+include = ["*"]
+
+[dependencies]
+"alcy/std/*" = {}
+
+[[bin]]
+path = "main.al"

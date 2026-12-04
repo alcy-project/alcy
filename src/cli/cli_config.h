@@ -164,6 +164,9 @@ struct CliConfig {
   // joins an enclosing suite when one is found). Borrows argv storage
   // like input.
   std::string_view suite = "";
+  // `--full` on `new` / `init`: write every configurable key and the
+  // package's `.alcy/` files instead of the short starter scaffold.
+  bool full = false;
   // Emit the result as one JSON document on standard output instead of
   // the text report, for an editor or another tool reading it.
   bool json = false;

@@ -1,0 +1,9 @@
+[debug]
+optimize = false
+on-panic = "abort"
+overflow-checks = true
+
+[release]
+optimize = true
+on-panic = "abort"
+overflow-checks = false

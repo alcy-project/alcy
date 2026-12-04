@@ -19,6 +19,15 @@
 
 namespace pipeline {
 
+namespace {
+PipelineContext& full_context() {
+  static PipelineContext ctx{i18n::Language::EnUs};
+  return ctx;
+}
+}  // namespace
+
+PipelineContext& ctx_full = full_context();
+
 TEST_CASE("Valid package names") {
   CHECK(valid_package_name("mypkg"));
   CHECK(valid_package_name("my-pkg_123"));
@@ -132,7 +141,7 @@ TEST_CASE("A package created in a suite joins it") {
   NewResult first = create_new_package(ctx, dir.join("tools/cli"), Vcs::Git);
   CHECK(first.is_ok());
   if (first.is_ok()) {
-    const ScaffoldResult created = std::move(first).unwrap();
+    const TemplateResult created = std::move(first).unwrap();
     CHECK(created.name == "cli");
     CHECK(created.suite == "acme/tools");
   }
@@ -169,4 +178,38 @@ TEST_CASE("A suite refuses a member name it already holds") {
                        io::FileAccess::Read));
 }
 
+TEST_CASE("Full scaffold writes every key and the config files") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_full_scaffold_test_");
+  const std::string target = dir.join("myproj");
+  const std::string_view rules = "unused-variable = \"warn\"\n";
+  CHECK(init_package(ctx_full, target, Vcs::None, true, rules).is_ok());
+  const std::string manifest = io::read_file(dir.join("myproj/alcy.toml"));
+  CHECK(manifest.find("owner = \"\"") != std::string::npos);
+  CHECK(manifest.find("edition = \"\"") != std::string::npos);
+  CHECK(manifest.find("name = \"myproj\"") != std::string::npos);
+  CHECK(manifest.find("export = []") != std::string::npos);
+  const std::string lint = io::read_file(dir.join("myproj/.alcy/lint.toml"));
+  CHECK(lint.find(rules) != std::string::npos);
+  io::FileHandle toolchain;
+  CHECK(toolchain.open(dir.join("myproj/.alcy/toolchain.toml"),
+                       io::FileAccess::Read));
+  io::FileHandle profile;
+  CHECK(profile.open(dir.join("myproj/.alcy/profile.toml"),
+                     io::FileAccess::Read));
+}
+
+TEST_CASE("A full suite member takes the suite's config") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_full_member_test_");
+  const std::string root = dir.join("tools");
+  CHECK(create_new_suite(ctx_full, root, "acme/tools", Vcs::None, true, {})
+            .is_ok());
+  CHECK(create_new_package(ctx_full, dir.join("tools/cli"), Vcs::None, true, {})
+            .is_ok());
+  const std::string member = io::read_file(dir.join("tools/cli/alcy.toml"));
+  CHECK(member.find("owner.suite = true") != std::string::npos);
+  io::FileHandle config;
+  CHECK(!config.open(dir.join("tools/cli/.alcy/toolchain.toml"),
+                     io::FileAccess::Read));
+}
 }  // namespace pipeline
+
