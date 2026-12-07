@@ -180,6 +180,8 @@ source_set("pipeline") {
     "test.h",
     "vcs.cc",
     "vcs.h",
+    "wasm_launch.cc",
+    "wasm_launch.h",
   ]
 
   # The modules this one includes, named rather than reached through

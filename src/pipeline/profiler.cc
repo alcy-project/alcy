@@ -3,10 +3,8 @@
 
 #include "pipeline/profiler.h"
 
-#include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <cstdlib>
 #include <initializer_list>
 #include <optional>
 #include <span>
@@ -17,16 +15,15 @@
 
 #include "codegen/backend.h"
 #include "config/build_config.h"
-#if !BUILD_FLAG(IS_OS_WIN)
-#include <unistd.h>
-#endif
 #include "diag/bag.h"
 #include "diag/span.h"
 #include "fpag/io/io_util.h"
 #include "fpag/io/temp_dir.h"
 #include "i18n/messages.h"
+#include "path/path.h"
 #include "pipeline/diag_code.h"
 #include "pipeline/spawn.h"
+#include "pipeline/wasm_launch.h"
 #include "profile/folded.h"
 #include "profile/report.h"
 
@@ -56,63 +53,7 @@ std::optional<ProfilerKind> profiler_from_name(std::string_view name) {
   return std::nullopt;
 }
 
-// The generated translation unit owns the shim's bytes.
-extern const u8 K_ALCY_WASM_SHIM[];
-extern const u64 K_ALCY_WASM_SHIM_LEN;
-
 namespace {
-
-constexpr std::string_view PATH_ENTRY_SEPARATOR = "/";
-
-bool is_executable(const std::string& file) {
-#if BUILD_FLAG(IS_OS_WIN)
-  if (!io::is_file(file)) {
-    return false;
-  }
-  const usize dot = file.rfind('.');
-  if (dot == std::string::npos) {
-    return false;
-  }
-  std::string suffix = file.substr(dot);
-  std::transform(suffix.begin(), suffix.end(), suffix.begin(), ::tolower);
-  return suffix == ".exe" || suffix == ".com" || suffix == ".bat" ||
-         suffix == ".cmd";
-#else
-  return ::access(file.c_str(), X_OK) == 0;
-#endif
-}
-
-bool on_path(std::string_view executable) {
-  const char* const path_env = std::getenv("PATH");
-  if (path_env == nullptr) {
-    return false;
-  }
-  const char separator = BUILD_FLAG(IS_OS_WIN) ? ';' : ':';
-  std::string_view remaining(path_env);
-  while (!remaining.empty()) {
-    const usize end = remaining.find(separator);
-    const std::string_view entry = remaining.substr(0, end);
-    if (!entry.empty() &&
-        is_executable(std::string(entry) + std::string(PATH_ENTRY_SEPARATOR) +
-                      std::string(executable))) {
-      return true;
-    }
-    if (end == std::string_view::npos) {
-      break;
-    }
-    remaining.remove_prefix(end + 1);
-  }
-  return false;
-}
-
-std::optional<std::string> find_interpreter() {
-  for (const std::string_view candidate : {"node", "bun"}) {
-    if (on_path(candidate)) {
-      return std::string(candidate);
-    }
-  }
-  return std::nullopt;
-}
 
 bool create_bundle_dir(std::string_view dir) {
   for (usize i = 1; i < dir.size(); ++i) {
@@ -129,20 +70,6 @@ bool create_bundle_dir(std::string_view dir) {
     }
   }
   return io::create_directory(std::string(dir), true);
-}
-
-bool write_shim(const ExecutionProfile& request, diag::DiagBag& bag) {
-  const std::string shim = std::string(request.out_dir.as_view()) +
-                           std::string(BUNDLE_PATH_SEPARATOR) +
-                           std::string(WASM_SHIM_NAME);
-  const std::span<const u8> bytes(K_ALCY_WASM_SHIM,
-                                  static_cast<usize>(K_ALCY_WASM_SHIM_LEN));
-  if (io::write_file(bytes, shim)) {
-    return true;
-  }
-  bag.emit<i18n::Key::PipelineProfileShimWriteFailed>(
-      DiagCode::ProfileShimWriteFailed, diag::Span{}, shim);
-  return false;
 }
 
 bool write_bytes(const std::string& path, std::span<const u8> bytes) {
@@ -237,20 +164,15 @@ base::Result<ProfileCommand, diag::Reported> cpu_command(
   std::vector<std::string> argv;
   std::string raw;
   if (request.target_is_wasm) {
-    const std::optional<std::string> interpreter = find_interpreter();
-    if (!interpreter.has_value()) {
-      bag.emit<i18n::Key::PipelineWasmInterpreterUnavailable>(
-          DiagCode::WasmInterpreterUnavailable, diag::Span{});
-      return base::make_err(diag::Reported{});
+    base::Result<WasmLaunch, diag::Reported> launch =
+        prepare_wasm_launch(dir, bag);
+    if (launch.is_err()) {
+      return base::make_err(std::move(launch).unwrap_err());
     }
-    if (!write_shim(request, bag)) {
-      return base::make_err(diag::Reported{});
-    }
-    const std::string shim = std::string(dir) +
-                             std::string(BUNDLE_PATH_SEPARATOR) +
-                             std::string(WASM_SHIM_NAME);
-    argv = {*interpreter, "--cpu-prof", "--cpu-prof-dir=" + std::string(dir),
-            "--cpu-prof-name=" + std::string(CPUPROFILE_NAME), shim};
+    const WasmLaunch wasm = std::move(launch).unwrap();
+    argv = {wasm.interpreter, "--cpu-prof",
+            "--cpu-prof-dir=" + std::string(dir),
+            "--cpu-prof-name=" + std::string(CPUPROFILE_NAME), wasm.shim_path};
     raw = std::string(dir) + std::string(BUNDLE_PATH_SEPARATOR) +
           std::string(CPUPROFILE_NAME);
   } else {

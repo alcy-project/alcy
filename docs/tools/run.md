@@ -72,6 +72,15 @@ panic at main.al:7:5: boom
 
 `--on-panic` overrides the profile's `on-panic` key.
 
+## Running a wasm module
+
+`alcy run --target=wasm32-unknown-emscripten` runs the module through
+`node` or `bun`, whichever is on `PATH`. A temporary WASI host shim is
+written for the run, so no Node project is needed; the module's
+arguments follow `--` as usual. The module's exit status becomes the
+run's exit status. With neither interpreter on `PATH`, the run is
+refused before building.
+
 ## Profiling the program
 
 `--profiler=cpu` samples the started program. The compiler chooses the
