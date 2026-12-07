@@ -38,7 +38,7 @@ stands; reserved forms are rejected with guidance diagnostics.
 - Block openers stay on their header line: the `{` of a block that
   belongs to a header — `if`, `else`, `while`, `for`, `loop`, `match`,
   `fn`, `impl`, `spec`, `struct`, `enum`, `extern`, `comp`, and
-  `unsafe` — MUST NOT start on a following line (Go-style). A newline
+  `unsafe` — MUST NOT start on a following line. A newline
   inside a comment does not move the line. `} else {` stays on one
   line.
 - Block comments nest. `///` attaches to the following item.

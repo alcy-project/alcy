@@ -84,7 +84,7 @@
   what its receiver still holds ends from the body, in the order the
   body states. The std's sequences end their elements from
   first to last.
-- There is no `forget` and no `ManuallyDrop`-shaped wrapper: a value's
+- No spelling ends a value without running its destructor: a value's
   destructor runs at its end, or the program panics and leaves what it
   owned to the process. Deliberately leaking a value has no spelling.
 - Discarding a value ends it where it stands: `_ := v` runs the

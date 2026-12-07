@@ -30,10 +30,6 @@ checkable contracts here.
   function-summary synthesis (see `ownership.md`, `summaries.md`).
 - Predictable, explicit semantics: control flow, ownership, and
   non-trivial cost are visible at the use site.
-- Rust compatibility of spirit, not of syntax: inherit what works
-  (affine ownership, exclusive-or-shared borrows, `Result`-based errors),
-  redesign what does not (annotations, shadowing discipline, declaration
-  syntax, block values).
 
 ## Non-goals
 
@@ -51,8 +47,8 @@ checkable contracts here.
   platform axis (os, arch, freestanding) before compilation. The axis
   is not a general mechanism: it is chosen from a set the toolchain
   owns, a dependency names no value of its own, and one
-  graph serves each binary; a Cargo-style boolean axis in which every
-  package declares its own flags would make every consumer a different
+  graph serves each binary; a boolean axis in which every package
+  declares its own flags would make every consumer a different
   program. Optional capability is selected as separate packages, or
   paid for always.
 - Unsafe code, raw pointers, FFI (shipped through the Bootstrap path;

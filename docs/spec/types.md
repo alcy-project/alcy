@@ -71,7 +71,7 @@
   A parameter, return, local, field, array element, and type argument
   is a sized type, so layout, moves, and ABI lowering are total over
   everything a function can name.
-- The unsized types are `[T]` and a future trait object. Each appears
+- The unsized types are `[T]` and a future spec object. Each appears
   only as the pointee of `&`/`&mut`, and a borrow of one is a fat,
   sized value; a thin raw pointer cannot name one.
 - `str` is a sized, compiler-known view: a pointer and a length travel
@@ -83,10 +83,10 @@
   times its length, and an aggregate is its fields laid out in order. A
   shape whose size does not fit is refused, so every size
   the compiler reports is one a pointer can be offset by.
-- A type argument is sized: a slice or a trait object is never a type
+- A type argument is sized: a slice or a spec object is never a type
   argument, and generic code that wants one spells a borrow (`&[T]`).
-- There is no owned unsized value: `Box<[T]>`, `Box<str>`, and a
-  future `Box<dyn>` have no spelling. The types that own
+- There is no owned unsized value: an owned slice, string, or spec
+  object has no spelling. The types that own
   runtime-length data are `Vec<T>` and `String`. `Vec::zeros(n)`
   fills a new vector through `memset` and is bounded by
   `T: Copy + Zeroable`: a reference or an enum cannot be filled

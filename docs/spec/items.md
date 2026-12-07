@@ -367,8 +367,9 @@ frames. Direct backends do no optimization and ignore the setting.
   A capability that grows is a new spec naming the old one as its
   super-spec (`spec Eq: PartialEq`); a spec whose method set must grow
   is sealed to its suite (`[spec] suite-only`), and an open spec
-  promises its set will not grow. There is no `#[non_exhaustive]` and
-  no wildcard requirement: a match covering an enum stays exhaustive.
+  promises its set will not grow. There is no attribute that relaxes
+  exhaustiveness, and no wildcard requirement: a match covering an
+  enum stays exhaustive.
 
 ## Layout
 

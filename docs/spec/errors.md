@@ -24,8 +24,8 @@
   first payload. On any other variant it returns the operand
   unchanged, which makes the early return the propagation path.
 - Only identical types propagate. Converting between different error
-  types requires an explicit `match`; automatic conversion
-  (`From`-style) requires the spec system and is deferred.
+  types requires an explicit `match`; automatic conversion between them
+  requires a spec and is deferred.
 
 ## Panic and the never type
 
@@ -55,7 +55,7 @@
   intended form.
 - A nonzero discriminant from the entry enum aborts with a fixed
   message and a nonzero exit status; the error payload is never
-  printed (no `Debug` bound exists).
+  printed (no debug bound exists).
 
 ## Tests
 

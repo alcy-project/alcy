@@ -23,7 +23,7 @@ comp_for   := "comp" for_expr
   splices into the surrounding runtime code.
 - `comp fn name(...) -> T { ... }` is a free function whose call is
   evaluated during compilation (see "Functions" below).
-- Brace placement follows the Go-style rule in `grammar.md`: the `{`
+- Brace placement follows the rule in `grammar.md`: the `{`
   stays on the header line.
 
 A local compile-time value is a `const` declaration:

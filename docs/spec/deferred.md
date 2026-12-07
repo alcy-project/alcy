@@ -59,7 +59,7 @@ Tracked here so decisions stay compatible with one another. Items marked
   `&mut` capture gives two handles sharing one loan, which
   `exe-closure-capture-mut` expects. Whether both may write through it is
   the borrow checker's question rather than the move walk's.
-- `spec` (trait) bounds on type parameters, `where` clauses, and
+- Spec bounds on type parameters, `where` clauses, and
   monomorphization beyond today's per-instantiation interning (enums,
   structs, free functions, methods, and spec methods where the impl is
   generic). Declarations, implementations,
@@ -90,7 +90,7 @@ Tracked here so decisions stay compatible with one another. Items marked
 - String literal patterns, slice patterns.
 - Struct variants for enums; tuple struct declarations.
 - `async`, parallel constructs, `union` types, `register` operations.
-- `From`-style error conversion; `Debug` printing.
+- Error conversion across types; debug printing.
 - `HashMap` key ergonomics, the rest: the map is generic over
   `K: Hash + Eq`, `String` hashes through its bytes, and `Entry` fills
   absent keys. Lookups take the key by value because a borrowed temporary
@@ -183,8 +183,8 @@ Tracked here so decisions stay compatible with one another. Items marked
   declarations is the policy today; a classification system would
   add call-site diagnostics, not a new runtime path.
 - Compile-time reflection, read-only: the blocker for the struct flavor
-  of input, a clap-like argument parser, and serde-like
-  (de)serialization. Its record lands with the design, after expansion;
+  of input, deriving an argument parser and (de)serialization from a
+  declaration. Its record lands with the design, after expansion;
   the floor is read-only and comp-only, with no runtime type information
   and no generative types.
 
