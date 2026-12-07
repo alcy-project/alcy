@@ -785,7 +785,7 @@ std::optional<ast::CondIdx> Parser::parse_spelled_condition() {
 }
 
 ast::CondIdx Parser::parse_cond() {
-  // Rust's `if let` reads as the pattern condition it meant
+  // A pattern condition: the pattern and the scrutinee it binds.
   if (const std::optional<ast::CondIdx> spelled = parse_spelled_condition()) {
     return *spelled;
   }

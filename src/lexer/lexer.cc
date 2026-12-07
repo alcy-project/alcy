@@ -244,7 +244,7 @@ constexpr std::array<TokenOpen, 256> TOKEN_OPEN = [] {
 }();
 
 // A newline ends the statement started by these tokens, so the lexer
-// materializes the terminating `;` (Go-style insertion), unless the
+// materializes the terminating `;`, unless the
 // next token continues the construct (see suppress_semi below).
 // Closing braces are included: `Foo { .. }` or `if c { .. }` ending a
 // line still terminate their statement.

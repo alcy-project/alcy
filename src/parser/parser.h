@@ -350,8 +350,9 @@ class Parser {
   ast::ItemIdx parse_intrinsic_fn(bool is_pub, bool is_unsafe);
   ast::ItemIdx parse_extern(bool is_pub);
   bool parse_fn_params(std::vector<ast::ItemFnParam>& params);
-  // Rust's `&self` / `&mut self` receiver, which Alcy spells as the
-  // binding and its reference type.
+  // `&self` / `&mut self`: a receiver spelled as a reference. Alcy
+  // writes `self: &Self` (`mut self: &mut Self` when exclusive); the
+  // shape is recognized only to point at the spelling diagnostic.
   bool ref_self_parameter_shape() const;
   ast::TypeIdx ref_self_type(bool is_mut, diag::Span span);
   ast::ItemIdx parse_struct(bool is_pub, const Attributes& attrs);
@@ -452,8 +453,8 @@ class Parser {
   // Reads a turbofish argument list; `<` and its `::` are consumed.
   bool parse_turbofish(std::vector<ast::TypeIdx>& type_args);
   ast::CondIdx parse_cond();
-  // Rust's `if let PAT = EXPR`, which Alcy spells `if PAT := EXPR`
-  //. Nothing means an ordinary condition.
+  // `if PAT := EXPR` is a pattern condition; nothing means an
+  // ordinary condition.
   std::optional<ast::CondIdx> parse_spelled_condition();
   bool consume_gt();
 

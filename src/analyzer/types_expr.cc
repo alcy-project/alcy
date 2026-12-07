@@ -96,8 +96,8 @@ void Checker::bind_error_idents(u32 module, ast::PatternIdx pattern) {
     scopes.back().emplace_back(name, error_type(), false);
   }
 }
-// A binding behind a reference yields a shared reference to the field,
-// the way a place behind a borrow binds in Rust.
+// A binding behind a reference yields a shared reference to the field:
+// a place behind a borrow binds as the borrow does.
 ir::TypeIdx Checker::borrow_binding(ir::TypeIdx type, bool by_ref) {
   if (!by_ref) {
     return type;

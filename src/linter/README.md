@@ -41,17 +41,16 @@ names the rule must not report; the binding rules and `unused-import`
 read it. A `deny` finding is an error, so `alcy lint` exits non-zero;
 a `warn` finding does not change the exit code.
 
-The command line can override a level too, the counterpart to clippy's
-`-A` / `-W` / `-D`: `--allow`, `--warn`, and `--deny` each take a rule
-id or `all` and may be repeated. A flag edits the resolved table after
-the file is read, so it wins over lint.toml, and when one rule is named
-by more than one flag the loudest level wins. An unknown id is the same
-error lint.toml reports, so a run that misspells a rule still fails.
+The command line can override a level too: `--allow`, `--warn`, and
+`--deny` each take a rule id or `all` and may be repeated. A flag
+edits the resolved table after the file is read, so it wins over
+lint.toml, and when one rule is named by more than one flag the
+loudest level wins. An unknown id is the same error lint.toml
+reports, so a run that misspells a rule still fails.
 
 `alcy lint --list-rules` prints the registered rules, their default
-levels, and what each reports, the counterpart to clang-tidy's
-`--list-checks`; it reads no package and stops before any file is
-loaded. With `--json` the same table is one JSON document with a
+levels, and what each reports; it reads no package and stops before any
+file is loaded. With `--json` the same table is one JSON document with a
 `rules` array, so a tool reads ids and defaults rather than the
 aligned text.
 
