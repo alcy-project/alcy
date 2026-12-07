@@ -4,21 +4,15 @@
 
 - Modules are declared exclusively in `alcy.toml` under `[modules]`, which
   a package must have. `include` specifies module paths (e.g., `["main",
-  "utils/io"]` or `["*"]`) mapped to files `main.al`, `utils/io.al`. The
-  `mod` keyword is removed.
-  Inline modules (`mod foo { ... }`) are no longer allowed.
+  "utils/io"]` or `["*"]`) mapped to files `main.al`, `utils/io.al`;
+  `export` names the public surface (see "Paths and imports"). Module to
+  file mapping is 1-to-1. Source paths use `/`; a module path never names
+  a build directory. Modules are files; there is no inline module
+  syntax.
 - Name resolution runs after shadowing desugar (see `values.md`),
   which constrains pipeline ordering (desugar precedes resolution).
 - Files not reachable from declared modules in `alcy.toml`
   produce a warning diagnostic, not an error.
-
-## Module Resolution Design
-
-- `mod` keyword removed; module declarations only in `alcy.toml`.
-- `[modules]` table has `include` (list of paths or `["*"]`) and `export`
-  (public API).
-- Source paths use `/`; a module path never names a build directory.
-- Module-to-file mapping is 1-to-1 explicit.
 
 ## Paths and imports
 
