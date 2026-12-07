@@ -488,7 +488,7 @@ void Server::handle_request(const text::JsonValue& message) {
     }
     return;
   }
-  if (method == "textDocument/hover" || method == "alcy/structLayout") {
+  if (method == "textDocument/hover" || method == "alcy/layout") {
     const text::JsonValue* params = field(message, "params");
     if (params == nullptr || !params->is_object()) {
       send_error(*id, INVALID_REQUEST, "a layout query needs params");
@@ -497,7 +497,7 @@ void Server::handle_request(const text::JsonValue& message) {
     if (method == "textDocument/hover") {
       hover(*id, *params);
     } else {
-      struct_layout(*id, *params);
+      layout(*id, *params);
     }
     return;
   }
@@ -666,7 +666,7 @@ void Server::initialize(const text::JsonValue& id,
   workspace_capability.set("fileOperations", std::move(file_operations));
   capabilities.set("workspace", std::move(workspace_capability));
   text::JsonValue experimental = text::JsonValue::make_object();
-  experimental.set("alcy/structLayout", text::JsonValue::make_bool(true));
+  experimental.set("alcy/layout", text::JsonValue::make_bool(true));
   capabilities.set("experimental", std::move(experimental));
 
   text::JsonValue server_info = text::JsonValue::make_object();
@@ -1297,21 +1297,32 @@ void Server::semantic_tokens_in_range(const text::JsonValue& id,
                                 read_position(*start), read_position(*end)));
 }
 
-void Server::struct_layout(const text::JsonValue& id,
-                           const text::JsonValue& params) {
+void Server::layout(const text::JsonValue& id, const text::JsonValue& params) {
   Position position;
   const Document* document = open_document_at(params, &position);
   if (document == nullptr) {
     send_result(id, text::JsonValue{});
     return;
   }
-  const std::optional<StructLayout> layout =
-      struct_layout_at(*document, cache_.analysis_for(*document), position);
-  if (!layout.has_value()) {
-    send_result(id, text::JsonValue{});
+  const DocumentAnalysis& analysis = cache_.analysis_for(*document);
+  text::JsonValue result = text::JsonValue::make_object();
+  if (const std::optional<StructLayout> layout =
+          struct_layout_at(*document, analysis, position);
+      layout.has_value()) {
+    result.set("kind", make_string("struct"));
+    result.set("layout", struct_layout_json(*layout));
+    send_result(id, std::move(result));
     return;
   }
-  send_result(id, struct_layout_json(*layout));
+  if (const std::optional<EnumLayout> layout =
+          enum_layout_at(*document, analysis, position);
+      layout.has_value()) {
+    result.set("kind", make_string("enum"));
+    result.set("layout", enum_layout_json(*layout));
+    send_result(id, std::move(result));
+    return;
+  }
+  send_result(id, text::JsonValue{});
 }
 
 void Server::did_open(const text::JsonValue& params) {

@@ -20,7 +20,7 @@ multi-line buffer with a comment run, and a buffer with a call, so one
 run covers the empty-diagnostics case, the reported case, the
 formatter's edit, the outline, both kinds of fold, navigation,
 completion and signature help, and the struct layout both the
-alcy/structLayout request and hover return.
+alcy/layout request and hover return.
 """
 
 import argparse
@@ -61,7 +61,11 @@ FOLD = (
 NAV = "fn id(x: i32) -> i32 {\n  ret x\n}\nfn main() -> i32 {\n  ret id(1)\n}\n"
 # A value of struct type, so a type definition request has a value whose
 # checked type names a declaration.
-TYPE = "struct Point {\n  x: i32,\n}\n\nfn take(p: Point) -> i32 {\n  ret p.x\n}\n"
+TYPE = (
+    "struct Point {\n  x: i32,\n}\n\n"
+    "enum Shape {\n  Dot,\n  Line(i32),\n}\n\n"
+    "fn take(p: Point) -> i32 {\n  ret p.x\n}\n"
+)
 # A spec and its one implementation, so an implementation request can
 # find the method that supplies the spec's body.
 SPEC = (
@@ -216,7 +220,7 @@ def main() -> int:
         {
             "jsonrpc": "2.0",
             "id": 3,
-            "method": "alcy/structLayout",
+            "method": "alcy/layout",
             "params": {
                 "textDocument": {"uri": MAIN_URI},
                 "position": {"line": 0, "character": 9},
@@ -354,7 +358,7 @@ def main() -> int:
             "method": "textDocument/typeDefinition",
             "params": {
                 "textDocument": {"uri": TYPE_URI},
-                "position": {"line": 5, "character": 6},
+                "position": {"line": 9, "character": 11},
             },
         },
         {
@@ -504,6 +508,15 @@ def main() -> int:
         },
         {
             "jsonrpc": "2.0",
+            "id": 39,
+            "method": "alcy/layout",
+            "params": {
+                "textDocument": {"uri": TYPE_URI},
+                "position": {"line": 4, "character": 6},
+            },
+        },
+        {
+            "jsonrpc": "2.0",
             "id": 38,
             "method": "workspace/willRenameFiles",
             "params": {"files": []},
@@ -632,14 +645,29 @@ def main() -> int:
         return fail("the formatting edit did not change the buffer")
 
     layout = by_id.get(3, {}).get("result")
-    if not isinstance(layout, dict) or layout.get("name") != "Point":
-        return fail(f"structLayout did not name the struct: {layout!r}")
-    if layout.get("size") != 4 or layout.get("align") != 4:
-        return fail(f"structLayout gave the wrong shape: {layout!r}")
-    if layout.get("fields") != [
+    if not isinstance(layout, dict) or layout.get("kind") != "struct":
+        return fail(f"alcy/layout did not name a struct: {layout!r}")
+    shape = layout.get("layout", {})
+    if shape.get("name") != "Point":
+        return fail(f"alcy/layout did not name the struct: {layout!r}")
+    if shape.get("size") != 4 or shape.get("align") != 4:
+        return fail(f"alcy/layout gave the wrong shape: {layout!r}")
+    if shape.get("fields") != [
         {"name": "x", "type": "i32", "offset": 0, "size": 4, "align": 4}
     ]:
-        return fail(f"structLayout gave the wrong fields: {layout!r}")
+        return fail(f"alcy/layout gave the wrong fields: {layout!r}")
+
+    enum_layout = by_id.get(39, {}).get("result")
+    if not isinstance(enum_layout, dict) or enum_layout.get("kind") != "enum":
+        return fail(f"alcy/layout did not name an enum: {enum_layout!r}")
+    enum_shape = enum_layout.get("layout", {})
+    if enum_shape.get("name") != "Shape" or enum_shape.get("size") != 8:
+        return fail(f"alcy/layout gave the wrong enum shape: {enum_layout!r}")
+    if enum_shape.get("discriminant_size") != 4:
+        return fail(f"alcy/layout gave the wrong discriminant: {enum_layout!r}")
+    variants = enum_shape.get("variants", [])
+    if [variant["name"] for variant in variants] != ["Dot", "Line"]:
+        return fail(f"alcy/layout gave the wrong variants: {enum_layout!r}")
 
     hover = by_id.get(4, {}).get("result")
     contents = hover.get("contents", {}) if isinstance(hover, dict) else {}

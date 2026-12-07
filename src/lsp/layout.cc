@@ -256,10 +256,8 @@ std::optional<StructLayout> struct_layout_at(const Document& document,
   for (const analyzer::ModuleNode* module : package.tree.modules) {
     for (const ast::ItemIdx index : module->items) {
       const ast::ItemNode& item = context.ast.items[index];
-      if (item.kind == ast::ItemKind::Struct &&
-          item.payload.get<ast::ItemStruct>().name.span.file == root &&
-          span_contains(item.payload.get<ast::ItemStruct>().name.span,
-                        offset)) {
+      if (item.kind == ast::ItemKind::Struct && item.span.file == root &&
+          span_contains(item.span, offset)) {
         return struct_layout_of(analysis, document.text(), index);
       }
     }
@@ -286,9 +284,8 @@ std::optional<EnumLayout> enum_layout_at(const Document& document,
   for (const analyzer::ModuleNode* module : package.tree.modules) {
     for (const ast::ItemIdx index : module->items) {
       const ast::ItemNode& item = context.ast.items[index];
-      if (item.kind == ast::ItemKind::Enum &&
-          item.payload.get<ast::ItemEnum>().name.span.file == root &&
-          span_contains(item.payload.get<ast::ItemEnum>().name.span, offset)) {
+      if (item.kind == ast::ItemKind::Enum && item.span.file == root &&
+          span_contains(item.span, offset)) {
         return enum_layout_of(analysis, document.text(), index);
       }
     }
@@ -357,12 +354,23 @@ std::string enum_layout_markdown(const EnumLayout& layout) {
   return out;
 }
 
+namespace {
+
+// A layout number the declaration decides, or null when a generic
+// declaration leaves it to the instantiation.
+text::JsonValue known_number(bool known, u64 value) {
+  return known ? text::JsonValue::make_number(static_cast<f64>(value))
+               : text::JsonValue{};
+}
+
+}  // namespace
+
 text::JsonValue struct_layout_json(const StructLayout& layout) {
+  const bool known = !layout.generic;
   text::JsonValue out = text::JsonValue::make_object();
   out.set("name", text::JsonValue::make_string(layout.name));
-  out.set("size", text::JsonValue::make_number(static_cast<f64>(layout.size)));
-  out.set("align",
-          text::JsonValue::make_number(static_cast<f64>(layout.align)));
+  out.set("size", known_number(known, layout.size));
+  out.set("align", known_number(known, layout.align));
   out.set("generic", text::JsonValue::make_bool(layout.generic));
 
   text::JsonValue fields = text::JsonValue::make_array();
@@ -370,15 +378,51 @@ text::JsonValue struct_layout_json(const StructLayout& layout) {
     text::JsonValue entry = text::JsonValue::make_object();
     entry.set("name", text::JsonValue::make_string(field.name));
     entry.set("type", text::JsonValue::make_string(field.type));
-    entry.set("offset",
-              text::JsonValue::make_number(static_cast<f64>(field.offset)));
-    entry.set("size",
-              text::JsonValue::make_number(static_cast<f64>(field.size)));
-    entry.set("align",
-              text::JsonValue::make_number(static_cast<f64>(field.align)));
+    entry.set("offset", known_number(known, field.offset));
+    entry.set("size", known_number(known, field.size));
+    entry.set("align", known_number(known, field.align));
     fields.push(std::move(entry));
   }
   out.set("fields", std::move(fields));
+  return out;
+}
+
+text::JsonValue enum_layout_json(const EnumLayout& layout) {
+  const bool known = !layout.generic;
+  text::JsonValue out = text::JsonValue::make_object();
+  out.set("name", text::JsonValue::make_string(layout.name));
+  out.set("size", known_number(known, layout.size));
+  out.set("align", known_number(known, layout.align));
+  out.set("generic", text::JsonValue::make_bool(layout.generic));
+  out.set("discriminant_size", known_number(known, layout.discriminant_size));
+  out.set("payload_offset", known_number(known, layout.payload_offset));
+  out.set("payload_size", known_number(known, layout.payload_size));
+  out.set("payload_align", known_number(known, layout.payload_align));
+
+  text::JsonValue variants = text::JsonValue::make_array();
+  for (const EnumVariantLayout& variant : layout.variants) {
+    text::JsonValue entry = text::JsonValue::make_object();
+    entry.set("name", text::JsonValue::make_string(variant.name));
+    // The tag is the declaration-order discriminant, which the source
+    // decides even when the instantiation does not.
+    entry.set("tag",
+              text::JsonValue::make_number(static_cast<f64>(variant.tag)));
+    entry.set("offset", known_number(known, variant.offset));
+    entry.set("size", known_number(known, variant.size));
+    text::JsonValue fields = text::JsonValue::make_array();
+    for (const FieldLayout& field : variant.fields) {
+      text::JsonValue field_entry = text::JsonValue::make_object();
+      field_entry.set("name", text::JsonValue::make_string(field.name));
+      field_entry.set("type", text::JsonValue::make_string(field.type));
+      field_entry.set("offset", known_number(known, field.offset));
+      field_entry.set("size", known_number(known, field.size));
+      field_entry.set("align", known_number(known, field.align));
+      fields.push(std::move(field_entry));
+    }
+    entry.set("fields", std::move(fields));
+    variants.push(std::move(entry));
+  }
+  out.set("variants", std::move(variants));
   return out;
 }
 

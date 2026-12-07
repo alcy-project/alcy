@@ -61,8 +61,8 @@ struct EnumLayout {
   std::vector<EnumVariantLayout> variants;
 };
 
-// The layout of the struct or enum declaration whose name contains
-// position, read from an analysis the caller already holds.
+// The layout of the struct or enum declaration that contains position,
+// read from an analysis the caller already holds.
 std::optional<StructLayout> struct_layout_at(const Document& document,
                                              const DocumentAnalysis& analysis,
                                              Position position);
@@ -91,7 +91,9 @@ std::optional<EnumLayout> enum_layout_of(const DocumentAnalysis& analysis,
 std::string struct_layout_markdown(const StructLayout& layout);
 std::string enum_layout_markdown(const EnumLayout& layout);
 
-// The layout as the alcy/structLayout result object.
+// The layout as the alcy/layout result object's `layout` value. A
+// generic declaration nulls every number the instantiation decides.
 text::JsonValue struct_layout_json(const StructLayout& layout);
+text::JsonValue enum_layout_json(const EnumLayout& layout);
 
 }  // namespace lsp
