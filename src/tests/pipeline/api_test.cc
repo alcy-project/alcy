@@ -157,10 +157,7 @@ TEST_CASE("Pipeline release build produces a working executable") {
   auto res = pipeline::build_single_file(
       ctx, dir.join("main.al"), exe_path,
       BuildPlan{.profile = BuildProfile{.optimize = true},
-                .link = LinkOptions{},
-                .profilers = 0,
-                .profile_out = std::nullopt,
-                .profile_stamp = ""},
+                .link = LinkOptions{}},
       pipeline::EmitMode::Executable, pipeline::full_std_selection());
   CHECK(res.is_ok());
   if (res.is_err()) {
@@ -207,10 +204,7 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
     base::Result<std::string, diag::Reported> built = build_single_file(
         ctx, dir.join("main.al"), target,
         BuildPlan{.profile = BuildProfile{.optimize = optimize},
-                  .link = LinkOptions{},
-                  .profilers = 0,
-                  .profile_out = std::nullopt,
-                  .profile_stamp = ""},
+                  .link = LinkOptions{}},
         pipeline::EmitMode::LlvmIr, pipeline::full_std_selection());
     CHECK(built.is_ok());
   }

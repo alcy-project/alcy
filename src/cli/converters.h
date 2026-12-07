@@ -13,7 +13,6 @@
 #include "fpag/term/color_mode.h"
 #include "i18n/language.h"
 #include "pipeline/emit_mode.h"
-#include "pipeline/profiler.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
 
@@ -140,19 +139,6 @@ struct arg::Converter<pipeline::Vcs> {
     } else {
       return make_err(GetError::InvalidArgument);
     }
-  }
-};
-
-template <>
-struct arg::Converter<pipeline::ProfilerKind> {
-  static base::Result<pipeline::ProfilerKind, arg::GetError> from_string(
-      std::string_view v) {
-    using arg::GetError, base::make_err, base::make_ok, pipeline::ProfilerKind;
-    const std::optional<ProfilerKind> found = pipeline::profiler_from_name(v);
-    if (!found.has_value()) {
-      return make_err(GetError::InvalidArgument);
-    }
-    return make_ok(*found);
   }
 };
 

@@ -71,11 +71,10 @@ ResultCode run_build(const CliConfig& config,
     }
     const pipeline::BuildProfile profile = std::move(resolved).unwrap();
     resolve_backend_options(config, ctx, profile);
-    const pipeline::BuildPlan plan{.profile = profile,
-                                   .link = link,
-                                   .profilers = 0,
-                                   .profile_out = std::nullopt,
-                                   .profile_stamp = ""};
+    const pipeline::BuildPlan plan{
+        .profile = profile,
+        .link = link,
+    };
     base::Result<std::string, diag::Reported> res = pipeline::build_single_file(
         ctx, config.file, config.output, plan, config.emit, selection);
     envelope.trace = trace.take_events();
@@ -126,11 +125,10 @@ ResultCode run_build(const CliConfig& config,
   }
   const pipeline::BuildProfile selected = std::move(profile).unwrap();
   resolve_backend_options(config, ctx, selected);
-  const pipeline::BuildPlan plan{.profile = selected,
-                                 .link = link,
-                                 .profilers = 0,
-                                 .profile_out = std::nullopt,
-                                 .profile_stamp = ""};
+  const pipeline::BuildPlan plan{
+      .profile = selected,
+      .link = link,
+  };
   // A suite directory builds every member; a package directory builds
   // itself.
   const std::optional<std::string_view> manifest_bytes =

@@ -92,8 +92,7 @@ class LlvmIrEmitter {
                 debug::Profiler* profiler = nullptr,
                 bool backtrace = false,
                 std::span<const diag::Span> instr_spans = {},
-                std::span<const str::StringPoolId> site_names = {},
-                bool memory_profiler = false);
+                std::span<const str::StringPoolId> site_names = {});
   ~LlvmIrEmitter() = default;
 
   LlvmIrEmitter(const LlvmIrEmitter&) = delete;
@@ -259,7 +258,6 @@ class LlvmIrEmitter {
   // for call sites.
   std::span<const diag::Span> instr_spans_;
   std::span<const str::StringPoolId> site_names_;
-  bool memory_profiler_ = false;
   // Calls this emission gave a block of their own, with the block that
   // continues after each. Successor PHIs are rewritten from the former
   // to the latter once the function is whole.

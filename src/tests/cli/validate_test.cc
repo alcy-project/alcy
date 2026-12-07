@@ -10,7 +10,6 @@
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "i18n/language.h"
-#include "pipeline/profiler.h"
 
 namespace cli {
 
@@ -123,54 +122,8 @@ TEST_CASE("Config validation refuses fmt --stdin beside a named file") {
   CHECK(validate_cli_config(bare).is_ok());
 }
 
-TEST_CASE("Config validation refuses a repeated profiler") {
-  CliConfig config{};
-  config.subcommand = Subcommand::Run;
-  config.profilers = {pipeline::ProfilerKind::Cpu, pipeline::ProfilerKind::Cpu};
-  base::Result<void, ConfigError> refused = validate_cli_config(config);
-  CHECK(refused.is_err());
-  if (refused.is_err()) {
-    const ConfigError error = std::move(refused).unwrap_err();
-    CHECK(error == ConfigError::DuplicateProfiler);
-    CHECK(describe_config_error(error, i18n::Language::EnUs) ==
-          "The same profiler cannot be named twice");
-  }
-
-  CliConfig both{};
-  both.subcommand = Subcommand::Run;
-  both.profilers = {pipeline::ProfilerKind::Cpu,
-                    pipeline::ProfilerKind::Memory};
-  CHECK(validate_cli_config(both).is_ok());
-}
-
-TEST_CASE("Config validation requires a positive memory sample rate") {
-  CliConfig config{};
-  config.subcommand = Subcommand::Run;
-  config.profilers = {pipeline::ProfilerKind::Memory};
-  config.memory_sample_rate = 0;
-  base::Result<void, ConfigError> refused = validate_cli_config(config);
-  CHECK(refused.is_err());
-  if (refused.is_err()) {
-    const ConfigError error = std::move(refused).unwrap_err();
-    CHECK(error == ConfigError::MemorySampleRateInvalid);
-    CHECK(describe_config_error(error, i18n::Language::EnUs) ==
-          "`--memory-sample-rate` must be at least one");
-  }
-}
-
-TEST_CASE("Config validation refuses a bundle directory without a profiler") {
-  CliConfig config{};
-  config.subcommand = Subcommand::Run;
-  config.profile_out = "out/prof";
-  CHECK(validate_cli_config(config).is_err());
-  CHECK(describe_config_error(ConfigError::ProfileOutWithoutProfiler,
-                              i18n::Language::EnUs) ==
-        "`--profile-out` needs at least one `--profiler` value");
-}
-
 TEST_CASE("Every configuration error renders a message") {
-  for (u8 i = 0; i <= static_cast<u8>(ConfigError::MemorySampleRateInvalid);
-       ++i) {
+  for (u8 i = 0; i <= static_cast<u8>(ConfigError::FmtStdinWithFiles); ++i) {
     CHECK(!describe_config_error(static_cast<ConfigError>(i),
                                  i18n::Language::EnUs)
                .empty());

@@ -221,45 +221,6 @@ def main() -> int:
 
     tool("check_borrow_rules.py", f"--build-subdir={debug_subdir}")
 
-    # The profiler checks own their scratch packages and read their own
-    # bundles. The fake and refusal modes need no host tool; the real
-    # one is skipped when no host profiler is present, and the wasm one follows the
-    # same tool rule as the other wasm checks above.
-    tool("check_profile.py", "--mode=fake", f"--build-subdir={debug_subdir}")
-    host_tool = (
-        "perf"
-        if shutil.which("perf") is not None
-        else "xcrun"
-        if shutil.which("xcrun") is not None
-        else None
-    )
-    if host_tool is None:
-        print(
-            "note: neither perf nor xcrun is on PATH, so the real profiler "
-            "check did not run",
-            file=sys.stderr,
-        )
-    else:
-        tool("check_profile.py", "--mode=real", f"--build-subdir={debug_subdir}")
-    if not args.no_wasm:
-        tool("check_profile.py", "--mode=wasm", f"--build-subdir={debug_subdir}")
-    if not args.no_release:
-        for mode in (
-            "memory",
-            "combined",
-            "sampling",
-            "test",
-            "unavailable",
-            "unavailable-windows",
-            "unavailable-debug",
-            "unavailable-json",
-        ):
-            tool(
-                "check_profile.py",
-                f"--mode={mode}",
-                f"--build-subdir={release_subdir}",
-            )
-
     # The language server is a process an editor talks to over a pipe, so
     # its check drives the built binary through one session: the framing,
     # the diagnostics, and the formatter edit are one path, not three

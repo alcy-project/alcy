@@ -7,7 +7,6 @@
 #include <string>
 #include <string_view>
 
-#include "codegen/backend.h"
 #include "codegen/llvm/common.h"
 #include "codegen/llvm/target.h"
 #include "debug/check.h"
@@ -42,16 +41,12 @@ class RuntimeBuilder {
   RuntimeBuilder(::llvm::Module& module,
                  const Target& target,
                  bool freestanding,
-                 bool backtrace,
-                 bool memory_profiler,
-                 u32 memory_sample_rate)
+                 bool backtrace)
       : module_(module),
         builder_(module.getContext()),
         windows_(target.is_windows()),
         freestanding_(freestanding),
         backtrace_(backtrace),
-        memory_profiler_(memory_profiler),
-        memory_sample_rate_(memory_sample_rate == 0 ? 1 : memory_sample_rate),
         comdat_(::llvm::Triple(target.triple).isOSBinFormatCOFF()),
         mach_o_(::llvm::Triple(target.triple).isOSBinFormatMachO()),
         arch_(target.triple.substr(0, target.triple.find('-'))),
@@ -61,21 +56,6 @@ class RuntimeBuilder {
   void build() {
     empty_text_ = text_constant("");
     newline_text_ = text_constant("\n");
-    if (memory_profiler_) {
-      profile_bytes_ = ::llvm::cast<::llvm::GlobalVariable>(
-          module_.getOrInsertGlobal(PROFILE_BYTES_NAME, usize_));
-      profile_bytes_->setInitializer(::llvm::ConstantInt::get(usize_, 0));
-      link_once_odr(*profile_bytes_);
-      profile_objects_ = ::llvm::cast<::llvm::GlobalVariable>(
-          module_.getOrInsertGlobal(PROFILE_OBJECTS_NAME, usize_));
-      profile_objects_->setInitializer(::llvm::ConstantInt::get(usize_, 0));
-      link_once_odr(*profile_objects_);
-      profile_ordinal_ = ::llvm::cast<::llvm::GlobalVariable>(
-          module_.getOrInsertGlobal(PROFILE_ORDINAL_NAME, usize_));
-      profile_ordinal_->setInitializer(::llvm::ConstantInt::get(usize_, 0));
-      link_once_odr(*profile_ordinal_);
-      build_profile_dump();
-    }
     if (freestanding_ || windows_) {
       // The code generator lowers an aggregate copy and a fill it will
       // not inline to `memcpy` and `memset` calls; no libc answers
@@ -2667,11 +2647,6 @@ class RuntimeBuilder {
     }
 
     builder_.SetInsertPoint(end);
-    // A test that fails aborts before the entry can dump its counters,
-    // so the panic path writes them first to keep its bundle readable.
-    if (memory_profiler_) {
-      builder_.CreateCall(module_.getFunction(PROFILE_DUMP_NAME));
-    }
     if (freestanding_ && !windows_) {
       // No libc `abort`; exit with the status a hosted abort reports.
       exit_now(134);
@@ -3265,7 +3240,6 @@ class RuntimeBuilder {
           ::llvm::BasicBlock::Create(context, "ok", function);
       builder_.CreateCondBr(failed, reject, ok);
       builder_.SetInsertPoint(ok);
-      record_alloc(at_least_one);
       builder_.CreateRet(block);
       return;
     }
@@ -3283,7 +3257,6 @@ class RuntimeBuilder {
     builder_.CreateCondBr(failed, reject, ok);
 
     builder_.SetInsertPoint(ok);
-    record_alloc(requested);
     builder_.CreateRet(builder_.CreateLoad(builder_.getPtrTy(), slot, "block"));
   }
 
@@ -3497,85 +3470,12 @@ class RuntimeBuilder {
     builder_.CreateRetVoid();
   }
 
-  void record_alloc(::llvm::Value* size) {
-    if (!memory_profiler_) {
-      return;
-    }
-    ::llvm::Value* ordinal =
-        builder_.CreateLoad(usize_, profile_ordinal_, "ordinal");
-    builder_.CreateStore(
-        builder_.CreateAdd(ordinal, ::llvm::ConstantInt::get(usize_, 1)),
-        profile_ordinal_);
-    ::llvm::Value* remainder = builder_.CreateURem(
-        ordinal, ::llvm::ConstantInt::get(usize_, memory_sample_rate_),
-        "sample_remainder");
-    ::llvm::Value* sampled =
-        builder_.CreateICmpEQ(remainder, ::llvm::ConstantInt::get(usize_, 0));
-    ::llvm::BasicBlock* record = ::llvm::BasicBlock::Create(
-        module_.getContext(), "record", builder_.GetInsertBlock()->getParent());
-    ::llvm::BasicBlock* done =
-        ::llvm::BasicBlock::Create(module_.getContext(), "sample_done",
-                                   builder_.GetInsertBlock()->getParent());
-    builder_.CreateCondBr(sampled, record, done);
-    builder_.SetInsertPoint(record);
-    ::llvm::Value* bytes = builder_.CreateLoad(usize_, profile_bytes_, "bytes");
-    builder_.CreateStore(builder_.CreateAdd(bytes, size), profile_bytes_);
-    ::llvm::Value* objects =
-        builder_.CreateLoad(usize_, profile_objects_, "objects");
-    builder_.CreateStore(
-        builder_.CreateAdd(objects, ::llvm::ConstantInt::get(usize_, 1)),
-        profile_objects_);
-    builder_.CreateBr(done);
-    builder_.SetInsertPoint(done);
-  }
-
-  void build_profile_dump() {
-    ::llvm::FunctionType* type =
-        ::llvm::FunctionType::get(builder_.getVoidTy(), {}, false);
-    ::llvm::Function* function = runtime(PROFILE_DUMP_NAME, type);
-    ::llvm::BasicBlock* entry =
-        ::llvm::BasicBlock::Create(module_.getContext(), "entry", function);
-    builder_.SetInsertPoint(entry);
-    if (!windows_ && !freestanding_) {
-      ::llvm::Type* i64 = builder_.getInt64Ty();
-      ::llvm::Type* record_type = ::llvm::ArrayType::get(i64, 2);
-      ::llvm::AllocaInst* record =
-          builder_.CreateAlloca(record_type, nullptr, "record");
-      ::llvm::Value* zero = ::llvm::ConstantInt::get(i64, 0);
-      ::llvm::Value* one = ::llvm::ConstantInt::get(i64, 1);
-      ::llvm::Value* bytes = builder_.CreateZExtOrTrunc(
-          builder_.CreateLoad(usize_, profile_bytes_, "bytes"), i64);
-      ::llvm::Value* objects = builder_.CreateZExtOrTrunc(
-          builder_.CreateLoad(usize_, profile_objects_, "objects"), i64);
-      builder_.CreateStore(
-          bytes, builder_.CreateGEP(record_type, record, {zero, zero}));
-      builder_.CreateStore(
-          objects, builder_.CreateGEP(record_type, record, {zero, one}));
-      ::llvm::Function* write_fn = libc(
-          "write",
-          ::llvm::FunctionType::get(
-              builder_.getInt64Ty(),
-              {builder_.getInt32Ty(), builder_.getPtrTy(), usize_}, false));
-      builder_.CreateCall(
-          write_fn,
-          {::llvm::ConstantInt::get(builder_.getInt32Ty(), PROFILE_EVENT_FD),
-           builder_.CreateBitCast(record, builder_.getPtrTy()),
-           ::llvm::ConstantInt::get(usize_, PROFILE_RECORD_BYTES)});
-    }
-    builder_.CreateRetVoid();
-  }
-
   ::llvm::Module& module_;
   Builder builder_;
   bool windows_;
   bool freestanding_;
   // Whether `alcy_panic` walks the frame chain before it aborts.
   bool backtrace_;
-  bool memory_profiler_;
-  u32 memory_sample_rate_;
-  ::llvm::GlobalVariable* profile_bytes_ = nullptr;
-  ::llvm::GlobalVariable* profile_objects_ = nullptr;
-  ::llvm::GlobalVariable* profile_ordinal_ = nullptr;
   // Whether a discardable definition needs a comdat to dedup by name:
   // only COFF resolves weak externals through per-object defaults.
   bool comdat_;
@@ -3595,12 +3495,8 @@ class RuntimeBuilder {
 void add_runtime_definitions(::llvm::Module& module,
                              const Target& target,
                              bool freestanding,
-                             bool backtrace,
-                             bool memory_profiler,
-                             u32 memory_sample_rate) {
-  RuntimeBuilder(module, target, freestanding, backtrace, memory_profiler,
-                 memory_sample_rate)
-      .build();
+                             bool backtrace) {
+  RuntimeBuilder(module, target, freestanding, backtrace).build();
 }
 
 }  // namespace codegen::llvm

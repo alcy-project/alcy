@@ -8,7 +8,6 @@
 #include <utility>
 #include <vector>
 
-#include "codegen/backend.h"
 #include "config/build_config.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -17,7 +16,6 @@
 #include <windows.h>
 #else
 #include <errno.h>
-#include <fcntl.h>
 #include <spawn.h>
 #include <stdlib.h>
 #include <sys/types.h>
@@ -166,44 +164,6 @@ base::Result<SpawnOutcome, SpawnError> run_command(
   // this environment explicitly for portability.
   if (::posix_spawnp(&pid, args[0], nullptr, nullptr, args.data(),
                      child_env()) != 0) {
-    return base::make_err(SpawnError::SpawnFailed);
-  }
-  return finish_wait(pid);
-#endif
-}
-
-base::Result<SpawnOutcome, SpawnError> run_command_profiled(
-    std::span<const std::string> argv,
-    const std::string& output_path) {
-  if (argv.empty()) {
-    return base::make_err(SpawnError::EmptyArgv);
-  }
-#if BUILD_FLAG(IS_OS_WIN) || BUILD_FLAG(IS_OS_ASMJS)
-  (void)output_path;
-  return base::make_err(SpawnError::SpawnFailed);
-#else
-  // The raw profile record is only readable by the process that spawned it.
-  constexpr mode_t PROFILE_RECORD_MODE = 0600;
-  const i32 fd = ::open(output_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC,
-                        PROFILE_RECORD_MODE);
-  if (fd < 0) {
-    return base::make_err(SpawnError::SpawnFailed);
-  }
-  posix_spawn_file_actions_t actions;
-  if (::posix_spawn_file_actions_init(&actions) != 0 ||
-      ::posix_spawn_file_actions_adddup2(&actions, fd,
-                                         codegen::PROFILE_EVENT_FD) != 0) {
-    ::posix_spawn_file_actions_destroy(&actions);
-    ::close(fd);
-    return base::make_err(SpawnError::SpawnFailed);
-  }
-  std::vector<char*> args = child_argv(argv);
-  pid_t pid = -1;
-  const i32 spawned = ::posix_spawnp(&pid, args[0], &actions, nullptr,
-                                     args.data(), child_env());
-  ::posix_spawn_file_actions_destroy(&actions);
-  ::close(fd);
-  if (spawned != 0) {
     return base::make_err(SpawnError::SpawnFailed);
   }
   return finish_wait(pid);

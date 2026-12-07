@@ -90,7 +90,6 @@ group("modules") {
     "path",
     "pkg",
     "playground",
-    "profile",
     "source",
     "symbol",
     "testgen",

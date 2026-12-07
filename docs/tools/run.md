@@ -9,8 +9,6 @@ exit status stand.
 ```console
 $ alcy run [--release | --profile <NAME>] [--linker DRIVER] [--link-args ARG]...
          [--on-panic abort|backtrace] [--optimize on|off] [--overflow-checks on|off]
-         [--profiler cpu] [--profiler memory] [--profile-out DIR]
-         [--memory-sample-rate N]
          [--target TRIPLE] [--no-cache] [--freestanding]
          [PACKAGE-DIR] [-- ARGS...]
 ```
@@ -80,35 +78,6 @@ written for the run, so no Node project is needed; the module's
 arguments follow `--` as usual. The module's exit status becomes the
 run's exit status. With neither interpreter on `PATH`, the run is
 refused before building.
-
-## Profiling the program
-
-`--profiler=cpu` samples the started program. The compiler chooses the
-tool from the target: `perf` on Linux and `xctrace` on macOS for a
-native target, and the JavaScript engine's CPU profiler for a wasm
-target. `--profiler=memory` asks for the runtime allocator profile. The
-flag repeats, so both can be captured in one run. With no `--profiler`
-the program is started unwrapped. A host without its capture tool, or a
-memory profile the selected backend cannot record, is refused with a
-diagnostic rather than producing an empty bundle.
-
-A memory capture needs the LLVM backend, which `--release` selects on
-a native target; a direct backend and a Windows target refuse it with a
-diagnostic rather than writing an empty bundle. The wasm runtime's bump
-allocator never frees, so retained-heap figures are not reported.
-
-`--profile-out DIR` names the bundle directory. Without it the bundle is
-written under the package's build output directory, in
-`out/profiles/<target>-<timestamp>/`. Nothing is written under `.alcy`.
-
-A CPU capture leaves `cpu.folded`, `cpu.pb`, and `cpu.svg` beside its raw
-file. `--profiler=memory` records allocation totals in a hosted, native
-LLVM build and leaves `memory.folded`, `memory.pb`, and `memory.svg`.
-Other backends refuse a memory profile rather than writing an empty
-bundle. `--memory-sample-rate N` records one allocation in N, defaulting
-to one; the reported totals scale by N. `tools/check_profile.py` checks
-the captures and the converted files; its fake mode runs without the
-host profiler.
 
 ## Exit codes
 

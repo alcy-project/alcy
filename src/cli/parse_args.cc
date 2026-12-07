@@ -31,7 +31,6 @@
 #include "i18n/language.h"
 #include "i18n/messages.h"
 #include "pipeline/emit_mode.h"
-#include "pipeline/profiler.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
 #include "testgen/driver.h"
@@ -95,16 +94,6 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   } else if (c.release) {
     c.profile = "release";
   }
-  // `--profiler` selects the capture for a run; `--profile-out` names its
-  // bundle directory. Both are separate from the build profile above.
-  if (auto profilers = matches.get_all<pipeline::ProfilerKind>("profiler");
-      profilers.is_ok()) {
-    c.profilers = std::move(profilers).unwrap();
-  }
-  c.profile_out =
-      matches.get<std::string_view>("profile-out").unwrap_or(c.profile_out);
-  c.memory_sample_rate =
-      matches.get<u32>("memory-sample-rate").unwrap_or(c.memory_sample_rate);
   // `--on-panic` overrides the selected profile's key; the choices above
   // already rejected any other spelling.
   if (auto behavior = matches.get<pkg::OnPanic>("on-panic"); behavior.is_ok()) {
@@ -332,24 +321,6 @@ arg::Arg full_arg(const UsageText& usage) {
       .build();
 }
 
-arg::CommandBuilder add_profiling_args(arg::CommandBuilder command,
-                                       const UsageText& usage) {
-  command.add_arg(arg::ArgBuilder("profiler")
-                      .help(usage.text(i18n::Key::CliProfilerHelp))
-                      .choices({"cpu", "memory"})
-                      .value_name("KIND")
-                      .build());
-  command.add_arg(arg::ArgBuilder("profile-out")
-                      .help(usage.text(i18n::Key::CliProfileOutHelp))
-                      .value_name("DIR")
-                      .build());
-  command.add_arg(arg::ArgBuilder("memory-sample-rate")
-                      .help(usage.text(i18n::Key::CliMemorySampleRateHelp))
-                      .value_name("N")
-                      .build());
-  return command;
-}
-
 // The tags `--lang` accepts, taken from the catalog rather than written
 // out here: a language the cli does not offer is a language the catalogs
 // do not cover.
@@ -544,9 +515,7 @@ arg::Parser build_parser(i18n::Language language) {
                        .build())
           .build());
   builder.add_subcommand(
-      add_profiling_args(build_subcommand("run", std::string(usage.text(
-                                                     i18n::Key::CliRunAbout))),
-                         usage)
+      build_subcommand("run", std::string(usage.text(i18n::Key::CliRunAbout)))
           .add_arg(arg::ArgBuilder("release")
                        .help(usage.text(i18n::Key::CliReleaseHelp))
                        .is_flag(true)
@@ -613,10 +582,7 @@ arg::Parser build_parser(i18n::Language language) {
                        .build())
           .build());
   builder.add_subcommand(
-      add_profiling_args(
-          build_subcommand("test",
-                           std::string(usage.text(i18n::Key::CliTestAbout))),
-          usage)
+      build_subcommand("test", std::string(usage.text(i18n::Key::CliTestAbout)))
           .add_arg(arg::ArgBuilder("release")
                        .help(usage.text(i18n::Key::CliReleaseHelp))
                        .is_flag(true)

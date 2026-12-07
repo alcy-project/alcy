@@ -16,7 +16,6 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
-#include "pipeline/profiler.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
 #include "pkg/toolchain.h"
@@ -181,14 +180,6 @@ struct CliConfig {
   // How a run executes the tests: a process of its own for each, or one
   // process for all of them.
   testgen::Execution test_execution = testgen::Execution::MultiProcess;
-  // What `run` or `test` measures. Empty leaves the spawn path untouched;
-  // the capture tool is chosen from the target and host.
-  std::vector<pipeline::ProfilerKind> profilers;
-  // One allocation in N is recorded. One records every allocation.
-  u32 memory_sample_rate = 1;
-  // Directory the profile bundle is written to. Empty asks the pipeline
-  // for the default under the package's build output directory.
-  std::string_view profile_out = "";
   // How many threads may read the source at once. Zero means the command
   // line did not say, which the pipeline answers with one.
   u32 jobs = 0;

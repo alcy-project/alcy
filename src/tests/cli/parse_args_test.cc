@@ -16,7 +16,6 @@
 #include "ir/type.h"
 #include "pipeline/emit_mode.h"
 #include "pipeline/profile.h"
-#include "pipeline/profiler.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
 #include "testgen/driver.h"
@@ -73,8 +72,6 @@ TEST_CASE("Parse build subcommand") {
                             .test_list = false,
                             .test_no_run = false,
                             .test_execution = testgen::Execution::MultiProcess,
-                            .profilers = {},
-                            .profile_out = "",
                             .jobs = 0});
 }
 
@@ -475,21 +472,6 @@ TEST_CASE("Parse fmt exclude suffixes") {
     CHECK(config.fmt_exclude[0] == "gen/");
     CHECK(config.fmt_exclude[1] == "vendor.al");
   }
-}
-
-TEST_CASE("Parse run profiling flags") {
-  const std::string_view args[] = {
-      "alcy",   "run",           "--profiler", "cpu",      "--profiler",
-      "memory", "--profile-out", "out/prof",   "--target", "host"};
-  const CliConfig config = parse_ok(args);
-  CHECK(config.subcommand == Subcommand::Run);
-  CHECK(config.profilers.size() == 2);
-  if (config.profilers.size() == 2) {
-    CHECK(config.profilers[0] == pipeline::ProfilerKind::Cpu);
-    CHECK(config.profilers[1] == pipeline::ProfilerKind::Memory);
-  }
-  CHECK(config.profile_out == "out/prof");
-  CHECK(config.target.triple == codegen::host_triple());
 }
 
 TEST_CASE("Parse argv overload") {

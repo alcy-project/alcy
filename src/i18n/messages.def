@@ -452,13 +452,8 @@
   F(PipelineCannotEmitModule, Error, Pipeline, "Cannot emit module '{}'") \
   F(PipelineCannotEmitObject, Error, Pipeline, "Cannot emit object '{}'") \
   F(PipelineCannotExecute, Error, Pipeline, "Cannot execute '{}'") \
-  F(PipelineProfileDirectoryFailed, Error, Pipeline, "Cannot create the profile directory '{}'") \
-  F(PipelineProfilerUnavailable, Error, Pipeline, "Execution profiling is not available on this host") \
   F(PipelineWasmInterpreterUnavailable, Error, Pipeline, "Neither node nor bun is on PATH, so a wasm program cannot be run") \
-  F(PipelineProfileConversionFailed, Error, Pipeline, "The execution profile could not be converted") \
-  F(PipelineProfileShimWriteFailed, Error, Pipeline, "The WASI run shim could not be written to '{}'") \
-  F(PipelineProfileBundleWriteFailed, Error, Pipeline, "The converted execution profile could not be written") \
-  F(PipelineMemoryProfilerUnavailable, Error, Pipeline, "Memory profiling is not available for this build") \
+  F(PipelineWasmShimWriteFailed, Error, Pipeline, "The WASI run shim could not be written to '{}'") \
   F(PipelineCannotInitPackage, Error, Pipeline, "Cannot init package '{}'") \
   F(PipelineCannotOptimize, Error, Pipeline, "Cannot optimize the module") \
   F(PipelineCrossLinkDriverMissing, Error, Pipeline, "Cross-building for '{}' needs a linker driver; set 'linker' and 'link-args' in the package's .alcy/toolchain.toml") \
@@ -598,12 +593,6 @@
   F(CliPackageAddedToSuite, Note, Pipeline, " (added to suite {})") \
   F(CliPackageCreatedAt, Note, Pipeline, "'{}' in {}") \
   F(CliProfileHelp, Note, Pipeline, "Build profile to use: debug (the default), release, or one that .alcy/profile.toml defines.") \
-  F(CliProfilerHelp, Note, Pipeline, "What to profile: cpu (host profiler on native targets, JavaScript engine profiler on wasm) or memory (runtime allocator hook). Repeat to capture both.") \
-  F(CliProfileOutHelp, Note, Pipeline, "Directory for the profile bundle. Empty writes it under the package's build output directory.") \
-  F(CliMemorySampleRateHelp, Note, Pipeline, "Record one allocation in N for a memory profile. One records every allocation.") \
-  F(CliMemorySampleRateInvalid, Error, Pipeline, "`--memory-sample-rate` must be at least one") \
-  F(CliProfileOutWithoutProfiler, Error, Pipeline, "`--profile-out` needs at least one `--profiler` value") \
-  F(CliDuplicateProfiler, Error, Pipeline, "The same profiler cannot be named twice") \
   F(CliProgramArgsOnlyForRun, Note, Pipeline, "Program arguments are only accepted by `run`") \
   F(CliReleaseHelp, Note, Pipeline, "Build with optimizations. The same as --profile release.") \
   F(CliReleaseWithProfile, Note, Pipeline, "`--release` is the same as `--profile release`; give one or the other") \

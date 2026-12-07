@@ -10,7 +10,6 @@
 
 #include "codegen/backend.h"
 #include "codegen/target.h"
-#include "config/build_config.h"
 
 namespace codegen {
 namespace {
@@ -238,17 +237,6 @@ Backend preferred_backend(const Target& target, bool optimize) {
 }
 
 }  // namespace
-
-bool supports_memory_profile(const Target& target,
-                             std::optional<Backend> backend,
-                             bool freestanding,
-                             bool captures_stdout) {
-  if (target.is_wasm() || target.is_windows() || captures_stdout ||
-      freestanding || BUILD_FLAG(IS_OS_WIN)) {
-    return false;
-  }
-  return !backend.has_value() || *backend == Backend::Llvm;
-}
 
 Backend select_backend(const Target& target, OutputKind kind, bool optimize) {
   const Backend preferred = preferred_backend(target, optimize);

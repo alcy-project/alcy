@@ -21,7 +21,6 @@
 #include "config/build_config.h"
 #include "debug/fatal.h"
 #include "diag/bag.h"
-#include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/debug/profiler/profile_scope.h"
@@ -432,10 +431,6 @@ struct Emission {
                 .freestanding = ctx.freestanding,
                 .asm_syntax = ctx.asm_syntax,
                 .backtrace = profile.on_panic == pkg::OnPanic::Backtrace,
-                .frame_pointers = profile.frame_pointers ||
-                                  profile.on_panic == pkg::OnPanic::Backtrace,
-                .memory_profiler = profile.memory_profiler,
-                .memory_sample_rate = profile.memory_sample_rate,
                 .optimize = profile.optimize,
                 .parts = parts,
                 .workers = workers,
@@ -468,21 +463,6 @@ std::string_view emission_scope(codegen::OutputKind kind) {
   return "emit";
 }
 
-// A memory profile needs a backend whose runtime records allocations.
-// Both the build and the run/test emission paths ask this so the same
-// request is refused wherever it reaches an object.
-bool refuse_memory_profile(PipelineContext& ctx, const BuildProfile& profile) {
-  if (!profile.memory_profiler || codegen::supports_memory_profile(
-                                      ctx.target, ctx.backend, ctx.freestanding,
-                                      profile.memory_profile_captures_stdout)) {
-    return false;
-  }
-  const u32 index = ctx.bag.emit<i18n::Key::PipelineMemoryProfilerUnavailable>(
-      DiagCode::MemoryProfilerUnavailable, diag::Span{});
-  (void)index;
-  return true;
-}
-
 // Emits one lowered package through the backend the context names. The
 // kind is what the backend is asked for; `what` is the noun a write
 // failure uses ("object", "ir", "wasm module").
@@ -496,9 +476,6 @@ base::Result<void, diag::Reported> emit_package_output(
     std::string_view what) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, emission_scope(kind),
                                            "backend");
-  if (refuse_memory_profile(ctx, profile)) {
-    return base::make_err(diag::Reported{});
-  }
   if (check_emission(ctx, kind, is_lib, profile.optimize).is_err()) {
     return base::make_err(diag::Reported{});
   }
@@ -1140,9 +1117,6 @@ base::Result<std::string, diag::Reported> emit_target(
     const BuildPlan& plan,
     lowering::LoweredPackage& lowered,
     const std::optional<FrontCache>& front_cache) {
-  if (refuse_memory_profile(ctx, plan.profile)) {
-    return base::make_err(diag::Reported{});
-  }
   Artifact& target = *planned.target;
   std::optional<ObjectCacheEntry> object_entry;
   std::optional<std::vector<std::vector<u8>>> cached_parts;
@@ -1154,10 +1128,6 @@ base::Result<std::string, diag::Reported> emit_target(
         .optimize = plan.profile.optimize,
         .overflow_checks = plan.profile.overflow_checks,
         .backtrace = plan.profile.on_panic == pkg::OnPanic::Backtrace,
-        .frame_pointers = plan.profile.frame_pointers ||
-                          plan.profile.on_panic == pkg::OnPanic::Backtrace,
-        .memory_profiler = plan.profile.memory_profiler,
-        .memory_sample_rate = plan.profile.memory_sample_rate,
         .backend = codegen::backend_name(ctx.backend),
     });
     object_entry = ObjectCacheEntry{

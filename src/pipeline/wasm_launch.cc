@@ -100,8 +100,8 @@ base::Result<WasmLaunch, diag::Reported> prepare_wasm_launch(
   const std::span<const u8> bytes(K_ALCY_WASM_SHIM,
                                   static_cast<usize>(K_ALCY_WASM_SHIM_LEN));
   if (!io::write_file(bytes, shim)) {
-    bag.emit<i18n::Key::PipelineProfileShimWriteFailed>(
-        DiagCode::ProfileShimWriteFailed, diag::Span{}, shim);
+    bag.emit<i18n::Key::PipelineWasmShimWriteFailed>(
+        DiagCode::WasmShimWriteFailed, diag::Span{}, shim);
     return base::make_err(diag::Reported{});
   }
   return base::make_ok(

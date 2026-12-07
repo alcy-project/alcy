@@ -114,20 +114,10 @@ enum class DiagCode : u8 {
   // hold two of that name and resolution would point at the generated
   // module rather than the reader's.
   TestDriverReserved = 32,
-  // The profile bundle's directory could not be created.
-  ProfileDirectoryFailed = 33,
-  // No execution profiler is available for this host.
-  ProfilerUnavailable = 34,
   // Neither Node nor Bun is on PATH to start a wasm module.
   WasmInterpreterUnavailable = 35,
-  // A captured profile could not be read or converted.
-  ProfileConversionFailed = 36,
-  // The embedded WASI shim could not be written to the bundle.
-  ProfileShimWriteFailed = 37,
-  // A converted report could not be written to the bundle.
-  ProfileBundleWriteFailed = 38,
-  // Memory profiling is not available for this build.
-  MemoryProfilerUnavailable = 39,
+  // The embedded WASI shim could not be written to its directory.
+  WasmShimWriteFailed = 37,
 };
 
 }  // namespace pipeline

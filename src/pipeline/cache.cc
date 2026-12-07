@@ -99,21 +99,13 @@ std::string cache_entry_path(std::string_view dir, base::Digest128 key) {
 
 base::Digest128 object_cache_key(const ObjectCacheInputs& inputs) {
   std::vector<u8> canonical;
-  canonical.reserve(16 + 4 + inputs.backend.size());
+  canonical.reserve(16 + 3 + inputs.backend.size());
   for (const std::array<u8, 16> part : {inputs.lowered.bytes()}) {
     canonical.insert(canonical.end(), part.begin(), part.end());
   }
   canonical.push_back(inputs.optimize ? 1 : 0);
   canonical.push_back(inputs.overflow_checks ? 1 : 0);
   canonical.push_back(inputs.backtrace ? 1 : 0);
-  canonical.push_back(inputs.frame_pointers ? 1 : 0);
-  canonical.push_back(inputs.memory_profiler ? 1 : 0);
-  if (inputs.memory_profiler) {
-    for (usize shift = 0; shift < sizeof(u32) * BITS_PER_BYTE;
-         shift += BITS_PER_BYTE) {
-      canonical.push_back(static_cast<u8>(inputs.memory_sample_rate >> shift));
-    }
-  }
   for (const char ch : inputs.backend) {
     canonical.push_back(static_cast<u8>(ch));
   }

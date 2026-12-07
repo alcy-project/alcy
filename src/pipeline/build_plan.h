@@ -3,13 +3,8 @@
 
 #pragma once
 
-#include <optional>
-#include <string>
-
-#include "path/path.h"
 #include "pipeline/link_options.h"
 #include "pipeline/profile.h"
-#include "pipeline/profiler.h"
 
 namespace pipeline {
 
@@ -20,14 +15,6 @@ namespace pipeline {
 struct BuildPlan {
   BuildProfile profile;
   LinkOptions link;
-  // Bit mask of ProfilerKind values requested for the run. Zero leaves
-  // the started program unwrapped.
-  u8 profilers = 0;
-  // An explicit bundle directory; absent asks the pipeline to place the
-  // bundle under the artifact's build output directory instead.
-  std::optional<path::Path> profile_out;
-  // The timestamp is chosen once by the command, never read by a stage.
-  std::string profile_stamp;
 };
 
 }  // namespace pipeline

@@ -340,8 +340,8 @@ frames. Direct backends do no optimization and ignore the setting.
   program can collide with a C library entry point or with another
   Alcy item.
 - The encoding is deterministic: the same signature yields the same
-  symbol in any lowering order, so a profiler, a debugger, and a
-  backtrace all read the same name.
+  symbol in any lowering order, so a debugger and
+  a backtrace all read the same name.
 - A C entry point is not encoded. It keeps the name it was declared
   with, because it is not ours to rewrite.
 

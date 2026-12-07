@@ -122,11 +122,10 @@ ResultCode run_compile(const CliConfig& config,
   }
   const pipeline::BuildProfile profile = std::move(resolved).unwrap();
   resolve_backend_options(config, ctx, profile);
-  const pipeline::BuildPlan plan{.profile = profile,
-                                 .link = link,
-                                 .profilers = 0,
-                                 .profile_out = std::nullopt,
-                                 .profile_stamp = ""};
+  const pipeline::BuildPlan plan{
+      .profile = profile,
+      .link = link,
+  };
   // Validation guarantees one of these: an input, or the pipe with a
   // named output.
   if (config.stdin_source) {

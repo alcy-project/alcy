@@ -189,7 +189,6 @@ state between stages beyond the data explicitly passed along.
 | `lexer`                   | Tokenizes source files into a token stream.                                                                                                           | Zero heap allocations on hot paths; fixed-width, contiguous token slices.       |
 | `parser`                  | Builds a typed abstract syntax tree from the token stream.                                                                                            | Arena-only for AST node construction.                                           |
 | `path`                    | Canonical path value type: native-separator folding, lexical normalization, and joining.                                                              | Owned strings; setup-time use only.                                             |
-| `profile`                 | Execution-profile reports: capture bytes and runtime allocation counters become folded stacks, pprof profiles, and flamegraph SVGs.                   | Owned strings and byte buffers; setup-time use only.                            |
 | `ast`                     | Abstract syntax tree node definitions shared by the parser and later stages.                                                                          | Arena-allocated nodes; no independent heap allocation outside the arena.        |
 | `ir`                      | Core intermediate representation: functions, blocks, instructions, operands, and types, plus storage that owns them.                                  | Flat, arena-backed storage.                                                     |
 | `analyzer`                | Name resolution and type checking on the AST, plus synthetic IR emission for compile-time values that is interpreted and rolled back. Ownership is `borrow`'s, over lowered IR. | No heap allocation on hot paths; comp evaluation is a compile-time query, not part of the steady-state loop. |
@@ -554,15 +553,6 @@ That order comes from measurements; one stage is blocked by a data structure
 rather than scratch. A target without threads runs each of those units inline,
 which is why none of them needs a second path.
 
-Execution profiling crosses this boundary in one direction. The CLI turns
-`--profiler` into an explicit build request: frame pointers and, where the
-backend supports it, runtime allocation counters are backend options and part
-of the object cache key. The backend's runtime writes raw capture bytes; the
-host turns them into reports through `profile`, which never reaches back into
-the compiler stages. A CPU capture comes from a host tool chosen by target,
-an allocation capture from the program's own allocator; the backend that
-cannot supply one refuses the request instead of writing an empty bundle.
-
 ## LLVM integration
 
 The compiler links against a private LLVM fork
@@ -656,10 +646,6 @@ filesystem or writing an output artifact.
   variables, so that artifact alone is not yet reproducible across
   machines; every output kind that does not link is. The resolved path
   is reported by `--json` as `link_sdk`.
-  A profile bundle's directory name carries a wall-clock stamp; it names
-  the output location only and never enters a build decision or an
-  artifact. A CPU capture finds its host tool on PATH; this selects an
-  external program to start and does not change what the compiler emits.
   Diagnostic messages render in English by default; other languages are
   selected only through an explicit `--lang` flag (never ambient
   locale), and each message is identified by its own catalog key rather

@@ -12,7 +12,6 @@
 #include "i18n/language.h"
 #include "i18n/messages.h"
 #include "path/path.h"
-#include "pipeline/profiler.h"
 
 namespace cli {
 
@@ -37,22 +36,6 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config) {
   if (config.subcommand == Subcommand::Test &&
       path::has_source_extension(config.input)) {
     return base::make_err(ConfigError::TestSingleFile);
-  }
-  u8 profiler_mask = 0;
-  for (const pipeline::ProfilerKind kind : config.profilers) {
-    const u8 bit = pipeline::profiler_bit(kind);
-    if ((profiler_mask & bit) != 0) {
-      return base::make_err(ConfigError::DuplicateProfiler);
-    }
-    profiler_mask |= bit;
-  }
-  const bool memory =
-      pipeline::profiler_enabled(profiler_mask, pipeline::ProfilerKind::Memory);
-  if (memory && config.memory_sample_rate == 0) {
-    return base::make_err(ConfigError::MemorySampleRateInvalid);
-  }
-  if (!config.profile_out.empty() && config.profilers.empty()) {
-    return base::make_err(ConfigError::ProfileOutWithoutProfiler);
   }
   if (config.subcommand == Subcommand::Fmt && config.fmt_stdin &&
       !config.fmt_files.empty()) {
@@ -117,12 +100,6 @@ std::string describe_config_error(ConfigError error, i18n::Language language) {
       return i18n::format<Key::CliReleaseWithProfile>(language);
     case ConfigError::FmtStdinWithFiles:
       return i18n::format<Key::CliFmtStdinTakesNoFiles>(language);
-    case ConfigError::ProfileOutWithoutProfiler:
-      return i18n::format<Key::CliProfileOutWithoutProfiler>(language);
-    case ConfigError::DuplicateProfiler:
-      return i18n::format<Key::CliDuplicateProfiler>(language);
-    case ConfigError::MemorySampleRateInvalid:
-      return i18n::format<Key::CliMemorySampleRateInvalid>(language);
   }
   return i18n::format<Key::CliInvalidConfiguration>(language);
 }

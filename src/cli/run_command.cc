@@ -19,21 +19,18 @@
 #include "cli/trace.h"
 #include "diag/bag.h"
 #include "diag/render.h"
-#include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/io/io_util.h"
 #include "fpag/term/color_style.h"
 #include "fpag/term/console.h"
 #include "i18n/messages.h"
-#include "path/path.h"
 #include "pipeline/artifact.h"
 #include "pipeline/build_plan.h"
 #include "pipeline/diag_code.h"
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
-#include "pipeline/profiler.h"
 #include "pipeline/run.h"
 #include "pkg/manifest.h"
 #include "pkg/profile.h"
@@ -156,54 +153,21 @@ i32 run_run(const CliConfig& config,
     if (profiles.is_err()) {
       return failed;
     }
-    const u8 profiler_mask = pipeline::profiler_mask(config.profilers);
     const pkg::Profiles tables = std::move(profiles).unwrap();
     base::Result<pipeline::BuildProfile, diag::Reported> profile =
         pipeline::resolve_profile(
-            pipeline::ProfileRequest{
-                .name = config.profile,
-                .on_panic = config.on_panic,
-                .optimize = config.optimize,
-                .overflow_checks = config.overflow_checks,
-                .frame_pointers = profiler_mask != 0,
-                .memory_profiler = pipeline::profiler_enabled(
-                    profiler_mask, pipeline::ProfilerKind::Memory),
-                .memory_sample_rate = config.memory_sample_rate,
-                .memory_profile_captures_stdout =
-                    config.subcommand == Subcommand::Test && config.json},
+            pipeline::ProfileRequest{.name = config.profile,
+                                     .on_panic = config.on_panic,
+                                     .optimize = config.optimize,
+                                     .overflow_checks = config.overflow_checks},
             tables, ctx.bag);
     if (profile.is_err()) {
       return failed;
     }
     const pipeline::BuildProfile selected = std::move(profile).unwrap();
     resolve_backend_options(config, ctx, selected);
-    std::optional<path::Path> profile_out;
-    std::string profile_stamp;
-    if (profiler_mask != 0) {
-      if (!config.profile_out.empty()) {
-        base::Result<path::Path, path::PathError> parsed =
-            path::Path::from_native(config.profile_out);
-        if (parsed.is_err()) {
-          const u32 index =
-              ctx.bag.emit<i18n::Key::PipelineProfileDirectoryFailed>(
-                  pipeline::DiagCode::ProfileDirectoryFailed, diag::Span{},
-                  config.profile_out);
-          (void)index;
-          return failed;
-        }
-        profile_out = std::move(parsed).unwrap();
-      } else {
-        // The pipeline knows the artifact's name and its build output
-        // directory; the command only chooses the stamp.
-        profile_stamp = pipeline::profile_timestamp();
-      }
-    }
     const Announcement announcement{announce_options, err, ctx, prefixes[i]};
-    const pipeline::BuildPlan plan{.profile = selected,
-                                   .link = link,
-                                   .profilers = profiler_mask,
-                                   .profile_out = profile_out,
-                                   .profile_stamp = profile_stamp};
+    const pipeline::BuildPlan plan{.profile = selected, .link = link};
     base::Result<pipeline::RunOutcome, diag::Reported> result =
         pipeline::run_package(
             ctx, found.root, found.manifest, found.manifest_name, plan, args,
