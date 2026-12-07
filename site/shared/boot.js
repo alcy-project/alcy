@@ -7,18 +7,19 @@
 // and resolution must stay in step with these.
 
 (() => {
-  let stored = "auto";
+  let stored = null;
   try {
     stored =
       localStorage.getItem("alcy-site-theme") ??
-      localStorage.getItem("alcy-playground-theme") ??
-      "auto";
+      localStorage.getItem("alcy-playground-theme");
   } catch {
     // Storage can be denied; the system preference is the fallback.
   }
+  // An old "auto" value meant the system preference, which is also the
+  // default for a reader who has never chosen a theme.
   const dark =
     stored === "dark" ||
-    (stored === "auto" &&
+    (stored !== "light" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
 })();

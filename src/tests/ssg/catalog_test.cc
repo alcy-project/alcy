@@ -63,7 +63,9 @@ TEST_CASE(
   const std::string html =
       settings_html("ja", "ja/guide/x.html", "guide/x.html");
   CHECK(html.find("id=\"theme\"") != std::string::npos);
-  CHECK(html.find("data-theme-mode=\"auto\"") != std::string::npos);
+  // The runtime sets the mode at load time from the system preference
+  // when no choice is stored; the stamped button starts uncommitted.
+  CHECK(html.find("theme-toggle\">") != std::string::npos);
   CHECK(html.find("class=\"language-menu\"") != std::string::npos);
   CHECK(html.find("href=\"../../guide/x.html\" hreflang=\"en\" lang=\"en\"") !=
         std::string::npos);

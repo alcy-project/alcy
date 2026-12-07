@@ -21,8 +21,7 @@ import type { Language, MessageKey, MessageParams } from "./i18n.en.js";
 
 const THEME_KEY = "alcy-site-theme";
 const LEGACY_THEME_KEY = "alcy-playground-theme";
-const THEME_MODES = ["auto", "light", "dark"] as const;
-type ThemeMode = (typeof THEME_MODES)[number];
+type ThemeMode = "light" | "dark";
 
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -33,16 +32,16 @@ export function t(key: MessageKey, params?: MessageParams): string {
 }
 
 function isThemeMode(value: string | null): value is ThemeMode {
-  return value !== null && (THEME_MODES as readonly string[]).includes(value);
+  return value === "light" || value === "dark";
 }
 
-function storedTheme(): ThemeMode {
+function storedTheme(): ThemeMode | null {
   try {
     const value =
       localStorage.getItem(THEME_KEY) ?? localStorage.getItem(LEGACY_THEME_KEY);
-    return isThemeMode(value) ? value : "auto";
+    return isThemeMode(value) ? value : null;
   } catch {
-    return "auto";
+    return null;
   }
 }
 
@@ -54,16 +53,13 @@ function persistTheme(mode: ThemeMode): void {
   }
 }
 
-function applyTheme(mode: ThemeMode): void {
-  const dark = mode === "dark" || (mode === "auto" && darkQuery.matches);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
+function currentTheme(): ThemeMode {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
-const THEME_LABEL: Record<ThemeMode, MessageKey> = {
-  auto: "theme.auto",
-  light: "theme.light",
-  dark: "theme.dark",
-};
+function applyTheme(mode: ThemeMode): void {
+  document.documentElement.dataset.theme = mode;
+}
 
 // The settings menu and its language dropdown are details elements;
 // the browser closes each only from its own summary. A press outside
@@ -103,33 +99,35 @@ export function initSettingsMenu(): void {
 }
 
 export function initThemeToggle(button: HTMLButtonElement): void {
-  let mode = storedTheme();
+  const stored = storedTheme();
+  if (stored !== null) {
+    applyTheme(stored);
+  }
 
   const render = (): void => {
-    const label = t(THEME_LABEL[mode]);
-    button.dataset.themeMode = mode;
-    button.setAttribute("aria-label", t("button.themeNext"));
-    // The clipped name repeats the mode, so the button still says which
-    // mode it holds without the stylesheet; the accessible name describes
-    // the action instead.
+    // The button names where a press leads, not the current theme.
+    const next = currentTheme() === "dark" ? "light" : "dark";
+    button.dataset.themeMode = next;
+    button.setAttribute(
+      "aria-label",
+      t(next === "light" ? "button.themeToLight" : "button.themeToDark"),
+    );
     const name = button.querySelector(".theme-name");
     if (name !== null) {
-      name.textContent = label;
+      name.textContent = t(next === "light" ? "theme.light" : "theme.dark");
     }
   };
 
-  applyTheme(mode);
   render();
   button.addEventListener("click", () => {
-    const next = THEME_MODES[(THEME_MODES.indexOf(mode) + 1) % THEME_MODES.length];
-    mode = next ?? mode;
-    persistTheme(mode);
-    applyTheme(mode);
+    applyTheme(currentTheme() === "dark" ? "light" : "dark");
+    persistTheme(currentTheme());
     render();
   });
   darkQuery.addEventListener("change", () => {
-    if (mode === "auto") {
-      applyTheme(mode);
+    if (storedTheme() === null) {
+      applyTheme(darkQuery.matches ? "dark" : "light");
+      render();
     }
   });
 }

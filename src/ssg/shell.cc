@@ -38,8 +38,7 @@ std::string render_settings(const SettingsOptions& options) {
   const std::string theme = translate(catalog, options.language, "label.theme");
   const std::string language_label =
       translate(catalog, options.language, "label.language");
-  const std::string auto_mode =
-      translate(catalog, options.language, "theme.auto");
+
   std::string current_name;
   for (const LanguageOption& item : options.languages) {
     if (item.current) {
@@ -85,12 +84,11 @@ std::string render_settings(const SettingsOptions& options) {
   out += "          <div class=\"settings-row\">\n";
   out += "            <span class=\"settings-label\">" + theme + "</span>\n";
   out +=
-      "            <button id=\"theme\" type=\"button\" class=\"theme-toggle\" "
-      "data-theme-mode=\"auto\" aria-label=\"" +
-      escape_attribute_text(auto_mode) + "\">\n";
+      "            <button id=\"theme\" type=\"button\" "
+      "class=\"theme-toggle\">\n";
   out +=
       "              <span class=\"theme-icon\" aria-hidden=\"true\"></span>\n";
-  out += "              <span class=\"theme-name\">" + auto_mode + "</span>\n";
+  out += "              <span class=\"theme-name\"></span>\n";
   out += "            </button>\n";
   out += "          </div>\n";
   out += "          <div class=\"settings-row\">\n";
