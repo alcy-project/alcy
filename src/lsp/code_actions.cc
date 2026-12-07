@@ -38,8 +38,6 @@ std::string_view code_action_kind_name(diag::FixKind kind) {
 
 namespace {
 
-constexpr std::string_view STD_MARKER = "(alcy/std/";
-
 bool intersects(usize start, usize end, diag::Span span) {
   return span.offset < end && start < span.offset + span.length;
 }
@@ -77,23 +75,18 @@ std::optional<ManifestSnapshot> manifest_source(const Document& document,
   return ManifestSnapshot{manifest_uri, std::move(text)};
 }
 
-std::optional<ManifestFix> std_dependency_fix(
-    const diag::Diagnostic& diagnostic,
-    const std::string& text) {
-  const usize marker_at = diagnostic.message.find(STD_MARKER);
-  if (marker_at == std::string_view::npos) {
-    return std::nullopt;
-  }
-  const usize end = diagnostic.message.find(')', marker_at + STD_MARKER.size());
-  if (end == std::string_view::npos) {
-    return std::nullopt;
-  }
-  const std::string_view member = diagnostic.message.substr(
-      marker_at + STD_MARKER.size(), end - marker_at - STD_MARKER.size());
+// The manifest line that lists a standard-library member: the quoted
+// dependency spelling a `[dependencies]` table expects.
+std::string dependency_spelling(std::string_view member) {
+  return "\"alcy/std/" + std::string(member) + "\" = {}";
+}
+
+std::optional<ManifestFix> std_dependency_fix(std::string_view member,
+                                              const std::string& text) {
   if (member.empty()) {
     return std::nullopt;
   }
-  const std::string spelling = "\"alcy/std/" + std::string(member) + "\" = {}";
+  const std::string spelling = dependency_spelling(member);
   if (text.find(spelling) != std::string::npos) {
     return std::nullopt;
   }
@@ -181,7 +174,8 @@ text::JsonValue code_actions(const Document& document,
     const diag::Diagnostic* diagnostic = bag.at(i);
     if (diagnostic == nullptr || !diagnostic->has_primary_span ||
         diagnostic->primary_span.file != analysis.root() ||
-        diagnostic->message.find(STD_MARKER) == std::string_view::npos) {
+        diagnostic->hint == nullptr ||
+        diagnostic->hint->kind != diag::Hint::Kind::StdDependency) {
       continue;
     }
     if (!manifest_checked) {
@@ -192,7 +186,7 @@ text::JsonValue code_actions(const Document& document,
       continue;
     }
     const std::optional<ManifestFix> fix =
-        std_dependency_fix(*diagnostic, manifest->text);
+        std_dependency_fix(diagnostic->hint->text, manifest->text);
     if (!fix.has_value()) {
       continue;
     }

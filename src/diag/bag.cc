@@ -91,6 +91,7 @@ u32 DiagBag::push(Severity severity,
   slot.labels = nullptr;
   slot.label_count = 0;
   slot.fix = nullptr;
+  slot.hint = nullptr;
   if (severity == Severity::Error) {
     ++error_count_;
   } else if (severity == Severity::Warning) {
@@ -160,6 +161,20 @@ base::Result<void, BagError> DiagBag::label_composed(u32 index,
     return base::make_ok();
   }
   return label(index, {Label{span, owned}});
+}
+
+base::Result<void, BagError> DiagBag::attach_hint(u32 index, Hint hint) {
+  if (index >= size_) {
+    return base::make_err(BagError::InvalidIndex);
+  }
+  Hint* const mem =
+      static_cast<Hint*>(arena_->alloc(sizeof(Hint), alignof(Hint)));
+  if (mem == nullptr) {
+    return base::make_ok();
+  }
+  *mem = Hint{hint.kind, intern(hint.text)};
+  entries_[index].hint = mem;
+  return base::make_ok();
 }
 
 base::Result<void, BagError> DiagBag::attach_fix(u32 index, Fix replacement) {
@@ -327,6 +342,9 @@ void DiagBag::merge(const DiagBag& other) {
     if (from.fix != nullptr) {
       (void)attach_fix(
           at, Fix{from.fix->span, from.fix->replacement, from.fix->kind});
+    }
+    if (from.hint != nullptr) {
+      (void)attach_hint(at, *from.hint);
     }
     if (from.label_count == 0) {
       continue;

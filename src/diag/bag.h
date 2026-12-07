@@ -175,6 +175,10 @@ class DiagBag {
   // index does not name an emitted entry; a repair the arena cannot hold
   // is dropped, like a label.
   base::Result<void, BagError> attach_fix(u32 index, Fix replacement);
+  // Attaches a structured hint to the diagnostic at `index`. A hint is
+  // an offer, like a fix: an arena that cannot hold it drops it rather
+  // than failing the run.
+  base::Result<void, BagError> attach_hint(u32 index, Hint hint);
 
   // Checked lookup: returns nullptr when `index` does not name an emitted
   // diagnostic.

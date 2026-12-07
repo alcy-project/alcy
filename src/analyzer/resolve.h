@@ -10,6 +10,7 @@
 
 #include "ast/ast.h"
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
 #include "diag/span.h"
 #include "fpag/base/limits.h"
 #include "fpag/base/numeric.h"
@@ -345,7 +346,7 @@ inline void emit_unresolved(diag::DiagBag& bag,
   if (!package.empty()) {
     const u32 index = bag.emit<i18n::Key::AnalyzerUnresolvedInStandardLibrary>(
         id, span, kind, name, name, package);
-    (void)index;
+    (void)bag.attach_hint(index, {diag::Hint::Kind::StdDependency, package});
     return;
   }
   const u32 index =

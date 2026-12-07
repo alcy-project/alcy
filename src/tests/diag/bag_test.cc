@@ -119,6 +119,25 @@ TEST_CASE("DiagBag keeps a repair's kind") {
   CHECK(stored->fix->kind == FixKind::Refactor);
 }
 
+TEST_CASE("DiagBag keeps a structured hint") {
+  BagFixture f;
+  const u32 index =
+      f.bag.emit_untranslated(Severity::Error, Stage::Analyzer, 1, "hint me");
+  CHECK(f.bag.attach_hint(index, Hint{Hint::Kind::StdDependency, "text"})
+            .is_ok());
+  const Diagnostic* stored = f.bag.at(index);
+  CHECK(stored != nullptr);
+  if (stored == nullptr) {
+    return;
+  }
+  CHECK(stored->hint != nullptr);
+  if (stored->hint == nullptr) {
+    return;
+  }
+  CHECK(stored->hint->kind == Hint::Kind::StdDependency);
+  CHECK(stored->hint->text == "text");
+}
+
 TEST_CASE("A message longer than the cap is clipped") {
   mem::Arena arena;
   arena.reserve(mem::page_size());
@@ -135,6 +154,33 @@ TEST_CASE("A message longer than the cap is clipped") {
   }
   CHECK(stored->message.size() < huge.size());
   CHECK(stored->message.ends_with("..."));
+}
+
+TEST_CASE("DiagBag merge keeps a hint on its own entry") {
+  BagFixture into;
+  into.bag.emit_untranslated(Severity::Warning, Stage::Lint, 1, "existing");
+
+  mem::Arena source_arena;
+  source_arena.reserve(mem::page_size());
+  DiagBag from{source_arena, i18n::Language::EnUs};
+  const u32 index =
+      from.emit_untranslated(Severity::Warning, Stage::Lint, 2, "hint me");
+  CHECK(
+      from.attach_hint(index, Hint{Hint::Kind::StdDependency, "sort"}).is_ok());
+
+  into.bag.merge(from);
+  CHECK(into.bag.size() == 2);
+  const Diagnostic* const existing = into.bag.at(0);
+  const Diagnostic* const merged = into.bag.at(1);
+  if (existing == nullptr || merged == nullptr) {
+    return;
+  }
+  CHECK(existing->hint == nullptr);
+  CHECK(merged->hint != nullptr);
+  if (merged->hint != nullptr) {
+    CHECK(merged->hint->kind == diag::Hint::Kind::StdDependency);
+    CHECK(merged->hint->text == "sort");
+  }
 }
 
 TEST_CASE("DiagBag merge keeps a repair on its own entry") {

@@ -27,6 +27,7 @@
 #include "comp/comp_value.h"
 #include "debug/dcheck.h"
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
 #include "diag/span.h"
 #include "fpag/base/idx.h"
 #include "fpag/base/numeric.h"
@@ -1387,7 +1388,8 @@ ir::TypeIdx Checker::resolve_type(u32 module,
           const u32 index = bag.emit<i18n::Key::AnalyzerTypeInStandardLibrary>(
               DiagCode::UnknownType, node.span, target_name, target_name,
               package);
-          (void)index;
+          (void)bag.attach_hint(index,
+                                {diag::Hint::Kind::StdDependency, package});
           return error_type();
         }
         const u32 index = bag.emit<i18n::Key::AnalyzerUnknownType>(
@@ -4789,7 +4791,7 @@ bool Checker::resolve_value_path_impl(u32 module,
       const u32 index =
           bag.emit<i18n::Key::AnalyzerUnresolvedValueInStandardLibrary>(
               DiagCode::UnknownValue, node.span, head, member, known, package);
-      (void)index;
+      (void)bag.attach_hint(index, {diag::Hint::Kind::StdDependency, package});
       return false;
     }
     const u32 index = bag.emit<i18n::Key::AnalyzerUnresolvedValue>(

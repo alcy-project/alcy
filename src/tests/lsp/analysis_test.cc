@@ -322,6 +322,7 @@ TEST_CASE("An unresolved standard library name offers a manifest fix") {
   const text::JsonValue actions =
       code_actions(document, cache, Position{0, 0}, Position{4, 1});
   bool manifest_fix = false;
+  bool structured_data = false;
   for (const text::JsonValue& action : actions.as_array()) {
     const text::JsonValue* edit = action.find("edit");
     if (edit == nullptr) {
@@ -333,7 +334,19 @@ TEST_CASE("An unresolved standard library name offers a manifest fix") {
       manifest_fix = true;
     }
   }
+  // The diagnostic carries the structured payload a code action reads,
+  // so the message text is free to change.
+  const DocumentAnalysis& analysis = cache.analysis_for(document);
+  const diag::DiagBag& bag = analysis.owner().context.bag;
+  for (u32 i = 0; i < bag.size(); ++i) {
+    const diag::Diagnostic* diagnostic = bag.at(i);
+    if (diagnostic != nullptr && diagnostic->hint != nullptr &&
+        diagnostic->hint->kind == diag::Hint::Kind::StdDependency) {
+      structured_data = diagnostic->hint->text == "text";
+    }
+  }
   CHECK(manifest_fix);
+  CHECK(structured_data);
 }
 
 TEST_CASE("Workspace symbols search files the client has not opened") {

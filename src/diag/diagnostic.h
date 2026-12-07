@@ -39,6 +39,19 @@ struct Fix {
   FixKind kind = FixKind::QuickFix;
 };
 
+// A structured payload a reader acts on without parsing the message.
+// The compiler renders nothing for it; the LSP copies it into
+// `Diagnostic.data`, where a quick fix reads the name it carries.
+struct Hint {
+  enum class Kind : u8 {
+    // The finding is about a standard-library member `text` names, so a
+    // manifest without the dependency can add it.
+    StdDependency,
+  };
+  Kind kind = Kind::StdDependency;
+  std::string_view text;
+};
+
 // A single diagnostic: severity, numeric code, message, one
 // primary span, and any number of secondary labels. All strings are views;
 // message bytes live in arena storage owned by DiagBag (or are static), and
@@ -69,6 +82,9 @@ struct Diagnostic {
   // A machine-applicable repair, or null when the finding offers none.
   // Arena-owned, like a label's message.
   const Fix* fix = nullptr;
+  // A structured hint, or null when the message alone says it all.
+  // Arena-owned, like a fix's replacement.
+  const Hint* hint = nullptr;
 };
 
 // A message with no span and no code: a complaint about a command line, a

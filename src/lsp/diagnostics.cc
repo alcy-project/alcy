@@ -93,6 +93,13 @@ text::JsonValue diagnostics_for(const Document& document,
     }
     entry.set("message",
               text::JsonValue::make_string(std::string(diagnostic->message)));
+    if (diagnostic->hint != nullptr) {
+      text::JsonValue data = text::JsonValue::make_object();
+      data.set("kind", text::JsonValue::make_string("std-dependency"));
+      data.set("member", text::JsonValue::make_string(
+                             std::string(diagnostic->hint->text)));
+      entry.set("data", std::move(data));
+    }
     if (diagnostic->labels != nullptr && diagnostic->label_count != 0) {
       text::JsonValue related = text::JsonValue::make_array();
       for (u32 j = 0; j < diagnostic->label_count; ++j) {
