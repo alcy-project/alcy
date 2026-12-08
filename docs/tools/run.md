@@ -78,12 +78,11 @@ panic at main.al:7:5: boom
 
 ## Running a wasm module
 
-`alcy run --target=wasm32-unknown-emscripten` runs the module through
-`node` or `bun`, whichever is on `PATH`. A temporary WASI host shim is
-written for the run, so no Node project is needed; the module's
-arguments follow `--` as usual. The module's exit status becomes the
-run's exit status. With neither interpreter on `PATH`, the run is
-refused before building.
+A wasm artifact has no exec image, so `alcy run --target=wasm32-wasip1`
+starts it through `wasmtime`, which must be on `PATH`. The module's
+arguments follow `--` as usual, and its exit status becomes the run's
+exit status. With wasmtime not on `PATH`, the run is refused before
+building.
 
 ## Exit codes
 

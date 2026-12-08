@@ -3,28 +3,16 @@
 
 #pragma once
 
-#include <string>
 #include <string_view>
-
-#include "diag/bag.h"
-#include "fpag/base/result.h"
 
 namespace pipeline {
 
-// A wasm module cannot be exec'd; it runs through a JavaScript engine.
-// The embedded shim is the WASI host the module meets.
-struct WasmLaunch {
-  std::string interpreter;
-  std::string shim_path;
-};
-
+// A wasm artifact has no exec image: wasmtime is the host that runs it,
+// whether the artifact is a preview1 module or a component. The binary
+// is looked up on PATH, so a missing one is refused before a build pays
+// for anything.
+//
 // Whether `executable` resolves on PATH.
 bool on_path(std::string_view executable);
-
-// Finds node or bun on PATH and writes the embedded WASI shim into `dir`.
-// Reports PipelineWasmInterpreterUnavailable when no interpreter answers.
-base::Result<WasmLaunch, diag::Reported> prepare_wasm_launch(
-    std::string_view dir,
-    diag::DiagBag& bag);
 
 }  // namespace pipeline

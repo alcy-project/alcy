@@ -104,28 +104,9 @@ action("embed_std") {
   ]
 }
 
-action("embed_wasm_shim") {
-  script = "//tools/embed_wasm_shim.py"
-  inputs = [
-    "//tools/embed_wasm_shim.py",
-    "//tools/wasm_run.mjs",
-  ]
-  outputs = [ "$target_gen_dir/embedded_wasm_shim.cc" ]
-  depfile = "$target_gen_dir/embedded_wasm_shim.d"
-  args = [
-    "--input",
-    rebase_path("//tools/wasm_run.mjs", root_build_dir),
-    "--output",
-    rebase_path("$target_gen_dir/embedded_wasm_shim.cc", root_build_dir),
-    "--depfile",
-    rebase_path("$target_gen_dir/embedded_wasm_shim.d", root_build_dir),
-  ]
-}
-
 source_set("pipeline") {
   sources = [
     "$target_gen_dir/embedded_std.cc",
-    "$target_gen_dir/embedded_wasm_shim.cc",
     "$target_gen_dir/pipeline/templates_data.cc",
     "artifact.cc",
     "artifact.h",
@@ -188,7 +169,6 @@ source_set("pipeline") {
   deps = [
     ":embed_std",
     ":embed_templates",
-    ":embed_wasm_shim",
     "//src:base_modules",
     "//src/analyzer",
     "//src/ast",

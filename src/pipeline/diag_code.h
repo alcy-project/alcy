@@ -114,10 +114,8 @@ enum class DiagCode : u8 {
   // hold two of that name and resolution would point at the generated
   // module rather than the reader's.
   TestDriverReserved = 32,
-  // Neither Node nor Bun is on PATH to start a wasm module.
+  // wasmtime is not on PATH to start a wasm module.
   WasmInterpreterUnavailable = 35,
-  // The embedded WASI shim could not be written to its directory.
-  WasmShimWriteFailed = 37,
   // The package is being built for a target its manifest does not
   // declare in `targets`.
   UndeclaredTarget = 38,

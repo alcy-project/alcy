@@ -452,8 +452,7 @@
   F(PipelineCannotEmitModule, Error, Pipeline, "Cannot emit module '{}'") \
   F(PipelineCannotEmitObject, Error, Pipeline, "Cannot emit object '{}'") \
   F(PipelineCannotExecute, Error, Pipeline, "Cannot execute '{}'") \
-  F(PipelineWasmInterpreterUnavailable, Error, Pipeline, "Neither node nor bun is on PATH, so a wasm program cannot be run") \
-  F(PipelineWasmShimWriteFailed, Error, Pipeline, "The WASI run shim could not be written to '{}'") \
+  F(PipelineWasmInterpreterUnavailable, Error, Pipeline, "wasmtime is not on PATH, so a wasm program cannot be run") \
   F(PipelineUndeclaredTarget, Error, Pipeline, "Package does not declare support for target '{}'; add it to `targets` in alcy.toml, or pass --allow-unsupported-targets") \
   F(PipelineUndeclaredTargetWarn, Warning, Pipeline, "Package does not declare support for target '{}'; add it to `targets` in alcy.toml") \
   F(PipelineDependencyTargetNotDeclared, Error, Pipeline, "Dependency '{}' does not declare support for target '{}'; declare it in the dependency's `targets`, or pass --allow-unsupported-targets to check anyway") \

@@ -46,21 +46,11 @@ base::Result<RunOutcome, diag::Reported> execute(
     u64 build_ns) {
   std::vector<std::string> argv;
   argv.reserve(args.size() + 3);
-  // A wasm target's WASI shim lives until the spawned process has exited.
-  std::optional<io::TempDir> wasm_temp;
   if (ctx.target.is_wasm()) {
-    // wasm has no exec image; the WASI host the JavaScript engines
-    // provide is what can run it. The directory lives until execute
-    // returns, past the wait on the child.
-    wasm_temp.emplace(io::TempDir::create_unique("alcy_wasm_"));
-    base::Result<WasmLaunch, diag::Reported> launch =
-        prepare_wasm_launch(wasm_temp->path(), ctx.bag);
-    if (launch.is_err()) {
-      return base::make_err(std::move(launch).unwrap_err());
-    }
-    WasmLaunch wasm = std::move(launch).unwrap();
-    argv.emplace_back(std::move(wasm.interpreter));
-    argv.emplace_back(std::move(wasm.shim_path));
+    // A wasm artifact has no exec image; wasmtime is the host that runs
+    // it, whether the artifact is a preview1 module or a component.
+    argv.emplace_back("wasmtime");
+    argv.emplace_back("run");
   }
   argv.emplace_back(exe_path);
   for (std::string_view arg : args) {
@@ -104,7 +94,7 @@ base::Result<RunOutcome, diag::Reported> run_package(
     const BuildProgressObserver* progress,
     AnnounceBuilt announce_built) {
   const auto started = std::chrono::steady_clock::now();
-  if (ctx.target.is_wasm() && !on_path("node") && !on_path("bun")) {
+  if (ctx.target.is_wasm() && !on_path("wasmtime")) {
     // Nothing downstream of the build can start the module, so say so
     // before paying for one.
     const u32 index =

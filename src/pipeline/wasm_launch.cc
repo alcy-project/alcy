@@ -5,18 +5,12 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 
 #include "config/build_config.h"
-#include "diag/bag.h"
-#include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/io/io_util.h"
-#include "i18n/messages.h"
-#include "pipeline/diag_code.h"
 
 #if BUILD_FLAG(IS_OS_WIN)
 #include <direct.h>
@@ -26,13 +20,7 @@
 
 namespace pipeline {
 
-// The generated translation unit owns the shim's bytes.
-extern const u8 K_ALCY_WASM_SHIM[];
-extern const u64 K_ALCY_WASM_SHIM_LEN;
-
 namespace {
-
-constexpr std::string_view WASM_SHIM_NAME = "wasm_run.mjs";
 
 bool is_executable(const std::string& file) {
 #if BUILD_FLAG(IS_OS_WIN)
@@ -79,33 +67,6 @@ bool on_path(std::string_view executable) {
     remaining.remove_prefix(end + 1);
   }
   return false;
-}
-
-base::Result<WasmLaunch, diag::Reported> prepare_wasm_launch(
-    std::string_view dir,
-    diag::DiagBag& bag) {
-  std::string interpreter;
-  for (const std::string_view candidate : {"node", "bun"}) {
-    if (on_path(candidate)) {
-      interpreter = candidate;
-      break;
-    }
-  }
-  if (interpreter.empty()) {
-    bag.emit<i18n::Key::PipelineWasmInterpreterUnavailable>(
-        DiagCode::WasmInterpreterUnavailable, diag::Span{});
-    return base::make_err(diag::Reported{});
-  }
-  const std::string shim = std::string(dir) + "/" + std::string(WASM_SHIM_NAME);
-  const std::span<const u8> bytes(K_ALCY_WASM_SHIM,
-                                  static_cast<usize>(K_ALCY_WASM_SHIM_LEN));
-  if (!io::write_file(bytes, shim)) {
-    bag.emit<i18n::Key::PipelineWasmShimWriteFailed>(
-        DiagCode::WasmShimWriteFailed, diag::Span{}, shim);
-    return base::make_err(diag::Reported{});
-  }
-  return base::make_ok(
-      WasmLaunch{.interpreter = std::move(interpreter), .shim_path = shim});
 }
 
 }  // namespace pipeline
