@@ -77,6 +77,17 @@ pub spec Eq: PartialEq {
 // `isize` and `usize` name the pointer-width fixed-width integer, so
 // the implementation of that width covers them; declaring both
 // spellings would be a second implementation of one type.
+// The unit value equals only itself; the impl exists so containers can
+// name a zero-sized element type and still ask for `PartialEq`.
+impl PartialEq for () {
+  fn eq(self: &Self, other: &Self) -> bool {
+    ret true
+  }
+}
+
+impl Eq for () {
+}
+
 impl PartialEq for i8 {
   fn eq(self: &Self, other: &Self) -> bool {
     ret *self == *other
@@ -703,6 +714,11 @@ impl PartialOrd for f64 {
     assert(true == true, "two trues are equal")
     assert(false == false, "two falses are equal")
     assert(true != false, "true and false are unequal")
+  }
+
+  #[test] fn unit_value_equals_itself() {
+    assert(() == (), "the unit value is equal to itself")
+    assert(!(() != ()), "the unit value has no difference")
   }
 
   fn assert(ok: bool, what: str) {

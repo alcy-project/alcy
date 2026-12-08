@@ -3,23 +3,24 @@
 
 // `alcy/std/collections`: a set of `T: Hash + Eq` keys.
 
-// A set of keys backed by `HashMap<T, u8>`. Keys move in and are owned
-// by the table, so the set ends them when they are removed or when the
-// set itself ends. `insert` reports whether the key was new. See
-// `hash_map.al` for the table.
+// A set of keys backed by `HashMap<T, ()>`: the table is the same one
+// the map uses, with a unit in every value slot. Keys move in and are
+// owned by the table, so the set ends them when they are removed or
+// when the set itself ends. `insert` reports whether the key was new.
+// See `hash_map.al` for the table.
 pub struct HashSet<T> {
   map: HashMap < T,
-  u8 >,
+  () >,
 }
 
 impl<T: Hash + Eq> HashSet<T> {
   pub fn new() -> HashSet<T> {
-    ret HashSet { map: HashMap::< T, u8 > ::new() }
+    ret HashSet { map: HashMap::< T, () > ::new() }
   }
 
   // Reserves room for `n` keys without changing the length.
   pub fn with_capacity(n: usize) -> HashSet<T> {
-    ret HashSet { map: HashMap::< T, u8 > ::with_capacity(n) }
+    ret HashSet { map: HashMap::< T, () > ::with_capacity(n) }
   }
 
   pub fn len(self: &Self) -> usize {
@@ -36,7 +37,7 @@ impl<T: Hash + Eq> HashSet<T> {
 
   // Adds `key`; true when it was not already a member.
   pub fn insert(mut self: &mut Self, key: T) -> bool {
-    ret self.map.insert(key, 0 as u8).is_none()
+    ret self.map.insert(key, ()).is_none()
   }
 
   // Moves every key of `other` in, ending `other`.
@@ -134,7 +135,7 @@ impl<T: Hash + Eq> HashSet<T> {
   }
 
   // Keys end when the set does; `iter` hands them out while it lives.
-  pub fn iter(self: &Self) -> HashMapKeys<T, u8> {
+  pub fn iter(self: &Self) -> HashMapKeys<T, ()> {
     ret self.map.keys()
   }
 }

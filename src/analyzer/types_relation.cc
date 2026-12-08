@@ -69,6 +69,11 @@ bool Checker::is_float_tag(ir::TypeTag tag) const {
 
 bool Checker::is_builtin_comparable(ir::TypeIdx type) const {
   const ir::TypeTag tag = tag_of(type);
+  if (tag == ir::TypeTag::Void) {
+    // The unit value is comparable with itself and always equal: no
+    // bytes differ, and the builtin comparison needs no lowering.
+    return true;
+  }
   if (tag == ir::TypeTag::Char || tag == ir::TypeTag::Rune) {
     return true;
   }

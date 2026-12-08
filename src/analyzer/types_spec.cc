@@ -1645,6 +1645,20 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
     primitive = builder.primitive(ir::TypeTag::Str);
     primitive_target = true;
     target_display = pretty_tag(ir::TypeTag::Str);
+  } else if (target_node.kind == ast::TypeKind::Unit) {
+    // The unit value is a compiler-known type with no bytes; the
+    // staged suite implements a spec for it the way it does for a
+    // scalar, so a container can name a zero-sized element type and
+    // still ask for the spec.
+    if (!in_staged_suite(module)) {
+      const u32 index = bag.emit<i18n::Key::AnalyzerSpecRequiresNominalTarget>(
+          DiagCode::UnknownType, target_node.span);
+      (void)index;
+      return;
+    }
+    primitive = builder.primitive(ir::TypeTag::Void);
+    primitive_target = true;
+    target_display = pretty_tag(ir::TypeTag::Void);
   } else if (target_node.kind == ast::TypeKind::Path) {
     const ast::TypePath& target_path = target_node.payload.get<ast::TypePath>();
     const std::span<const ast::Ident> segments =

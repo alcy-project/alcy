@@ -43,9 +43,9 @@
   the package that declares `Spec`, and an inherent block only in the
   type's package. There are no covered types, so `impl MySpec for
   Vec<MyType>` is accepted only where `MySpec` is declared. A builtin
-  type (`str`, a slice, an array, a scalar) belongs to the staged
-  suite, and only its packages implement for one — in a spec impl or
-  an inherent block alike. See `grammar.md`.
+  type (`str`, the unit value, a slice, an array, a scalar) belongs to
+  the staged suite, and only its packages implement for one — in a
+  spec impl or an inherent block alike. See `grammar.md`.
 - An inherent block may declare associated constants as
   `pub const NAME: T := expr`. They are compile-time values owned by the
   target type and named `Type::NAME`; the initializer follows the same

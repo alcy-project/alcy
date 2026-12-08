@@ -259,6 +259,22 @@ specification, not the history.
   contract. Shape access for a variadic parameter moved to the fmt
   pilot below, where expanded bodies are actually evaluated.
 
+- [x] The hash tables became Swiss tables.
+
+  `HashMap` and `HashSet` moved from linear probing with tombstone
+  accounting to flat open addressing in groups of eight slots: one
+  control byte per slot carries the digest's low seven bits, a lookup
+  probes groups along a triangular sequence and stops at the first
+  group with an empty slot, and the table rehashes at seven-eighths
+  occupancy. Removed slots cost the budget nothing - writing over one
+  is free, and only running out of empty slots triggers a rehash,
+  which clears them. `capacity()` now reports the entries the room
+  holds rather than the slot count, `Index` and `IndexMut` resolve
+  through the table's own digest lookup, and `u64` keys mix through
+  `mix64` like every other integer width. Zero-sized values move
+  soundly through the storage primitives, which lets `HashSet<T>` be
+  `HashMap<T, ()>`.
+
 - [ ] The `fmt` pilot.
 
   Compiler-expanded functions now read a variadic shape with
