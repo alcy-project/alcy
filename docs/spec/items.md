@@ -155,32 +155,32 @@ frames. Direct backends do no optimization and ignore the setting.
   gate is evaluated when the file is read, and it is the only mechanism that
   selects items.
 
-- `EXPR` is a boolean expression over the build descriptor —
-  `target.os`, `target.arch`, `target.width`, `target.freestanding`, and
+- `EXPR` is a boolean expression over the build descriptor — `target.os`,
+  `target.arch`, `target.env`, `target.width`, `target.freestanding`, and
   `testing` — with `==`, `!=`, `&&`, `||`, `!`, and parentheses. The
-  descriptor's values are the ones the invocation knows, and it knows all
-  of them:
+  descriptor's values are the ones the invocation knows, and it knows all of
+  them:
 
   | key | values |
   | --- | --- |
   | `target.os` | `linux`, `darwin`, `windows`, `wasi`, `unknown` |
-  | `target.arch` | `x86_64`, `aarch64`, `riscv64`, `wasm32`, `unknown` |
+  | `target.arch` | `x86`, `x86_64`, `arm`, `aarch64`, `riscv64`, `wasm32`, `unknown` |
+  | `target.env` | `gnu`, `musl`, `msvc`, `gnullvm`, `android`, `gnueabihf`, `musleabihf`, `p1`, `p2`, `sim`, `none`, `unknown` |
   | `target.width` | `32`, `64`; the target's address width |
   | `target.freestanding` | boolean |
   | `testing` | boolean; true only for `alcy test` |
 
-  The `wasi` value is reserved for a `wasm32-wasi` target and is not
-  produced by any target the toolchain ships today; the current wasm
-  target answers `unknown`, matching what its triple spells. A unit
-  test can still select `wasi` for the evaluator with an explicit
-  descriptor, so the arm is exercised wherever the suite runs.
+  `target.env` is the ABI environment the triple names: `gnu` and `musl` on
+  Linux, `msvc` and `gnullvm` on Windows, `android` on Android, `p1` and `p2`
+  for the two WASI previews, `gnueabihf` and `musleabihf` for the hard-float ARM
+  ABIs, `sim` for an Apple simulator, `none` where the triple names no
+  environment, and `unknown` otherwise. `target.width` names the target's
+  address width directly; it is not shorthand for `size_of::<usize>()`.
 
-  `unknown` is the value for a target the toolchain does not know, so
-  an unrecognized target answers the comparisons with `unknown` and
-  loses no arm silently. A value outside the known set of the key is a
-  diagnostic that lists the set; a value of the wrong kind for the key is
-  a diagnostic of its own. `target.width` names the target's address
-  width directly; it is not shorthand for `size_of::<usize>()`.
+  `unknown` is the value for a target the toolchain does not know, so an
+  unrecognized target answers the comparisons with `unknown` and loses no arm
+  silently. A value outside the known set of the key is a diagnostic that lists
+  the set; a value of the wrong kind for the key is a diagnostic of its own.
 
 - A `when` gate closed on a name is a promise that the name exists on
   the other platform arms too: one arm per OS, all spelling the same

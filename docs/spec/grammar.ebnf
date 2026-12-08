@@ -56,7 +56,7 @@ when_unary  = "!" , when_unary | when_primary ;
 when_primary = "(" , when_or , ")" | string | integer | "true" | "false" | target_key | "testing" ;
               (* `testing` is a bare boolean from the invocation mode:
                  true only for `alcy test`, not a property of the target. *)
-target_key  = "target" , "." , ( "os" | "arch" | "width" | "freestanding" ) ;
+target_key  = "target" , "." , ( "os" | "arch" | "env" | "width" | "freestanding" ) ;
 vis         = "pub" ;
 fn_item     = [ "unsafe" ] , [ "comp" ] , "fn" , IDENT , [ type_params ] , "(" , [ params ] , ")"
             , [ "->" , type ] , block ;

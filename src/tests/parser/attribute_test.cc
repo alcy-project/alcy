@@ -115,6 +115,35 @@ TEST_CASE("The arch axis selects on the target's architecture") {
   CHECK(s.items.size() == 1);
 }
 
+TEST_CASE("The env axis selects on the target's ABI environment") {
+  constexpr parser::BuildFacts LINUX_GNU{
+      .os = "linux", .arch = "x86_64", .env = "gnu", .freestanding = false};
+  constexpr parser::BuildFacts LINUX_MUSL{
+      .os = "linux", .arch = "x86_64", .env = "musl", .freestanding = false};
+  Fixture f;
+  ParseResult r =
+      parse_with("#[when(target.env == \"gnu\")]\nfn x() -> i32 { ret 1 }\n",
+                 LINUX_GNU, f);
+  CHECK(r.items.size() == 1);
+  Fixture g;
+  ParseResult s =
+      parse_with("#[when(target.env == \"gnu\")]\nfn x() -> i32 { ret 1 }\n",
+                 LINUX_MUSL, g);
+  CHECK(s.items.size() == 0);
+}
+
+TEST_CASE("An unknown environment value is refused with the known set") {
+  Fixture f;
+  ParseResult r = parse_with(
+      "#[when(target.env == \"illumos\")]\nfn x() -> i32 { ret 1 }\n",
+      LINUX_X86_64, f);
+  (void)r;
+  CHECK(has_message(f.bag,
+                    "Unknown value `illumos` for `target.env`; the known "
+                    "values are gnu, musl, msvc, gnullvm, android, gnueabihf, "
+                    "musleabihf, p1, p2, sim, none, unknown"));
+}
+
 TEST_CASE("The width axis selects on the target's address width") {
   Fixture wide;
   ParseResult r =
@@ -249,7 +278,7 @@ TEST_CASE("An unknown target key is refused with the known keys") {
   (void)r;
   CHECK(has_message(f.bag,
                     "Unknown `target` argument `moon`; the known arguments are "
-                    "`os`, `arch`, `width`, and `freestanding`"));
+                    "`os`, `arch`, `env`, `width`, and `freestanding`"));
 }
 
 TEST_CASE("A non-boolean condition is refused") {

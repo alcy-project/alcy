@@ -18,6 +18,8 @@ namespace parser {
 struct BuildFacts {
   std::string_view os = "unknown";
   std::string_view arch = "unknown";
+  // The ABI environment the triple names: `gnu`, `musl`, `msvc`, ...
+  std::string_view env = "unknown";
   // The target's address width in bits, supplied by the run rather than
   // inferred from the architecture.
   u32 width_bits = 64;

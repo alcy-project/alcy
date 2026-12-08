@@ -15,6 +15,7 @@
 #include "lexer/token.h"
 #include "parser/diag_code.h"
 #include "source/source.h"
+#include "target/target.h"
 #include "text/unescape.h"
 
 namespace parser {
@@ -28,8 +29,21 @@ constexpr std::string_view FREESTANDING_KEY = "target.freestanding";
 constexpr std::string_view KNOWN_OS_VALUES =
     "linux, darwin, windows, wasi, unknown";
 constexpr std::string_view KNOWN_ARCH_VALUES =
-    "x86_64, aarch64, riscv64, wasm32, unknown";
+    "x86, x86_64, arm, aarch64, riscv64, wasm32, unknown";
+constexpr std::string_view KNOWN_ENV_VALUES =
+    "gnu, musl, msvc, gnullvm, android, gnueabihf, musleabihf, p1, p2, sim, "
+    "none, unknown";
 constexpr std::string_view KNOWN_WIDTH_VALUES = "32, 64";
+
+constexpr std::string_view known_values(std::string_view key) {
+  if (key == "os") {
+    return KNOWN_OS_VALUES;
+  }
+  if (key == "arch") {
+    return KNOWN_ARCH_VALUES;
+  }
+  return KNOWN_ENV_VALUES;
+}
 
 BuildFacts facts_for(std::string_view triple,
                      u32 width_bits,
@@ -39,26 +53,10 @@ BuildFacts facts_for(std::string_view triple,
   facts.width_bits = width_bits;
   facts.freestanding = freestanding;
   facts.testing = testing;
-  if (triple.find("windows") != std::string_view::npos ||
-      triple.find("mingw") != std::string_view::npos ||
-      triple.find("msvc") != std::string_view::npos) {
-    facts.os = "windows";
-  } else if (triple.find("darwin") != std::string_view::npos) {
-    facts.os = "darwin";
-  } else if (triple.find("linux") != std::string_view::npos) {
-    facts.os = "linux";
-  } else if (triple.find("wasi") != std::string_view::npos) {
-    facts.os = "wasi";
-  }
-  if (triple.find("x86_64") != std::string_view::npos) {
-    facts.arch = "x86_64";
-  } else if (triple.find("aarch64") != std::string_view::npos ||
-             triple.find("arm64") != std::string_view::npos) {
-    facts.arch = "aarch64";
-  } else if (triple.find("riscv64") != std::string_view::npos) {
-    facts.arch = "riscv64";
-  } else if (triple.find("wasm32") != std::string_view::npos) {
-    facts.arch = "wasm32";
+  if (const target::Descriptor* d = target::find(triple)) {
+    facts.os = d->os;
+    facts.arch = d->arch;
+    facts.env = d->env;
   }
   return facts;
 }
@@ -309,10 +307,12 @@ struct Evaluator {
                  left_key.empty()) {
         emit_target_is_boolean(
             bag, left->span, right_key == TESTING ? TESTING : FREESTANDING_KEY);
-      } else if ((left_key == "os" || left_key == "arch") &&
+      } else if ((left_key == "os" || left_key == "arch" ||
+                  left_key == "env") &&
                  right_key.empty()) {
         emit_target_is_string(bag, right->span, left_key);
-      } else if ((right_key == "os" || right_key == "arch") &&
+      } else if ((right_key == "os" || right_key == "arch" ||
+                  right_key == "env") &&
                  left_key.empty()) {
         emit_target_is_string(bag, left->span, right_key);
       } else if (left_key == "width" && right_key.empty()) {
@@ -347,14 +347,14 @@ struct Evaluator {
       broken = true;
       return;
     }
-    if (target_side.target_key != "os" && target_side.target_key != "arch") {
+    if (target_side.target_key != "os" && target_side.target_key != "arch" &&
+        target_side.target_key != "env") {
       return;
     }
     if (literal_side.kind != Value::Kind::String) {
       return;
     }
-    const std::string_view known =
-        target_side.target_key == "os" ? KNOWN_OS_VALUES : KNOWN_ARCH_VALUES;
+    const std::string_view known = known_values(target_side.target_key);
     if (list_contains(known, literal_side.string)) {
       return;
     }
@@ -448,6 +448,9 @@ struct Evaluator {
         }
         if (name == "arch") {
           return Value::make_string(std::string(facts.arch), "arch", key.span);
+        }
+        if (name == "env") {
+          return Value::make_string(std::string(facts.env), "env", key.span);
         }
         if (name == "width") {
           return Value::make_integer(facts.width_bits, "width", key.span);

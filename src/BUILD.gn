@@ -92,6 +92,7 @@ group("modules") {
     "playground",
     "source",
     "symbol",
+    "target",
     "testgen",
     "text",
   ]

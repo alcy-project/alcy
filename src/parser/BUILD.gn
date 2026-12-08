@@ -20,6 +20,7 @@ source_set("parser") {
     "//src/i18n",
     "//src/lexer",
     "//src/source",
+    "//src/target",
     "//src/text",
   ]
   configs += [ "//src:alcy_config" ]
