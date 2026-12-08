@@ -83,25 +83,36 @@ class Emitter {
  private:
   using EmitResult = base::Result<void, codegen::EmitError>;
 
-  // The function index space: the two WASI imports, then the runtime this
-  // emitter defines, then the program's functions, then `_start`.
-  static constexpr u32 FD_WRITE = 0;
-  static constexpr u32 FD_READ = 1;
-  static constexpr u32 PROC_EXIT = 2;
-  static constexpr u32 WRITE_ALL = 3;
-  static constexpr u32 PRINT = 4;
-  static constexpr u32 PRINTLN = 5;
-  static constexpr u32 PANIC = 6;
-  static constexpr u32 SYS_WRITE = 7;
-  static constexpr u32 ALLOC = 8;
-  static constexpr u32 DEALLOC = 9;
-  static constexpr u32 CHECK_OVERFLOW = 10;
-  static constexpr u32 CHECK_SHIFT = 11;
-  static constexpr u32 SYS_READ = 12;
-  static constexpr u32 ERROR_KIND = 13;
-  // The runtime occupies [0, RUNTIME_FUNCTIONS); the program's functions
-  // and `_start` follow it.
-  static constexpr u32 RUNTIME_FUNCTIONS = 14;
+  // The function index space: the WASI imports, then the runtime this
+  // emitter defines, then the program's functions, then `_start`. The
+  // import half belongs to the ABI: preview1 names three descriptor
+  // calls, and wasip2 names the component-model surface plus the two
+  // shim dispatchers the component re-points after instantiation.
+  u32 FD_WRITE = 0;  // preview1
+  u32 FD_READ = 0;
+  u32 PROC_EXIT = 0;
+  u32 DROP_ERROR = 0;  // wasip2
+  u32 GET_STDOUT = 0;
+  u32 GET_STDERR = 0;
+  u32 GET_STDIN = 0;
+  u32 EXIT = 0;
+  u32 SHIM_WRITE = 0;
+  u32 SHIM_READ = 0;
+  u32 WRITE_ALL = 0;
+  u32 PRINT = 0;
+  u32 PRINTLN = 0;
+  u32 PANIC = 0;
+  u32 SYS_WRITE = 0;
+  u32 ALLOC = 0;
+  u32 DEALLOC = 0;
+  u32 CHECK_OVERFLOW = 0;
+  u32 CHECK_SHIFT = 0;
+  u32 SYS_READ = 0;
+  u32 ERROR_KIND = 0;
+  u32 CABI_REALLOC = 0;
+  // The runtime occupies [imports, RUNTIME_FUNCTIONS); the program's
+  // functions and `_start` follow it.
+  u32 RUNTIME_FUNCTIONS = 0;
 
   // The globals the module defines: the shadow stack pointer and the
   // bump allocator's cursor.
@@ -110,6 +121,10 @@ class Emitter {
   // The shadow stack's bound, declared with the layout after the bodies
   // that read it, which is why a body names the index instead.
   static constexpr u32 GLOBAL_STACK_LIMIT = 2;
+  // The stream handles wasip2 caches in its entry (wasip2 only).
+  static constexpr u32 GLOBAL_STDOUT_HANDLE = 3;
+  static constexpr u32 GLOBAL_STDERR_HANDLE = 4;
+  static constexpr u32 GLOBAL_STDIN_HANDLE = 5;
   static constexpr u32 NO_LOCAL = 0xFFFFFFFF;
 
   // Bytes reserved between the data and the heap for the shadow stack. A
@@ -267,6 +282,10 @@ class Emitter {
   diag::DiagBag* bag_;
   codegen::Target target_;
   bool emit_entry_;
+  // Whether the artifact is a wasip2 component: the runtime's imports,
+  // bodies, and entry spell the component-model surface, and the module
+  // the emitter writes is the component's inner half.
+  bool p2_ = false;
 
   ModuleBuilder builder_;
   std::vector<bool> reachable_;

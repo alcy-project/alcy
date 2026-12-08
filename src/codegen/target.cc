@@ -10,6 +10,7 @@
 
 #include "config/build_config.h"
 #include "ir/type.h"
+#include "target/target.h"
 
 namespace codegen {
 
@@ -70,24 +71,25 @@ Target host_target() {
 }
 
 std::vector<std::string> target_names() {
-  return {"host", "wasm32-unknown-emscripten", "x86_64-pc-windows-msvc",
-          "riscv64-unknown-linux-gnu"};
+  std::vector<std::string> names{"host"};
+  for (const target::Descriptor& known : target::KNOWN_TARGETS) {
+    names.emplace_back(known.triple);
+  }
+  return names;
 }
 
 std::optional<Target> target_from_name(std::string_view name) {
   if (name == "host") {
     return host_target();
   }
-  if (name == "wasm32-unknown-emscripten") {
-    return Target{std::string(name), ir::PointerWidth::W32};
+  const target::Descriptor* known = target::find(name);
+  if (known == nullptr) {
+    return std::nullopt;
   }
-  if (name == "x86_64-pc-windows-msvc") {
-    return Target{std::string(name), ir::PointerWidth::W64};
-  }
-  if (name == "riscv64-unknown-linux-gnu") {
-    return Target{std::string(name), ir::PointerWidth::W64};
-  }
-  return std::nullopt;
+  Target target{std::string(name), known->width_bits == 32
+                                       ? ir::PointerWidth::W32
+                                       : ir::PointerWidth::W64};
+  return target;
 }
 
 }  // namespace codegen

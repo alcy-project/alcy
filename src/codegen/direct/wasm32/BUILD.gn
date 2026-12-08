@@ -8,6 +8,8 @@ source_set("wasm32") {
   sources = [
     "backend.cc",
     "backend.h",
+    "component.cc",
+    "component.h",
     "emit.cc",
     "emit.h",
     "emit_compute.cc",

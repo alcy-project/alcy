@@ -23,6 +23,7 @@ source_set("codegen") {
     "//src/ir",
     "//src/overlay",
     "//src/symbol",
+    "//src/target",
   ]
   configs += [ "//src:alcy_config" ]
 }

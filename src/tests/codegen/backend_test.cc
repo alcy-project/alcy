@@ -73,10 +73,15 @@ TEST_CASE("Target names resolve") {
     CHECK(!riscv->is_wasm());
   }
 
-  CHECK(!target_from_name("x86_64-unknown-linux-gnu").has_value());
+  // Every triple the toolchain knows resolves, and every name the
+  // resolver answers is one the toolchain knows.
+  CHECK(target_from_name("x86_64-unknown-linux-gnu").has_value());
+  CHECK(target_from_name("wasm32-wasip1").has_value());
+  CHECK(target_from_name("wasm32-wasip2").has_value());
   for (const std::string& name : target_names()) {
     CHECK(target_from_name(name).has_value());
   }
+  CHECK(!target_from_name("wasm64-unknown-wat").has_value());
 }
 
 TEST_CASE("The default backend follows the target") {

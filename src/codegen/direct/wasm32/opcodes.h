@@ -32,6 +32,8 @@ constexpr u8 OP_GLOBAL_GET = 0x23;
 constexpr u8 OP_GLOBAL_SET = 0x24;
 constexpr u8 OP_I32_LOAD = 0x28;
 constexpr u8 OP_I32_STORE = 0x36;
+constexpr u8 OP_I32_LOAD8_U = 0x2D;
+constexpr u8 OP_I32_STORE8 = 0x3A;
 constexpr u8 OP_MEMORY_SIZE = 0x3F;
 constexpr u8 OP_MEMORY_GROW = 0x40;
 constexpr u8 OP_I32_CONST = 0x41;
@@ -82,7 +84,7 @@ inline constexpr u8 TRUNC_SAT[8][2] = {
     {0xFC, 0x07},  // i64.trunc_sat_f64_u
 };
 
-// The one load and store the emitter writes by hand, in the runtime and
+// The loads and stores the emitter writes by hand, in the runtime and
 // in the instruction emitters' word loops alike.
 inline void i32_load(BinaryWriter& out, u32 align_log2, u32 offset) {
   out.byte(op::OP_I32_LOAD);
@@ -92,6 +94,18 @@ inline void i32_load(BinaryWriter& out, u32 align_log2, u32 offset) {
 
 inline void i32_store(BinaryWriter& out, u32 align_log2, u32 offset) {
   out.byte(op::OP_I32_STORE);
+  out.u32_leb(align_log2);
+  out.u32_leb(offset);
+}
+
+inline void i32_load8_u(BinaryWriter& out, u32 align_log2, u32 offset) {
+  out.byte(op::OP_I32_LOAD8_U);
+  out.u32_leb(align_log2);
+  out.u32_leb(offset);
+}
+
+inline void i32_store8(BinaryWriter& out, u32 align_log2, u32 offset) {
+  out.byte(op::OP_I32_STORE8);
   out.u32_leb(align_log2);
   out.u32_leb(offset);
 }

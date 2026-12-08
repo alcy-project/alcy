@@ -12,6 +12,7 @@
 
 #include "codegen/backend.h"
 #include "codegen/diag_code.h"
+#include "codegen/direct/wasm32/component.h"
 #include "codegen/direct/wasm32/module.h"
 #include "codegen/direct/wasm32/opcodes.h"
 #include "codegen/direct/wasm32/writer.h"
@@ -126,7 +127,47 @@ Emitter::Emitter(codegen::EmitRequest request)
       overlay_(request.overlay),
       bag_(request.bag),
       target_(request.target),
-      emit_entry_(request.emit_entry) {}
+      emit_entry_(request.emit_entry) {
+  p2_ = target_.triple.find("wasip2") != std::string_view::npos;
+  if (p2_) {
+    DROP_ERROR = 0;
+    GET_STDOUT = 1;
+    GET_STDERR = 2;
+    GET_STDIN = 3;
+    EXIT = 4;
+    SHIM_WRITE = 5;
+    SHIM_READ = 6;
+    WRITE_ALL = 7;
+    PRINT = 8;
+    PRINTLN = 9;
+    PANIC = 10;
+    SYS_WRITE = 11;
+    ALLOC = 12;
+    DEALLOC = 13;
+    CHECK_OVERFLOW = 14;
+    CHECK_SHIFT = 15;
+    SYS_READ = 16;
+    ERROR_KIND = 17;
+    CABI_REALLOC = 18;
+    RUNTIME_FUNCTIONS = 19;
+  } else {
+    FD_WRITE = 0;
+    FD_READ = 1;
+    PROC_EXIT = 2;
+    WRITE_ALL = 3;
+    PRINT = 4;
+    PRINTLN = 5;
+    PANIC = 6;
+    SYS_WRITE = 7;
+    ALLOC = 8;
+    DEALLOC = 9;
+    CHECK_OVERFLOW = 10;
+    CHECK_SHIFT = 11;
+    SYS_READ = 12;
+    ERROR_KIND = 13;
+    RUNTIME_FUNCTIONS = 14;
+  }
+}
 
 base::Result<std::vector<u8>, codegen::EmitError> emit_module(
     codegen::EmitRequest request) {
@@ -198,22 +239,80 @@ base::Result<std::vector<u8>, codegen::EmitError> Emitter::run() {
   add_memory_and_globals();
   emit_runtime_bodies();
   builder_.export_memory("memory");
+  if (p2_) {
+    // The canonical ABI's allocator: the host reaches it when a lowered
+    // import returns a list, so the component names it beside the
+    // memory.
+    builder_.export_function("cabi_realloc", CABI_REALLOC);
+  }
   if (start_index_ != NO_LOCAL) {
     builder_.export_function("_start", start_index_);
   }
-  return base::make_ok(builder_.finish());
+  std::vector<u8> module = builder_.finish();
+  if (p2_) {
+    // A wasip2 artifact is the component the host starts: the module is
+    // its inner half, and the wrapper carries the wasi imports the
+    // runtime meets and the `run` export the host calls.
+    return base::make_ok(wrap_component(std::move(module)));
+  }
+  return base::make_ok(std::move(module));
 }
 
 // The type section and the function index space's runtime half. The
 // emitter's index constants are this function's to keep.
 void Emitter::declare_runtime() {
-  const u32 fd_write = builder_.add_type(
-      FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
-               {ValType::I32}});
-  const u32 fd_read = builder_.add_type(
-      FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
-               {ValType::I32}});
-  const u32 proc_exit = builder_.add_type(FuncType{{ValType::I32}, {}});
+  u32 next = 0;
+  if (p2_) {
+    const u32 drop = builder_.add_type(FuncType{{ValType::I32}, {}});
+    const u32 get = builder_.add_type(FuncType{{}, {ValType::I32}});
+    const u32 exit_type = builder_.add_type(FuncType{{ValType::I32}, {}});
+    const u32 write_imp = builder_.add_type(
+        FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32}, {}});
+    const u32 read_imp = builder_.add_type(
+        FuncType{{ValType::I32, ValType::I64, ValType::I32}, {}});
+    DROP_ERROR = next++;
+    DCHECK_EQ(builder_.add_import("wasi:io/error@0.2.12",
+                                  "[resource-drop]error", drop),
+              DROP_ERROR);
+    GET_STDOUT = next++;
+    DCHECK_EQ(builder_.add_import("wasi:cli/stdout@0.2.12", "get-stdout", get),
+              GET_STDOUT);
+    GET_STDERR = next++;
+    DCHECK_EQ(builder_.add_import("wasi:cli/stderr@0.2.12", "get-stderr", get),
+              GET_STDERR);
+    GET_STDIN = next++;
+    DCHECK_EQ(builder_.add_import("wasi:cli/stdin@0.2.12", "get-stdin", get),
+              GET_STDIN);
+    EXIT = next++;
+    DCHECK_EQ(builder_.add_import("wasi:cli/exit@0.2.12", "exit-with-code",
+                                  exit_type),
+              EXIT);
+    SHIM_WRITE = next++;
+    DCHECK_EQ(builder_.add_import("wasi:cli/shim", "write", write_imp),
+              SHIM_WRITE);
+    SHIM_READ = next++;
+    DCHECK_EQ(builder_.add_import("wasi:cli/shim", "read", read_imp),
+              SHIM_READ);
+  } else {
+    const u32 fd_write = builder_.add_type(
+        FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
+                 {ValType::I32}});
+    const u32 fd_read = builder_.add_type(
+        FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
+                 {ValType::I32}});
+    const u32 proc_exit = builder_.add_type(FuncType{{ValType::I32}, {}});
+    FD_WRITE = next++;
+    DCHECK_EQ(
+        builder_.add_import("wasi_snapshot_preview1", "fd_write", fd_write),
+        FD_WRITE);
+    FD_READ = next++;
+    DCHECK_EQ(builder_.add_import("wasi_snapshot_preview1", "fd_read", fd_read),
+              FD_READ);
+    PROC_EXIT = next++;
+    DCHECK_EQ(
+        builder_.add_import("wasi_snapshot_preview1", "proc_exit", proc_exit),
+        PROC_EXIT);
+  }
   const u32 text =
       builder_.add_type(FuncType{{ValType::I32, ValType::I32}, {}});
   const u32 panic = builder_.add_type(
@@ -231,16 +330,6 @@ void Emitter::declare_runtime() {
   const u32 error_kind =
       builder_.add_type(FuncType{{ValType::I32}, {ValType::I32}});
 
-  // The builder calls run in every build; the DCHECKs only pin the indexes.
-  const u32 fd_write_index =
-      builder_.add_import("wasi_snapshot_preview1", "fd_write", fd_write);
-  DCHECK_EQ(fd_write_index, FD_WRITE);
-  const u32 fd_read_index =
-      builder_.add_import("wasi_snapshot_preview1", "fd_read", fd_read);
-  DCHECK_EQ(fd_read_index, FD_READ);
-  const u32 proc_exit_index =
-      builder_.add_import("wasi_snapshot_preview1", "proc_exit", proc_exit);
-  DCHECK_EQ(proc_exit_index, PROC_EXIT);
   const u32 write_all_index = builder_.add_function(write_all);
   DCHECK_EQ(write_all_index, WRITE_ALL);
   const u32 print_index = builder_.add_function(text);
@@ -263,6 +352,13 @@ void Emitter::declare_runtime() {
   DCHECK_EQ(sys_read_index, SYS_READ);
   const u32 error_kind_index = builder_.add_function(error_kind);
   DCHECK_EQ(error_kind_index, ERROR_KIND);
+  if (p2_) {
+    const u32 cabi = builder_.add_type(
+        FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
+                 {ValType::I32}});
+    CABI_REALLOC = ERROR_KIND + 1;
+    DCHECK_EQ(builder_.add_function(cabi), CABI_REALLOC);
+  }
 }
 
 Emitter::EmitResult Emitter::choose_roots() {
@@ -1370,12 +1466,53 @@ void Emitter::add_memory_and_globals() {
   const u32 limit =
       builder_.add_global(ValType::I32, false, static_cast<i32>(heap_base_));
   DCHECK_EQ(limit, GLOBAL_STACK_LIMIT);
+  if (p2_) {
+    // The stream handles the entry gathers before the program runs.
+    builder_.add_global(ValType::I32, true, static_cast<i32>(-1));
+    builder_.add_global(ValType::I32, true, static_cast<i32>(-1));
+    builder_.add_global(ValType::I32, true, static_cast<i32>(-1));
+  }
 }
 
 // The runtime the program's `alcy_*` declarations resolve to, written
-// directly: a retry loop around `fd_write` and a bump allocator.
+// directly: a retry loop around `fd_write`, one call around the wasip2
+// stream, and a bump allocator.
 void Emitter::emit_runtime_bodies() {
-  {
+  if (p2_) {
+    // alcy_write_all(fd, ptr, len): one blocking write-and-flush through
+    // the stream handle the descriptor names. The call writes the whole
+    // buffer or reports a stream error, so there is no loop to run.
+    begin_body(3);
+    const u32 handle = allocate_local(ValType::I32);
+    // handle = fd == 2 ? stderr : stdout
+    global_get(GLOBAL_STDERR_HANDLE);
+    global_get(GLOBAL_STDOUT_HANDLE);
+    local_get(0);
+    i32_const(2);
+    op(OP_I32_EQ);
+    op(OP_SELECT);
+    local_set(handle);
+    local_get(handle);
+    local_get(1);
+    local_get(2);
+    i32_const(static_cast<i32>(scratch_));
+    call(SHIM_WRITE);
+    // A result discriminant of zero is ok; anything else carries a
+    // stream error the runtime cannot name, and the write gives up the
+    // way a failed descriptor call does.
+    i32_const(static_cast<i32>(scratch_));
+    i32_load(body_, 2, 0);
+    if_void();
+    i32_const(static_cast<i32>(scratch_ + 4));
+    i32_load(body_, 2, 0);
+    if_void();
+    i32_const(static_cast<i32>(scratch_ + 8));
+    i32_load(body_, 2, 0);
+    call(DROP_ERROR);
+    end_op();
+    end_op();
+    finish_body(WRITE_ALL);
+  } else {
     // alcy_write_all(fd, ptr, len)
     begin_body(3);
     const u32 written = allocate_local(ValType::I32);
@@ -1446,112 +1583,257 @@ void Emitter::emit_runtime_bodies() {
     finish_body(PRINTLN);
   }
   {
-    // alcy_sys_write(fd, ptr, len) -> i64: one fd_write, answering the
-    // bytes written or the negated errno.
+    // alcy_sys_write(fd, ptr, len) -> i64: one write, answering the
+    // bytes written or the negated error code.
     begin_body(3);
     const u32 errno_local = allocate_local(ValType::I32);
-    i32_const(static_cast<i32>(scratch_));
-    local_get(1);
-    i32_store(body_, 2, 0);
-    i32_const(static_cast<i32>(scratch_ + 4));
-    local_get(2);
-    i32_store(body_, 2, 0);
-    local_get(0);
-    i32_const(static_cast<i32>(scratch_));
-    i32_const(1);
-    i32_const(static_cast<i32>(scratch_ + 8));
-    call(FD_WRITE);
-    local_set(errno_local);
-    // errno == 0 ? nwritten : -errno, widened to the i64 result.
-    i32_const(static_cast<i32>(scratch_ + 8));
-    i32_load(body_, 2, 0);
-    i32_const(0);
-    local_get(errno_local);
-    op(OP_I32_SUB);
-    local_get(errno_local);
-    op(OP_I32_EQZ);
-    op(OP_SELECT);
-    op(OP_I64_EXTEND_I32_S);
-    finish_body(SYS_WRITE);
+    if (p2_) {
+      const u32 handle = allocate_local(ValType::I32);
+      global_get(GLOBAL_STDERR_HANDLE);
+      global_get(GLOBAL_STDOUT_HANDLE);
+      local_get(0);
+      i32_const(2);
+      op(OP_I32_EQ);
+      op(OP_SELECT);
+      local_set(handle);
+      local_get(handle);
+      local_get(1);
+      local_get(2);
+      i32_const(static_cast<i32>(scratch_));
+      call(SHIM_WRITE);
+      // ok: the whole buffer landed. A stream error maps to the
+      // runtime's own numbers: closed is 1, a failed operation is 2,
+      // and the error handle it carried is dropped.
+      i32_const(0);
+      local_set(errno_local);
+      i32_const(static_cast<i32>(scratch_));
+      i32_load(body_, 2, 0);
+      if_void();
+      i32_const(2);
+      i32_const(static_cast<i32>(scratch_ + 4));
+      i32_load(body_, 2, 0);
+      op(OP_I32_SUB);
+      local_set(errno_local);
+      i32_const(static_cast<i32>(scratch_ + 4));
+      i32_load(body_, 2, 0);
+      i32_const(0);
+      op(OP_I32_EQ);
+      if_void();
+      i32_const(static_cast<i32>(scratch_ + 8));
+      i32_load(body_, 2, 0);
+      call(DROP_ERROR);
+      end_op();
+      end_op();
+      // disc == 0 ? len : -errno_local
+      local_get(2);
+      i32_const(0);
+      local_get(errno_local);
+      op(OP_I32_SUB);
+      i32_const(static_cast<i32>(scratch_));
+      i32_load(body_, 2, 0);
+      i32_const(0);
+      op(OP_I32_EQ);
+      op(OP_SELECT);
+      op(OP_I64_EXTEND_I32_S);
+      finish_body(SYS_WRITE);
+    } else {
+      i32_const(static_cast<i32>(scratch_));
+      local_get(1);
+      i32_store(body_, 2, 0);
+      i32_const(static_cast<i32>(scratch_ + 4));
+      local_get(2);
+      i32_store(body_, 2, 0);
+      local_get(0);
+      i32_const(static_cast<i32>(scratch_));
+      i32_const(1);
+      i32_const(static_cast<i32>(scratch_ + 8));
+      call(FD_WRITE);
+      local_set(errno_local);
+      // errno == 0 ? nwritten : -errno, widened to the i64 result.
+      i32_const(static_cast<i32>(scratch_ + 8));
+      i32_load(body_, 2, 0);
+      i32_const(0);
+      local_get(errno_local);
+      op(OP_I32_SUB);
+      local_get(errno_local);
+      op(OP_I32_EQZ);
+      op(OP_SELECT);
+      op(OP_I64_EXTEND_I32_S);
+      finish_body(SYS_WRITE);
+    }
   }
   {
-    // alcy_sys_read(fd, ptr, len) -> i64: one fd_read, answering the
-    // bytes read or the negated errno; zero is the end of input.
+    // alcy_sys_read(fd, ptr, len) -> i64: one read, answering the bytes
+    // read or the negated error code; zero is the end of input.
     begin_body(3);
-    const u32 errno_local = allocate_local(ValType::I32);
-    i32_const(static_cast<i32>(scratch_));
-    local_get(1);
-    i32_store(body_, 2, 0);
-    i32_const(static_cast<i32>(scratch_ + 4));
-    local_get(2);
-    i32_store(body_, 2, 0);
-    local_get(0);
-    i32_const(static_cast<i32>(scratch_));
-    i32_const(1);
-    i32_const(static_cast<i32>(scratch_ + 8));
-    call(FD_READ);
-    local_set(errno_local);
-    i32_const(static_cast<i32>(scratch_ + 8));
-    i32_load(body_, 2, 0);
-    i32_const(0);
-    local_get(errno_local);
-    op(OP_I32_SUB);
-    local_get(errno_local);
-    op(OP_I32_EQZ);
-    op(OP_SELECT);
-    op(OP_I64_EXTEND_I32_S);
-    finish_body(SYS_READ);
+    const u32 count = allocate_local(ValType::I32);
+    if (p2_) {
+      const u32 ptr = allocate_local(ValType::I32);
+      const u32 read = allocate_local(ValType::I32);
+      const u32 index = allocate_local(ValType::I32);
+      // A closed stream reads as the end of input, so the default answer
+      // is zero bytes and only a failed operation reports.
+      i32_const(0);
+      local_set(count);
+      global_get(GLOBAL_STDIN_HANDLE);
+      local_get(2);
+      op(OP_I64_EXTEND_I32_S);
+      i32_const(static_cast<i32>(scratch_));
+      call(SHIM_READ);
+      i32_const(static_cast<i32>(scratch_));
+      i32_load(body_, 2, 0);
+      i32_const(0);
+      op(OP_I32_EQ);
+      if_void();
+      // ok: the host answers a list it allocated through the module's
+      // realloc; move the bytes the caller asked for and leave the list
+      // block to the bump heap.
+      i32_const(static_cast<i32>(scratch_ + 4));
+      i32_load(body_, 2, 0);
+      local_set(ptr);
+      local_get(2);
+      i32_const(static_cast<i32>(scratch_ + 8));
+      i32_load(body_, 2, 0);
+      local_get(2);
+      i32_const(static_cast<i32>(scratch_ + 8));
+      i32_load(body_, 2, 0);
+      op(OP_I32_GT_U);
+      op(OP_SELECT);
+      local_set(read);
+      block_void();
+      loop_void();
+      local_get(index);
+      local_get(read);
+      op(OP_I32_GE_U);
+      op(OP_BR_IF);  // $done
+      body_.u32_leb(1);
+      local_get(1);
+      local_get(index);
+      op(OP_I32_ADD);
+      local_get(ptr);
+      local_get(index);
+      op(OP_I32_ADD);
+      i32_load8_u(body_, 0, 0);
+      i32_store8(body_, 0, 0);
+      local_get(index);
+      i32_const(1);
+      op(OP_I32_ADD);
+      local_set(index);
+      br(0);
+      end_op();
+      end_op();
+      local_get(read);
+      local_set(count);
+      end_op();
+      i32_const(static_cast<i32>(scratch_));
+      i32_load(body_, 2, 0);
+      if_void();
+      // A failed operation drops the error handle it carried and
+      // reports; a closed stream stays at the zero above.
+      i32_const(static_cast<i32>(scratch_ + 4));
+      i32_load(body_, 2, 0);
+      i32_const(0);
+      op(OP_I32_EQ);
+      if_void();
+      i32_const(static_cast<i32>(scratch_ + 8));
+      i32_load(body_, 2, 0);
+      call(DROP_ERROR);
+      i32_const(-2);
+      local_set(count);
+      end_op();
+      end_op();
+      local_get(count);
+      op(OP_I64_EXTEND_I32_S);
+      finish_body(SYS_READ);
+    } else {
+      const u32 errno_local = allocate_local(ValType::I32);
+      i32_const(static_cast<i32>(scratch_));
+      local_get(1);
+      i32_store(body_, 2, 0);
+      i32_const(static_cast<i32>(scratch_ + 4));
+      local_get(2);
+      i32_store(body_, 2, 0);
+      local_get(0);
+      i32_const(static_cast<i32>(scratch_));
+      i32_const(1);
+      i32_const(static_cast<i32>(scratch_ + 8));
+      call(FD_READ);
+      local_set(errno_local);
+      i32_const(static_cast<i32>(scratch_ + 8));
+      i32_load(body_, 2, 0);
+      i32_const(0);
+      local_get(errno_local);
+      op(OP_I32_SUB);
+      local_get(errno_local);
+      op(OP_I32_EQZ);
+      op(OP_SELECT);
+      op(OP_I64_EXTEND_I32_S);
+      finish_body(SYS_READ);
+    }
   }
   {
-    // alcy_error_kind(code: i32) -> i32: the target's own errno
+    // alcy_error_kind(code: i32) -> i32: the target's own error number
     // mapped to the portable kind codes (0 = Other, 1 = Interrupted,
     // 2 = WouldBlock, 3 = NotFound, 4 = PermissionDenied,
-    // 5 = BrokenPipe, 6 = InvalidInput). WASI preview1 numbers.
+    // 5 = BrokenPipe, 6 = InvalidInput). Preview1 numbers on preview1;
+    // wasip2's runtime reports a closed stream as 1 and a failed
+    // operation as 2, since a component error names no number.
     begin_body(1);
-    local_get(0);
-    i32_const(27);
-    op(OP_I32_EQ);
-    if_void();
-    i32_const(1);
-    op(OP_RETURN);
-    end_op();
-    local_get(0);
-    i32_const(6);
-    op(OP_I32_EQ);
-    if_void();
-    i32_const(2);
-    op(OP_RETURN);
-    end_op();
-    local_get(0);
-    i32_const(44);
-    op(OP_I32_EQ);
-    if_void();
-    i32_const(3);
-    op(OP_RETURN);
-    end_op();
-    local_get(0);
-    i32_const(2);
-    op(OP_I32_EQ);
-    if_void();
-    i32_const(4);
-    op(OP_RETURN);
-    end_op();
-    local_get(0);
-    i32_const(64);
-    op(OP_I32_EQ);
-    if_void();
-    i32_const(5);
-    op(OP_RETURN);
-    end_op();
-    local_get(0);
-    i32_const(28);
-    op(OP_I32_EQ);
-    if_void();
-    i32_const(6);
-    op(OP_RETURN);
-    end_op();
-    i32_const(0);
-    finish_body(ERROR_KIND);
+    if (p2_) {
+      // code == 1 ? BrokenPipe : Other
+      i32_const(5);
+      i32_const(0);
+      local_get(0);
+      i32_const(1);
+      op(OP_I32_EQ);
+      op(OP_SELECT);
+      finish_body(ERROR_KIND);
+    } else {
+      local_get(0);
+      i32_const(27);
+      op(OP_I32_EQ);
+      if_void();
+      i32_const(1);
+      op(OP_RETURN);
+      end_op();
+      local_get(0);
+      i32_const(6);
+      op(OP_I32_EQ);
+      if_void();
+      i32_const(2);
+      op(OP_RETURN);
+      end_op();
+      local_get(0);
+      i32_const(44);
+      op(OP_I32_EQ);
+      if_void();
+      i32_const(3);
+      op(OP_RETURN);
+      end_op();
+      local_get(0);
+      i32_const(2);
+      op(OP_I32_EQ);
+      if_void();
+      i32_const(4);
+      op(OP_RETURN);
+      end_op();
+      local_get(0);
+      i32_const(64);
+      op(OP_I32_EQ);
+      if_void();
+      i32_const(5);
+      op(OP_RETURN);
+      end_op();
+      local_get(0);
+      i32_const(28);
+      op(OP_I32_EQ);
+      if_void();
+      i32_const(6);
+      op(OP_RETURN);
+      end_op();
+      i32_const(0);
+      finish_body(ERROR_KIND);
+    }
   }
   {
     // alcy_panic(msg, msg_len, where, where_len): `panic at <site>:
@@ -1586,7 +1868,7 @@ void Emitter::emit_runtime_bodies() {
     i32_const(1);
     call(WRITE_ALL);
     i32_const(1);
-    call(PROC_EXIT);
+    call(p2_ ? EXIT : PROC_EXIT);
     op(OP_UNREACHABLE);
     finish_body(PANIC);
   }
@@ -1690,6 +1972,69 @@ void Emitter::emit_runtime_bodies() {
     begin_body(3);
     finish_body(DEALLOC);
   }
+  if (p2_) {
+    // cabi_realloc(ptr, old_size, align, new_size) -> i32: the
+    // canonical ABI's allocator, over the same bump heap the runtime's
+    // `alloc` uses. A fresh pointer allocates; a grown one moves the
+    // old bytes the bump heap keeps; a zero size frees nothing and
+    // answers nothing to point at.
+    begin_body(4);
+    const u32 moved = allocate_local(ValType::I32);
+    const u32 index = allocate_local(ValType::I32);
+    i32_const(0);
+    local_set(moved);
+    local_get(3);
+    if_void();
+    local_get(0);
+    if_void();
+    // A fresh allocation: `alloc` rounds the cursor to the alignment
+    // and grows the memory when the heap needs the room.
+    local_get(3);
+    local_get(2);
+    call(ALLOC);
+    local_set(moved);
+    else_op();
+    // Grow path: allocate and move the bytes the old block held.
+    local_get(3);
+    local_get(2);
+    call(ALLOC);
+    local_set(moved);
+    local_get(2);
+    local_get(3);
+    op(OP_I32_GT_U);
+    if_void();
+    local_get(3);
+    local_set(2);
+    end_op();
+    i32_const(0);
+    local_set(index);
+    block_void();
+    loop_void();
+    local_get(index);
+    local_get(2);
+    op(OP_I32_GE_U);
+    op(OP_BR_IF);  // $done
+    body_.u32_leb(1);
+    local_get(moved);
+    local_get(index);
+    op(OP_I32_ADD);
+    local_get(0);
+    local_get(index);
+    op(OP_I32_ADD);
+    i32_load8_u(body_, 0, 0);
+    i32_store8(body_, 0, 0);
+    local_get(index);
+    i32_const(1);
+    op(OP_I32_ADD);
+    local_set(index);
+    br(0);
+    end_op();
+    end_op();
+    end_op();
+    end_op();
+    local_get(moved);
+    finish_body(CABI_REALLOC);
+  }
 }
 
 void Emitter::guard_null_len(u32 ptr_local) {
@@ -1741,9 +2086,23 @@ Emitter::EmitResult Emitter::emit_start() {
   }
   const ir::TypeIdx return_type = storage_.functions()[entry_].meta.return_type;
   const ir::TypeTag ret = storage_.types()[return_type].tag;
-  const u32 type = builder_.add_type(FuncType{{}, {}});
+  // wasip2's entry returns the `run` result the host reads: zero is ok,
+  // and a program that means to exit nonzero calls `exit-with-code`
+  // before it returns.
+  const u32 type = builder_.add_type(FuncType{
+      {}, p2_ ? std::vector<ValType>{ValType::I32} : std::vector<ValType>{}});
   start_index_ = builder_.add_function(type);
   begin_body(0);
+  if (p2_) {
+    // The stream handles every runtime write and read reads, gathered
+    // once before the program runs.
+    call(GET_STDOUT);
+    global_set(GLOBAL_STDOUT_HANDLE);
+    call(GET_STDERR);
+    global_set(GLOBAL_STDERR_HANDLE);
+    call(GET_STDIN);
+    global_set(GLOBAL_STDIN_HANDLE);
+  }
   if (ret == ir::TypeTag::Enum) {
     // A two-variant result: the first discriminant exits 0 and anything
     // else panics, matching the LLVM entry thunk.
@@ -1784,14 +2143,30 @@ Emitter::EmitResult Emitter::emit_start() {
     call(PANIC);
     op(OP_UNREACHABLE);
     end_op();
+    if (p2_) {
+      // The result the host reads: ok.
+      i32_const(0);
+    }
     finish_body(start_index_);
     return base::make_ok();
   }
   call(function_index_[entry_.idx]);
   if (ret == ir::TypeTag::I32) {
-    call(PROC_EXIT);
+    if (p2_) {
+      // The exit status rides `exit-with-code`, truncated to the byte
+      // the host reads; the entry itself never returns.
+      i32_const(0xFF);
+      op(OP_I32_AND);
+      call(EXIT);
+      op(OP_UNREACHABLE);
+    } else {
+      call(PROC_EXIT);
+    }
   } else if (ret == ir::TypeTag::Never) {
     op(OP_UNREACHABLE);
+  } else if (p2_) {
+    // A unit main's result is ok.
+    i32_const(0);
   }
   finish_body(start_index_);
   return base::make_ok();
