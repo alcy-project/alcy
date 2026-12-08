@@ -215,6 +215,9 @@ Tracked here so decisions stay compatible with one another. Items marked
   alloca takes is never returned either, so a function's frame grows with
   the statements it spells, and the reserve it feeds is the sum over the
   whole program rather than its deepest chain.
+- The wasip3 target: its world is built on the component model's async
+  ABI (streams and futures), so it lands with the language's async, not
+  before. The wasip2 target is the ceiling meanwhile.
 
 ## Platform surface shelved with the runtime
 

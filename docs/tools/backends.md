@@ -18,6 +18,13 @@ emitter per architecture and picks it from the target.
 | A wasm target | `direct` |
 | Any other native target, and optimized builds | `llvm` |
 
+The wasm targets answer per ABI: `wasm32-wasip1` produces a WASI
+preview1 core module, and `wasm32-wasip2` produces a component — the
+`wasi:cli@0.2.12` imports the runtime meets are lowered beside the
+module's own memory, and the component exports `wasi:cli/run`. A host
+that serves the 0.2 series (wasmtime, and anything serving the crates
+Rust pins) runs the artifact directly.
+
 `--backend` overrides this table; a request whose backend cannot write
 the target and output kind fails with a diagnostic that lists the
 backends this binary can use instead. When neither flag is named, the
@@ -33,7 +40,7 @@ direct wasm emitter writes the final module instead.
 
 | Output kind | `llvm` | `direct` |
 | --- | --- | --- |
-| `executable` | object, then the system linker | object, then the system linker on native Linux; final WASI module on a wasm target |
+| `executable` | object, then the system linker | object, then the system linker on native Linux; final WASI module or component on a wasm target |
 | `object` | relocatable object | relocatable ELF64 object on native Linux; - on wasm |
 | `asm` | textual assembly | textual assembly on native Linux; rejected on wasm, see below |
 | `llvm-ir`, `llvm-bc` | textual IR / bitcode | - |

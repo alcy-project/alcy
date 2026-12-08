@@ -232,8 +232,10 @@ frames. Direct backends do no optimization and ignore the setting.
     target's own, because the C library's errno numbering differs (Linux's
     EAGAIN is 11, BSD's is 35): the LLVM runtime compares against the target's
     constants, the x86_64 runtime uses the Linux kernel's, the freestanding one
-    uses the same, and wasm maps WASI's numbers. `sys::OsError` classifies
-    through it.
+    uses the same, wasm's preview1 maps WASI's numbers, and wasip2's runtime
+    maps its own: a closed stream is 1 (BrokenPipe) and a failed operation is
+    2 (Other), since a component error names no number. `sys::OsError`
+    classifies through it.
   - `str_len(s: str) -> usize`, `str_byte(s: str, i: usize) -> u8`,
     and `str_slice(s: str, start: usize, end: usize) -> str` are the
     string primitives. `str_byte` panics out of bounds; `str_slice`
