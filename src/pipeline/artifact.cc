@@ -356,6 +356,57 @@ struct PackageSources {
   usize file_count = 0;
 };
 
+// The package's declared targets are a contract on its dependency
+// graph: a dependency that does not declare the target being built for
+// says nothing about whether it works there, so building it is refused
+// unless the caller asked to be told rather than stopped. False when
+// the contract is violated and the violation was not downgraded.
+bool check_target_contract(PipelineContext& ctx,
+                           const pkg::PackageManifest& manifest,
+                           const DependencyClosure& dependencies) {
+  const auto declares_target = [](const pkg::PackageManifest& target_manifest,
+                                  std::string_view triple) {
+    for (u32 i = 0; i < target_manifest.target_count; ++i) {
+      if (target_manifest.targets[i] == triple) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const std::string_view requested = ctx.target.triple;
+  const bool relax = ctx.allow_unsupported_targets;
+  bool contract_ok = true;
+  if (manifest.target_count > 0 && !declares_target(manifest, requested)) {
+    const u32 index =
+        relax ? ctx.bag.emit<i18n::Key::PipelineUndeclaredTargetWarn>(
+                    DiagCode::UndeclaredTarget, diag::Span{}, requested)
+              : ctx.bag.emit<i18n::Key::PipelineUndeclaredTarget>(
+                    DiagCode::UndeclaredTarget, diag::Span{}, requested);
+    (void)index;
+    contract_ok = false;
+  }
+  for (const LoadedDependency& dependency : dependencies) {
+    if (dependency.manifest.target_count == 0) {
+      continue;  // No declaration: no opinion, no contract.
+    }
+    if (declares_target(dependency.manifest, requested)) {
+      continue;
+    }
+    const u32 index =
+        relax
+            ? ctx.bag
+                  .emit<i18n::Key::PipelineDependencyTargetNotDeclaredWarning>(
+                      DiagCode::DependencyTargetNotDeclared, diag::Span{},
+                      dependency.manifest.name, requested)
+            : ctx.bag.emit<i18n::Key::PipelineDependencyTargetNotDeclared>(
+                  DiagCode::DependencyTargetNotDeclared, diag::Span{},
+                  dependency.manifest.name, requested);
+    (void)index;
+    contract_ok = false;
+  }
+  return contract_ok || relax;
+}
+
 // Discovers, stages, parses, and selects the whole package, with
 // every path dependency it declares loaded from source into the
 // same closed world.
@@ -387,6 +438,10 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
     return base::make_err(diag::Reported{});
   }
   const DependencyClosure dependencies = std::move(resolved).unwrap();
+
+  if (!check_target_contract(ctx, manifest, dependencies)) {
+    return base::make_err(diag::Reported{});
+  }
 
   base::Result<pipeline::DiscoveredSources, diag::Reported> discovered = [&] {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "discover",

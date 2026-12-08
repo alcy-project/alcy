@@ -47,6 +47,9 @@ struct CliConfig {
   // on different machines.
   i18n::Language language = i18n::Language::EnUs;
   Subcommand subcommand = Subcommand::None;
+  // `--allow-unsupported-targets`: downgrade the dependency target
+  // contract to a warning and still run the command.
+  bool allow_unsupported_targets = false;
   // The build profile this invocation selects: `debug` when nothing
   // named another, and `release` when `--release` did. Borrows argv
   // storage like input.

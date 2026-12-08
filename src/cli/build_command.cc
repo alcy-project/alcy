@@ -105,6 +105,7 @@ ResultCode run_build(const CliConfig& config,
   ctx.freestanding =
       config.freestanding || tool.freestanding || ctx.freestanding;
   ctx.no_cache = config.no_cache;
+  ctx.allow_unsupported_targets = config.allow_unsupported_targets;
   const pipeline::LinkOptions link =
       resolve_link_options(config, tool, ctx.target.triple);
   base::Result<pkg::Profiles, diag::Reported> profiles =

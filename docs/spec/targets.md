@@ -1,0 +1,84 @@
+# Targets
+
+This page specifies how a package names the targets it builds for, and
+what the toolchain does with that declaration. `target.*` values derive
+from the target triple; the `#[when]` gate reads them (see
+`items.md`).
+
+## The `targets` key
+
+`alcy.toml` may name the targets the package supports, in `[package]`:
+
+```toml
+[package]
+name = "sys"
+version = "0.1.0"
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+]
+```
+
+Each entry is a triple the toolchain knows (see "Known triples" below).
+A spelling the toolchain does not know is a manifest error that names
+the known set. `targets` is a list, not a small expression: there is no
+way to say "all Linux targets" other than listing them.
+
+The semantics of the declaration:
+
+- **build**: a package that declares `targets` may only be built for
+  targets in the list. Asking for another target is an error before
+  compilation starts. A package that declares nothing is built for any
+  target the toolchain can emit; declaring nothing is not an error.
+- **dependencies**: a dependency answers for the targets it declares. A
+  dependency that declares no `targets` supports any target. A
+  dependency that declares `targets` speaks only for those; building
+  the root package for a target outside a dependency's list is an error
+  naming the dependency and the target. An escape hatch,
+  `--allow-unsupported-targets`, downgrades that to a warning and still
+  runs the checks, so a support claim can be tried before the manifest
+  is edited. The escape hatch is for this one rule only; it never
+  silences an error the compiler itself found.
+
+`targets` is a statement about this package. It is read from the
+manifest of the package being built or checked; a dependency's manifest
+is read for exactly these rules and nothing else.
+
+## Known triples
+
+The toolchain knows a closed set of triples. These are the triples the
+toolchain can emit code for, and the only ones `targets` accepts:
+
+| triple | `target.os` | `target.arch` | `target.env` | `target.width` |
+| --- | --- | --- | --- | --- |
+| `x86_64-unknown-linux-gnu` | `linux` | `x86_64` | `gnu` | 64 |
+| `i686-unknown-linux-gnu` | `linux` | `x86` | `gnu` | 32 |
+| `aarch64-unknown-linux-gnu` | `linux` | `aarch64` | `gnu` | 64 |
+| `armv7-unknown-linux-gnueabihf` | `linux` | `arm` | `gnueabihf` | 32 |
+| `riscv64-unknown-linux-gnu` | `linux` | `riscv64` | `gnu` | 64 |
+| `x86_64-unknown-linux-musl` | `linux` | `x86_64` | `musl` | 64 |
+| `x86_64-apple-darwin` | `darwin` | `x86_64` | `none` | 64 |
+| `aarch64-apple-darwin` | `darwin` | `aarch64` | `none` | 64 |
+| `x86_64-pc-windows-msvc` | `windows` | `x86_64` | `msvc` | 64 |
+| `i686-pc-windows-msvc` | `windows` | `x86` | `msvc` | 32 |
+| `aarch64-pc-windows-msvc` | `windows` | `aarch64` | `msvc` | 64 |
+| `wasm32-wasip1` | `wasi` | `wasm32` | `p1` | 32 |
+| `wasm32-wasip2` | `wasi` | `wasm32` | `p2` | 32 |
+| `wasm32-unknown-emscripten` | `unknown` | `wasm32` | `none` | 32 |
+
+`host` is accepted wherever a triple is accepted and means the target
+of the machine the compiler was built for.
+
+Adding a target to this table is a toolchain change, not a package
+change: a package can never declare a triple the table does not know,
+so adopting a new default never silently reconfigures what a package is
+checked against.
+
+## Relationship to the gate descriptor
+
+The descriptor `#[when]` reads is exactly the tuple in the table above
+(plus `target.freestanding` from the toolchain file and `testing` from
+the invocation). `target.env` is not on argv and is not selectable at
+the command line; it follows from the triple, so a build cannot say
+`windows` with `env == "gnu"` while claiming `msvc`.

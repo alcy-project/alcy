@@ -121,6 +121,7 @@ i32 run_run(const CliConfig& config,
   }
 
   ctx.no_cache = config.no_cache;
+  ctx.allow_unsupported_targets = config.allow_unsupported_targets;
   const term::ColorStyle style =
       term::console_color_style(term::Stream::Stderr, config.color_mode);
   const diag::RenderOptions announce_options{

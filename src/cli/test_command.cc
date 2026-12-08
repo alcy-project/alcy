@@ -93,6 +93,7 @@ i32 run_test(const CliConfig& config,
   // The run's front half consults and stores the build's cache, so the
   // opt-out the build carries is the run's too.
   ctx.no_cache = config.no_cache;
+  ctx.allow_unsupported_targets = config.allow_unsupported_targets;
   FdSink err_sink{io::STDERR_FD};
   const Logger err{&FdSink::write, &err_sink};
   const term::ColorStyle style =

@@ -194,6 +194,8 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
                          : testgen::Execution::MultiProcess;
   c.no_std = matches.get<bool>("no-std").unwrap_or(false);
   c.no_cache = matches.get<bool>("no-cache").unwrap_or(false);
+  c.allow_unsupported_targets =
+      matches.get<bool>("allow-unsupported-targets").unwrap_or(false);
   c.freestanding = matches.get<bool>("freestanding").unwrap_or(false);
   // `vcs` is declared on `new` and `init` only, so the default
   // stands wherever it is absent.
@@ -432,6 +434,11 @@ arg::Parser build_parser(i18n::Language language) {
                        .help(usage.text(i18n::Key::CliNoCacheHelp))
                        .is_flag(true)
                        .build())
+          .add_arg(
+              arg::ArgBuilder("allow-unsupported-targets")
+                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
+                  .is_flag(true)
+                  .build())
           .add_arg(arg::ArgBuilder("file")
                        .help(usage.text(i18n::Key::CliBuildFileHelp))
                        .default_value("")
@@ -533,6 +540,11 @@ arg::Parser build_parser(i18n::Language language) {
                        .help(usage.text(i18n::Key::CliNoCacheHelp))
                        .is_flag(true)
                        .build())
+          .add_arg(
+              arg::ArgBuilder("allow-unsupported-targets")
+                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
+                  .is_flag(true)
+                  .build())
           .add_arg(arg::ArgBuilder("optimize")
                        .help(usage.text(i18n::Key::CliOptimizeHelp))
                        .choices({"on", "off"})
@@ -622,6 +634,11 @@ arg::Parser build_parser(i18n::Language language) {
                        .help(usage.text(i18n::Key::CliNoCacheHelp))
                        .is_flag(true)
                        .build())
+          .add_arg(
+              arg::ArgBuilder("allow-unsupported-targets")
+                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
+                  .is_flag(true)
+                  .build())
           .add_arg(arg::ArgBuilder("filter")
                        .help(usage.text(i18n::Key::CliTestFilterHelp))
                        .value_name("TEXT")

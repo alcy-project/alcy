@@ -127,6 +127,11 @@ struct PackageManifest {
   const LibTarget* lib = nullptr;
   // Module membership from the [modules] table, which is required.
   ModuleSet modules;
+  // Targets this package declares support for, from [package] targets.
+  // A list of triples from the toolchain's known set; empty when the
+  // key is absent.
+  const std::string_view* targets = nullptr;
+  u32 target_count = 0;
   // Specs this package seals to its suite, from the optional [spec]
   // table (`suite-only = [...]`); an arena-owned array, possibly
   // empty. An implementation of a sealed spec is refused outside the

@@ -118,6 +118,12 @@ enum class DiagCode : u8 {
   WasmInterpreterUnavailable = 35,
   // The embedded WASI shim could not be written to its directory.
   WasmShimWriteFailed = 37,
+  // The package is being built for a target its manifest does not
+  // declare in `targets`.
+  UndeclaredTarget = 38,
+  // A dependency does not declare the target the package is being
+  // built or checked for, so what it does on that target is unknown.
+  DependencyTargetNotDeclared = 39,
 };
 
 }  // namespace pipeline

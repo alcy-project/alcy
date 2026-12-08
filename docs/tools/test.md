@@ -67,6 +67,7 @@ except through the package it operates on.
 | `--list` | Print the tests the build would run, one full name per line, and run none |
 | `--filter TEXT` | Keep only tests whose reported name contains this text. A superstring keeps every match; e.g. `vector` keeps `my_vector` too |
 | `--no-run` | Build the test program and stop before running it |
+| `--allow-unsupported-targets` | Warn instead of failing when the package or a dependency does not declare the target being built |
 | `--execution multi-process` (default) | One process per test: a test that aborts kills itself and the rest report |
 | `--execution single-thread` | Every test in one process; a failing test ends the run and the report says the run stopped early |
 

@@ -44,6 +44,12 @@ order. Without that key, or with an empty list, `alcy run` stops with an
 error rather than guessing which programs you meant. Explicit member
 paths still run one program each.
 
+`--allow-unsupported-targets` downgrades the `targets` declaration
+contract to a warning: the package, or a dependency of it, does not
+list the target being built for, and the run goes ahead anyway.
+See [the target contract](../spec/targets.md) for what the declaration
+means.
+
 ## Builds the run keeps
 
 | Mode | Behavior |

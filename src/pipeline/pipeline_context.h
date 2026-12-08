@@ -96,6 +96,10 @@ struct PipelineContext {
   // and no store, so the pipeline can be measured and debugged without
   // it.
   bool no_cache = false;
+  // `--allow-unsupported-targets`: report a dependency (or this package)
+  // declaring targets the build does not name as a warning instead of an
+  // error, and proceed anyway.
+  bool allow_unsupported_targets = false;
   // What the cache did for this run, combined across targets with a
   // miss dominating. The command reports it.
   CacheOutcome cache_outcome = CacheOutcome::Off;

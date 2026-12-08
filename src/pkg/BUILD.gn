@@ -23,6 +23,7 @@ source_set("pkg") {
     "//src/diag",
     "//src/i18n",
     "//src/source",
+    "//src/target",
     "//third_party/toml",
   ]
   configs += [ "//src:alcy_config" ]

@@ -33,6 +33,7 @@
 #include "toml++/impl/source_region.hpp"
 #include "toml++/impl/table.hpp"
 #include "pkg/diag_code.h"
+#include "target/target.h"
 // clang-format on
 
 namespace pkg {
@@ -821,8 +822,8 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     return base::make_err(diag::Reported{});
   }
   const toml::table* const pkg_table = pkg_it->second.as_table();
-  constexpr std::string_view kPackageKeys[] = {"name", "version", "owner",
-                                               "license", "edition"};
+  constexpr std::string_view kPackageKeys[] = {"name",    "version", "owner",
+                                               "license", "edition", "targets"};
   if (!known_keys(*pkg_table, kPackageKeys, bag, filename)) {
     return base::make_err(diag::Reported{});
   }
@@ -877,6 +878,49 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
                             "[package] edition must be a string");
     }
     edition = copy_str(arena, *edition_text);
+  }
+
+  std::string_view* target_storage = nullptr;
+  u32 target_count = 0;
+  const auto targets_it = pkg_table->find("targets");
+  if (targets_it != pkg_table->end()) {
+    const auto triples = targets_it->second.as_array();
+    if (!triples) {
+      return semantic_error(bag, filename,
+                            "[package] targets must be an array of strings");
+    }
+    for (const auto& entry : *triples) {
+      const auto triple = entry.value<std::string_view>();
+      if (!triple.has_value() || triple->empty()) {
+        return semantic_error(
+            bag, filename,
+            "[package] targets must be an array of non-empty strings");
+      }
+      if (target::find(*triple) == nullptr) {
+        std::string known;
+        for (const target::Descriptor& d : target::KNOWN_TARGETS) {
+          if (!known.empty()) {
+            known += ", ";
+          }
+          known += d.triple;
+        }
+        return semantic_error(
+            bag, filename,
+            std::string("[package] targets: entry '") + std::string(*triple) +
+                "' is not a target the toolchain knows; known targets: " +
+                known);
+      }
+      ++target_count;
+    }
+    if (target_count > 0) {
+      target_storage = static_cast<std::string_view*>(
+          arena.alloc(sizeof(std::string_view) * target_count));
+      u32 i = 0;
+      for (const auto& entry : *triples) {
+        target_storage[i++] =
+            copy_str(arena, entry.value<std::string_view>().value_or(""));
+      }
+    }
   }
 
   // Two passes so the dependency array needs no growth logic.
@@ -1192,6 +1236,8 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       .bin_count = bin_count,
       .lib = lib,
       .modules = modules,
+      .targets = target_storage,
+      .target_count = target_count,
       .suite_only = suite_only,
       .suite_only_count = suite_only_count,
       .implement = implement,
