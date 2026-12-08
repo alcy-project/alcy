@@ -154,9 +154,18 @@
   digest summarizes bytes, and the promise that equal keys hash equal
   belongs to the consumer that uses digests to identify slots.
 - `HashMap<K, V>` and `HashSet<T>` ask for `K: Hash + Eq`. The table
-  hashes to pick a slot and compares with `Eq` to resolve a probe
-  chain; a type with a digest but no equality can be hashed without
-  ever being a key.
+  hashes to pick a group and compares with `Eq` to resolve the
+  candidates inside it; a type with a digest but no equality can be
+  hashed without ever being a key.
+- The standard tables are flat open addressing in groups of eight
+  slots. A control byte per slot carries the digest's low seven bits,
+  a lookup probes groups along a triangular sequence and stops at the
+  first group holding an empty slot, and the table rehashes at
+  seven-eighths occupancy. `capacity()` reports the entries the room
+  holds without a rehash, not the slot count. Iteration walks the
+  slots in physical order, and a rehash moves entries between slots,
+  so the order is unspecified: a program must not depend on it, only
+  on visiting every live entry once.
 - `str`, `String`, and the integer widths implement `Hash` in the
   suite. A string hashes the bytes it views, so a `str` and a `String`
   with the same bytes share a digest. Like `Eq`, `Hash` is sealed: a

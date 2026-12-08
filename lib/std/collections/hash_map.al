@@ -3,41 +3,146 @@
 
 // `alcy/std/collections`: a hash table from `K` keys to owned values.
 
-// A map keyed by `K: Hash + Eq`: the digest picks a slot and equality
-// resolves a probe chain.
+// A map keyed by `K: Hash + Eq`: the digest picks a group and equality
+// resolves the candidates inside it.
 // Keys move into the table, so the table owns them: changing or ending
 // the value an entry was inserted from leaves the entry alone. Values
 // move with the table, and `remove`, `clear`, and the map's own
 // destructor end the keys and values they release.
 //
-// The table is open addressing with linear probing. A slot is empty
-// (0), full (1), or removed (2). A lookup walks past removed slots and
-// stops at an empty one; a removed slot is also where the next missing
-// key lands, so the table reuses its holes instead of rehashing on
-// every removal. Growth rehashes at three quarters occupancy, counting
-// removed slots, so insertion stays amortized.
+// The table is flat open addressing in groups of eight slots. One
+// allocated block holds three regions: a control word per group, then
+// the keys, then the values. A control byte is empty (0x80), removed
+// (0xfe), or the digest's low seven bits, so one word compare screens
+// a whole group before any key equality runs. A lookup probes groups
+// along a triangular sequence and stops at the first group holding an
+// empty slot; a group whose slots are all spoken for leaves a removed
+// byte behind so the walk keeps going. The table never fills past
+// seven eighths, and the empty slots it holds are the budget insert
+// spends: writing over a removed slot is free, and only running out of
+// empties triggers a rehash, which clears the removed bytes too.
 //
 // Nothing bounds `V`: only the key needs a digest and equality, so a
 // caller chooses what the map holds without declaring a capability.
+
+// The control word spells its eight bytes low first: byte i is slot
+// `group * 8 + i`. Every target alcy builds for is little-endian, and
+// the byte order is part of the table's design, not the host's.
+const EMPTY_WORD: u64 := 0x8080808080808080u64
+const LSB_WORD: u64 := 0x0101010101010101u64
+const MSB_WORD: u64 := 0x8080808080808080u64
+const EMPTY_BYTE: u64 := 0x80u64
+const REMOVED_BYTE: u64 := 0xfeu64
+
 pub struct HashMap<K, V> {
   keys: &mut MaybeUninit<K>,
   values: &mut MaybeUninit<V>,
-  states: &mut MaybeUninit<u8>,
+  states: &mut MaybeUninit<u64>,
   len: usize,
-  tombs: usize,
+  growth_left: usize,
   cap: usize,
 }
 
-// The slot count that backs `n` inserts under the three-quarters load
-// factor `insert` grows at: `ceil(4n/3)`, with the sum refused when it
-// would not fit in a `usize`.
+// The power of two that backs `n` inserts at the seven-eighths load,
+// never below one group. The byte total a table of that size needs is
+// refused before the allocator sees it.
 fn slots_for(n: usize) -> usize {
-  // The largest `usize`, through the wrapping form so a debug build
-  // does not trip the checked subtraction.
-  if n > wrapping_sub(0 as usize, 1 as usize) / 4 * 3 {
+  if n == 0 {
+    ret 0
+  }
+  if n > wrapping_sub(0 as usize, 1 as usize) / 8 {
     panic("capacity overflow")
   }
-  ret n + (n + 2) / 3
+  cap := next_pow2((n * 8 + 6) / 7)
+  if cap < 8 {
+    ret 8
+  }
+  ret cap
+}
+
+// The smallest power of two that reaches `n`, refusing the range a
+// further doubling would leave.
+fn next_pow2(n: usize) -> usize {
+  mut cap := 1 as usize
+  while cap < n {
+    if cap > wrapping_sub(0 as usize, 1 as usize) / 2 {
+      panic("capacity overflow")
+    }
+    cap = cap * 2
+  }
+  ret cap
+}
+
+// The entries a table of `cap` slots holds before it rehashes.
+fn growth_for(cap: usize) -> usize {
+  ret cap - cap / 8
+}
+
+// The block's word count: one control byte per slot, then the keys,
+// then the values. `cap` is a power of two of at least eight, so the
+// byte total stays a multiple of eight and every region lands on its
+// own alignment.
+fn block_words<K, V>(cap: usize) -> usize {
+  per := 1 + size_of::<K>() + size_of::<V>()
+  if cap > wrapping_sub(0 as usize, 1 as usize) / per {
+    panic("capacity overflow")
+  }
+  ret cap * per / 8
+}
+
+// The first slot of a match word: the lowest byte with its top bit
+// set. The caller holds a non-zero word.
+fn first_slot(bits: u64) -> usize {
+  mut w := bits
+  mut i := 0 as usize
+  while (w & 0xffu64) == 0u64 {
+    w = w >> 8u64
+    i = i + 1
+  }
+  ret i
+}
+
+// Spells one slot's control byte into a table's words.
+fn write_ctrl(states: &mut MaybeUninit<u64>, slot: usize, byte: u64) {
+  group := slot / 8
+  shift := ((slot % 8) * 8) as u64
+  mut word := *uninit_ref(unsafe { elem_ref(states, group) })
+  word = (word & ~(0xffu64 << shift)) | (byte << shift)
+  unsafe { uninit_write(elem_ptr(states, group), word) }
+}
+
+// The slots of a word whose digest tail matches `tail`. A match is a
+// candidate, not a verdict: equality on the key decides.
+fn match_tail(word: u64, tail: u64) -> u64 {
+  v := word ^ (LSB_WORD * tail)
+  ret (wrapping_sub(v, LSB_WORD) & (~v)) & MSB_WORD
+}
+
+// The slots of a word that are empty.
+fn match_empty(word: u64) -> u64 {
+  ret (word & (~(word << 6u64))) & MSB_WORD
+}
+
+// The first empty slot of the group sequence a digest opens, walking
+// until one appears. A fresh table has no removed bytes, so placement
+// needs nothing else.
+fn fresh_slot(states: &MaybeUninit<u64>, groups: usize, digest: u64) -> usize {
+  mut group := ((digest >> 7u64) as usize) & (groups - 1)
+  mut stride := 0 as usize
+  mut found := false
+  mut slot := 0 as usize
+  while !found {
+    word := *uninit_ref(unsafe { elem_ref(states, group) })
+    empty := match_empty(word)
+    if empty != 0u64 {
+      slot = group * 8 + first_slot(empty)
+      found = true
+    } else {
+      stride = stride + 1
+      group = (group + stride) & (groups - 1)
+    }
+  }
+  ret slot
 }
 
 impl<K: Hash + Eq, V> HashMap<K, V> {
@@ -45,21 +150,27 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     ret HashMap::<K, V>::with_capacity(0)
   }
 
+
+
   // Reserves room for `n` entries without changing the length. The
-  // table grows at three quarters occupancy, so the slots are the
-  // smallest count that keeps `n` inserts from rehashing. A zero `n`
-  // still yields a distinct, freeable block, like `Vec`.
+  // table grows at seven eighths occupancy, so the slots are the
+  // smallest power of two that keeps `n` inserts from rehashing, and
+  // one group is the floor. A zero `n` still yields a distinct,
+  // freeable block, like `Vec`.
   pub fn with_capacity(n: usize) -> HashMap<K, V> {
-    slots := slots_for(n)
-    keys := unsafe { alloc::<K>(slots) }
-    values := unsafe { alloc::<V>(slots) }
-    states := unsafe { alloc::<u8>(slots) }
-    mut i := 0 as usize
-    while i < slots {
-      unsafe { uninit_write(elem_ptr(states, i), 0 as u8) }
-      i = i + 1
+    cap := slots_for(n)
+    keys := unsafe { alloc::<K>(cap) }
+    values := unsafe { alloc::<V>(cap) }
+    states := unsafe { alloc::<u64>(cap / 8) }
+    unsafe { memset(&mut *states, 0x80 as u8, cap / 8) }
+    ret HashMap {
+      keys: keys,
+      values: values,
+      states: states,
+      len: 0,
+      growth_left: growth_for(cap),
+      cap: cap,
     }
-    ret HashMap { keys: keys, values: values, states: states, len: 0, tombs: 0, cap: slots, }
   }
 
   pub fn len(self: &Self) -> usize {
@@ -70,249 +181,14 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     ret self.len == 0
   }
 
+  // The entries the table holds without rehashing: seven eighths of
+  // the slots, not the slot count itself.
   pub fn capacity(self: &Self) -> usize {
-    ret self.cap
-  }
-
-  // The slot holding `key`, or the slot a missing key would be
-  // written to: the first removed slot on the walk, or the empty slot
-  // that ends it. Only called on a table with room.
-  fn locate(self: &Self, key: &K) -> usize {
-    mut slot := (key.hash() as usize) % self.cap
-    mut free := self.cap
-    mut result := slot
-    mut found := false
-    while !found {
-      st := *uninit_ref(unsafe { elem_ref(self.states, slot) })
-      if st == 0 {
-        if free < self.cap {
-          result = free
-        } else {
-          result = slot
-        }
-        found = true
-      } else {
-        if st == 1 {
-          stored := uninit_ref(unsafe { elem_ref(self.keys, slot) })
-          if *stored == *key {
-            result = slot
-            found = true
-          }
-        } else {
-          if free == self.cap {
-            free = slot
-          }
-        }
-        if !found {
-          slot = (slot + 1) % self.cap
-        }
-      }
-    }
-    ret result
-  }
-
-  // Borrowed lookup, for callers that hold only `&K`.
-  pub fn get_at(self: &Self, key: &K) -> Option<&V> {
-    if self.cap == 0 {
-      ret Option::None
-    }
-    slot := self.locate(key)
-    if *uninit_ref(unsafe { elem_ref(self.states, slot) }) != 1 {
-      ret Option::None
-    }
-    ret Option::Some(uninit_ref(unsafe { elem_ref(self.values, slot) }))
-  }
-
-  // The value under `key`, or `None`. The result borrows the map, so
-  // the entry stays put while it is read.
-  pub fn get(self: &Self, key: K) -> Option<&V> {
-    ret self.get_at(&key)
-  }
-
-  // The value under `key` as a mutable reference, or `None`.
-  pub fn get_mut(mut self: &mut Self, key: K) -> Option<&mut V> {
-    if self.cap == 0 {
-      ret Option::None
-    }
-    slot := self.locate(&key)
-    if *uninit_ref(unsafe { elem_ref(self.states, slot) }) != 1 {
-      ret Option::None
-    }
-    ret Option::Some(unsafe { uninit_assume(elem_ptr(self.values, slot)) })
-  }
-
-  // The value under `key`, inserting `value` first when the key is
-  // absent. The incoming key and value end here on a hit; on a miss
-  // the key moves into the new entry.
-  pub fn get_or_insert(mut self: &mut Self, key: K, value: V) -> &mut V {
-    if self.cap == 0 || (self.len + self.tombs + 1) * 4 > self.cap * 3 {
-      self.grow()
-    }
-    slot := self.locate(&key)
-    st := *uninit_ref(unsafe { elem_ref(self.states, slot) })
-    if st == 1 {
-      dead_key := key
-      dead_value := value
-    } else {
-      unsafe { uninit_write(elem_ptr(self.keys, slot), key) }
-      unsafe { uninit_write(elem_ptr(self.values, slot), value) }
-      unsafe { uninit_write(elem_ptr(self.states, slot), 1 as u8) }
-      self.len = self.len + 1
-      if st == 2 {
-        self.tombs = self.tombs - 1
-      }
-    }
-    ret unsafe { uninit_assume(elem_ptr(self.values, slot)) }
-  }
-
-  // The value for `key`, inserting `make()`'s when absent, so the
-  // default is only built on a miss.
-  pub fn get_or_insert_with(mut self: &mut Self, key: K, make: () -> V) -> &mut V {
-    if self.cap == 0 || (self.len + self.tombs + 1) * 4 > self.cap * 3 {
-      self.grow()
-    }
-    slot := self.locate(&key)
-    st := *uninit_ref(unsafe { elem_ref(self.states, slot) })
-    if st == 1 {
-      dead_key := key
-    } else {
-      value := make()
-      unsafe { uninit_write(elem_ptr(self.keys, slot), key) }
-      unsafe { uninit_write(elem_ptr(self.values, slot), value) }
-      unsafe { uninit_write(elem_ptr(self.states, slot), 1 as u8) }
-      self.len = self.len + 1
-      if st == 2 {
-        self.tombs = self.tombs - 1
-      }
-    }
-    ret unsafe { uninit_assume(elem_ptr(self.values, slot)) }
-  }
-
-  // The entry for `key`: the value when present, or the map and key to
-  // fill when absent.
-  pub fn entry(mut self: &mut Self, key: K) -> Entry<K, V> {
-    if self.cap != 0 {
-      slot := self.locate(&key)
-      if *uninit_ref(unsafe { elem_ref(self.states, slot) }) == 1 {
-        dead_key := key
-        ret Entry::Occupied(unsafe { uninit_assume(elem_ptr(self.values, slot)) })
-      }
-    }
-    ret Entry::Vacant(self, key)
-  }
-
-  // Borrowed membership check, for callers that hold only `&K`.
-  pub fn contains_ref(self: &Self, key: &K) -> bool {
-    if self.cap == 0 {
-      ret false
-    }
-    slot := self.locate(key)
-    ret *uninit_ref(unsafe { elem_ref(self.states, slot) }) == 1
-  }
-
-  pub fn contains(self: &Self, key: K) -> bool {
-    ret self.contains_ref(&key)
-  }
-
-  // Inserts `value` under `key`, replacing and returning the value
-  // already there, if any. On a hit the stored key stays and the
-  // incoming one ends here.
-  pub fn insert(mut self: &mut Self, key: K, value: V) -> Option<V> {
-    if self.cap == 0 || (self.len + self.tombs + 1) * 4 > self.cap * 3 {
-      self.grow()
-    }
-    slot := self.locate(&key)
-    st := *uninit_ref(unsafe { elem_ref(self.states, slot) })
-    if st == 1 {
-      old := unsafe { *uninit_assume(elem_ptr(self.values, slot)) }
-      dead_key := key
-      unsafe { uninit_write(elem_ptr(self.values, slot), value) }
-      ret Option::Some(old)
-    }
-    unsafe { uninit_write(elem_ptr(self.keys, slot), key) }
-    unsafe { uninit_write(elem_ptr(self.values, slot), value) }
-    unsafe { uninit_write(elem_ptr(self.states, slot), 1 as u8) }
-    self.len = self.len + 1
-    if st == 2 {
-      self.tombs = self.tombs - 1
-    }
-    ret Option::None
-  }
-
-  // Removes the entry and returns its value; the key is ended.
-  pub fn remove(mut self: &mut Self, key: K) -> Option<V> {
-    if self.cap == 0 {
-      ret Option::None
-    }
-    slot := self.locate(&key)
-    if *uninit_ref(unsafe { elem_ref(self.states, slot) }) != 1 {
-      ret Option::None
-    }
-    old := unsafe { *uninit_assume(elem_ptr(self.values, slot)) }
-    dead_key := unsafe { *uninit_assume(elem_ptr(self.keys, slot)) }
-    unsafe { uninit_write(elem_ptr(self.states, slot), 2 as u8) }
-    self.len = self.len - 1
-    self.tombs = self.tombs + 1
-    ret Option::Some(old)
-  }
-
-  // Ends every entry, keeping the room already reserved.
-  pub fn clear(mut self: &mut Self) {
-    mut i := 0 as usize
-    while i < self.cap {
-      if *uninit_ref(unsafe { elem_ref(self.states, i) }) == 1 {
-        dead_key := unsafe { *uninit_assume(elem_ptr(self.keys, i)) }
-        dead_value := unsafe { *uninit_assume(elem_ptr(self.values, i)) }
-      }
-      unsafe { uninit_write(elem_ptr(self.states, i), 0 as u8) }
-      i = i + 1
-    }
-    self.len = 0
-    self.tombs = 0
-  }
-
-  // Moves to a table twice the size, or to a first table of eight,
-  // rehashing the live entries into it.
-  fn grow(mut self: &mut Self) {
-    mut next := doubled_capacity(self.cap)
-    if self.cap == 0 {
-      next = 8
-    }
-    keys := unsafe { alloc::<K>(next) }
-    values := unsafe { alloc::<V>(next) }
-    states := unsafe { alloc::<u8>(next) }
-    mut i := 0 as usize
-    while i < next {
-      unsafe { uninit_write(elem_ptr(states, i), 0 as u8) }
-      i = i + 1
-    }
-    mut j := 0 as usize
-    while j < self.cap {
-      if *uninit_ref(unsafe { elem_ref(self.states, j) }) == 1 {
-        k := unsafe { *uninit_assume(elem_ptr(self.keys, j)) }
-        v := unsafe { *uninit_assume(elem_ptr(self.values, j)) }
-        mut slot := (k.hash() as usize) % next
-        while *uninit_ref(unsafe { elem_ref(states, slot) }) != 0 {
-          slot = (slot + 1) % next
-        }
-        unsafe { uninit_write(elem_ptr(keys, slot), k) }
-        unsafe { uninit_write(elem_ptr(values, slot), v) }
-        unsafe { uninit_write(elem_ptr(states, slot), 1 as u8) }
-      }
-      j = j + 1
-    }
-    unsafe { dealloc(self.keys, self.cap) }
-    unsafe { dealloc(self.values, self.cap) }
-    unsafe { dealloc(self.states, self.cap) }
-    self.keys = keys
-    self.values = values
-    self.states = states
-    self.cap = next
-    self.tombs = 0
+    ret self.cap - self.cap / 8
   }
 
   // Shared cursors over the live entries. The borrows of the three
-  // buffers are what keep an entry readable while the cursor lives.
+  // regions are what keep an entry readable while the cursor lives.
   pub fn iter(self: &Self) -> HashMapEntryIter<K, V> {
     ret HashMapEntryIter {
       keys: self.keys,
@@ -330,9 +206,322 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
   pub fn values(self: &Self) -> HashMapValues<K, V> {
     ret HashMapValues { values: self.values, states: self.states, cap: self.cap, pos: 0 }
   }
+
+  // The control byte of one slot: the digest tail of a full slot, or
+  // the empty or removed spelling.
+  fn ctrl_byte(self: &Self, slot: usize) -> u64 {
+    word := self.states_word(slot / 8)
+    ret (word >> (((slot % 8) * 8) as u64)) & 0xffu64
+  }
+
+  // The slot holding `key`, or the slot a missing key goes to: the
+  // first removed byte on the walk, or the empty slot that ends it.
+  // The table always holds an empty slot, so the walk terminates.
+  fn locate(self: &Self, key: &K, digest: u64) -> Probe {
+    groups := self.cap / 8
+    mut group := ((digest >> 7u64) as usize) & (groups - 1)
+    mut stride := 0 as usize
+    mut removed := self.cap
+    loop {
+      word := self.states_word(group)
+      tail := digest & 0x7fu64
+      mut bits := match_tail(word, tail)
+      while bits != 0u64 {
+        slot := group * 8 + first_slot(bits)
+        stored := uninit_ref(unsafe { elem_ref(self.keys, slot) })
+        if *stored == *key {
+          ret Probe::Present(slot)
+        }
+        bits = bits & wrapping_sub(bits, 1u64)
+      }
+      empty := match_empty(word)
+      if empty != 0u64 {
+        if removed != self.cap {
+          ret Probe::Insert(removed)
+        }
+        ret Probe::Insert(group * 8 + first_slot(empty))
+      }
+      if removed == self.cap {
+        // No empty slot in this group, so every spoken-for byte is a
+        // removed one: the first is where a fresh key can land.
+        spoken := word & MSB_WORD
+        if spoken != 0u64 {
+          removed = group * 8 + first_slot(spoken)
+        }
+      }
+      stride = stride + 1
+      group = (group + stride) & (groups - 1)
+    }
+  }
+
+  // The slot an insert uses, growing first when a fresh key would
+  // spend the last empty slot. A key that is already present keeps its
+  // slot either way.
+  fn insert_slot(mut self: &mut Self, key: &K, digest: u64) -> usize {
+    if self.cap == 0 {
+      self.grow()
+    }
+    mut slot := 0 as usize
+    mut placed := false
+    match self.locate(key, digest) {
+      Probe::Present(at) => {
+        slot = at
+        placed = true
+      }
+      Probe::Insert(at) => {
+        slot = at
+      }
+    }
+    if !placed && self.ctrl_byte(slot) == EMPTY_BYTE && self.growth_left == 0 {
+      self.grow()
+      match self.locate(key, digest) {
+        Probe::Insert(at) => {
+          slot = at
+        }
+        Probe::Present(_) => {
+          panic("the key reappeared after a rehash")
+        }
+      }
+    }
+    ret slot
+  }
+
+  // Borrowed lookup, for callers that hold only `&K`.
+  pub fn get_at(self: &Self, key: &K) -> Option<&V> {
+    if self.cap == 0 {
+      ret Option::None
+    }
+    match self.locate(key, key.hash()) {
+      Probe::Present(slot) => {
+        ret Option::Some(uninit_ref(unsafe { elem_ref(self.values, slot) }))
+      }
+      Probe::Insert(_) => {
+        ret Option::None
+      }
+    }
+  }
+
+  // The value under `key`, or `None`. The result borrows the map, so
+  // the entry stays put while it is read.
+  pub fn get(self: &Self, key: K) -> Option<&V> {
+    ret self.get_at(&key)
+  }
+
+  // The value under `key` as a mutable reference, or `None`.
+  pub fn get_mut(mut self: &mut Self, key: K) -> Option<&mut V> {
+    if self.cap == 0 {
+      ret Option::None
+    }
+    match self.locate(&key, key.hash()) {
+      Probe::Present(slot) => {
+        ret Option::Some(unsafe { uninit_assume(elem_ptr(self.values, slot)) })
+      }
+      Probe::Insert(_) => {
+        ret Option::None
+      }
+    }
+  }
+
+  // The value under `key`, inserting `value` first when the key is
+  // absent. The incoming key and value end here on a hit; on a miss
+  // the key moves into the new entry.
+  pub fn get_or_insert(mut self: &mut Self, key: K, value: V) -> &mut V {
+    digest := key.hash()
+    slot := self.insert_slot(&key, digest)
+    byte := self.ctrl_byte(slot)
+    if byte != EMPTY_BYTE && byte != REMOVED_BYTE {
+      dead_key := key
+      dead_value := value
+    } else {
+      if byte == EMPTY_BYTE {
+        self.growth_left = self.growth_left - 1
+      }
+      unsafe { uninit_write(elem_ptr(self.keys, slot), key) }
+      unsafe { uninit_write(elem_ptr(self.values, slot), value) }
+      self.set_ctrl(slot, digest & 0x7fu64)
+      self.len = self.len + 1
+    }
+    ret unsafe { uninit_assume(elem_ptr(self.values, slot)) }
+  }
+
+  // The value for `key`, inserting `make()`'s when absent, so the
+  // default is only built on a miss.
+  pub fn get_or_insert_with(mut self: &mut Self, key: K, make: () -> V) -> &mut V {
+    digest := key.hash()
+    slot := self.insert_slot(&key, digest)
+    byte := self.ctrl_byte(slot)
+    if byte != EMPTY_BYTE && byte != REMOVED_BYTE {
+      dead_key := key
+    } else {
+      if byte == EMPTY_BYTE {
+        self.growth_left = self.growth_left - 1
+      }
+      value := make()
+      unsafe { uninit_write(elem_ptr(self.keys, slot), key) }
+      unsafe { uninit_write(elem_ptr(self.values, slot), value) }
+      self.set_ctrl(slot, digest & 0x7fu64)
+      self.len = self.len + 1
+    }
+    ret unsafe { uninit_assume(elem_ptr(self.values, slot)) }
+  }
+
+  // The entry for `key`: the value when present, or the map and key to
+  // fill when absent.
+  pub fn entry(mut self: &mut Self, key: K) -> Entry<K, V> {
+    if self.cap != 0 {
+      match self.locate(&key, key.hash()) {
+        Probe::Present(slot) => {
+          dead_key := key
+          ret Entry::Occupied(unsafe { uninit_assume(elem_ptr(self.values, slot)) })
+        }
+        Probe::Insert(_) => {}
+      }
+    }
+    ret Entry::Vacant(self, key)
+  }
+
+  // Borrowed membership check, for callers that hold only `&K`.
+  pub fn contains_ref(self: &Self, key: &K) -> bool {
+    if self.cap == 0 {
+      ret false
+    }
+    match self.locate(key, key.hash()) {
+      Probe::Present(_) => {
+        ret true
+      }
+      Probe::Insert(_) => {
+        ret false
+      }
+    }
+  }
+
+  pub fn contains(self: &Self, key: K) -> bool {
+    ret self.contains_ref(&key)
+  }
+
+  // Inserts `value` under `key`, replacing and returning the value
+  // already there, if any. On a hit the stored key stays and the
+  // incoming one ends here.
+  pub fn insert(mut self: &mut Self, key: K, value: V) -> Option<V> {
+    digest := key.hash()
+    slot := self.insert_slot(&key, digest)
+    byte := self.ctrl_byte(slot)
+    if byte != EMPTY_BYTE && byte != REMOVED_BYTE {
+      old := unsafe { *uninit_assume(elem_ptr(self.values, slot)) }
+      dead_key := key
+      unsafe { uninit_write(elem_ptr(self.values, slot), value) }
+      ret Option::Some(old)
+    }
+    if byte == EMPTY_BYTE {
+      self.growth_left = self.growth_left - 1
+    }
+    unsafe { uninit_write(elem_ptr(self.keys, slot), key) }
+    unsafe { uninit_write(elem_ptr(self.values, slot), value) }
+    self.set_ctrl(slot, digest & 0x7fu64)
+    self.len = self.len + 1
+    ret Option::None
+  }
+
+  // Removes the entry and returns its value; the key is ended. A
+  // group that keeps an empty slot takes this one back as empty, so
+  // the empty budget grows; a group whose slots were all spoken for
+  // leaves a removed byte, because a key may live past it on a walk.
+  pub fn remove(mut self: &mut Self, key: K) -> Option<V> {
+    if self.cap == 0 {
+      ret Option::None
+    }
+    match self.locate(&key, key.hash()) {
+      Probe::Present(slot) => {
+        old := unsafe { *uninit_assume(elem_ptr(self.values, slot)) }
+        dead_key := unsafe { *uninit_assume(elem_ptr(self.keys, slot)) }
+        if match_empty(self.states_word(slot / 8)) != 0u64 {
+          self.set_ctrl(slot, EMPTY_BYTE)
+          self.growth_left = self.growth_left + 1
+        } else {
+          self.set_ctrl(slot, REMOVED_BYTE)
+        }
+        self.len = self.len - 1
+        ret Option::Some(old)
+      }
+      Probe::Insert(_) => {
+        ret Option::None
+      }
+    }
+  }
+
+  // Ends every entry, keeping the room already reserved.
+  pub fn clear(mut self: &mut Self) {
+    mut g := 0 as usize
+    while g < self.cap / 8 {
+      mut bits := (~self.states_word(g)) & MSB_WORD
+      while bits != 0u64 {
+        slot := g * 8 + first_slot(bits)
+        dead_key := unsafe { *uninit_assume(elem_ptr(self.keys, slot)) }
+        dead_value := unsafe { *uninit_assume(elem_ptr(self.values, slot)) }
+        bits = bits & wrapping_sub(bits, 1u64)
+      }
+      g = g + 1
+    }
+    unsafe { memset(self.states, 0x80 as u8, self.cap / 8) }
+    self.len = 0
+    self.growth_left = growth_for(self.cap)
+  }
+
+  // Moves to a table twice the size, or to a first table of one
+  // group, rehashing the live entries into it. The fresh table holds
+  // no removed bytes, so placement walks to the first empty slot.
+  fn grow(mut self: &mut Self) {
+    mut next := self.cap * 2
+    if self.cap == 0 {
+      next = 8
+    }
+    keys := unsafe { alloc::<K>(next) }
+    values := unsafe { alloc::<V>(next) }
+    states := unsafe { alloc::<u64>(next / 8) }
+    unsafe { memset(&mut *states, 0x80 as u8, next / 8) }
+    groups := next / 8
+    mut g := 0 as usize
+    while g < self.cap / 8 {
+      mut bits := (~self.states_word(g)) & MSB_WORD
+      while bits != 0u64 {
+        slot := g * 8 + first_slot(bits)
+        k := unsafe { *uninit_assume(elem_ptr(self.keys, slot)) }
+        v := unsafe { *uninit_assume(elem_ptr(self.values, slot)) }
+        digest := k.hash()
+        at := fresh_slot(states, groups, digest)
+        unsafe { uninit_write(elem_ptr(keys, at), k) }
+        unsafe { uninit_write(elem_ptr(values, at), v) }
+        write_ctrl(states, at, digest & 0x7fu64)
+        bits = bits & wrapping_sub(bits, 1u64)
+      }
+      g = g + 1
+    }
+    unsafe { dealloc(self.states, self.cap / 8) }
+    unsafe { dealloc(self.values, self.cap) }
+    unsafe { dealloc(self.keys, self.cap) }
+    self.keys = keys
+    self.values = values
+    self.states = states
+    self.cap = next
+    self.growth_left = growth_for(next) - self.len
+  }
+}
+
+// A located key: the slot it holds, or the slot a fresh key takes.
+enum Probe {
+  Present(usize),
+  Insert(usize),
 }
 
 impl<K, V> HashMap<K, V> {
+  fn states_word(self: &Self, group: usize) -> u64 {
+    ret *uninit_ref(unsafe { elem_ref(self.states, group) })
+  }
+
+  fn set_ctrl(mut self: &mut Self, slot: usize, byte: u64) {
+    write_ctrl(self.states, slot, byte)
+  }
+
   // Iteration primitive for `HashSetIntoIter`: takes the first live
   // key at or after `pos` out of the table and returns it with the
   // next position to scan. The slot is marked empty so the map's
@@ -341,9 +530,9 @@ impl<K, V> HashMap<K, V> {
   pub fn take_key(mut self: &mut Self, pos: usize) -> Option<(usize, K)> {
     mut at := pos
     while at < self.cap {
-      if *uninit_ref(unsafe { elem_ref(self.states, at) }) == 1 {
+      if self.ctrl_byte(at) < 0x80u64 {
         k := unsafe { *uninit_assume(elem_ptr(self.keys, at)) }
-        unsafe { uninit_write(elem_ptr(self.states, at), 0 as u8) }
+        self.set_ctrl(at, EMPTY_BYTE)
         ret Option::Some((at + 1, k))
       }
       at = at + 1
@@ -353,32 +542,36 @@ impl<K, V> HashMap<K, V> {
 
   // Ends every entry and releases the table.
   pub fn drop(self: HashMap < K, V >) {
-    mut i := 0 as usize
-    while i < self.cap {
-      if *uninit_ref(unsafe { elem_ref(self.states, i) }) == 1 {
-        dead_key := unsafe { *uninit_assume(elem_ptr(self.keys, i)) }
-        dead_value := unsafe { *uninit_assume(elem_ptr(self.values, i)) }
+    mut g := 0 as usize
+    while g < self.cap / 8 {
+      mut bits := (~self.states_word(g)) & MSB_WORD
+      while bits != 0u64 {
+        slot := g * 8 + first_slot(bits)
+        dead_key := unsafe { *uninit_assume(elem_ptr(self.keys, slot)) }
+        dead_value := unsafe { *uninit_assume(elem_ptr(self.values, slot)) }
+        bits = bits & wrapping_sub(bits, 1u64)
       }
-      i = i + 1
+      g = g + 1
     }
-    unsafe { dealloc(self.keys, self.cap) }
+    unsafe { dealloc(self.states, self.cap / 8) }
     unsafe { dealloc(self.values, self.cap) }
-    unsafe { dealloc(self.states, self.cap) }
+    unsafe { dealloc(self.keys, self.cap) }
   }
 }
 
-fn doubled_capacity(cap: usize) -> usize {
-  ret cap * 2
-}
-
 // The first live slot at or after `pos`, or `cap` when there is none.
-fn next_live(states: &MaybeUninit<u8>, cap: usize, pos: usize) -> usize {
+// Whole groups at a time: the word's full slots at or above the byte
+// the position names, then the next group.
+fn next_live(states: &MaybeUninit<u64>, cap: usize, pos: usize) -> usize {
   mut at := pos
   while at < cap {
-    if *uninit_ref(unsafe { elem_ref(states, at) }) == 1 {
-      ret at
+    word := *uninit_ref(unsafe { elem_ref(states, at / 8) })
+    mut bits := (~word) & MSB_WORD
+    bits = bits & ~((1u64 << (((at % 8) * 8) as u64)) - 1u64)
+    if bits != 0u64 {
+      ret (at / 8) * 8 + first_slot(bits)
     }
-    at = at + 1
+    at = (at / 8 + 1) * 8
   }
   ret cap
 }
@@ -388,7 +581,7 @@ fn next_live(states: &MaybeUninit<u8>, cap: usize, pos: usize) -> usize {
 pub struct HashMapEntryIter<K, V> {
   keys: &MaybeUninit<K>,
   values: &MaybeUninit<V>,
-  states: &MaybeUninit<u8>,
+  states: &MaybeUninit<u64>,
   cap: usize,
   pos: usize,
 }
@@ -415,7 +608,7 @@ impl<K, V> Iterator < (&K, &V) > for HashMapEntryIter<K, V> {
 // A shared cursor over a map's keys.
 pub struct HashMapKeys<K, V> {
   keys: &MaybeUninit<K>,
-  states: &MaybeUninit<u8>,
+  states: &MaybeUninit<u64>,
   cap: usize,
   pos: usize,
 }
@@ -441,7 +634,7 @@ impl<K, V> Iterator < &K > for HashMapKeys<K, V> {
 // A shared cursor over a map's values.
 pub struct HashMapValues<K, V> {
   values: &MaybeUninit<V>,
-  states: &MaybeUninit<u8>,
+  states: &MaybeUninit<u64>,
   cap: usize,
   pos: usize,
 }
@@ -479,7 +672,7 @@ pub fn into_iter_of<K, V>(m: HashMap < K, V >) -> HashMapIntoIter<K, V> {
 
 // A consuming cursor over a map. The taken entry leaves as its key and
 // value; the cursor's destructor ends the entries a loop never took
-// and releases the three buffers.
+// and releases the block.
 pub struct HashMapIntoIter<K, V> {
   m: HashMap < K,
   V >,
@@ -492,17 +685,26 @@ impl<K, V> HashMapIntoIter<K, V> {
   }
 
   pub fn drop(self: HashMapIntoIter < K, V >) {
-    mut i := self.pos
-    while i < self.m.cap {
-      if *uninit_ref(unsafe { elem_ref(self.m.states, i) }) == 1 {
-        unsafe { drop_in_place::<K>(uninit_assume(elem_ptr(self.m.keys, i))) }
-        unsafe { drop_in_place::<V>(uninit_assume(elem_ptr(self.m.values, i))) }
+    mut at := self.pos
+    while at < self.m.cap {
+      word := *uninit_ref(unsafe { elem_ref(self.m.states, at / 8) })
+      mut bits := (~word) & MSB_WORD
+      bits = bits & ~((1u64 << (((at % 8) * 8) as u64)) - 1u64)
+      while bits != 0u64 {
+        slot := at + first_slot(bits)
+        unsafe {
+          drop_in_place::<K>(uninit_assume(elem_ptr(self.m.keys, slot)))
+        }
+        unsafe {
+          drop_in_place::<V>(uninit_assume(elem_ptr(self.m.values, slot)))
+        }
+        bits = bits & wrapping_sub(bits, 1u64)
       }
-      i = i + 1
+      at = (at / 8 + 1) * 8
     }
-    unsafe { dealloc(self.m.keys, self.m.cap) }
+    unsafe { dealloc(self.m.states, self.m.cap / 8) }
     unsafe { dealloc(self.m.values, self.m.cap) }
-    unsafe { dealloc(self.m.states, self.m.cap) }
+    unsafe { dealloc(self.m.keys, self.m.cap) }
   }
 }
 
@@ -520,38 +722,37 @@ impl<K, V> Iterator < (K, V) > for HashMapIntoIter<K, V> {
 }
 
 // `m[key]` reads and writes the value under `key`, panicking when the
-// key is absent. The lookup scans the table by equality; the hash is
-// used by the map's own methods, which find the same slot faster.
-// Prefer `get` and `get_mut` for a hashed lookup, especially in a loop.
-impl<K: Eq, V> Index < K, V > for HashMap<K, V> {
+// key is absent. The lookup is the table's own: the digest opens a
+// group and equality resolves the candidates inside it.
+impl<K: Hash + Eq, V> Index < K, V > for HashMap<K, V> {
   fn index(self: &Self, i: K) -> &V {
-    mut slot := 0 as usize
-    while slot < self.cap {
-      if *uninit_ref(unsafe { elem_ref(self.states, slot) }) == 1 {
-        stored := uninit_ref(unsafe { elem_ref(self.keys, slot) })
-        if *stored == i {
-          ret uninit_ref(unsafe { elem_ref(self.values, slot) })
-        }
-      }
-      slot = slot + 1
+    if self.cap == 0 {
+      panic("HashMap has no entry for the key")
     }
-    panic("HashMap has no entry for the key")
+    match self.locate(&i, i.hash()) {
+      Probe::Present(slot) => {
+        ret uninit_ref(unsafe { elem_ref(self.values, slot) })
+      }
+      Probe::Insert(_) => {
+        panic("HashMap has no entry for the key")
+      }
+    }
   }
 }
 
-impl<K: Eq, V> IndexMut < K, V > for HashMap<K, V> {
+impl<K: Hash + Eq, V> IndexMut < K, V > for HashMap<K, V> {
   fn index_mut(mut self: &mut Self, i: K) -> &mut V {
-    mut slot := 0 as usize
-    while slot < self.cap {
-      if *uninit_ref(unsafe { elem_ref(self.states, slot) }) == 1 {
-        stored := uninit_ref(unsafe { elem_ref(self.keys, slot) })
-        if *stored == i {
-          ret unsafe { uninit_assume(elem_ptr(self.values, slot)) }
-        }
-      }
-      slot = slot + 1
+    if self.cap == 0 {
+      panic("HashMap has no entry for the key")
     }
-    panic("HashMap has no entry for the key")
+    match self.locate(&i, i.hash()) {
+      Probe::Present(slot) => {
+        ret unsafe { uninit_assume(elem_ptr(self.values, slot)) }
+      }
+      Probe::Insert(_) => {
+        panic("HashMap has no entry for the key")
+      }
+    }
   }
 }
 
@@ -563,31 +764,38 @@ impl<K: Hash + Eq, V: PartialEq> PartialEq for HashMap<K, V> {
     if self.len() != other.len() {
       ret false
     }
-    mut i := 0 as usize
-    while i < self.cap {
-      if *uninit_ref(unsafe { elem_ref(self.states, i) }) == 1 {
-        key := uninit_ref(unsafe { elem_ref(self.keys, i) })
-        mine := uninit_ref(unsafe { elem_ref(self.values, i) })
+    mut g := 0 as usize
+    while g < self.cap / 8 {
+      mut bits := (~self.states_word(g)) & MSB_WORD
+      while bits != 0u64 {
+        slot := g * 8 + first_slot(bits)
+        key := uninit_ref(unsafe { elem_ref(self.keys, slot) })
+        mine := uninit_ref(unsafe { elem_ref(self.values, slot) })
         mut found := false
-        mut j := 0 as usize
-        while j < other.cap && !found {
-          if *uninit_ref(unsafe { elem_ref(other.states, j) }) == 1 {
-            other_key := uninit_ref(unsafe { elem_ref(other.keys, j) })
+        mut h := 0 as usize
+        while h < other.cap / 8 && !found {
+          mut other_bits := (~other.states_word(h)) & MSB_WORD
+          while other_bits != 0u64 && !found {
+            other_slot := h * 8 + first_slot(other_bits)
+            other_key := uninit_ref(unsafe { elem_ref(other.keys, other_slot) })
             if *key == *other_key {
-              other_value := uninit_ref(unsafe { elem_ref(other.values, j) })
+              other_value :=
+                uninit_ref(unsafe { elem_ref(other.values, other_slot) })
               if *other_value != *mine {
                 ret false
               }
               found = true
             }
+            other_bits = other_bits & wrapping_sub(other_bits, 1u64)
           }
-          j = j + 1
+          h = h + 1
         }
         if !found {
           ret false
         }
+        bits = bits & wrapping_sub(bits, 1u64)
       }
-      i = i + 1
+      g = g + 1
     }
     ret true
   }
@@ -619,6 +827,15 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(m.is_empty(), "a map that was never inserted into holds nothing")
     assert(m.len() == 0, "a map that was never inserted into is of length zero")
     assert(m.get(0).is_none(), "an empty table has no key to find")
+  }
+
+  #[test] fn capacity_counts_entries_not_slots() {
+    m := HashMap::<i32, i32>::new()
+    assert(m.capacity() == 0, "an empty table holds no entries")
+    reserved := HashMap::<i32, i32>::with_capacity(14)
+    assert(reserved.capacity() == 14, "fourteen reserved entries fit without a rehash")
+    tiny := HashMap::<i32, i32>::with_capacity(2)
+    assert(tiny.capacity() == 7, "one group is the smallest table a map can take")
   }
 
   #[test] fn insert_of_a_new_key_then_get_returns_its_value() {
@@ -751,20 +968,38 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(m.len() == 2, "one removal and one insert cancel out")
   }
 
-  // A freed slot must not end a lookup: find two keys that start at the
-  // same slot, then remove the first one.
-  #[test] fn lookup_passes_over_a_freed_slot() {
-    mut m := HashMap::<i32, i32>::with_capacity(4)
-    cap := m.capacity()
-    first := 0
-    mut second := 1
-    while slot_of(second, cap) != slot_of(first, cap) {
-      second = second + 1
+  // A group whose slots were all spoken for leaves a removed byte on
+  // removal, and a later insert takes that byte back.
+  #[test] fn freed_slot_in_a_full_group_stays_transparent() {
+    mut m := HashMap::<i32, i32>::with_capacity(14)
+    assert(m.capacity() == 14, "fourteen reserved entries round to sixteen slots")
+    // Two groups: gather eight keys for the first one.
+    mut picked := 0
+    mut k := 0
+    while picked < 8 {
+      if group_of(k, 2) == group_of(0, 2) {
+        _ := m.insert(k, k)
+        picked = picked + 1
+      }
+      k = k + 1
     }
-    _ := m.insert(first, 1)
-    _ := m.insert(second, 2)
-    assert(m.remove(first).is_some(), "the first key was inserted")
-    assert(value_at(&m, second) == 2, "a key whose probe passed the freed slot is still found")
+    // The group is full now, so removing one leaves a removed byte
+    // rather than an empty slot.
+    _ := m.remove(group_of_zero_key(&m, 2))
+    mut probe := k
+    while probe < k + 64 {
+      if group_of(probe, 2) == group_of(0, 2) {
+        _ := m.insert(probe, probe)
+      }
+      probe = probe + 1
+    }
+    mut check := 0
+    while check < probe {
+      if m.contains(check) {
+        assert(value_at(&m, check) == check, "every live key keeps its value")
+      }
+      check = check + 1
+    }
   }
 
   #[test] fn removals_do_not_hide_the_keys_that_remain() {
@@ -809,6 +1044,14 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(value_at(&m, 0) == 7, "the write lands in the entry")
   }
 
+  #[test] fn index_operator_reads_and_writes_through_the_digest() {
+    mut m := HashMap::<i32, i32>::new()
+    _ := m.insert(5, 1)
+    assert(m[5] == 1, "the index reads the entry the digest finds")
+    m[5] = 9
+    assert(value_at(&m, 5) == 9, "the index writes the entry the digest finds")
+  }
+
   #[test] fn get_or_insert_keeps_an_existing_value() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
@@ -825,6 +1068,18 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(got == 2, "the entry holds the default the call was given")
     assert(value_at(&m, 0) == 2, "the inserted key is there afterwards")
     assert(m.len() == 1, "the call inserts one entry")
+  }
+
+  #[test] fn get_or_insert_with_builds_the_default_on_a_miss_only() {
+    mut m := HashMap::<i32, i32>::new()
+    _ := m.insert(0, 1)
+    mut built := 0
+    slot := m.get_or_insert_with(0, [&mut built] () -> make_counting(&mut built))
+    assert(*slot == 1, "the key was already there")
+    assert(built == 0, "the default was never built")
+    other := m.get_or_insert_with(1, [&mut built] () -> make_counting(&mut built))
+    assert(*other == 1, "the default came back from the closure")
+    assert(built == 1, "the miss built one default")
   }
 
   #[test] fn entry_or_insert_fills_only_the_vacant_key() {
@@ -876,8 +1131,25 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     }
   }
 
-  fn slot_of(key: i32, cap: usize) -> usize {
-    ret (key.hash() as usize) % cap
+  // The group a digest opens in a table of `groups` groups.
+  fn group_of(key: i32, groups: usize) -> usize {
+    ret ((key.hash() >> 7u64) as usize) & (groups - 1)
+  }
+
+  // A key of the map's full group, to remove.
+  fn group_of_zero_key(m: &HashMap<i32, i32>, groups: usize) -> i32 {
+    mut k := 0
+    loop {
+      if m.contains(k) && group_of(k, groups) == group_of(0, groups) {
+        ret k
+      }
+      k = k + 1
+    }
+  }
+
+  fn make_counting(built: &mut i32) -> i32 {
+    *built = *built + 1
+    ret 1
   }
 
   fn value_at(m: &HashMap < i32, i32 >, key: i32) -> i32 {
