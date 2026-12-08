@@ -409,11 +409,11 @@ jobs:
         include:
           - name: Format
             command: uv run ./tools/check_fmt.py --build-subdir=build
-            bun: false
+            wasmtime: false
             qemu: false
           - name: Borrow Rules
             command: uv run ./tools/check_borrow_rules.py --build-subdir=build
-            bun: false
+            wasmtime: false
             qemu: false
           - name: Wasm Acceptance
             command: uv run ./tools/check_cases.py --cases-root=e2e/wasm --steps=cli,program --mode=wasm --build-subdir=build
@@ -423,9 +423,13 @@ jobs:
             command: uv run ./tools/check_cases.py --steps=program --mode=wasm --build-subdir=build
             wasmtime: true
             qemu: false
+          - name: Wasip2 Acceptance
+            command: uv run ./tools/check_cases.py --cases-root=e2e/wasip2 --steps=cli,program --mode=wasm --build-subdir=build
+            wasmtime: true
+            qemu: false
           - name: Riscv64 Programs
             command: uv run ./tools/check_cases.py --steps=program --mode=qemu --build-subdir=build
-            bun: false
+            wasmtime: false
             qemu: true
     uses: ./.github/workflows/harness.yaml
     with:
