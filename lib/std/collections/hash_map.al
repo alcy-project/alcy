@@ -150,8 +150,6 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     ret HashMap::<K, V>::with_capacity(0)
   }
 
-
-
   // Reserves room for `n` entries without changing the length. The
   // table grows at seven eighths occupancy, so the slots are the
   // smallest power of two that keeps `n` inserts from rehashing, and
@@ -692,12 +690,8 @@ impl<K, V> HashMapIntoIter<K, V> {
       bits = bits & ~((1u64 << (((at % 8) * 8) as u64)) - 1u64)
       while bits != 0u64 {
         slot := at + first_slot(bits)
-        unsafe {
-          drop_in_place::<K>(uninit_assume(elem_ptr(self.m.keys, slot)))
-        }
-        unsafe {
-          drop_in_place::<V>(uninit_assume(elem_ptr(self.m.values, slot)))
-        }
+        unsafe { drop_in_place::<K>(uninit_assume(elem_ptr(self.m.keys, slot))) }
+        unsafe { drop_in_place::<V>(uninit_assume(elem_ptr(self.m.values, slot))) }
         bits = bits & wrapping_sub(bits, 1u64)
       }
       at = (at / 8 + 1) * 8
@@ -779,8 +773,7 @@ impl<K: Hash + Eq, V: PartialEq> PartialEq for HashMap<K, V> {
             other_slot := h * 8 + first_slot(other_bits)
             other_key := uninit_ref(unsafe { elem_ref(other.keys, other_slot) })
             if *key == *other_key {
-              other_value :=
-                uninit_ref(unsafe { elem_ref(other.values, other_slot) })
+              other_value := uninit_ref(unsafe { elem_ref(other.values, other_slot) })
               if *other_value != *mine {
                 ret false
               }
@@ -957,6 +950,17 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(total == 3, "the values come back with their keys")
   }
 
+  #[test] fn partly_taken_cursor_ends_only_the_untaken_entries() {
+    mut m := HashMap::<i32, Box<i32>>::new()
+    mut i := 0
+    while i < 12 {
+      _ := m.insert(i, Box::<i32>::new(i))
+      i = i + 1
+    }
+    mut c := m.into_iter()
+    _ := c.next()
+  }
+
   #[test] fn key_inserted_after_a_remove_is_found() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
@@ -1074,10 +1078,10 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     mut built := 0
-    slot := m.get_or_insert_with(0, [&mut built] () -> make_counting(&mut built))
+    slot := m.get_or_insert_with(0, [&mut built]() -> make_counting(&mut built))
     assert(*slot == 1, "the key was already there")
     assert(built == 0, "the default was never built")
-    other := m.get_or_insert_with(1, [&mut built] () -> make_counting(&mut built))
+    other := m.get_or_insert_with(1, [&mut built]() -> make_counting(&mut built))
     assert(*other == 1, "the default came back from the closure")
     assert(built == 1, "the miss built one default")
   }
@@ -1137,7 +1141,7 @@ impl<K: Hash + Eq, V> Entry<K, V> {
   }
 
   // A key of the map's full group, to remove.
-  fn group_of_zero_key(m: &HashMap<i32, i32>, groups: usize) -> i32 {
+  fn group_of_zero_key(m: &HashMap < i32, i32 >, groups: usize) -> i32 {
     mut k := 0
     loop {
       if m.contains(k) && group_of(k, groups) == group_of(0, groups) {

@@ -168,10 +168,16 @@
   on visiting every live entry once.
 - `str`, `String`, and the integer widths implement `Hash` in the
   suite. A string hashes the bytes it views, so a `str` and a `String`
-  with the same bytes share a digest. Like `Eq`, `Hash` is sealed: a
-  package outside the suite opts in by listing it in `[spec]
-  implement = [...]` (see `modules.md`); without that opt-in a
-  user-defined type cannot be a table key.
+  with the same bytes share a digest. The digests are deterministic:
+  no seed enters them, so the same value hashes the same in every run,
+  and a table keyed by hostile input has no flood defence until
+  hashing grows a seeded form. Mixing the digest once more inside a
+  table would not give one - inputs that share a digest still share it
+  after the mix - so the defence, if it comes, belongs to the hash
+  itself. Like `Eq`, `Hash` is sealed: a package outside the suite
+  opts in by listing it in `[spec] implement = [...]` (see
+  `modules.md`); without that opt-in a user-defined type cannot be a
+  table key.
 
 ## Comparison over specs
 
