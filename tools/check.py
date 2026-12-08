@@ -45,7 +45,7 @@ def main() -> int:
         action="store_true",
         help="skip the WebAssembly checks: the emscripten build, the "
         "direct-backend acceptance, and the playground smoke (they need "
-        "Emscripten and bun)",
+        "Emscripten, wasmtime, and bun)",
     )
     parser.add_argument(
         "--no-release",
@@ -120,9 +120,9 @@ def main() -> int:
     if args.nix and not os.environ.get("IN_NIX_SHELL"):
         # Enter the nix develop shell when asked, so the tool checks
         # below see the shell's tools rather than the host's: bun lives
-        # in the default shell and emcc in the .#wasm one. Asking for the
-        # shell and not having nix is refused rather than run outside the
-        # shell it asked for.
+        # in the default shell and emcc and wasmtime in the .#wasm one.
+        # Asking for the shell and not having nix is refused rather than
+        # run outside the shell it asked for.
         if shutil.which("nix") is None:
             sys.exit("error: nix not found; install nix first (or drop --nix)")
         os.execvp(
@@ -139,8 +139,8 @@ def main() -> int:
                 "install Emscripten, or run from the .#wasm nix shell, "
                 "or pass --no-wasm",
             )
-        if shutil.which("bun") is None:
-            refuse("bun", "install bun first (or pass --no-wasm)")
+        if shutil.which("wasmtime") is None:
+            refuse("wasmtime", "install wasmtime first (or pass --no-wasm)")
 
     if shutil.which("typos") is None:
         # The other optional tools here either refuse or say so; `typos`
@@ -329,7 +329,7 @@ def main() -> int:
         )
 
         # The direct wasm backend's acceptance: the host compiler emits
-        # the module and bun runs it under WASI. That is the half of the
+        # the module and wasmtime runs it under WASI. That is the half of the
         # wasm story the emscripten build above cannot ask, and CI runs
         # it in every matrix entry, so the local check asks it too.
         tool(

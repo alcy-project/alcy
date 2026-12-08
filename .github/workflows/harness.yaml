@@ -19,8 +19,8 @@ on:
         description: "The shell command that runs the check"
         type: string
         required: true
-      bun:
-        description: "Whether the check runs WebAssembly output under bun"
+      wasmtime:
+        description: "Whether the check runs WebAssembly output under wasmtime"
         type: boolean
         required: false
         default: false
@@ -70,13 +70,13 @@ jobs:
         shell: bash
         run: chmod +x out/build/alcy
 
-      - name: Read the pinned bun
-        if: inputs.bun
+      - name: Read the pinned wasmtime
+        if: inputs.wasmtime
         id: versions
         shell: bash
         run: |
           py=$(command -v python3 || command -v python)
-          echo "bun=$("$py" tools/config_values.py --get bun_version)" >> "$GITHUB_OUTPUT"
+          echo "wasmtime=$("$py" tools/config_values.py --get wasmtime_version)" >> "$GITHUB_OUTPUT"
 
       - name: Setup qemu-user
         if: inputs.qemu
@@ -85,11 +85,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y qemu-user
 
-      - name: Setup Bun
-        if: inputs.bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      - name: Setup wasmtime
+        if: inputs.wasmtime
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
         with:
-          bun-version: ${{ steps.versions.outputs.bun }}
+          tool: wasmtime@${{ steps.versions.outputs.wasmtime }}
 
       - name: Run the Check
         shell: bash

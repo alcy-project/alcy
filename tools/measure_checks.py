@@ -241,8 +241,8 @@ NEEDS_TOOL = {
         "emcc is not on PATH, and the emscripten build refuses without it",
     ),
     "wasm acceptance": (
-        "bun",
-        "bun is not on PATH, and the wasm acceptance refuses without it",
+        "wasmtime",
+        "wasmtime is not on PATH, and the wasm acceptance refuses without it",
     ),
     "playground smoke": (
         "bun",

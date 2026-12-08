@@ -417,11 +417,11 @@ jobs:
             qemu: false
           - name: Wasm Acceptance
             command: uv run ./tools/check_cases.py --cases-root=e2e/wasm --steps=cli,program --mode=wasm --build-subdir=build
-            bun: true
+            wasmtime: true
             qemu: false
           - name: Wasm Programs
             command: uv run ./tools/check_cases.py --steps=program --mode=wasm --build-subdir=build
-            bun: true
+            wasmtime: true
             qemu: false
           - name: Riscv64 Programs
             command: uv run ./tools/check_cases.py --steps=program --mode=qemu --build-subdir=build
@@ -431,7 +431,7 @@ jobs:
     with:
       name: ${{ matrix.name }}
       command: ${{ matrix.command }}
-      bun: ${{ matrix.bun }}
+      wasmtime: ${{ matrix.wasmtime }}
       qemu: ${{ matrix.qemu }}
 
   # The engine is built and run, and what comes out is checked for shape:

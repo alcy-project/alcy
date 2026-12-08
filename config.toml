@@ -12,3 +12,7 @@ typescript_version = "7.0.2"
 # The JavaScript runtime the site's tools run on; the workflows install
 # this series and `tools/site.py` checks the one on PATH.
 bun_version = "1.4.2"
+# The host that runs a wasm artifact, whether it is a preview1 module or
+# a component; the workflows install this version and the wasm checks
+# refuse without it.
+wasmtime_version = "51.0.0"

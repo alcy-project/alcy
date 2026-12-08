@@ -31,6 +31,7 @@ KEYS = (
     "taplo_version",
     "tree_sitter_cli_version",
     "bun_version",
+    "wasmtime_version",
 )
 
 

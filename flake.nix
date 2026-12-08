@@ -60,7 +60,12 @@
         #   nix develop .#wasm --command uv run ./tools/check.py --nix
         devShells.wasm = (pkgs.mkShell.override { inherit stdenv; }) {
           inputsFrom = [ self.devShells.${system}.default ];
-          nativeBuildInputs = [ pkgs.emscripten ];
+          nativeBuildInputs = [
+            pkgs.emscripten
+            # The host the wasm acceptance and the wasm `alcy run` start a
+            # module or a component through.
+            pkgs.wasmtime
+          ];
 
           inherit shellHook;
         };
