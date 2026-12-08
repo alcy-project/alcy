@@ -1,0 +1,7 @@
+[cli]
+subcommand = "check"
+args = ["--all-targets"]
+
+[cli.expect]
+exit = 0
+contains = ["All 2 configurations passed"]

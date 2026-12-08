@@ -1,0 +1,7 @@
+[cli]
+subcommand = "check"
+args = ["--all-targets"]
+
+[cli.expect]
+exit = 4
+contains = ["acme-hash", "does not declare support for target 'aarch64-unknown-linux-gnu'"]

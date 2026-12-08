@@ -353,6 +353,26 @@ bool note_has_size(const Envelope& envelope) {
 // what was counted.
 std::string result_subject(const Envelope& envelope, i18n::Language language) {
   using i18n::Key;
+  if (!envelope.configs.empty()) {
+    const usize total = envelope.configs.size();
+    usize failed = 0;
+    std::string names;
+    for (const ConfigReport& config : envelope.configs) {
+      if (config.status == Status::Ok) {
+        continue;
+      }
+      ++failed;
+      if (!names.empty()) {
+        names += ", ";
+      }
+      names += config.target;
+    }
+    if (failed == 0) {
+      return i18n::format<Key::CliCheckConfigurationsOk>(language, total);
+    }
+    return i18n::format<Key::CliCheckConfigurationsFailed>(language, failed,
+                                                           total, names);
+  }
   switch (envelope.outcome) {
     case Outcome::Failed:
       return has_test_summary(envelope) ? test_summary(envelope, language)
@@ -614,24 +634,56 @@ void record_output(const std::string& output, Envelope& envelope) {
 // Composes the note that follows a bag whose arena was spent. It is
 // written here rather than emitted into the bag, which has no room left
 // by definition; the caller keeps the text alive while it renders.
+std::string render_bag_diagnostics(const diag::DiagBag& bag,
+                                   const source::SourceManager& sources,
+                                   const diag::RenderOptions& options) {
+  std::string out;
+  // One index for the whole bag: a file that reports several diagnostics
+  // counts its lines once rather than once per diagnostic.
+  diag::LineIndex lines;
+  bag.for_each([&](const diag::Diagnostic& diagnostic) {
+    append_diagnostic_text(out, diagnostic, sources, lines, options);
+  });
+  const u32 dropped = bag.dropped_count();
+  if (dropped > 0) {
+    const std::string note =
+        diag::dropped_diagnostics_note(dropped, options.language);
+    append_diagnostic_text(out, diag::message(diag::Severity::Note, note),
+                           options);
+  }
+  return out;
+}
+
 std::string render_diagnostics(const Envelope& envelope,
                                const diag::RenderOptions& options) {
   std::string out;
-  if (envelope.bag != nullptr && envelope.sources != nullptr) {
-    // One index for the whole bag: a file that reports several diagnostics
-    // counts its lines once rather than once per diagnostic.
-    diag::LineIndex lines;
-    envelope.bag->for_each([&](const diag::Diagnostic& diagnostic) {
-      append_diagnostic_text(out, diagnostic, *envelope.sources, lines,
-                             options);
-    });
-    const u32 dropped = envelope.bag->dropped_count();
-    if (dropped > 0) {
-      const std::string note =
-          diag::dropped_diagnostics_note(dropped, options.language);
-      append_diagnostic_text(out, diag::message(diag::Severity::Note, note),
-                             options);
+  // A multi-configuration run prints its sections one configuration at a
+  // time; the aggregate report counts them in the summary line instead
+  // of repeating every diagnostic here.
+  if (!envelope.configs.empty()) {
+    for (const ConfigReport& config : envelope.configs) {
+      const bool reports = (config.bag != nullptr && config.bag->size() > 0) ||
+                           config.status == Status::Error;
+      if (!reports) {
+        continue;
+      }
+      std::string header;
+      render_labelled(header,
+                      i18n::text<i18n::Key::CliVerbChecking>(options.language),
+                      config.target,
+                      /*pad_verb=*/false, options.color, /*newline=*/true);
+      out += header;
+      if (config.bag != nullptr && config.sources != nullptr) {
+        out += render_bag_diagnostics(*config.bag, *config.sources, options);
+      }
     }
+    if (envelope.failure.has_value()) {
+      append_diagnostic_text(out, *envelope.failure, options);
+    }
+    return out;
+  }
+  if (envelope.bag != nullptr && envelope.sources != nullptr) {
+    out += render_bag_diagnostics(*envelope.bag, *envelope.sources, options);
   }
   if (envelope.failure.has_value()) {
     append_diagnostic_text(out, *envelope.failure, options);
@@ -653,7 +705,8 @@ std::string render_result(const Envelope& envelope,
   // A test run that failed has an Error status, but its summary is a
   // result rather than a diagnostic: the one line a reader tails says
   // how many tests ran and how many of them passed.
-  if (envelope.status == Status::Ok || has_test_summary(envelope)) {
+  if (envelope.status == Status::Ok || has_test_summary(envelope) ||
+      !envelope.configs.empty()) {
     // A run already announced itself before the program started, and a
     // second line after the program's own output would sit below that
     // output and read as more of it. A command that piped its result to
@@ -709,7 +762,43 @@ void report(const Logger& out,
   }
 }
 
+std::string render_configs_json(const Envelope& envelope,
+                                i18n::Language language) {
+  std::string out;
+  out += R"({"version":1,"command":)";
+  append_json_string(out, envelope.command);
+  out += R"(,"status":)";
+  append_json_string(out, envelope.status == Status::Ok ? "ok" : "error");
+  out += R"(,"outcome":"checked","configurations":[)";
+  bool first = true;
+  for (const ConfigReport& config : envelope.configs) {
+    if (!first) {
+      out += ',';
+    }
+    first = false;
+    out += R"({"target":)";
+    append_json_string(out, config.target);
+    out += R"(,"status":")";
+    out += config.status == Status::Ok ? "ok" : "error";
+    out += R"(","outcome":"checked","stats":{"files":)";
+    append_json_number(out, config.file_count);
+    out += R"(,"modules":)";
+    append_json_number(out, config.module_count);
+    out += R"(,"functions":)";
+    append_json_number(out, config.function_count);
+    out += R"(},"diagnostics":)";
+    diag::append_diagnostics_json(out, config.bag, config.sources, language,
+                                  nullptr);
+    out += '}';
+  }
+  out += "]}\n";
+  return out;
+}
+
 std::string render_json(const Envelope& envelope, i18n::Language language) {
+  if (!envelope.configs.empty()) {
+    return render_configs_json(envelope, language);
+  }
   std::string out;
   out += R"({"version":1,"command":)";
   append_json_string(out, envelope.command);

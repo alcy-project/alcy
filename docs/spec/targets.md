@@ -31,6 +31,10 @@ The semantics of the declaration:
   targets in the list. Asking for another target is an error before
   compilation starts. A package that declares nothing is built for any
   target the toolchain can emit; declaring nothing is not an error.
+- **check**: `check --all-targets` checks the package once per target in
+  `targets`, or, if none is declared, once per target in the default
+  set below. `--target <triple>` checks exactly the targets named, one
+  per flag.
 - **dependencies**: a dependency answers for the targets it declares. A
   dependency that declares no `targets` supports any target. A
   dependency that declares `targets` speaks only for those; building
@@ -40,6 +44,10 @@ The semantics of the declaration:
   runs the checks, so a support claim can be tried before the manifest
   is edited. The escape hatch is for this one rule only; it never
   silences an error the compiler itself found.
+- A target named by `--target` that the manifest does not declare is an
+  error, like asking `build` for it: the declaration is the package's
+  promise about what it supports. `--allow-unsupported-targets` turns
+  this and the dependency case into warnings and the run proceeds.
 
 `targets` is a statement about this package. It is read from the
 manifest of the package being built or checked; a dependency's manifest
@@ -69,6 +77,13 @@ toolchain can emit code for, and the only ones `targets` accepts:
 
 `host` is accepted wherever a triple is accepted and means the target
 of the machine the compiler was built for.
+
+The default set for `check --all-targets` with no `targets` declared is
+the table above minus the three `wasm32-*` entries: the six Linux and
+Apple entries and the three Windows entries, i.e. the targets the
+toolchain ships support for on every host. `wasm32-*` is opt-in: a
+package names it in `targets` (or passes `--target` explicitly) when it
+wants it checked.
 
 Adding a target to this table is a toolchain change, not a package
 change: a package can never declare a triple the table does not know,

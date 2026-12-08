@@ -201,6 +201,13 @@ jobs:
         shell: bash
         run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_stdlib_tests.py --build-subdir=build
 
+      # A configuration that fails only on another machine's default set
+      # is one nobody would notice until a user on that target hit it, so
+      # the frontend runs over the whole default set here.
+      - name: Check the standard library for every default target
+        shell: bash
+        run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_std_targets.py --build-subdir=build
+
       - name: Run Program Cases
         shell: bash
         run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_cases.py --steps=program --build-subdir=build

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <chrono>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,6 +18,10 @@
 #include "fpag/term/color_mode.h"
 #include "i18n/language.h"
 #include "pipeline/cache.h"
+
+namespace pipeline {
+struct PipelineContext;
+}  // namespace pipeline
 
 namespace diag {
 
@@ -62,6 +67,22 @@ enum class Outcome : u8 {
 enum class Status : u8 {
   Ok,
   Error,
+};
+
+// One target the command checked, with the diagnostics its run produced.
+// Owned by the envelope that produced it; the bag and the sources are
+// kept alive by the per-configuration contexts the caller stores in
+// `owned_contexts`.
+struct ConfigReport {
+  // The triple that was checked, as given on the command line (or taken
+  // from the manifest for `--all-targets`).
+  std::string target;
+  Status status = Status::Error;
+  usize file_count = 0;
+  usize module_count = 0;
+  usize function_count = 0;
+  const diag::DiagBag* bag = nullptr;
+  const source::SourceManager* sources = nullptr;
 };
 
 // What one command did. Filled in as the command runs and rendered once,
@@ -167,6 +188,13 @@ struct Envelope {
   // borrowed because the profiler's storage is not the envelope's to
   // keep alive, and carried with the profiler that resolves their names.
   TraceCapture trace;
+  // The per-target reports for a multi-configuration invocation
+  // (`--all-targets`, or repeated `--target`). Empty for a single
+  // configuration, which renders exactly as it did before this field
+  // existed. The contexts that produced them stay alive here too, so
+  // the bags and sources the reports point at outlive the render.
+  std::vector<ConfigReport> configs;
+  std::vector<std::unique_ptr<pipeline::PipelineContext>> owned_contexts;
 };
 
 // The diagnostics, as one block: everything in the bag, then a failure
@@ -178,6 +206,12 @@ struct Envelope {
 // clean file, and `alcy run | grep` never sees them at all.
 std::string render_diagnostics(const Envelope& envelope,
                                const diag::RenderOptions& r);
+
+// The diagnostics of one bag, as one block, for a caller that renders
+// configurations separately from the aggregate report.
+std::string render_bag_diagnostics(const diag::DiagBag& bag,
+                                   const source::SourceManager& sources,
+                                   const diag::RenderOptions& options);
 
 // The result line and the time-trace summary, as one block. Empty for a
 // failure the diagnostics already explain, and for a run, which announced

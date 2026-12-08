@@ -768,6 +768,7 @@ base::Result<Artifact, diag::Reported> resolve_target(
     std::string_view target_path,
     std::string_view target_name,
     ArtifactKind kind,
+    std::string_view member,
     analyzer::ModuleTree* recovered_out) {
   const path::Path target_file_path = root.join(target_path);
   source::FileId root_file = source::UNKNOWN_FILE;
@@ -790,6 +791,18 @@ base::Result<Artifact, diag::Reported> resolve_target(
     return base::make_err(diag::Reported{});
   }
 
+  // A member of the embedded suite being compiled from its own sources
+  // is the toolchain's copy of it: the tree is the member staged under
+  // its suite path, exactly as the test runner stages it, so the facade
+  // and the sealed specs are the ones the sources were written against.
+  // The modules hang below that staged root and the entry file is where
+  // the staged tree roots, so the staged copy is the only copy in the
+  // tree.
+  const bool staged_member = !member.empty();
+  // Under a staged member the tree roots at the member's fileless anchor,
+  // not at any one of the staged files; build_tree marks the anchor's
+  // module as the root through the staging pass.
+  source::FileId tree_root = source::UNKNOWN_FILE;
   bool root_selected = false;
   std::vector<analyzer::ModuleInput> inputs;
   // The name each file has claimed. A name is compared against the one
@@ -806,7 +819,12 @@ base::Result<Artifact, diag::Reported> resolve_target(
   for (const analyzer::ModuleInput& entry : sources.selection) {
     if (entry.id == root_file) {
       root_selected = true;
-      inputs.push_back({"", entry.id});
+      if (!staged_member) {
+        inputs.push_back({"", entry.id});
+      }
+      continue;
+    }
+    if (staged_member) {
       continue;
     }
     std::string_view name = entry.name;
@@ -843,13 +861,38 @@ base::Result<Artifact, diag::Reported> resolve_target(
   for (const analyzer::ModuleInput& input : inputs) {
     modules.push_back(parsed_module(sources.parsed, input));
   }
+  std::vector<analyzer::ParsedModule> prelude(sources.prelude.begin(),
+                                              sources.prelude.end());
+  if (staged_member) {
+    // The staged modules hang below a fileless member root, and the
+    // tree's root is a file: an empty virtual one standing in for the
+    // member's root, so `package::` and `use fmt::display::Display`
+    // spell the member the way its sources do.
+    const source::FileId anchor = ctx.sources.add_virtual(
+        std::string(member) + ".al", std::string_view{});
+    const std::span<const source::FileId> ids{&anchor, 1};
+    base::Result<ParsedFiles, diag::Reported> parsed = parse_files(ctx, ids);
+    if (parsed.is_ok()) {
+      ParsedFiles anchor_parsed = std::move(parsed).unwrap();
+      prelude.insert(prelude.begin(),
+                     parsed_module(anchor_parsed,
+                                   analyzer::ModuleInput{member, anchor,
+                                                         /*is_facade=*/false}));
+      tree_root = anchor;
+    } else {
+      return base::make_err(diag::Reported{});
+    }
+    for (const analyzer::ModuleInput& input : sources.staged_member) {
+      prelude.push_back(parsed_module(sources.parsed, input));
+    }
+  }
   base::Result<analyzer::ModuleTree, diag::Reported> tree = [&] {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "resolve-tree",
                                              "frontend");
-    return analyzer::resolve_modules(root_file, modules, manifest.name, ctx.ast,
-                                     ctx.bag, sources.prelude, std_hints(),
-                                     sources.dependencies, sources.policies,
-                                     ctx.profiler, recovered_out);
+    return analyzer::resolve_modules(
+        staged_member ? tree_root : root_file, modules, manifest.name, ctx.ast,
+        ctx.bag, prelude, std_hints(), sources.dependencies, sources.policies,
+        ctx.profiler, recovered_out);
   }();
   if (tree.is_err() || ctx.bag.has_errors()) {
     if (tree.is_ok() && recovered_out != nullptr) {
@@ -951,6 +994,22 @@ base::Result<LoadedPackage, diag::Reported> load_package(
 // that name. The names alone are not enough, because a suite of one's own
 // may be spelled the same way; the shipped member is what makes the
 // staging below the same tree every package compiles against.
+// The member an embedded-suite package stands for, seals aside: the
+// compiler reads the package's own sources with the member's staged
+// spelling in scope, because the sources name themselves by it
+// (`use fmt::display::Display` inside fmt), so the tree stages the
+// package under its member path exactly as the sealed members are
+// staged.
+std::string_view embedded_member_any(const LoadedPackage& package) {
+  if (!package.member || !package.suite.has_value()) {
+    return {};
+  }
+  if (suite_spelling(package.suite->manifest) != STD_SUITE_IDENTITY) {
+    return {};
+  }
+  return package.manifest.name;
+}
+
 std::string_view embedded_member_of(const LoadedPackage& package) {
   if (!package.member || !package.suite.has_value()) {
     return {};
@@ -1000,8 +1059,14 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
     (void)index;
     return base::make_err(diag::Reported{});
   }
+  // A member of the embedded suite being compiled from its source tree
+  // (the standard library checking itself) stages its own files the way
+  // the test runner does, so its facade is the one its own code was
+  // written against. Otherwise the member's unqualified names resolve
+  // against the embedded copy of some other member and not this one.
+  const std::string_view member = embedded_member_any(package);
   base::Result<PackageSources, diag::Reported> sources =
-      collect_package_sources(ctx, root, package.manifest, {}, mode,
+      collect_package_sources(ctx, root, package.manifest, member, mode,
                               manifest_file, cached_out,
                               recovered_out != nullptr);
   if (sources.is_err() || (ctx.bag.has_errors() && recovered_out == nullptr)) {
@@ -1045,7 +1110,7 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
     analyzer::ModuleTree recovered_tree;
     base::Result<Artifact, diag::Reported> target =
         resolve_target(ctx, root, package.manifest, collected, path, name, kind,
-                       &recovered_tree);
+                       member, &recovered_tree);
     if (target.is_err() || ctx.bag.has_errors()) {
       if (recovered_out == nullptr || recovered_tree.modules.empty()) {
         return base::make_err(diag::Reported{});

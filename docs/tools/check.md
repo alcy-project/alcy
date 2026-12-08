@@ -29,6 +29,33 @@ ignored. A positional and `--file` together are rejected, because a
 run that analyzed two roots with two outcomes could only report the
 wrong one.
 
+## Configurations
+
+`check` analyses one target configuration per invocation by default:
+the host triple. Two flags widen that:
+
+| Flag | Meaning |
+| --- | --- |
+| `--target <triple>` | Check the given target instead of the host. Repeatable; each triple is checked in turn. |
+| `--all-targets` | Check every target the package declares in `[package] targets`, or, if none, the toolchain's default set. |
+| `--target` with `--all-targets` | The explicit `--target` list wins and `--all-targets` does nothing. |
+| `--allow-unsupported-targets` | Downgrade the "dependency does not declare support" error to a warning and still run the checks. See `alcy.toml` and [targets.md](../spec/targets.md) for the contract. |
+
+The descriptor `#[when]` reads is exactly the one the named triple
+carries; `testing` is always false under `check`, and `freestanding`
+comes from the goal package's `.alcy/toolchain.toml`. With several
+configurations the run checks every one of them, in the order the
+manifest (or the command line) names them, even when one fails; each
+configuration that reports anything is printed under a `Checking <triple>`
+heading followed by its own diagnostics, and one summary line closes the
+run and names the configurations that failed. A configuration with no
+diagnostics prints nothing of its own. With one configuration the
+output is exactly what a previous release printed.
+
+Exit code is 4 if any configuration found an error, else 0. In
+`--json` mode with several configurations the document carries a
+`configurations` array with one entry per checked target; see below.
+
 ## What it verifies
 
 - The lexer and parser produce a well-formed tree.
@@ -57,12 +84,21 @@ spans and codes `build` would report; the span format is
 codes are named by the stage that emitted them, not by a stable
 document index - the document you are reading now is the reference.
 
+With several configurations, the JSON document carries a
+`configurations` array instead of the single-run fields: one element
+per checked target, each with `target`, `status`, `outcome`, `stats`
+(`files`, `modules`, `functions`) and its own `diagnostics`. The
+top-level `diagnostics` is not emitted in that mode, and there is no
+top-level `summary`; the array is the whole report. A single
+configuration keeps the document a previous release printed: top-level
+`diagnostics`, `summary`, `cache` and `stats` as usual.
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | success |
-| 4 | the analysis found an error |
+| 4 | the analysis found an error, in at least one configuration |
 
 ## See also
 

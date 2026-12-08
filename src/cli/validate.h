@@ -45,6 +45,9 @@ enum class ConfigError : u8 {
   ReleaseWithProfile,
   // Reading the pipe and also naming files is a contradiction.
   FmtStdinWithFiles,
+  // `--all-targets` needs a package's `targets` to read; a bare file
+  // has neither a manifest nor a target list.
+  CheckAllTargetsNeedPackage,
 };
 
 // Semantic validation of a parsed config, kept separate from grammar

@@ -219,6 +219,12 @@ def main() -> int:
     # rather than a corpus it reads.
     tool("check_stdlib_tests.py", f"--build-subdir={debug_subdir}")
 
+    # The standard library must check clean under every configuration
+    # the toolchain defaults to, on the host that runs this: a target
+    # that only fails on another machine is how a broken arm ends up
+    # shipped to the machines that have it.
+    tool("check_std_targets.py", f"--build-subdir={debug_subdir}")
+
     tool("check_borrow_rules.py", f"--build-subdir={debug_subdir}")
 
     # The language server is a process an editor talks to over a pipe, so

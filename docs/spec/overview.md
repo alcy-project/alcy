@@ -44,13 +44,16 @@ checkable contracts here.
   a package has one configuration per target. The manifest's
   dependencies, the target, and the toolchain decide the build, and
   the toolchain selects items by the `#[when]` attribute on a closed
-  platform axis (os, arch, freestanding) before compilation. The axis
-  is not a general mechanism: it is chosen from a set the toolchain
-  owns, a dependency names no value of its own, and one
-  graph serves each binary; a boolean axis in which every package
-  declares its own flags would make every consumer a different
+  platform axis (os, arch, env, width, freestanding) before
+  compilation. The axis is not a general mechanism: it is chosen from
+  a set the toolchain owns, a dependency names no value of its own,
+  and one graph serves each binary; a boolean axis in which every
+  package declares its own flags would make every consumer a different
   program. Optional capability is selected as separate packages, or
-  paid for always.
+  paid for always. `check` may still verify one package under several
+  target configurations in one invocation (see `targets.md`); that is a
+  checking-time matter and does not change how a build is configured or
+  what one build means.
 - Unsafe code, raw pointers, FFI (shipped through the Bootstrap path;
   see `ffi.md`). The typed
   heap intrinsics are the one place pointers exist: they are checked
@@ -77,4 +80,6 @@ serves more of them wins.
 Start with `values.md`, then `ownership.md` and `summaries.md`
 (the thesis), then `errors.md`. `modules.md` through `control.md`
 define the static structure (`grammar.md` is the exact grammar);
+`targets.md` defines what a package declares about the targets it
+builds for and how a check run covers them;
 `ffi.md`, `deferred.md`, and `keywords.md` record boundaries.

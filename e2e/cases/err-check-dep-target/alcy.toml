@@ -1,0 +1,15 @@
+[package]
+name = "app"
+version = "0.1.0"
+license = ""
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+
+[modules]
+include = ["*"]
+
+[[bin]]
+name = "app"
+path = "main.al"
+
+[dependencies]
+"acme/hash" = { path = "vendor/hash" }

@@ -1,0 +1,10 @@
+[cli]
+subcommand = "check"
+args = ["--target", "x86_64-unknown-linux-gnu", "--target", "aarch64-unknown-linux-gnu"]
+
+[cli.expect]
+exit = 4
+contains = [
+  "does not declare support for target 'aarch64-unknown-linux-gnu'",
+  "1 of 2 configurations failed",
+]

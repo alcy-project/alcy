@@ -33,11 +33,25 @@
 #include "pipeline/emit_mode.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
+#include "target/target.h"
 #include "testgen/driver.h"
 
 namespace cli {
 
 namespace {
+
+// The choices for `check --target`: the host plus every target the
+// toolchain knows. Built once.
+const std::vector<std::string>& check_target_choices() {
+  static const std::vector<std::string> choices = [] {
+    std::vector<std::string> list = {"host"};
+    for (const target::Descriptor& d : target::KNOWN_TARGETS) {
+      list.emplace_back(d.triple);
+    }
+    return list;
+  }();
+  return choices;
+}
 
 base::Result<CliConfig, ParseFailure> extract_from_matches(
     arg::Matches&& matches) {
@@ -196,6 +210,12 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   c.no_cache = matches.get<bool>("no-cache").unwrap_or(false);
   c.allow_unsupported_targets =
       matches.get<bool>("allow-unsupported-targets").unwrap_or(false);
+  if (auto names = matches.get_all<std::string_view>("target"); names.is_ok()) {
+    for (std::string_view name : std::move(names).unwrap()) {
+      c.target_list.emplace_back(name);
+    }
+  }
+  c.all_targets = matches.get<bool>("all-targets").unwrap_or(false);
   c.freestanding = matches.get<bool>("freestanding").unwrap_or(false);
   // `vcs` is declared on `new` and `init` only, so the default
   // stands wherever it is absent.
@@ -422,6 +442,11 @@ arg::Parser build_parser(i18n::Language language) {
                        .choices(codegen::target_names())
                        .value_name("TRIPLE")
                        .build())
+          .add_arg(
+              arg::ArgBuilder("allow-unsupported-targets")
+                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
+                  .is_flag(true)
+                  .build())
           .add_arg(arg::ArgBuilder("linker")
                        .help(usage.text(i18n::Key::CliLinkerOverrideHelp))
                        .default_value("")
@@ -434,11 +459,6 @@ arg::Parser build_parser(i18n::Language language) {
                        .help(usage.text(i18n::Key::CliNoCacheHelp))
                        .is_flag(true)
                        .build())
-          .add_arg(
-              arg::ArgBuilder("allow-unsupported-targets")
-                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
-                  .is_flag(true)
-                  .build())
           .add_arg(arg::ArgBuilder("file")
                        .help(usage.text(i18n::Key::CliBuildFileHelp))
                        .default_value("")
@@ -540,11 +560,6 @@ arg::Parser build_parser(i18n::Language language) {
                        .help(usage.text(i18n::Key::CliNoCacheHelp))
                        .is_flag(true)
                        .build())
-          .add_arg(
-              arg::ArgBuilder("allow-unsupported-targets")
-                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
-                  .is_flag(true)
-                  .build())
           .add_arg(arg::ArgBuilder("optimize")
                        .help(usage.text(i18n::Key::CliOptimizeHelp))
                        .choices({"on", "off"})
@@ -564,6 +579,11 @@ arg::Parser build_parser(i18n::Language language) {
                        .choices(codegen::target_names())
                        .value_name("TRIPLE")
                        .build())
+          .add_arg(
+              arg::ArgBuilder("allow-unsupported-targets")
+                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
+                  .is_flag(true)
+                  .build())
           .add_arg(arg::ArgBuilder("linker")
                        .help(usage.text(i18n::Key::CliLinkerOverrideHelp))
                        .default_value("")
@@ -592,6 +612,20 @@ arg::Parser build_parser(i18n::Language language) {
                        .help(usage.text(i18n::Key::CliCheckFileHelp))
                        .default_value("")
                        .build())
+          .add_arg(arg::ArgBuilder("target")
+                       .help(usage.text(i18n::Key::CliCheckTargetHelp))
+                       .value_name("TRIPLE")
+                       .choices(check_target_choices())
+                       .build())
+          .add_arg(arg::ArgBuilder("all-targets")
+                       .help(usage.text(i18n::Key::CliAllTargetsHelp))
+                       .is_flag(true)
+                       .build())
+          .add_arg(
+              arg::ArgBuilder("allow-unsupported-targets")
+                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
+                  .is_flag(true)
+                  .build())
           .build());
   builder.add_subcommand(
       build_subcommand("test", std::string(usage.text(i18n::Key::CliTestAbout)))

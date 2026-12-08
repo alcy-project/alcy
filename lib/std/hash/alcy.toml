@@ -7,6 +7,9 @@ name = "hash"
 version = "0.1.0"
 license = "Apache-2.0 WITH LLVM-exception"
 
+[lib]
+path = "prelude.al"
+
 [modules]
 include = ["prelude", "hash", "xxh3", "mix"]
 export = ["prelude", "hash", "xxh3", "mix"]

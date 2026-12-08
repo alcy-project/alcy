@@ -546,8 +546,13 @@
   F(CliByteSingular, Note, Pipeline, "byte") \
   F(CliCheckAbout, Note, Pipeline, "Check a package without emitting code") \
   F(CliCheckFileHelp, Note, Pipeline, "Check one source file instead of a package directory.") \
+  F(CliAllTargetsHelp, Note, Pipeline, "Check every target the package declares, or the toolchain default set") \
   F(CliAllowUnsupportedTargetsHelp, Note, Pipeline, "Warn instead of failing when the package or a dependency does not declare the target") \
+  F(CliVerbChecking, Note, Pipeline, "Checking") \
+  F(CliCheckConfigurationsOk, Note, Pipeline, "All {} configurations passed") \
+  F(CliCheckConfigurationsFailed, Note, Pipeline, "{} of {} configurations failed: {}") \
   F(CliCheckFileOrInput, Note, Pipeline, "The `check` command takes a directory or `--file`, not both") \
+  F(CliCheckAllTargetsNeedPackage, Note, Pipeline, "`--all-targets` cannot be used with `--file`; check the file once per target with `--target`") \
   F(CliColorHelp, Note, Pipeline, "Color mode for logging and diagnostics") \
   F(CliCompileAbout, Note, Pipeline, "Compile a single source file") \
   F(CliCompileLinkArgsHelp, Note, Pipeline, "Argument for the link driver, after the objects. Repeatable, one argument each.") \
@@ -609,6 +614,7 @@
   F(CliStdinTakesNoInput, Note, Pipeline, "The `--stdin` flag takes no input") \
   F(CliFmtStdinTakesNoFiles, Note, Pipeline, "The `--stdin` flag takes no files") \
   F(CliSuiteHelp, Note, Pipeline, "Create a suite instead of a package. The value is <name> or <owner>/<name>.") \
+  F(CliCheckTargetHelp, Note, Pipeline, "Target to check against; repeatable to check several") \
   F(CliTargetHelp, Note, Pipeline, "The machine to build for: host (the default), riscv64-unknown-linux-gnu, or wasm32-unknown-emscripten. --emit chooses the artifact's kind, not this.") \
   F(CliTestAbout, Note, Pipeline, "Build a package with its tests and run them") \
   F(CliTestCaseExitStatus, Note, Pipeline, "(exit status {})") \

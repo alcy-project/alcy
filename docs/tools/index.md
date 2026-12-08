@@ -102,6 +102,20 @@ ignores the exit code, a script that reads neither stays broken. Use
 `--json` when you are programming against Alcy; use the exit code when
 you are scripting it.
 
+## Declared targets
+
+A package may declare the targets it supports in `alcy.toml`:
+
+```toml
+[package]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+```
+
+The declaration constrains the builds the package accepts, what its
+dependencies must support, and which configurations `alcy check
+--all-targets` runs. The list has no wildcards; the known triples and
+the rule in full are in the [specification](../spec/targets.md).
+
 ## Exit codes
 
 The values are stable. Existing codes are never renumbered; a new

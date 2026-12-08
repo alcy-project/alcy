@@ -57,6 +57,10 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config) {
       !config.file.empty() && !config.input.empty()) {
     return base::make_err(ConfigError::CheckFileWithInput);
   }
+  if (config.subcommand == Subcommand::Check && config.all_targets &&
+      !config.file.empty()) {
+    return base::make_err(ConfigError::CheckAllTargetsNeedPackage);
+  }
   if (config.subcommand != Subcommand::Compile &&
       (config.no_std || !config.deps.empty())) {
     return base::make_err(ConfigError::DepsWithoutCompile);
@@ -100,6 +104,8 @@ std::string describe_config_error(ConfigError error, i18n::Language language) {
       return i18n::format<Key::CliReleaseWithProfile>(language);
     case ConfigError::FmtStdinWithFiles:
       return i18n::format<Key::CliFmtStdinTakesNoFiles>(language);
+    case ConfigError::CheckAllTargetsNeedPackage:
+      return i18n::format<Key::CliCheckAllTargetsNeedPackage>(language);
   }
   return i18n::format<Key::CliInvalidConfiguration>(language);
 }
