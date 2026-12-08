@@ -1,0 +1,12 @@
+[cli]
+subcommand = "check"
+args = ["--all-targets", "--json"]
+
+[cli.expect]
+exit = 0
+contains = [
+  "\"configurations\":[{\"target\":\"x86_64-unknown-linux-gnu\"",
+  "\"target\":\"aarch64-unknown-linux-gnu\"",
+  "\"outcome\":\"checked\"",
+]
+not_contains = ["\"summary\""]
