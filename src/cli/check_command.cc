@@ -52,14 +52,16 @@ ConfigSpec host_spec() {
   return ConfigSpec{std::string(host.triple), width};
 }
 
-// Resolve the triples to check for this invocation, in the order the run
-// reports them. An explicit `--target` list wins; `--all-targets` comes
-// next and reads the manifest; otherwise the host. Duplicates are
-// dropped, keeping the first spelling.
+// Resolve the triples to check for this invocation, in the order the
+// run reports them. An explicit `--target` list comes first, in the
+// order given; `--all-targets` appends the targets the manifest
+// declares (or the toolchain default set when it declares none),
+// dropping duplicates. With neither, the host alone is checked.
 //
-// A manifest that is missing, unreadable, or rejected is not reported
-// here: the configuration falls back to the host and the run reports
-// the failure through the ordinary diagnostic path.
+// A manifest that is missing, unreadable, or rejected contributes
+// nothing: an explicit `--target` list still stands on its own, and
+// with no explicit targets the configuration falls back to the host,
+// so the run reports the failure through the ordinary diagnostic path.
 std::vector<ConfigSpec> resolve_check_targets(const CliConfig& config,
                                               pipeline::PipelineContext& host) {
   std::vector<ConfigSpec> out;
@@ -83,7 +85,7 @@ std::vector<ConfigSpec> resolve_check_targets(const CliConfig& config,
   for (const std::string& triple : config.target_list) {
     push(triple);
   }
-  if (out.empty() && config.all_targets) {
+  if (config.all_targets) {
     const std::string_view raw = config.input.empty()
                                      ? std::string_view{"."}
                                      : std::string_view{config.input};
@@ -98,32 +100,32 @@ std::vector<ConfigSpec> resolve_check_targets(const CliConfig& config,
         const source::FileId file = std::move(loaded).unwrap();
         const std::optional<std::string_view> bytes = host.sources.bytes(file);
         if (bytes.has_value()) {
-          bool declared = false;
           if (pkg::probe_manifest_kind(*bytes) == pkg::ManifestKind::Suite) {
-            declared =
-                true;  // A suite declares nothing; the default set is it.
-          } else {
-            mem::Arena arena;
-            arena.reserve(1u << 20);
-            diag::DiagBag throwaway(arena, host.bag.language());
-            base::Result<pkg::PackageManifest, diag::Reported> parsed =
-                pkg::parse_manifest(*bytes, pkg::MANIFEST_FILE_NAME, file,
-                                    throwaway, arena);
-            if (parsed.is_ok()) {
-              const pkg::PackageManifest manifest = std::move(parsed).unwrap();
-              for (u32 i = 0; i < manifest.target_count; ++i) {
-                push(manifest.targets[i]);
-              }
-              declared = true;
+            // A suite declares nothing; the default set is what it gets.
+            for (const std::string_view triple :
+                 target::DEFAULT_CHECK_TARGETS) {
+              push(triple);
             }
+            return out;
           }
-          if (declared) {
-            // The manifest named nothing; the toolchain default set is
-            // what `--all-targets` means in that case.
-            if (out.empty()) {
+          mem::Arena arena;
+          arena.reserve(1u << 20);
+          diag::DiagBag throwaway(arena, host.bag.language());
+          base::Result<pkg::PackageManifest, diag::Reported> parsed =
+              pkg::parse_manifest(*bytes, pkg::MANIFEST_FILE_NAME, file,
+                                  throwaway, arena);
+          if (parsed.is_ok()) {
+            const pkg::PackageManifest manifest = std::move(parsed).unwrap();
+            if (manifest.target_count == 0) {
+              // The manifest named nothing; the toolchain default set is
+              // what `--all-targets` means in that case.
               for (const std::string_view triple :
                    target::DEFAULT_CHECK_TARGETS) {
                 push(triple);
+              }
+            } else {
+              for (u32 i = 0; i < manifest.target_count; ++i) {
+                push(manifest.targets[i]);
               }
             }
             return out;
@@ -131,10 +133,9 @@ std::vector<ConfigSpec> resolve_check_targets(const CliConfig& config,
         }
       }
     }
-    // Broken or missing manifest: one configuration, so the diagnostic
-    // the pipeline reports is not repeated once per target.
-    out.push_back(host_spec());
-    return out;
+    // Broken or missing manifest: nothing to add. With no explicit
+    // `--target`, the fallback below yields the host alone, so the
+    // diagnostic the pipeline reports is not repeated once per target.
   }
   if (out.empty()) {
     out.push_back(host_spec());

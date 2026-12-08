@@ -1,0 +1,11 @@
+[package]
+name = "targets_union"
+version = "0.1.0"
+license = "MIT"
+
+[modules]
+include = ["main"]
+
+[[bin]]
+name = "targets_union"
+path = "main.al"

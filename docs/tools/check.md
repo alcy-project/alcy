@@ -38,7 +38,7 @@ the host triple. Two flags widen that:
 | --- | --- |
 | `--target <triple>` | Check the given target instead of the host. Repeatable; each triple is checked in turn. |
 | `--all-targets` | Check every target the package declares in `[package] targets`, or, if none, the toolchain's default set. |
-| `--target` with `--all-targets` | The explicit `--target` list wins and `--all-targets` does nothing. |
+| `--target` with `--all-targets` | Checked in addition to the set `--all-targets` selects; the named targets are checked first. |
 | `--allow-unsupported-targets` | Downgrade the "dependency does not declare support" error to a warning and still run the checks. See `alcy.toml` and [targets.md](../spec/targets.md) for the contract. |
 
 The descriptor `#[when]` reads is exactly the one the named triple

@@ -34,7 +34,8 @@ The semantics of the declaration:
 - **check**: `check --all-targets` checks the package once per target in
   `targets`, or, if none is declared, once per target in the default
   set below. `--target <triple>` checks exactly the targets named, one
-  per flag.
+  per flag. Given both, the named targets are checked in addition to the
+  set `--all-targets` selects; duplicates are checked once.
 - **dependencies**: a dependency answers for the targets it declares. A
   dependency that declares no `targets` supports any target. A
   dependency that declares `targets` speaks only for those; building
@@ -79,11 +80,11 @@ toolchain can emit code for, and the only ones `targets` accepts:
 of the machine the compiler was built for.
 
 The default set for `check --all-targets` with no `targets` declared is
-the table above minus the three `wasm32-*` entries: the six Linux and
-Apple entries and the three Windows entries, i.e. the targets the
-toolchain ships support for on every host. `wasm32-*` is opt-in: a
-package names it in `targets` (or passes `--target` explicitly) when it
-wants it checked.
+the table above minus the three `wasm32-*` entries: the six Linux
+entries, the two Apple entries, and the three Windows entries, i.e. the
+targets the toolchain ships support for on every host. `wasm32-*` is
+opt-in: a package names it in `targets` (or passes `--target`
+explicitly) when it wants it checked.
 
 Adding a target to this table is a toolchain change, not a package
 change: a package can never declare a triple the table does not know,
