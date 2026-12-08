@@ -869,7 +869,8 @@ base::Result<Artifact, diag::Reported> resolve_target(
     // member's root, so `package::` and `use fmt::display::Display`
     // spell the member the way its sources do.
     const source::FileId anchor = ctx.sources.add_virtual(
-        std::string(member) + ".al", std::string_view{});
+        std::string(member) + std::string(path::SOURCE_EXTENSION),
+        std::string_view{});
     const std::span<const source::FileId> ids{&anchor, 1};
     base::Result<ParsedFiles, diag::Reported> parsed = parse_files(ctx, ids);
     if (parsed.is_ok()) {
