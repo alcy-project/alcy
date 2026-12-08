@@ -1,0 +1,14 @@
+[cli]
+subcommand = "compile"
+args = ["--target=wasm32-wasip2", "--backend=direct"]
+
+[cli.expect]
+exit = 0
+
+[program]
+target = "wasm32-wasip2"
+backend = "direct"
+
+[program.expect]
+exit = 0
+stdout = "0\n84\n40\n2056\n2064\n1290\n118363420\n300\n"

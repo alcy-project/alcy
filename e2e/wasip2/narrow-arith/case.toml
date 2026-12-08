@@ -1,0 +1,14 @@
+[cli]
+subcommand = "compile"
+args = ["--release", "--target=wasm32-wasip2", "--backend=direct"]
+
+[cli.expect]
+exit = 0
+
+[program]
+build_args = ["--release"]
+target = "wasm32-wasip2"
+backend = "direct"
+
+[program.expect]
+exit = 0
