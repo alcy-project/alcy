@@ -20,7 +20,7 @@ from pathlib import Path
 
 CLI_KEYS = frozenset({"subcommand", "args", "env", "expect"})
 PROGRAM_KEYS = frozenset(
-    {"build_args", "input", "target", "backend", "interpreter", "expect", "sweep"}
+    {"build_args", "input", "target", "backend", "expect", "sweep"}
 )
 EXPECT_KEYS = frozenset(
     {
@@ -65,7 +65,6 @@ class ProgramStep:
     input: str = ""
     target: str = ""
     backend: str = ""
-    interpreter: str = ""
     expect: Expect | None = None
     skip_sanitize: str = ""
     skip_wasm: str = ""
@@ -179,7 +178,6 @@ def read_case(path: Path) -> Case:
             input=step.get("input", ""),
             target=step.get("target", ""),
             backend=step.get("backend", ""),
-            interpreter=step.get("interpreter", ""),
             expect=_expect(f"{config}: [program]", step.get("expect")),
             skip_sanitize=skip.get("sanitize", ""),
             skip_wasm=skip.get("wasm", ""),

@@ -20,7 +20,6 @@ from pathlib import Path
 
 from cases.config import Case
 from utils.env import run_environment
-from utils.paths import project_root_dir
 
 SANITIZERS = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
 
@@ -40,10 +39,10 @@ RISCV_TARGET = "riscv64-unknown-linux-gnu"
 RISCV_BACKEND = "direct"
 QEMU = shutil.which("qemu-riscv64")
 
-# Bun runs the module against WASI. Without it the differential cannot
-# happen, which is a refusal for the same reason as a missing clang.
-WASM_INTERPRETER = shutil.which("bun")
-WASM_SHIM = project_root_dir / "tools" / "wasm_run.mjs"
+# wasmtime runs the module against WASI, whether the artifact is a
+# preview1 module or a component. Without it the run cannot happen,
+# which is a refusal for the same reason as a missing clang.
+WASM_RUNTIME = shutil.which("wasmtime")
 
 
 def mark_instrumentable(ir: Path) -> None:
@@ -353,8 +352,8 @@ def run(
     if mode == "wasm":
         if step.skip_wasm:
             return None, step.skip_wasm
-        if WASM_INTERPRETER is None:
-            return False, "bun is not on PATH, so the module cannot be run"
+        if WASM_RUNTIME is None:
+            return False, "wasmtime is not on PATH, so the module cannot be run"
     if mode == "qemu":
         if step.skip_qemu:
             return None, step.skip_qemu
@@ -395,7 +394,7 @@ def run(
 
     if mode == "wasm":
         # A module is the whole artifact the direct backend writes: the
-        # interpreter supplies the runtime the executable would link.
+        # runtime supplies the WASI the executable would link.
         module = work / WASM_MODULE
         proc = subprocess.run(
             [
@@ -429,7 +428,7 @@ def run(
             )
         try:
             proc = subprocess.run(
-                [WASM_INTERPRETER, str(WASM_SHIM), str(module)],
+                [WASM_RUNTIME, "run", str(module)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",

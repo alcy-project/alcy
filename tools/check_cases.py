@@ -79,8 +79,8 @@ def main() -> int:
         return log.die(f"alcy binary not found in out/{args.build_subdir}/")
     if args.mode == "sanitized" and not shutil_which("clang"):
         return log.die("a sanitized run needs clang on PATH")
-    if args.mode == "wasm" and not shutil_which("bun"):
-        return log.die("a wasm run needs bun on PATH")
+    if args.mode == "wasm" and not shutil_which("wasmtime"):
+        return log.die("a wasm run needs wasmtime on PATH")
     if args.mode == "qemu" and not (
         shutil_which("qemu-riscv64") and shutil_which("clang")
     ):
