@@ -83,6 +83,22 @@ pub intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T;
     unsafe { dealloc(empty, 0) }
   }
 
+  #[test] fn block_of_units_holds_every_element() {
+    mut block := unsafe { alloc::<()>(4) }
+    mut i := 0 as usize
+    while i < 4 {
+      uninit_write(unsafe { elem_ptr(block, i) }, ())
+      i = i + 1
+    }
+    _ := *unsafe { uninit_assume(elem_ptr(block, 2)) }
+    readback(unsafe { elem_ref(block, 2) })
+    unsafe { dealloc(block, 4) }
+  }
+
+  fn readback(slot: &MaybeUninit<()>) -> () {
+    ret *uninit_ref(slot)
+  }
+
   fn assert(ok: bool, what: str) {
     if !ok {
       panic(what)

@@ -1086,6 +1086,24 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 0) == 1, "the other element is untouched")
   }
 
+  #[test] fn vector_of_units_moves_through_every_operation() {
+    mut v := Vec::<()>::new()
+    mut i := 0
+    while i < 40 {
+      v.push(())
+      i = i + 1
+    }
+    assert(v.len() == 40, "forty unit pushes are forty elements")
+    mut seen := 0
+    for unit in v.iter() {
+      _ := *unit
+      seen = seen + 1
+    }
+    assert(seen == 40, "the cursor yields one item per element")
+    v.clear()
+    assert(v.is_empty(), "clearing leaves no element")
+  }
+
   fn assert(ok: bool, what: str) {
     if !ok {
       panic(what)

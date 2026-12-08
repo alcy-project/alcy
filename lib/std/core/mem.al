@@ -60,6 +60,11 @@ pub intrinsic fn wrapping_mul<T>(a: T, b: T) -> T;
 // A module's own tests: `#[when(testing)]` keeps them out of a build,
 // and `alcy test` gathers the `#[test] fn`s into a driver that runs them.
 #[when(testing)] {
+  struct WithUnit {
+    tag: u8,
+    unit: (),
+  }
+
   #[test] fn byte_holds_one_byte() {
     assert(size_of::<u8>() == 1, "the unit of size is the byte")
   }
@@ -105,6 +110,29 @@ pub intrinsic fn wrapping_mul<T>(a: T, b: T) -> T;
 
   #[test] fn wrapping_add_of_values_that_fit_is_plain_addition() {
     assert(wrapping_add(2u8, 3u8) == 5u8, "no wrap happens below the limit")
+  }
+
+  #[test] fn unit_takes_no_room() {
+    assert(size_of::<()>() == 0, "the unit value is zero bytes wide")
+    assert(size_of::<[(); 4]>() == 0, "four unit values are still no bytes")
+    assert(align_of::<()>() == 1, "a zero-byte value needs no boundary")
+  }
+
+  #[test] fn unit_moves_through_an_option() {
+    mut o := Option::<()>::Some(())
+    match o {
+      Option::Some(_) => {}
+      Option::None => {
+        panic("the unit value was present")
+      }
+    }
+  }
+
+  #[test] fn unit_field_takes_no_room() {
+    mut s := WithUnit { tag: 7, unit: () }
+    s.unit = ()
+    assert(s.tag == 7, "the field beside the unit keeps its value")
+    assert(size_of::<WithUnit>() == 1, "the unit field adds no bytes")
   }
 
   fn assert(ok: bool, what: str) {

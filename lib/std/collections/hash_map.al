@@ -851,6 +851,25 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(!(a == b), "an extra key makes the maps differ")
   }
 
+  #[test] fn unit_values_move_through_a_growing_table() {
+    mut m := HashMap::<String, ()>::new()
+    _ := m.insert(String::from("a"), ())
+    mut i := 0
+    while i < 40 {
+      _ := m.insert(String::from("filler"), ())
+      i = i + 1
+    }
+    assert(m.len() == 2, "repeated inserts of one key keep one entry")
+    assert(m.get(String::from("a")).is_some(), "the first key survived the growths")
+    mut seen := 0
+    for (_, v) in m.iter() {
+      _ := *v
+      seen = seen + 1
+    }
+    assert(seen == 2, "the cursor yields one item per entry")
+    assert(m.remove(String::from("a")).is_some(), "the unit value comes back on removal")
+  }
+
   fn assert(ok: bool, what: str) {
     if !ok {
       panic(what)

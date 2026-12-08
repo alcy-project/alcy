@@ -2648,7 +2648,12 @@ Val Lowerer::lower_uninit_intrinsic(
   if (failed || terminated_cur()) {
     return stopped_value();
   }
-  emit_void(ir::Opcode::Store, {use_value(value), slot_op});
+  // A zero-sized value has no bytes to place: the placeholder the IR
+  // carries for one must not reach a slot whose storage is zero bytes
+  // wide, so the store drops the same way a struct-field store does.
+  if (!is_zst(value.type)) {
+    emit_void(ir::Opcode::Store, {use_value(value), slot_op});
+  }
   return Val{size_one, builder.primitive(ir::TypeTag::Void), false, false};
 }
 

@@ -77,6 +77,15 @@ impl<T> Box<T> {
     assert(inner.len() == 1, "the boxed vec keeps what was pushed into it")
   }
 
+  #[test] fn box_of_units_moves_and_ends_like_any_other() {
+    b := Box::<()>::new(())
+    _ := *b.get()
+    mut c := Box::<()>::new(())
+    slot := c.get_mut()
+    _ := *slot
+    c.into_inner()
+  }
+
   fn assert(ok: bool, what: str) {
     if !ok {
       panic(what)
