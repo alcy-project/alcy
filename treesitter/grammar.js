@@ -340,6 +340,9 @@ module.exports = grammar({
     // same target (grammar.ebnf, `spec_item`).
     spec_item: $ => seq(
       optional(field('visibility', $.visibility)),
+      // An intrinsic spec is compiler-owned and written `intrinsic spec`;
+      // `unsafe` is refused to specs the same as the compiler does.
+      optional('intrinsic'),
       'spec',
       field('name', $.identifier),
       optional(field('type_parameters', $.type_parameters)),
