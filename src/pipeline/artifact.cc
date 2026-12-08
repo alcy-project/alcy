@@ -988,18 +988,15 @@ base::Result<LoadedPackage, diag::Reported> load_package(
   return base::make_ok(std::move(loaded));
 }
 
-// The embedded suite member a package's directory is a copy of, or empty
-// when it is not one: the directory sits in a suite named for the embedded
-// one, that suite lists it, and the embedded library ships a member of
-// that name. The names alone are not enough, because a suite of one's own
-// may be spelled the same way; the shipped member is what makes the
-// staging below the same tree every package compiles against.
-// The member an embedded-suite package stands for, seals aside: the
-// compiler reads the package's own sources with the member's staged
-// spelling in scope, because the sources name themselves by it
-// (`use fmt::display::Display` inside fmt), so the tree stages the
-// package under its member path exactly as the sealed members are
-// staged.
+// The embedded-suite member a package's directory is a copy of, or empty
+// when it is not one: the directory sits in a suite named for the
+// embedded one, that suite lists it, and the embedded library ships a
+// member of that name. Seals aside, the member the package stands for is
+// found by those names, which is what lets the compiler read the
+// package's own sources with the member's staged spelling in scope; the
+// sources name themselves by it (`use fmt::display::Display` inside fmt),
+// so the tree stages the package under its member path exactly as the
+// sealed members are staged.
 std::string_view embedded_member_any(const LoadedPackage& package) {
   if (!package.member || !package.suite.has_value()) {
     return {};
