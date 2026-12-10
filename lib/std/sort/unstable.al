@@ -116,13 +116,13 @@ fn sift_down_ord<T: Ord>(s: &mut [T], root: usize, end: usize) {
 }
 
 #[when(testing)] {
-  #[test] fn unstable_sort_orders_the_elements() {
+  #[test] fn unstable_sort_orders_elements() {
     mut a := [3i32, 1, 2, 5, 4]
     sort(a.as_mut_slice())
     assert(a[0] == 1 && a[1] == 2 && a[2] == 3 && a[3] == 4 && a[4] == 5, "the ascending order")
   }
 
-  #[test] fn unstable_sort_by_takes_the_predicate() {
+  #[test] fn unstable_sort_by_takes_predicate() {
     mut a := [3i32, 1, 2, 5, 4]
     sort_by(a.as_mut_slice(), (x: &i32, y: &i32) -> *x > *y)
     assert(a[0] == 5 && a[1] == 4 && a[2] == 3 && a[3] == 2 && a[4] == 1, "the descending order")
