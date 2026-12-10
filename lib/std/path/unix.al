@@ -244,7 +244,7 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   }
 
   #[when(target.os != "windows")]
-  #[test] fn from_bytes_refuses_bytes_that_are_not_utf8() {
+  #[test] fn from_bytes_refuses_non_utf8() {
     bad := [0xffu8, 0xfeu8]
     assert(Path::from_bytes(bad.as_slice()).is_none(), "not scalar-shaped bytes are refused")
   }
@@ -260,7 +260,7 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   }
 
   #[when(target.os != "windows")]
-  #[test] fn join_puts_one_separator_between_two_components() {
+  #[test] fn join_puts_separator_between_components() {
     p := Path::from_str("/usr").join(&Path::from_str("lib"))
     match p.to_str() {
       Option::Some(text) => {
@@ -273,7 +273,7 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   }
 
   #[when(target.os != "windows")]
-  #[test] fn join_prefers_an_absolute_argument() {
+  #[test] fn join_prefers_absolute_argument() {
     p := Path::from_str("/usr").join(&Path::from_str("/etc"))
     match p.to_str() {
       Option::Some(text) => {
@@ -299,17 +299,17 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   }
 
   #[when(target.os != "windows")]
-  #[test] fn file_name_of_a_root_is_none() {
+  #[test] fn root_file_name_is_none() {
     assert(Path::from_str("/").file_name().is_none(), "a root has no last component")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn parent_of_a_root_is_none() {
+  #[test] fn root_parent_is_none() {
     assert(Path::from_str("/").parent().is_none(), "a root has no parent")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn parent_of_a_relative_component_is_the_empty_path() {
+  #[test] fn relative_parent_is_empty_path() {
     match Path::from_str("one").parent() {
       Option::Some(p) => {
         assert(p.len_bytes() == 0, "the empty path is the parent")
@@ -340,7 +340,7 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   }
 
   #[when(target.os != "windows")]
-  #[test] fn extension_reads_the_suffix() {
+  #[test] fn extension_reads_suffix() {
     match Path::from_str("lib/libz.a").extension() {
       Option::Some(ext) => {
         assert(ext.as_str() == "a", "the suffix after the last dot")
@@ -352,12 +352,12 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   }
 
   #[when(target.os != "windows")]
-  #[test] fn extension_of_a_dotfile_is_none() {
+  #[test] fn dotfile_extension_is_none() {
     assert(Path::from_str(".hidden").extension().is_none(), "a leading dot is not an extension")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn extension_of_a_name_without_a_dot_is_none() {
+  #[test] fn name_without_dot_extension_is_none() {
     assert(Path::from_str("Makefile").extension().is_none(), "no dot, no extension")
   }
 

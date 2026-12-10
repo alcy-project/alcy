@@ -394,7 +394,7 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   }
 
   #[when(target.os == "windows")]
-  #[test] fn astral_scalar_survives_the_round_trip() {
+  #[test] fn astral_scalar_survives_round_trip() {
     p := Path::from_str("a 𝐁 b")
     match p.to_str() {
       Option::Some(text) => {
@@ -407,7 +407,7 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   }
 
   #[when(target.os == "windows")]
-  #[test] fn from_bytes_refuses_bytes_that_are_not_utf8() {
+  #[test] fn from_bytes_refuses_non_utf8() {
     bad := [0xffu8, 0xfeu8]
     assert(Path::from_bytes(bad.as_slice()).is_none(), "not scalar-shaped bytes are refused")
   }
@@ -420,7 +420,7 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   }
 
   #[when(target.os == "windows")]
-  #[test] fn join_puts_one_separator_between_two_components() {
+  #[test] fn join_puts_separator_between_components() {
     p := Path::from_str("C:\\Users").join(&Path::from_str("alcy"))
     match p.to_str() {
       Option::Some(text) => {
@@ -433,7 +433,7 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   }
 
   #[when(target.os == "windows")]
-  #[test] fn join_prefers_an_absolute_argument() {
+  #[test] fn join_prefers_absolute_argument() {
     p := Path::from_str("C:\\Users").join(&Path::from_str("D:\\data"))
     match p.to_str() {
       Option::Some(text) => {
@@ -459,7 +459,7 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   }
 
   #[when(target.os == "windows")]
-  #[test] fn file_name_of_a_root_is_none() {
+  #[test] fn root_file_name_is_none() {
     assert(Path::from_str("C:\\").file_name().is_none(), "a root has no last component")
   }
 
@@ -483,7 +483,7 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   }
 
   #[when(target.os == "windows")]
-  #[test] fn extension_reads_the_suffix() {
+  #[test] fn extension_reads_suffix() {
     match Path::from_str("C:\\Users\\alcy\\tool.exe").extension() {
       Option::Some(ext) => {
         assert(ext.as_str() == "exe", "the suffix after the last dot")
