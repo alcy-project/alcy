@@ -61,7 +61,7 @@ impl CString {
 }
 
 #[when(testing)] {
-  #[test] fn new_refuses_bytes_with_a_terminator() {
+  #[test] fn new_refuses_bytes_with_terminator() {
     bad := [0x68u8, 0x00u8, 0x69u8]
     assert(CString::new(bad.as_slice()).is_none(), "an interior NUL is refused")
   }

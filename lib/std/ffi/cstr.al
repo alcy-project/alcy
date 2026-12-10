@@ -48,7 +48,7 @@ impl CStr {
 }
 
 #[when(testing)] {
-  #[test] fn from_ptr_reads_back_what_the_owner_put_in() {
+  #[test] fn from_ptr_reads_owner_bytes() {
     owned := CString::from_str("borrowed").or_panic("a plain string")
     view := CStr::from_ptr(owned.as_ptr())
     match view.as_str() {
@@ -62,7 +62,7 @@ impl CStr {
     }
   }
 
-  #[test] fn length_stops_at_the_terminator() {
+  #[test] fn length_stops_at_terminator() {
     owned := CString::from_str("a string long enough to notice").or_panic("a plain string")
     view := CStr::from_ptr(owned.as_ptr())
     assert(view.len() == owned.len(), "the view counts as far as the terminator")
