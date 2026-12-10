@@ -267,7 +267,7 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     assert(small.is_subset(&small), "a set is a subset of itself")
   }
 
-  #[test] fn empty_set_is_a_subset_of_any_set() {
+  #[test] fn empty_set_is_subset_of_any_set() {
     empty := HashSet::<i32>::new()
     mut s := HashSet::<i32>::new()
     _ := s.insert(0)
