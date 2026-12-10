@@ -151,14 +151,14 @@ impl Scanner {
 }
 
 #[when(testing)] {
-  #[test] fn is_space_accepts_the_four_separators() {
+  #[test] fn is_space_accepts_four_separators() {
     assert(is_space(0x20u8), "a space separates")
     assert(is_space(0x09u8), "a tab separates")
     assert(is_space(0x0du8), "a carriage return separates")
     assert(is_space(0x0au8), "a newline separates")
   }
 
-  #[test] fn is_space_rejects_whitespace_that_is_not_a_separator() {
+  #[test] fn is_space_rejects_nonseparator_whitespace() {
     assert(!is_space(0x00u8), "a NUL is part of a token")
     assert(!is_space(0x0bu8), "a vertical tab is part of a token")
     assert(!is_space(0x0cu8), "a form feed is part of a token")

@@ -164,7 +164,7 @@ impl BufReader {
 }
 
 #[when(testing)] {
-  #[test] fn reader_holds_its_capacity_as_bytes_from_the_start() {
+  #[test] fn reader_holds_capacity_from_start() {
     r := BufReader::new(Fd::from_raw(-1), 4)
     assert(r.buf.len() == 4, "four bytes exist to read into")
     assert(r.buf[0] == 0u8, "the first is zeroed")
@@ -173,7 +173,7 @@ impl BufReader {
     assert(r.len == 0, "nothing is read")
   }
 
-  #[test] fn zero_capacity_still_holds_one_byte() {
+  #[test] fn zero_capacity_holds_one_byte() {
     r := BufReader::new(Fd::from_raw(-1), 0)
     assert(r.buf.len() == 1, "a read always has a byte to land in")
   }
