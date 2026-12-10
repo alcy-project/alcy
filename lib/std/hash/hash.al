@@ -113,7 +113,7 @@ impl Hash for DigestOnly {
     assert(d.hash() == 7, "a value can be hashed without comparing equal")
   }
 
-  #[test] fn text_hash_matches_the_xxh3_digest() {
+  #[test] fn text_hash_matches_xxh3_digest() {
     assert("abc".hash() == xxh3_64("abc"), "the impl uses the byte digest")
   }
 
