@@ -578,19 +578,19 @@ impl PartialOrd for f64 {
     assert(Ordering::Greater.is_gt(), "Greater is the strictly above outcome")
   }
 
-  #[test] fn cmp_of_a_smaller_integer_is_less() {
+  #[test] fn cmp_smaller_integer_is_less() {
     a := -5
     b := 3
     assert(a.cmp(&b).is_lt(), "-5 sorts below 3")
   }
 
-  #[test] fn cmp_of_equal_integers_is_equal() {
+  #[test] fn cmp_equal_integers_is_equal() {
     a := 7
     b := 7
     assert(a.cmp(&b).is_eq(), "7 compares equal to 7")
   }
 
-  #[test] fn cmp_of_a_larger_integer_is_greater() {
+  #[test] fn cmp_larger_integer_is_greater() {
     a := 9
     b := -2
     assert(a.cmp(&b).is_gt(), "9 sorts above -2")
@@ -605,14 +605,14 @@ impl PartialOrd for f64 {
     assert(below.cmp(&above).is_lt(), "a negative value sorts below a positive one")
   }
 
-  #[test] fn cmp_orders_the_top_of_an_unsigned_width() {
+  #[test] fn cmp_orders_unsigned_width_top() {
     top := u64::MAX
     below := u64::MAX - 1u64
     assert(top.cmp(&below).is_gt(), "the maximum sorts above every other width value")
     assert(below.cmp(&top).is_lt(), "and every other width value sorts below it")
   }
 
-  #[test] fn partial_cmp_of_integers_always_has_an_order() {
+  #[test] fn partial_cmp_integers_always_ordered() {
     low := 1 as i8
     high := 2 as i8
     assert(
@@ -629,7 +629,7 @@ impl PartialOrd for f64 {
     )
   }
 
-  #[test] fn float_compares_with_itself() {
+  #[test] fn float_equality_reflexive() {
     low := 1.5f32
     high := 2.5f32
     assert(
@@ -646,14 +646,14 @@ impl PartialOrd for f64 {
     )
   }
 
-  #[test] fn nan_has_no_order_against_anything() {
+  #[test] fn nan_has_no_order() {
     zero := 0.0f32
     nan := zero / zero
     assert(nan.partial_cmp(&zero).is_none(), "a NaN is incomparable with a number")
     assert(nan.partial_cmp(&nan).is_none(), "a NaN is incomparable with itself")
   }
 
-  #[test] fn text_compares_by_its_first_differing_byte() {
+  #[test] fn text_compares_by_first_differing_byte() {
     a := "abc"
     b := "abd"
     assert(a.cmp(&b).is_lt(), "c sorts below d")
@@ -661,7 +661,7 @@ impl PartialOrd for f64 {
     assert("b".cmp(&"a").is_gt(), "the first byte alone decides")
   }
 
-  #[test] fn text_prefix_sorts_before_the_longer_text() {
+  #[test] fn text_prefix_sorts_before_longer() {
     a := "ab"
     b := "abc"
     assert(a.cmp(&b).is_lt(), "the shorter text runs out of bytes first")
@@ -716,7 +716,7 @@ impl PartialOrd for f64 {
     assert(true != false, "true and false are unequal")
   }
 
-  #[test] fn unit_value_equals_itself() {
+  #[test] fn unit_value_equality_reflexive() {
     assert(() == (), "the unit value is equal to itself")
     assert(!(() != ()), "the unit value has no difference")
   }

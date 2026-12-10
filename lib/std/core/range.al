@@ -209,7 +209,7 @@ impl<T: PartialOrd + PartialEq> Iterator < T > for RangeIter<T> {
 }
 
 #[when(testing)] {
-  #[test] fn range_yields_its_start_first() {
+  #[test] fn range_yields_start_first() {
     first := find::<RangeIter<i32>, i32>((0..<5).into_iter(), (x: i32) -> true)
     assert(first.or_panic("the range yields") == 0, "the start is the first value")
   }
@@ -224,7 +224,7 @@ impl<T: PartialOrd + PartialEq> Iterator < T > for RangeIter<T> {
     assert(top_of((0..=3).into_iter()) == 3, "the last value is the end")
   }
 
-  #[test] fn range_of_one_value_yields_it() {
+  #[test] fn single_value_range_yields_value() {
     assert(how_many((7..<8).into_iter()) == 1, "one value lies in the range")
     assert(top_of((7..<8).into_iter()) == 7, "and it is the start")
   }
@@ -245,7 +245,7 @@ impl<T: PartialOrd + PartialEq> Iterator < T > for RangeIter<T> {
     assert(it.next().is_none(), "and stays spent")
   }
 
-  #[test] fn excluded_start_begins_one_past_its_value() {
+  #[test] fn excluded_start_begins_one_past_value() {
     hand_built: Range<i32> := Range { start: Bound::Excluded(0), end: Bound::Included(2) }
     assert(walked(hand_built.into_iter()) == 12, "the walk starts at one")
   }
@@ -257,18 +257,18 @@ impl<T: PartialOrd + PartialEq> Iterator < T > for RangeIter<T> {
     assert(it.next().or_panic("the range yields") == 7, "and the one after that")
   }
 
-  #[test] fn cursor_iterates_as_itself() {
+  #[test] fn cursor_iterates_as_iterator() {
     cursor := (0..<3).into_iter()
     assert(how_many(cursor.into_iter()) == 3, "naming the cursor again changes nothing")
   }
 
-  #[test] fn bound_reports_whether_it_names_an_endpoint() {
+  #[test] fn bound_reports_endpoint_presence() {
     assert((0..<3).start.is_bounded(), "a spelled start is bounded")
     assert((0..<3).end.is_bounded(), "a spelled end is bounded")
     assert(!(5..).end.is_bounded(), "an open end names no endpoint")
   }
 
-  #[test] fn bound_value_is_the_endpoint_or_none() {
+  #[test] fn bound_value_is_endpoint_or_none() {
     match (0..<3).end.value() {
       Option::Some(v) => assert(v == 3, "the end bound names the endpoint"),
       Option::None => panic("a spelled end has a value"),
@@ -279,7 +279,7 @@ impl<T: PartialOrd + PartialEq> Iterator < T > for RangeIter<T> {
     }
   }
 
-  #[test] fn contains_uses_the_bounds() {
+  #[test] fn contains_uses_bounds() {
     r := 1..<3
     assert(r.contains(1), "the included start is a member")
     assert(r.contains(2), "the value below the end is a member")
@@ -299,24 +299,24 @@ impl<T: PartialOrd + PartialEq> Iterator < T > for RangeIter<T> {
     assert(!(5..).is_empty(), "an open end never empties an interval")
   }
 
-  #[test] fn step_by_yields_every_stride_value() {
+  #[test] fn step_by_yields_stride_values() {
     assert(walked((0..<10).step_by(2)) == 2468, "0, 2, 4, 6 and 8 come out in order")
   }
 
-  #[test] fn step_by_keeps_the_start() {
+  #[test] fn step_by_keeps_start() {
     assert(walked((1..<10).step_by(3)) == 147, "1, 4 and 7 come out in order")
   }
 
-  #[test] fn step_by_stops_before_passing_the_end() {
+  #[test] fn step_by_stops_before_end() {
     assert(walked((0..<10).step_by(4)) == 48, "0, 4 and 8 come out and 12 does not")
   }
 
-  #[test] fn inclusive_stride_can_land_on_the_end() {
+  #[test] fn inclusive_stride_lands_on_end() {
     assert(how_many((0..=10).step_by(5)) == 3, "0, 5 and 10 all fall in the range")
     assert(top_of((0..=10).step_by(5)) == 10, "and the end is the last of them")
   }
 
-  #[test] fn stride_longer_than_the_range_yields_one_value() {
+  #[test] fn stride_past_range_yields_one_value() {
     assert(how_many((5..<6).step_by(3)) == 1, "the start is the only value below the end")
   }
 
@@ -327,7 +327,7 @@ impl<T: PartialOrd + PartialEq> Iterator < T > for RangeIter<T> {
     )
   }
 
-  #[test] fn unsigned_range_reaches_the_top_of_its_width() {
+  #[test] fn unsigned_range_reaches_width_top() {
     assert(
       byte_count((250u8..=u8::MAX).into_iter()) == 6,
       "the last six values of a byte are reachable",
@@ -338,7 +338,7 @@ impl<T: PartialOrd + PartialEq> Iterator < T > for RangeIter<T> {
     )
   }
 
-  #[test] fn for_loop_reads_the_range() {
+  #[test] fn for_loop_reads_range() {
     mut joined := 0
     for i in 3..<6 {
       joined = joined * 10 + i

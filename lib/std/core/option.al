@@ -148,23 +148,23 @@ impl<T: Eq> Eq for Option<T> {
     assert(!absent().is_some(), "a None holds no value")
   }
 
-  #[test] fn or_yields_the_contained_value() {
+  #[test] fn or_yields_contained_value() {
     assert(Option::Some(3).or(9) == 3, "a present value beats the default")
   }
 
-  #[test] fn or_yields_the_default_when_absent() {
+  #[test] fn or_yields_default_when_absent() {
     assert(absent().or(9) == 9, "the default stands in for an absence")
   }
 
-  #[test] fn or_else_yields_the_contained_value() {
+  #[test] fn or_else_yields_contained_value() {
     assert(Option::Some(3).or_else(() -> 9) == 3, "a present value beats the fallback")
   }
 
-  #[test] fn or_else_builds_the_value_when_absent() {
+  #[test] fn or_else_builds_value_when_absent() {
     assert(absent().or_else(() -> 9) == 9, "the fallback runs for an absence")
   }
 
-  #[test] fn or_option_keeps_a_present_option() {
+  #[test] fn or_option_keeps_present_option() {
     kept := Option::Some(3).or_option(() -> Option::Some(9))
     assert(
       kept.or_panic("a present option stays") == 3,
@@ -172,7 +172,7 @@ impl<T: Eq> Eq for Option<T> {
     )
   }
 
-  #[test] fn or_option_falls_back_to_the_next_option() {
+  #[test] fn or_option_falls_back_to_next() {
     taken := absent().or_option(() -> Option::Some(9))
     assert(
       taken.or_panic("the fallback is present") == 9,
@@ -180,27 +180,27 @@ impl<T: Eq> Eq for Option<T> {
     )
   }
 
-  #[test] fn or_option_can_stay_absent() {
+  #[test] fn or_option_stays_absent() {
     assert(
       absent().or_option(() -> absent()).is_none(),
       "an absent fallback leaves the option absent",
     )
   }
 
-  #[test] fn filter_keeps_a_value_the_predicate_accepts() {
+  #[test] fn filter_keeps_accepted_value() {
     kept := Option::Some(4).filter((x: &i32) -> *x == 4)
     assert(kept.or_panic("the value is kept") == 4, "an accepted value survives")
   }
 
-  #[test] fn filter_drops_a_value_the_predicate_rejects() {
+  #[test] fn filter_drops_rejected_value() {
     assert(Option::Some(4).filter((x: &i32) -> *x == 5).is_none(), "a rejected value is gone")
   }
 
-  #[test] fn filter_leaves_an_absence_absent() {
+  #[test] fn filter_leaves_absence_absent() {
     assert(absent().filter((x: &i32) -> *x == 4).is_none(), "there is nothing to keep")
   }
 
-  #[test] fn map_transforms_the_contained_value() {
+  #[test] fn map_transforms_contained_value() {
     mapped := Option::Some(3).map::<i32>((x: i32) -> x * 10)
     assert(
       mapped.or_panic("the value is mapped") == 30,
@@ -208,11 +208,11 @@ impl<T: Eq> Eq for Option<T> {
     )
   }
 
-  #[test] fn map_leaves_an_absence_absent() {
+  #[test] fn map_leaves_absence_absent() {
     assert(absent().map::<i32>((x: i32) -> x * 10).is_none(), "there is nothing to map")
   }
 
-  #[test] fn map_can_change_the_payload_type() {
+  #[test] fn map_changes_payload_type() {
     mapped := Option::Some(3).map::<bool>((x: i32) -> x > 0)
     assert(
       mapped.or_panic("the value is mapped"),
@@ -220,7 +220,7 @@ impl<T: Eq> Eq for Option<T> {
     )
   }
 
-  #[test] fn and_then_chains_a_present_value() {
+  #[test] fn and_then_chains_present_value() {
     chained := Option::Some(3).and_then::<i32>((x: i32) -> Option::Some(x + 1))
     assert(
       chained.or_panic("the chain stays present") == 4,
@@ -228,48 +228,48 @@ impl<T: Eq> Eq for Option<T> {
     )
   }
 
-  #[test] fn and_then_leaves_an_absence_absent() {
+  #[test] fn and_then_leaves_absence_absent() {
     assert(
       absent().and_then::<i32>((x: i32) -> Option::Some(x + 1)).is_none(),
       "there is nothing to chain",
     )
   }
 
-  #[test] fn and_then_can_drop_a_present_value() {
+  #[test] fn and_then_drops_present_value() {
     dropped := Option::Some(3).and_then::<i32>((x: i32) -> below_one(x))
     assert(dropped.is_none(), "a present value can end the chain absent")
   }
 
-  #[test] fn ok_or_wraps_a_present_value_as_ok() {
+  #[test] fn ok_or_wraps_present_value_as_ok() {
     wrapped := Option::Some(3).ok_or("absent")
     assert(wrapped.is_ok(), "a present value is a success")
     assert(wrapped.or_panic("a present value is a success") == 3, "and keeps it")
   }
 
-  #[test] fn ok_or_wraps_an_absence_as_err() {
+  #[test] fn ok_or_wraps_absence_as_err() {
     wrapped := absent().ok_or("absent")
     assert(wrapped.is_err(), "an absence is a failure")
   }
 
-  #[test] fn ok_or_keeps_the_error_it_was_given() {
+  #[test] fn ok_or_keeps_given_error() {
     wrapped := absent().ok_or("absent")
     expected: Result<i32, str> := Result::Err("absent")
     assert(wrapped == expected, "the error carried over unchanged")
   }
 
-  #[test] fn options_with_equal_payloads_are_equal() {
+  #[test] fn equal_payload_options_are_equal() {
     assert(Option::Some(3) == Option::Some(3), "equal payloads make equal options")
   }
 
-  #[test] fn options_with_different_payloads_are_unequal() {
+  #[test] fn different_payload_options_are_unequal() {
     assert(Option::Some(3) != Option::Some(4), "different payloads make unequal options")
   }
 
-  #[test] fn two_absences_are_equal() {
+  #[test] fn two_absences_equal() {
     assert(absent() == absent(), "two absences are equal")
   }
 
-  #[test] fn value_and_an_absence_are_unequal() {
+  #[test] fn value_and_absence_are_unequal() {
     assert(Option::Some(3) != absent(), "a present option is not the absence")
     assert(!(Option::Some(3) == absent()), "and equality agrees")
   }
