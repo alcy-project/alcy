@@ -36,7 +36,7 @@ pub fn env_str(name: str) -> Option<String> {
 }
 
 #[when(testing)] {
-  #[test] fn variable_the_process_has_is_found() {
+  #[test] fn set_variable_is_found() {
     match env_str("ALCY_STD_TEST_ENV") {
       Option::Some(value) => {
         assert(value.as_str() == "alcy-std-test-value", "the value arrives as bytes")
@@ -47,7 +47,7 @@ pub fn env_str(name: str) -> Option<String> {
     }
   }
 
-  #[test] fn variable_the_process_does_not_have_is_none() {
+  #[test] fn unset_variable_is_none() {
     assert(env_str("ALCY_STD_ENV_NOT_SET").is_none(), "a missing variable is not there")
   }
 
