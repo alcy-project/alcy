@@ -186,21 +186,21 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     assert(!s.contains(0), "an empty set has no key to find")
   }
 
-  #[test] fn insert_of_a_new_key_reports_it() {
+  #[test] fn insert_new_key_reports_true() {
     mut s := HashSet::<i32>::new()
     assert(s.insert(0), "the key was not a member before")
     assert(s.len() == 1, "the insert added one member")
     assert(s.contains(0), "the member is there afterwards")
   }
 
-  #[test] fn duplicate_insert_reports_false_and_adds_nothing() {
+  #[test] fn duplicate_insert_reports_false() {
     mut s := HashSet::<i32>::new()
     _ := s.insert(0)
     assert(!s.insert(0), "a key inserted twice is still in the set")
     assert(s.len() == 1, "the duplicate adds no member")
   }
 
-  #[test] fn contains_holds_only_the_inserted_keys() {
+  #[test] fn contains_holds_inserted_keys() {
     mut s := HashSet::<i32>::new()
     _ := s.insert(0)
     _ := s.insert(1)
@@ -209,7 +209,7 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     assert(s.len() == 2, "two inserts are two members")
   }
 
-  #[test] fn remove_of_a_present_key_reports_true() {
+  #[test] fn remove_present_key_reports_true() {
     mut s := HashSet::<i32>::new()
     _ := s.insert(0)
     _ := s.insert(1)
@@ -219,7 +219,7 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     assert(s.len() == 1, "the removal shortens the set")
   }
 
-  #[test] fn remove_of_an_absent_key_reports_false() {
+  #[test] fn remove_absent_key_reports_false() {
     mut s := HashSet::<i32>::new()
     _ := s.insert(0)
     assert(!s.remove(9), "a key never inserted cannot be removed")
@@ -239,7 +239,7 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     assert(s.contains(2), "the cleared set takes a new key")
   }
 
-  #[test] fn union_holds_every_key_of_either_set() {
+  #[test] fn union_holds_keys_of_both_sets() {
     (a, b) := pair()
     u := a.union_with(b)
     assert(u.len() == 3, "the shared key is one member of the union")
@@ -248,7 +248,7 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     assert(!u.contains(3), "a key neither set holds is not in the union")
   }
 
-  #[test] fn intersection_holds_only_the_shared_keys() {
+  #[test] fn intersection_holds_shared_keys() {
     (a, b) := pair()
     i := a.intersection(b)
     assert(i.len() == 1, "one key is in both sets")
@@ -256,7 +256,7 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     assert(!i.contains(0), "a key only the left set holds is not in the intersection")
   }
 
-  #[test] fn set_is_a_subset_of_the_one_that_holds_more() {
+  #[test] fn smaller_set_is_subset_of_larger() {
     mut small := HashSet::<i32>::new()
     _ := small.insert(0)
     mut large := HashSet::<i32>::new()
@@ -275,7 +275,7 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     assert(empty.is_subset(&empty), "a set with no keys is a subset of itself")
   }
 
-  #[test] fn sets_with_the_same_keys_are_equal() {
+  #[test] fn sets_with_same_keys_are_equal() {
     mut a := HashSet::<i32>::new()
     _ := a.insert(0)
     _ := a.insert(1)
@@ -287,7 +287,7 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     assert(!(a == b), "an extra key makes the sets differ")
   }
 
-  #[test] fn extend_adds_every_key_of_the_other_set() {
+  #[test] fn extend_adds_other_set_keys() {
     mut a := HashSet::<i32>::new()
     _ := a.insert(0)
     mut b := HashSet::<i32>::new()
@@ -308,7 +308,7 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     assert(s.len() == 1, "one member remains")
   }
 
-  #[test] fn every_key_is_found_after_the_backing_table_grows() {
+  #[test] fn keys_found_after_table_growth() {
     mut s := HashSet::<i32>::new()
     _ := s.insert(0)
     first_cap := s.capacity()
