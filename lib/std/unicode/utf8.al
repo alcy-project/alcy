@@ -31,7 +31,7 @@ pub fn valid(bytes: &[u8]) -> bool {
     assert(!valid(&[0xe1u8, 0x80u8]), "a lead byte alone decodes nothing")
   }
 
-  #[test] fn sequence_that_starts_on_a_continuation_is_not_valid() {
+  #[test] fn continuation_start_is_not_valid() {
     assert(!valid(&[0xa5u8, 0xe6u8, 0x97u8, 0xa5u8]), "a continuation can never open a scalar")
   }
 
@@ -51,7 +51,7 @@ pub fn valid(bytes: &[u8]) -> bool {
     assert(!valid(&[0xedu8, 0xa0u8, 0x80u8]), "no scalar has a surrogate's shape")
   }
 
-  #[test] fn past_the_last_scalar_is_not_valid() {
+  #[test] fn past_last_scalar_is_not_valid() {
     assert(!valid(&[0xf4u8, 0x90u8, 0x80u8, 0x80u8]), "one past the last scalar is none")
   }
 
