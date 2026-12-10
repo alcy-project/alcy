@@ -50,7 +50,7 @@ pub unsafe intrinsic fn uninit_assume<T>(slot: &mut MaybeUninit<T>) -> &mut T;
 pub intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T;
 
 #[when(testing)] {
-  #[test] fn doubled_capacity_takes_a_nonzero_capacity_to_twice_itself() {
+  #[test] fn doubled_capacity_doubles_nonzero() {
     assert(doubled_capacity(1) == 2, "one element's room doubles to two")
     assert(doubled_capacity(4) == 8, "four elements' room doubles to eight")
   }
@@ -66,7 +66,7 @@ pub intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T;
     unsafe { dealloc(slot, 1) }
   }
 
-  #[test] fn every_slot_of_a_block_holds_its_own_value() {
+  #[test] fn block_slots_hold_written_values() {
     mut block := unsafe { alloc::<i32>(4) }
     mut i := 0 as usize
     while i < 4 {
@@ -78,12 +78,12 @@ pub intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T;
     unsafe { dealloc(block, 4) }
   }
 
-  #[test] fn block_of_no_elements_is_still_freeable() {
+  #[test] fn empty_block_still_freeable() {
     empty := unsafe { alloc::<i32>(0) }
     unsafe { dealloc(empty, 0) }
   }
 
-  #[test] fn block_of_units_holds_every_element() {
+  #[test] fn block_of_units_holds_elements() {
     mut block := unsafe { alloc::<()>(4) }
     mut i := 0 as usize
     while i < 4 {

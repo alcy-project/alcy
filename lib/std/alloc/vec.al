@@ -655,13 +655,13 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(v.capacity() == 0, "a vec that was never pushed into has no room yet")
   }
 
-  #[test] fn with_capacity_reserves_room_without_a_length() {
+  #[test] fn with_capacity_reserves_room_without_length() {
     v := Vec::<i32>::with_capacity(8)
     assert(v.capacity() == 8, "the room asked for is the room the vec reports")
     assert(v.is_empty(), "reserving room adds no element")
   }
 
-  #[test] fn push_puts_each_value_behind_the_last() {
+  #[test] fn push_puts_value_behind_last() {
     mut v := Vec::<i32>::new()
     v.push(1)
     v.push(2)
@@ -671,13 +671,13 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 1) == 2, "the second push follows it")
   }
 
-  #[test] fn first_push_takes_a_block_of_four() {
+  #[test] fn first_push_takes_block_of_four() {
     mut v := Vec::<i32>::new()
     v.push(1)
     assert(v.capacity() == 4, "an empty vec reads its first block as four elements")
   }
 
-  #[test] fn grown_vec_keeps_every_element_in_order() {
+  #[test] fn grown_vec_keeps_elements_in_order() {
     mut v := Vec::<i32>::new()
     mut i := 0 as i32
     while i < 5 {
@@ -690,7 +690,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 4) == 4, "the last push is still last")
   }
 
-  #[test] fn reserve_raises_the_room_without_a_length() {
+  #[test] fn reserve_raises_room_without_length() {
     mut v := Vec::<i32>::new()
     v.push(1)
     v.reserve(10)
@@ -699,20 +699,20 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 0) == 1, "the element held stays where it was")
   }
 
-  #[test] fn at_answers_none_past_the_end() {
+  #[test] fn at_answers_none_past_end() {
     vals := [1i32, 2i32]
     v := vec_of(vals.as_slice())
     assert(value(&v, 0) == 1, "the first index names the first element")
     assert(v.at(2).is_none(), "one past the last element is not an element")
   }
 
-  #[test] fn first_and_last_of_an_empty_vec_are_none() {
+  #[test] fn first_and_last_of_empty_vec_are_none() {
     v := Vec::<i32>::new()
     assert(v.first().is_none(), "an empty vec has no first element")
     assert(v.last().is_none(), "an empty vec has no last element")
   }
 
-  #[test] fn first_and_last_name_the_ends() {
+  #[test] fn first_and_last_name_ends() {
     vals := [1i32, 2i32, 3i32]
     v := vec_of(vals.as_slice())
     assert(
@@ -725,7 +725,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     )
   }
 
-  #[test] fn at_mut_writes_through_to_the_element() {
+  #[test] fn at_mut_writes_through_to_element() {
     vals := [1i32, 2i32]
     mut v := vec_of(vals.as_slice())
     slot := v.at_mut(1).or_panic("the index is inside the vec")
@@ -734,7 +734,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 0) == 1, "the other element is untouched")
   }
 
-  #[test] fn last_mut_names_the_last_element() {
+  #[test] fn last_mut_names_last_element() {
     vals := [3i32, 4i32]
     mut v := vec_of(vals.as_slice())
     slot := v.last_mut().or_panic("the vec is not empty")
@@ -742,7 +742,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 1) == 5, "the write lands in the last element")
   }
 
-  #[test] fn pop_hands_back_the_last_element_then_nothing() {
+  #[test] fn pop_hands_back_last_then_none() {
     vals := [1i32, 2i32]
     mut v := vec_of(vals.as_slice())
     assert(
@@ -757,7 +757,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(v.pop().is_none(), "an emptied vec has nothing to hand back")
   }
 
-  #[test] fn insert_at_the_length_appends() {
+  #[test] fn insert_at_length_appends() {
     vals := [1i32, 2i32]
     mut v := vec_of(vals.as_slice())
     v.insert(2, 3)
@@ -765,7 +765,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 2) == 3, "an index equal to the length puts the value last")
   }
 
-  #[test] fn insert_at_zero_shifts_the_rest_up() {
+  #[test] fn insert_at_zero_shifts_rest_up() {
     vals := [1i32, 2i32]
     mut v := vec_of(vals.as_slice())
     v.insert(0, 9)
@@ -774,7 +774,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 2) == 2, "the rest keeps its order")
   }
 
-  #[test] fn remove_hands_back_the_element_and_closes_the_gap() {
+  #[test] fn remove_hands_back_element_closes_gap() {
     vals := [1i32, 2i32, 3i32]
     mut v := vec_of(vals.as_slice())
     assert(v.remove(1) == 2, "the element at the index comes out")
@@ -782,7 +782,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 1) == 3, "the elements after the gap shift down in order")
   }
 
-  #[test] fn swap_remove_fills_the_gap_with_the_last_element() {
+  #[test] fn swap_remove_fills_gap_with_last() {
     vals := [1i32, 2i32, 3i32]
     mut v := vec_of(vals.as_slice())
     assert(v.swap_remove(0) == 1, "the element at the index comes out")
@@ -800,7 +800,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 2) == 1, "the first element is now last")
   }
 
-  #[test] fn swap_of_one_index_with_itself_changes_nothing() {
+  #[test] fn swap_with_self_changes_nothing() {
     vals := [1i32, 2i32]
     mut v := vec_of(vals.as_slice())
     v.swap(1, 1)
@@ -808,7 +808,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 1) == 2, "the element the swap names twice is untouched")
   }
 
-  #[test] fn reverse_turns_the_order_around() {
+  #[test] fn reverse_turns_order_around() {
     vals := [1i32, 2i32, 3i32]
     mut v := vec_of(vals.as_slice())
     v.reverse()
@@ -817,7 +817,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 2) == 1, "the first element is now last")
   }
 
-  #[test] fn clear_empties_the_vec_and_keeps_the_room() {
+  #[test] fn clear_empties_vec_keeps_room() {
     mut v := Vec::<i32>::with_capacity(4)
     v.push(1)
     v.push(2)
@@ -828,7 +828,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 0) == 3, "a cleared vec takes a new element")
   }
 
-  #[test] fn truncate_keeps_the_first_count() {
+  #[test] fn truncate_keeps_first_count() {
     vals := [1i32, 2i32, 3i32, 4i32]
     mut v := vec_of(vals.as_slice())
     v.truncate(2)
@@ -837,7 +837,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 1) == 2, "in the order they arrived in")
   }
 
-  #[test] fn truncate_past_the_length_changes_nothing() {
+  #[test] fn truncate_past_length_changes_nothing() {
     vals := [1i32, 2i32]
     mut v := vec_of(vals.as_slice())
     v.truncate(5)
@@ -845,7 +845,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 1) == 2, "and leaves them where they were")
   }
 
-  #[test] fn retain_keeps_the_accepted_elements_in_order() {
+  #[test] fn retain_keeps_accepted_in_order() {
     vals := [1i32, 2i32, 3i32, 4i32, 5i32]
     mut v := vec_of(vals.as_slice())
     v.retain((x: &i32) -> *x % 2 == 1)
@@ -855,7 +855,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 2) == 5, "and the last one is still last")
   }
 
-  #[test] fn dedup_by_removes_each_run_of_repeats() {
+  #[test] fn dedup_by_removes_repeat_runs() {
     vals := [1i32, 1i32, 2i32, 2i32, 1i32]
     mut v := vec_of(vals.as_slice())
     v.dedup_by((a: &i32, b: &i32) -> *a == *b)
@@ -865,7 +865,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 2) == 1, "a repeat that is not consecutive is kept")
   }
 
-  #[test] fn extend_moves_every_element_of_the_other_vec() {
+  #[test] fn extend_moves_other_vec_elements() {
     vals2 := [2i32, 3i32]
     vals := [1i32]
     mut v := vec_of(vals.as_slice())
@@ -876,7 +876,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 2) == 3, "and end the vec")
   }
 
-  #[test] fn zeros_fills_every_element_with_zero() {
+  #[test] fn zeros_fills_elements_with_zero() {
     v := Vec::<i32>::zeros(4)
     assert(v.len() == 4, "one zero per requested element")
     assert(value(&v, 0) == 0, "the first element is zero")
@@ -895,7 +895,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(chars[1] == '\0', "all-zero bytes spell the NUL scalar")
   }
 
-  #[test] fn from_fn_builds_one_element_per_index() {
+  #[test] fn from_fn_builds_element_per_index() {
     v := Vec::<i32>::from_fn(4, (i: usize) -> i as i32 * i as i32)
     assert(v.len() == 4, "one element per index")
     assert(value(&v, 0) == 0, "the first index builds the first element")
@@ -907,7 +907,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(v.is_empty(), "no index means no element is built")
   }
 
-  #[test] fn map_takes_each_element_through_the_closure() {
+  #[test] fn map_takes_elements_through_closure() {
     vals := [1i32, 2i32]
     v := vec_of(vals.as_slice())
     doubled := v.map((x: &i32) -> *x * 2)
@@ -917,7 +917,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 0) == 1, "the vec the closure read is unchanged")
   }
 
-  #[test] fn fold_carries_the_state_across_every_element() {
+  #[test] fn fold_carries_state_across_elements() {
     vals := [1i32, 2i32, 3i32]
     v := vec_of(vals.as_slice())
     total := v.fold(0 as i32, (acc: i32, x: &i32) -> acc + *x)
@@ -926,7 +926,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(empty_total == 10, "an empty vec answers the state it was given")
   }
 
-  #[test] fn all_and_any_read_the_predicate_over_the_elements() {
+  #[test] fn all_and_any_read_predicate_over_elements() {
     vals := [2i32, 4i32]
     v := vec_of(vals.as_slice())
     assert(v.all((x: &i32) -> *x % 2 == 0), "every element passes the predicate")
@@ -937,13 +937,13 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(w.any((x: &i32) -> *x % 2 == 1), "one element that passes makes any true")
   }
 
-  #[test] fn all_of_an_empty_vec_is_true_and_any_is_false() {
+  #[test] fn empty_vec_all_true_any_false() {
     v := Vec::<i32>::new()
     assert(v.all((x: &i32) -> *x > 0), "no element fails the predicate")
     assert(!(v.any((x: &i32) -> *x > 0)), "no element passes the predicate")
   }
 
-  #[test] fn position_answers_the_first_index_the_predicate_accepts() {
+  #[test] fn position_answers_first_accepted_index() {
     vals := [1i32, 2i32, 2i32]
     v := vec_of(vals.as_slice())
     found := v.position((x: &i32) -> *x > 1).or_panic("an element is above one")
@@ -951,7 +951,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(v.position((x: &i32) -> *x > 2).is_none(), "a predicate nothing accepts finds no index")
   }
 
-  #[test] fn rposition_answers_the_last_index_the_predicate_accepts() {
+  #[test] fn rposition_answers_last_accepted_index() {
     vals := [1i32, 2i32, 2i32]
     v := vec_of(vals.as_slice())
     found := v.rposition((x: &i32) -> *x > 1).or_panic("an element is above one")
@@ -959,7 +959,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(v.rposition((x: &i32) -> *x > 2).is_none(), "a predicate nothing accepts finds no index")
   }
 
-  #[test] fn find_answers_the_first_element_the_predicate_accepts() {
+  #[test] fn find_answers_first_accepted_element() {
     vals := [1i32, 2i32, 3i32]
     v := vec_of(vals.as_slice())
     assert(
@@ -969,7 +969,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(v.find((x: &i32) -> *x > 3).is_none(), "a predicate nothing accepts finds nothing")
   }
 
-  #[test] fn binary_search_by_answers_the_index_of_a_match() {
+  #[test] fn binary_search_by_answers_match_index() {
     vals := [1i32, 3i32, 5i32]
     v := vec_of(vals.as_slice())
     found := v.binary_search_by((x: &i32) -> *x - 3).or_panic("three sits in the vec")
@@ -980,14 +980,14 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     )
   }
 
-  #[test] fn contains_compares_the_elements_for_equality() {
+  #[test] fn contains_compares_elements() {
     vals := [1i32, 2i32]
     v := vec_of(vals.as_slice())
     assert(v.contains(&2), "an element the vec holds is found")
     assert(!(v.contains(&9)), "an element the vec does not hold is not found")
   }
 
-  #[test] fn sort_orders_the_elements() {
+  #[test] fn sort_orders_elements() {
     vals := [3i32, 1i32, 2i32]
     mut v := vec_of(vals.as_slice())
     v.sort()
@@ -996,7 +996,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 2) == 3, "the largest element ends up last")
   }
 
-  #[test] fn sort_by_takes_the_order_from_the_predicate() {
+  #[test] fn sort_by_takes_order_from_predicate() {
     vals := [2i32, 3i32, 1i32]
     mut v := vec_of(vals.as_slice())
     v.sort_by((a: &i32, b: &i32) -> *a > *b)
@@ -1005,7 +1005,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 2) == 1, "and the smallest last")
   }
 
-  #[test] fn equality_compares_the_length_then_the_elements() {
+  #[test] fn equality_compares_length_then_elements() {
     vals := [1i32, 2i32]
     a := vec_of(vals.as_slice())
     mut wide := Vec::<i32>::with_capacity(8)
@@ -1018,7 +1018,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(!(a == vec_of(vals3.as_slice())), "an element that differs makes the vecs unequal")
   }
 
-  #[test] fn as_slice_is_a_view_of_every_element() {
+  #[test] fn as_slice_is_view_of_elements() {
     vals := [1i32, 2i32]
     v := vec_of(vals.as_slice())
     view := v.as_slice()
@@ -1033,7 +1033,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     )
   }
 
-  #[test] fn as_mut_slice_writes_through_to_the_elements() {
+  #[test] fn as_mut_slice_writes_through_elements() {
     vals := [1i32, 2i32]
     mut v := vec_of(vals.as_slice())
     view := v.as_mut_slice()
@@ -1043,7 +1043,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 1) == 8, "the write lands in the element at the index")
   }
 
-  #[test] fn iter_yields_every_element_by_reference_in_order() {
+  #[test] fn iter_yields_elements_by_reference() {
     vals := [1i32, 2i32, 3i32]
     v := vec_of(vals.as_slice())
     mut total := 0i32
@@ -1053,7 +1053,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(total == 123, "the cursor walks the elements once, in order")
   }
 
-  #[test] fn iter_mut_writes_through_every_element() {
+  #[test] fn iter_mut_writes_through_elements() {
     vals := [1i32, 2i32]
     mut v := vec_of(vals.as_slice())
     for x in v.iter_mut() {
@@ -1063,7 +1063,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 1) == 3, "the last element was written")
   }
 
-  #[test] fn into_iter_yields_every_element_then_nothing() {
+  #[test] fn into_iter_yields_elements_then_none() {
     vals := [1i32, 2i32]
     mut cursor := vec_of(vals.as_slice()).into_iter()
     assert(
@@ -1077,7 +1077,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(cursor.next().is_none(), "one past the last element hands out nothing")
   }
 
-  #[test] fn index_operators_reach_the_elements() {
+  #[test] fn index_operators_reach_elements() {
     vals := [1i32, 2i32]
     mut v := vec_of(vals.as_slice())
     assert(v[0] + v[1] == 3, "the read operator names the element at the index")
@@ -1086,7 +1086,7 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     assert(value(&v, 0) == 1, "the other element is untouched")
   }
 
-  #[test] fn vector_of_units_moves_through_every_operation() {
+  #[test] fn vector_of_units_moves_through_operations() {
     mut v := Vec::<()>::new()
     mut i := 0
     while i < 40 {

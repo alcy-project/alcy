@@ -52,24 +52,24 @@ impl<T> Box<T> {
 }
 
 #[when(testing)] {
-  #[test] fn new_box_holds_the_value_it_was_built_from() {
+  #[test] fn new_box_holds_initial_value() {
     b := Box::<i32>::new(42)
     assert(*b.get() == 42, "the box reads back the value it was built from")
   }
 
-  #[test] fn get_mut_writes_through_to_the_value() {
+  #[test] fn get_mut_writes_through_value() {
     mut b := Box::<i32>::new(1)
     slot := b.get_mut()
     *slot = 2
     assert(*b.get() == 2, "the write lands in the box's own value")
   }
 
-  #[test] fn into_inner_reads_the_value_out() {
+  #[test] fn into_inner_reads_value_out() {
     b := Box::<i32>::new(7)
     assert(b.into_inner() == 7, "the value comes back out of the handle")
   }
 
-  #[test] fn box_carries_a_value_that_is_not_a_scalar() {
+  #[test] fn box_carries_nonscalar_value() {
     mut b := Box::<Vec<i32>>::new(Vec::<i32>::new())
     held := b.get_mut()
     held.push(5)
@@ -77,7 +77,7 @@ impl<T> Box<T> {
     assert(inner.len() == 1, "the boxed vec keeps what was pushed into it")
   }
 
-  #[test] fn box_of_units_moves_and_ends_like_any_other() {
+  #[test] fn box_of_units_moves_and_ends() {
     b := Box::<()>::new(())
     _ := *b.get()
     mut c := Box::<()>::new(())

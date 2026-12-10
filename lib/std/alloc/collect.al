@@ -33,7 +33,7 @@ pub fn collect<I: Iterator<T>, T>(mut iter: I) -> Vec<T> {
     assert(out.is_empty(), "an iterator with nothing in it collects nothing")
   }
 
-  #[test] fn collect_takes_every_element_in_order() {
+  #[test] fn collect_takes_elements_in_order() {
     mut src := Vec::<i32>::new()
     src.push(1)
     src.push(2)
