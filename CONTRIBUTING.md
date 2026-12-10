@@ -216,6 +216,16 @@ Notes:
   name, as the convention every C++ toolchain already uses for assertions and
   logging.
 
+- **Test names:** A `#[test]` name is a keyword phrase, not a sentence: the
+  subject first, content words only. Articles (`a`, `an`, `the`) and
+  pronouns (`it`, `its`, `their`) stay out of the name; the assertion's
+  message carries the prose. Prepositions remain where they carry meaning
+  (`on_miss`, `after_growth`), a state predicate keeps its copula
+  (`is_empty`), and a negative sentence becomes a positive verb
+  (`removals_keep_remaining_keys`). Two to six words, distinguishable
+  within its package: `empty_iterator_collects_to_an_empty_vec` is
+  `collect_empty_yields_empty`.
+
 - **Code style:** Use `#pragma once` for include guards and relative includes
   from project root. Prefer `std::string_view` over `std::string` and
   `std::span` over `std::vector` unless ownership retention is required.
