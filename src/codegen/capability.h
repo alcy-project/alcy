@@ -14,6 +14,9 @@ namespace codegen {
 // The architecture a target triple names. Availability is keyed by this;
 // the operating system stays a capability question because one emitter can
 // be compiled on every host while only writing for one OS's object format.
+// X86_64 is the arch's own name (the triple and EM_X86_64 both say it), so
+// the proper noun keeps its spelling rather than taking a styled one.
+// NOLINTNEXTLINE(readability-identifier-naming)
 enum class TargetArch : u8 { Unknown, X86_64, Riscv64, Wasm32, Aarch64 };
 
 [[nodiscard]] TargetArch target_arch(const Target& target);

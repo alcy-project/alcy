@@ -629,11 +629,11 @@ Body build_error_kind() {
   constexpr struct {
     i64 number;
     i64 kind;
-  } mappings[] = {{ERR_EINTR, INTERRUPTED}, {ERR_EAGAIN, WOULD_BLOCK},
+  } MAPPINGS[] = {{ERR_EINTR, INTERRUPTED}, {ERR_EAGAIN, WOULD_BLOCK},
                   {ERR_ENOENT, NOT_FOUND},  {ERR_EACCES, PERMISSION_DENIED},
                   {ERR_EPIPE, BROKEN_PIPE}, {ERR_EINVAL, INVALID_INPUT}};
   const u32 done = body.label_count++;
-  for (const auto& mapping : mappings) {
+  for (const auto& mapping : MAPPINGS) {
     const u32 next = body.label_count++;
     MInst branch =
         make_inst(MOp::Bne, 8, Operand{A0}, Operand{Imm{mapping.number}},

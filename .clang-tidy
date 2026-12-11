@@ -87,13 +87,23 @@ CheckOptions:
   # outright on anything else.
   #
   # A named constant is a `constexpr` one, so the constexpr spellings are
-  # what get enforced. `ConstantCase` is deliberately not used: it also
+  # what get enforced, at every scope: globals, statics, class members,
+  # and function locals. `ConstantCase` is deliberately not used: it also
   # demands an upper-case name of every local `const`, which is a plain
-  # snake_case name like `index`. The global and static constexpr forms
-  # are named separately so a function-local `constexpr` (a suffix, a
-  # digit, a small local table) is left alone.
+  # snake_case name like `index`.
+  #
+  # Enumerators follow their enum: the values are CamelCase like the
+  # type is PascalCase. A proper noun keeps the spelling its spec uses
+  # (x86_64 names the triple and EM_X86_64), so those declarations carry
+  # a NOLINTNEXTLINE instead of a respelling.
   - key:          readability-identifier-naming.GlobalConstexprVariableCase
     value:        UPPER_CASE
+  - key:          readability-identifier-naming.LocalConstexprVariableCase
+    value:        UPPER_CASE
+  - key:          readability-identifier-naming.EnumConstantCase
+    value:        CamelCase
+  - key:          readability-identifier-naming.ScopedEnumConstantCase
+    value:        CamelCase
   - key:          readability-identifier-naming.StaticConstexprVariableCase
     value:        UPPER_CASE
   - key:          readability-identifier-naming.ClassConstexprCase

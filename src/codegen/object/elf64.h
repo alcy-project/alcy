@@ -68,7 +68,9 @@ struct Object {
 
 // The ELF machine an object names. The section and symbol layout is
 // shared; the machine selects the header's e_machine and the numbering
-// of relocation types.
+// of relocation types. The enumerators spell the spec's own names
+// (EM_X86_64, EM_RISCV), so the proper nouns keep them.
+// NOLINTNEXTLINE(readability-identifier-naming)
 enum class Machine : u8 { X86_64 = 62, Riscv64 = 243 };
 
 // Writes a relocatable ELF64 for `machine`. The symbol order is the
