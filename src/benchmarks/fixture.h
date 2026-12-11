@@ -61,18 +61,17 @@ class CompilerFixture {
   // that asking wrongly stops the run instead of reading nothing.
   const analyzer::ModuleTree& tree() const {
     // The optional's emptiness is the caller's precondition, which the
-    // debug check names; the static analyzer cannot see the ordering
-    // the cases keep, so each dereference is marked.
+    // debug check names.
     DCHECK(tree_.has_value());
-    return *tree_;  // NOLINT(bugprone-unchecked-optional-access)
+    return *tree_;
   }
   const analyzer::CheckedPackage& checked() const {
     DCHECK(checked_.has_value());
-    return *checked_;  // NOLINT(bugprone-unchecked-optional-access)
+    return *checked_;
   }
   const lowering::LoweredPackage& lowered() const {
     DCHECK(lowered_.has_value());
-    return *lowered_;  // NOLINT(bugprone-unchecked-optional-access)
+    return *lowered_;
   }
 
   // The bag the stages wrote to. Borrow checking takes one by reference
@@ -96,9 +95,7 @@ class CompilerFixture {
   // package built again.
   ir::VerifiedStorage take_storage() {
     DCHECK(lowered_.has_value());
-    // See tree() for why the dereference is marked.
-    return std::move(*lowered_)
-        .storage;  // NOLINT(bugprone-unchecked-optional-access)
+    return std::move(*lowered_).storage;
   }
 
  private:

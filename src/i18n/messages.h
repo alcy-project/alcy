@@ -24,7 +24,6 @@ namespace i18n {
 // message got. Sixteen bits because the catalog outgrows a byte: every
 // message the compiler prints and every message the cli renders is one
 // ordinal, and a catalog of a few hundred entries is the design.
-// NOLINTNEXTLINE(performance-enum-size)
 enum class Key : u16 {
 #define ALCY_I18N_ENUMERATOR(Name, Severity, Stage, Text) Name,
   ALCY_I18N_FOREACH_KEY_EN_US(ALCY_I18N_ENUMERATOR)
