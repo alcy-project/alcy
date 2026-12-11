@@ -3,6 +3,7 @@
 
 #include "cli/check_command.h"
 
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -11,12 +12,18 @@
 #include <vector>
 
 #include "cli/cli_config.h"
+#include "cli/logger.h"
 #include "cli/output.h"
 #include "cli/result_code.h"
 #include "cli/trace.h"
 #include "codegen/target.h"
 #include "diag/bag.h"
+#include "diag/render.h"
 #include "fpag/base/result.h"
+#include "fpag/io/io_util.h"
+#include "fpag/term/color_style.h"
+#include "fpag/term/console.h"
+#include "i18n/messages.h"
 #include "ir/type.h"
 #include "path/path.h"
 #include "pipeline/artifact.h"
@@ -30,9 +37,15 @@ namespace cli {
 
 namespace {
 
-ResultCode finish(const pipeline::CheckOutcome& result, Envelope& envelope) {
+ResultCode finish(const pipeline::CheckOutcome& result,
+                  Envelope& envelope,
+                  const CliConfig& config) {
   envelope.status = Status::Ok;
   envelope.outcome = Outcome::Checked;
+  envelope.receipt = true;
+  envelope.units_run = 1;
+  envelope.profile_name = std::string(config.profile);
+  envelope.freestanding = config.freestanding;
   envelope.file_count = result.file_count;
   envelope.module_count = result.module_count;
   envelope.function_count = result.function_count;
@@ -163,6 +176,7 @@ ConfigReport run_config(
   ConfigReport report;
   report.target = triple;
 
+  const auto started = std::chrono::steady_clock::now();
   auto result = [&]() -> base::Result<pipeline::CheckOutcome, diag::Reported> {
     if (!config.file.empty()) {
       return pipeline::check_single_file(*ctx, config.file);
@@ -199,6 +213,7 @@ ConfigReport run_config(
   }
   report.bag = &ctx->bag;
   report.sources = &ctx->sources;
+  report.duration_ns = elapsed_ns_since(started);
   report.status = Status::Ok;
   if (result.is_err()) {
     report.status = Status::Error;
@@ -221,26 +236,80 @@ ResultCode run_check(const CliConfig& config,
   const ResultCode failed = ResultCode::CheckFailed;
 
   const std::vector<ConfigSpec> configs = resolve_check_targets(config, ctx);
+  // The announce, the per-configuration unit lines and their
+  // diagnostics stream to standard error as the work happens; a JSON
+  // invocation carries the same diagnostics inside its document
+  // instead, so nothing here streams then.
+  const bool streaming = !config.json;
+  const term::ColorStyle style =
+      term::console_color_style(term::Stream::Stderr, config.color_mode);
+  const diag::RenderOptions options{
+      .color = style != term::ColorStyle::Off,
+      .language = config.language,
+  };
+  FdSink err_sink{io::STDERR_FD};
+  const Logger err{&FdSink::write, &err_sink};
+  const auto announce_check = [&](std::string_view subject) {
+    if (streaming) {
+      announce(err, i18n::text<i18n::Key::CliVerbChecking>(config.language),
+               subject, options);
+    }
+  };
+  const auto stream_config = [&](std::string_view name, u64 duration_ns,
+                                 bool failed_config, const diag::DiagBag& bag,
+                                 const source::SourceManager& sources) {
+    if (!streaming) {
+      return;
+    }
+    report_unit(err, name, duration_ns, failed_config, options);
+    const std::string diagnostics =
+        render_bag_diagnostics(bag, sources, options);
+    if (!diagnostics.empty()) {
+      err.block(diagnostics);
+    }
+    envelope.diagnostics_streamed = true;
+  };
+
   if (configs.size() <= 1) {
-    // The single-configuration path is exactly what `check` has always
-    // done, byte for byte: same context, same output shape.
+    // The single-configuration path adds only the announce, the unit
+    // line and the receipt to what `check` has always done: same
+    // context on success, same diagnostics on failure.
+    std::string triple;
     if (!configs.empty()) {
       const ConfigSpec& only = configs.front();
       ctx.target = codegen::Target{only.triple, only.width == 32
                                                     ? ir::PointerWidth::W32
                                                     : ir::PointerWidth::W64};
       ctx.allow_unsupported_targets = config.allow_unsupported_targets;
+      triple = only.triple;
+    } else {
+      triple = std::string(ctx.target.triple);
     }
     envelope.bag = &ctx.bag;
     envelope.sources = &ctx.sources;
+    const auto fail_receipt = [&](bool unit_ran) {
+      if (!unit_ran) {
+        return;
+      }
+      envelope.receipt = true;
+      envelope.units_run = 1;
+      envelope.profile_name = std::string(config.profile);
+      envelope.freestanding = config.freestanding;
+      envelope.failed_units = {triple};
+    };
     if (!config.file.empty()) {
+      announce_check(config.file);
+      const auto started = std::chrono::steady_clock::now();
       base::Result<pipeline::CheckOutcome, diag::Reported> result =
           pipeline::check_single_file(ctx, config.file);
+      const u64 duration_ns = elapsed_ns_since(started);
       envelope.trace = trace.take_events();
+      stream_config(triple, duration_ns, result.is_err(), ctx.bag, ctx.sources);
       if (result.is_err()) {
+        fail_receipt(true);
         return failed;
       }
-      return finish(std::move(result).unwrap(), envelope);
+      return finish(std::move(result).unwrap(), envelope, config);
     }
     const std::string_view raw_input =
         config.input.empty() ? "." : config.input;
@@ -250,27 +319,63 @@ ResultCode run_check(const CliConfig& config,
       return failed;
     }
     pipeline::ManifestProbe found = std::move(probe).unwrap();
+    const std::optional<ManifestSubject> subject =
+        manifest_subject(ctx, found, config.language);
+    announce_check(subject.has_value() ? std::string_view(subject->display)
+                                       : raw_input);
+    const bool unit_ran = subject.has_value();
     const std::optional<std::string_view> manifest_bytes =
         ctx.sources.bytes(found.manifest);
     const bool suite =
         manifest_bytes.has_value() &&
         pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Suite;
+    const auto started = std::chrono::steady_clock::now();
     base::Result<pipeline::CheckOutcome, diag::Reported> result =
         suite ? pipeline::check_suite(ctx, found.root, found.manifest,
                                       found.manifest_name)
               : pipeline::check_package(ctx, found.root, found.manifest,
                                         found.manifest_name);
+    const u64 duration_ns = elapsed_ns_since(started);
     envelope.trace = trace.take_events();
+    stream_config(triple, duration_ns, result.is_err(), ctx.bag, ctx.sources);
     if (result.is_err()) {
+      fail_receipt(unit_ran);
       return failed;
     }
-    return finish(std::move(result).unwrap(), envelope);
+    return finish(std::move(result).unwrap(), envelope, config);
   }
 
-  // Multiple configurations: each gets a fresh context, every one runs,
-  // and the report carries all of them. The single `--time-trace`
-  // capture is the concatenation of what each configuration recorded,
-  // in the order the run happened.
+  std::string subject;
+  if (!config.file.empty()) {
+    subject = std::string(config.file);
+  } else {
+    const std::string_view raw_input =
+        config.input.empty() ? "." : config.input;
+    subject = std::string(raw_input);
+    base::Result<pipeline::ManifestProbe, diag::Reported> probe =
+        pipeline::require_package_manifest(ctx, raw_input, true);
+    if (probe.is_ok()) {
+      pipeline::ManifestProbe found = std::move(probe).unwrap();
+      if (const std::optional<ManifestSubject> named =
+              manifest_subject(ctx, found, config.language)) {
+        subject = named->display;
+      }
+    }
+  }
+  if (streaming) {
+    const std::string headed =
+        subject + " (" + std::to_string(configs.size()) + " " +
+        std::string(
+            i18n::text<i18n::Key::CliConfigurationPlural>(config.language)) +
+        ")";
+    announce_check(headed);
+  }
+
+  // Multiple configurations: each gets a fresh context and streams its
+  // unit line and diagnostics before the next one starts, while every
+  // one still runs. The single `--time-trace` capture is the
+  // concatenation of what each configuration recorded, in the order
+  // the run happened.
   TraceCapture merged;
   std::vector<ConfigReport> reports;
   reports.reserve(configs.size());
@@ -281,11 +386,18 @@ ResultCode run_check(const CliConfig& config,
     if (report.status == Status::Error) {
       any_failed = true;
     }
+    stream_config(report.target, report.duration_ns,
+                  report.status == Status::Error, *report.bag, *report.sources);
     reports.push_back(std::move(report));
   }
   envelope.trace = std::move(merged);
   envelope.status = any_failed ? Status::Error : Status::Ok;
   envelope.outcome = Outcome::Checked;
+  envelope.receipt = true;
+  envelope.units_run = configs.size();
+  envelope.profile_name = std::string(config.profile);
+  envelope.freestanding = config.freestanding;
+  envelope.diagnostics_streamed = streaming;
   for (const ConfigReport& report : reports) {
     envelope.file_count += report.file_count;
     envelope.module_count += report.module_count;

@@ -1223,7 +1223,7 @@ TEST_CASE("Text result reports the statistics it measured") {
   }
   CHECK(cli_main(static_cast<i32>(argv.size()), argv.data()) == 0);
   const std::string text = captured.text();
-  CHECK(text.find("Checked   1 file, 1 module, 1 function  (") !=
+  CHECK(text.find("Summary   1 check passed  (1 file, 1 module, 1 function,") !=
         std::string::npos);
 }
 

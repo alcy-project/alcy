@@ -43,14 +43,15 @@ the host triple. Two flags widen that:
 
 The descriptor `#[when]` reads is exactly the one the named triple
 carries; `testing` is always false under `check`, and `freestanding`
-comes from the goal package's `.alcy/toolchain.toml`. With several
-configurations the run checks every one of them, in the order the
-manifest (or the command line) names them, even when one fails; each
-configuration that reports anything is printed under a `Checking <triple>`
-heading followed by its own diagnostics, and one summary line closes the
-run and names the configurations that failed. A configuration with no
-diagnostics prints nothing of its own. With one configuration the
-output is exactly what a previous release printed.
+comes from the goal package's `.alcy/toolchain.toml`. The run opens
+with a `Checking` line naming the package, suite, or file, and closes
+each configuration with a line naming its triple and its time --
+`FAILED` appended when it failed -- followed by its own diagnostics.
+With several configurations the run checks every one of them, in the
+order the manifest (or the command line) names them, even when one
+fails, and one `Summary` line closes the run and names the
+configurations that failed. With one configuration the same three
+lines print, without the configuration count on the first.
 
 Exit code is 4 if any configuration found an error, else 0. In
 `--json` mode with several configurations the document carries a
@@ -73,9 +74,11 @@ reaches it, and its exit code is the gate.
 
 ```console
 $ alcy check
-Checked   1 file, 1 module, 1 function  (3.46 ms, 71.8 MiB peak)
+Checking  package hello
+x86_64-unknown-linux-gnu (3.46 ms)
+Summary   1 check passed  (1 file, 1 module, 1 function, debug profile, 3.46 ms, 71.8 MiB peak)
 $ alcy check --json
-{"version":1,"command":"check","status":"ok","outcome":"checked","cache":"off","summary":"Checked   1 file, 1 module, 1 function  (2.92 ms, 71.7 MiB peak)","output_path":null,"subject":"1 file, 1 module, 1 function","stats":{"files":1,"modules":1,"functions":1,"findings":0,"fixes":0,"tests":0,"test_failures":0,"test_ended_early":false,"output_bytes":0,"wall_ns":2916373,"peak_memory_bytes":75165696},"diagnostics":[]}
+{"version":1,"command":"check","status":"ok","outcome":"checked","cache":"off","summary":"Summary   1 check passed  (1 file, 1 module, 1 function, debug profile, 2.92 ms, 71.7 MiB peak)","output_path":null,"subject":"1 check passed","stats":{"files":1,"modules":1,"functions":1,"findings":0,"fixes":0,"tests":0,"test_failures":0,"test_ended_early":false,"output_bytes":0,"wall_ns":2916373,"peak_memory_bytes":75165696},"diagnostics":[]}
 ```
 
 Diagnostics of the form `error[ECxxx]`/`warning[WCxxx]` are the same

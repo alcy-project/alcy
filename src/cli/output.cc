@@ -341,12 +341,13 @@ std::string join_names(const std::vector<std::string>& names) {
 
 std::string failed_phrase(usize failed,
                           usize total,
-                          std::string_view one,
                           std::string_view many,
                           const std::string& names,
                           i18n::Language language) {
   using i18n::Key;
-  const std::string_view word = noun_for(total, one, many);
+  // The noun follows the total, and a share of units is plural even
+  // when the total is one: `1 of 1 checks failed`.
+  const std::string_view word = many;
   if (names.empty()) {
     return i18n::format<Key::CliUnitsFailedBare>(language, failed, total, word);
   }
@@ -405,7 +406,7 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
           language, envelope.configs.size(),
           noun_for(envelope.configs.size(), one, many));
     }
-    return failed_phrase(failed, envelope.configs.size(), one, many, names,
+    return failed_phrase(failed, envelope.configs.size(), many, names,
                          language);
   }
   if (envelope.command == "check") {
@@ -413,7 +414,7 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
     const std::string_view many = i18n::text<Key::CliCheckPlural>(language);
     if (!envelope.failed_units.empty()) {
       const usize total = envelope.units_run == 0 ? 1 : envelope.units_run;
-      return failed_phrase(envelope.failed_units.size(), total, one, many,
+      return failed_phrase(envelope.failed_units.size(), total, many,
                            join_names(envelope.failed_units), language);
     }
     return i18n::format<Key::CliUnitsPassed>(language, 1, one);
@@ -428,7 +429,7 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
     }
     const usize total =
         envelope.units_run == 0 ? envelope.test_count : envelope.units_run;
-    return failed_phrase(envelope.test_failed, total, one, many,
+    return failed_phrase(envelope.test_failed, total, many,
                          join_names(envelope.failed_units), language);
   }
   if (envelope.command == "build") {
@@ -436,7 +437,7 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
     const std::string_view many = i18n::text<Key::CliPackagePlural>(language);
     if (!envelope.failed_units.empty()) {
       const usize total = envelope.units_run == 0 ? 1 : envelope.units_run;
-      return failed_phrase(envelope.failed_units.size(), total, one, many,
+      return failed_phrase(envelope.failed_units.size(), total, many,
                            join_names(envelope.failed_units), language);
     }
     if (envelope.built_suite) {
@@ -455,7 +456,7 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
     if (!envelope.failed_units.empty()) {
       const usize total =
           envelope.units_run == 0 ? envelope.file_count : envelope.units_run;
-      return failed_phrase(envelope.failed_units.size(), total, one, many,
+      return failed_phrase(envelope.failed_units.size(), total, many,
                            join_names(envelope.failed_units), language);
     }
     return i18n::format<Key::CliUnitsFormatted>(
@@ -468,7 +469,7 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
     if (!envelope.failed_units.empty()) {
       const usize total =
           envelope.units_run == 0 ? envelope.file_count : envelope.units_run;
-      return failed_phrase(envelope.failed_units.size(), total, one, many,
+      return failed_phrase(envelope.failed_units.size(), total, many,
                            join_names(envelope.failed_units), language);
     }
     std::string subject = i18n::format<Key::CliUnitsLinted>(

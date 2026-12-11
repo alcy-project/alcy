@@ -3,5 +3,5 @@ subcommand = "check"
 
 [cli.expect]
 exit = 0
-contains = ["Checked   2 files, 2 modules"]
+contains = ["Summary   1 check passed  (2 files, 2 modules"]
 not_contains = ["error"]
