@@ -198,6 +198,145 @@ TEST_CASE("Full scaffold writes every key and the config files") {
                      io::FileAccess::Read));
 }
 
+TEST_CASE("Init makes a suite in an existing directory") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_init_suite_test_");
+  PipelineContext ctx{i18n::Language::EnUs};
+  NewResult result =
+      init_suite(ctx, dir.join("tools"), "acme/tools", Vcs::Git, false, {});
+  CHECK(result.is_ok());
+  if (result.is_ok()) {
+    const TemplateResult created = std::move(result).unwrap();
+    CHECK(created.name == "tools");
+    CHECK(created.suite.empty());
+  }
+  const std::string manifest = io::read_file(dir.join("tools/alcy.toml"));
+  CHECK(manifest.find("owner = \"acme\"") != std::string::npos);
+  CHECK(manifest.find("name = \"tools\"") != std::string::npos);
+  CHECK(io::read_file(dir.join("tools/.gitignore")) == "/out/\n");
+  // A second init in the same directory refuses to overwrite it.
+  CHECK(init_suite(ctx, dir.join("tools"), "acme/tools", Vcs::Git, false, {})
+            .is_err());
+}
+
+TEST_CASE("A full suite writes its config files") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_full_suite_test_");
+  PipelineContext ctx{i18n::Language::EnUs};
+  const std::string_view rules = "unused-variable = \"warn\"\n";
+  CHECK(init_suite(ctx, dir.join("tools"), "tools", Vcs::None, true, rules)
+            .is_ok());
+  const std::string lint = io::read_file(dir.join("tools/.alcy/lint.toml"));
+  CHECK(lint.find(rules) != std::string::npos);
+  io::FileHandle toolchain;
+  CHECK(toolchain.open(dir.join("tools/.alcy/toolchain.toml"),
+                       io::FileAccess::Read));
+  io::FileHandle profile;
+  CHECK(
+      profile.open(dir.join("tools/.alcy/profile.toml"), io::FileAccess::Read));
+}
+
+TEST_CASE("A suite name that is not owner and name is refused") {
+  const std::string_view specs[] = {
+      "/tools", "acme/tools/extra", "acme/", "bad owner/tools", "tools!", ""};
+  for (const std::string_view spec : specs) {
+    io::TempDir dir = io::TempDir::create_unique("alcy_suite_spec_test_");
+    PipelineContext ctx{i18n::Language::EnUs};
+    CHECK(create_new_suite(ctx, dir.join("out"), spec, Vcs::None).is_err());
+    CHECK(ctx.bag.has_errors());
+    io::FileHandle manifest;
+    CHECK(!manifest.open(dir.join("out/alcy.toml"), io::FileAccess::Read));
+  }
+}
+
+TEST_CASE("Init also refuses a suite name that is not owner and name") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_init_suite_bad_");
+  PipelineContext ctx{i18n::Language::EnUs};
+  CHECK(init_suite(ctx, dir.join("tools"), "a/b/c", Vcs::Git, false, {})
+            .is_err());
+  CHECK(ctx.bag.has_errors());
+}
+
+TEST_CASE("A new package whose directory name is invalid is refused") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_new_badname_test_");
+  PipelineContext ctx{i18n::Language::EnUs};
+  CHECK(create_new_package(ctx, dir.join("bad.name"), Vcs::None).is_err());
+  CHECK(ctx.bag.has_errors());
+  io::FileHandle manifest;
+  CHECK(!manifest.open(dir.join("bad.name/alcy.toml"), io::FileAccess::Read));
+}
+
+TEST_CASE("Creating the same package twice refuses the second") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_new_twice_test_");
+  PipelineContext ctx{i18n::Language::EnUs};
+  const std::string target = dir.join("proj");
+  CHECK(create_new_package(ctx, target, Vcs::None).is_ok());
+  CHECK(create_new_package(ctx, target, Vcs::None).is_err());
+  CHECK(ctx.bag.has_errors());
+}
+
+TEST_CASE("A suite refuses the member path it already lists") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_suite_dup_test_");
+  PipelineContext ctx{i18n::Language::EnUs};
+  CHECK(create_new_suite(ctx, dir.join("tools"), "tools", Vcs::None).is_ok());
+  CHECK(create_new_package(ctx, dir.join("tools/cli"), Vcs::None).is_ok());
+  CHECK(create_new_package(ctx, dir.join("tools/cli"), Vcs::None).is_err());
+  CHECK(ctx.bag.has_errors());
+}
+
+TEST_CASE("A member joins a suite whose list ends with a comma") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_suite_comma_test_");
+  CHECK(dir.write_file("tools/alcy.toml",
+                       "[suite]\n"
+                       "name = \"tools\"\n"
+                       "license = \"\"\n"
+                       "owner = \"acme\"\n"
+                       "packages = [\n"
+                       "  \"cli\",\n"
+                       "]\n"));
+  CHECK(dir.write_file("tools/cli/alcy.toml",
+                       "[package]\nname = \"cli\"\nversion = \"0.1.0\"\n"
+                       "license = \"\"\n"));
+  CHECK(
+      dir.write_file("tools/cli/main.al", "fn main() -> i32 {\n  ret 0\n}\n"));
+
+  PipelineContext ctx{i18n::Language::EnUs};
+  CHECK(create_new_package(ctx, dir.join("tools/other"), Vcs::None).is_ok());
+  const std::string suite_text = io::read_file(dir.join("tools/alcy.toml"));
+  // The new entry lands after the trailing comma, at its indent.
+  CHECK(suite_text.find("\"cli\",\n  \"other\",") != std::string::npos);
+}
+
+TEST_CASE("A member joins a suite whose list is written on one line") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_suite_comma1_test_");
+  CHECK(dir.write_file("tools/alcy.toml",
+                       "[suite]\n"
+                       "name = \"tools\"\n"
+                       "license = \"\"\n"
+                       "owner = \"acme\"\n"
+                       "packages = [\"cli\", ]\n"));
+  CHECK(dir.write_file("tools/cli/alcy.toml",
+                       "[package]\nname = \"cli\"\nversion = \"0.1.0\"\n"
+                       "license = \"\"\n"));
+  CHECK(
+      dir.write_file("tools/cli/main.al", "fn main() -> i32 {\n  ret 0\n}\n"));
+
+  PipelineContext ctx{i18n::Language::EnUs};
+  CHECK(create_new_package(ctx, dir.join("tools/other"), Vcs::None).is_ok());
+  const std::string suite_text = io::read_file(dir.join("tools/alcy.toml"));
+  CHECK(suite_text.find("[\"cli\", \"other\", ]") != std::string::npos);
+}
+
+TEST_CASE("A package under a broken suite manifest is refused") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_broken_suite_test_");
+  // A suite that names itself but grants no license does not parse as
+  // a suite, so there is nothing to join.
+  CHECK(dir.write_file("tools/alcy.toml", "[suite]\nname = \"tools\"\n"));
+  PipelineContext ctx{i18n::Language::EnUs};
+  CHECK(create_new_package(ctx, dir.join("tools/cli"), Vcs::None).is_err());
+  CHECK(ctx.bag.has_errors());
+  io::FileHandle manifest;
+  CHECK(!manifest.open(dir.join("tools/cli/alcy.toml"), io::FileAccess::Read));
+}
+
 TEST_CASE("A full suite member takes the suite's config") {
   io::TempDir dir = io::TempDir::create_unique("alcy_full_member_test_");
   const std::string root = dir.join("tools");
