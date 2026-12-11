@@ -4,5 +4,5 @@ args = ["--execution=single-thread"]
 
 [cli.expect]
 exit = 1
-contains = ["alcy-test: running main::fails", "Summary   2 tests run: stopped early"]
+contains = ["alcy-test: running main::fails", "Summary   1 of 1 tests failed: main::fails"]
 not_contains = ["alcy-test: running main::later", "tests passed"]

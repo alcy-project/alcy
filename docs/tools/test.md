@@ -19,7 +19,8 @@ $ alcy test [--release | --profile <NAME>] [PACKAGE-DIR]
 
 `PACKAGE-DIR` defaults to the current directory. A positional ending
 in `.al` is rejected. A suite applies to every listed member: tests run
-member by member, their counts are added into one summary, and each test
+member by member, their counts are added into one `Summary` receipt,
+and each test
 label starts with the member's declared path (`core/cmp::less_is_lt`).
 
 ## How tests enter the program
@@ -78,7 +79,10 @@ spelling like `util::adds` matches, as does plain `adds`.
 
 ```console
 $ alcy test
-Tested    2 tests  (720 ms, 384.8 MiB peak, cache miss)
+Running   2 tests (package demo)
+  PASS    main::adds (215 us)
+  PASS    main::doubles (215 us)
+Summary   2 tests passed  (debug profile, 720 ms, 384.8 MiB peak, cache miss)
 ```
 
 ```console
@@ -90,7 +94,7 @@ Listed    2 tests  (37.1 ms, 99.7 MiB peak)
 
 ```console
 $ alcy test --json
-{"version":1,"command":"test","status":"ok","outcome":"tested","cache":"hit","summary":"Tested    2 tests  (589 ms, 357.5 MiB peak, cache hit)","output_path":null,"subject":"2 tests","stats":{"files":0,"modules":0,"functions":0,"findings":0,"fixes":0,"tests":2,"test_failures":0,"test_ended_early":false,"output_bytes":0,"wall_ns":588942561,"peak_memory_bytes":374874112},"diagnostics":[]}
+{"version":1,"command":"test","status":"ok","outcome":"tested","cache":"hit","summary":"Summary   2 tests passed  (debug profile, 589 ms, 357.5 MiB peak, cache hit)","output_path":null,"subject":"2 tests passed","stats":{"files":0,"modules":0,"functions":0,"findings":0,"fixes":0,"tests":2,"test_failures":0,"test_ended_early":false,"output_bytes":0,"wall_ns":588942561,"peak_memory_bytes":374874112},"diagnostics":[]}
 ```
 
 `--json` keeps one document on standard output and captures a test's

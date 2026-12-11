@@ -422,15 +422,20 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
   if (envelope.test_ran) {
     const std::string_view one = i18n::text<Key::CliTestSingular>(language);
     const std::string_view many = i18n::text<Key::CliTestPlural>(language);
-    if (envelope.test_failed == 0 && !envelope.test_ended_early) {
+    // The named failures are the count: a test that ended its own
+    // process is among them but never reached the verdict counts.
+    const usize failed = envelope.failed_units.empty()
+                             ? envelope.test_failed
+                             : envelope.failed_units.size();
+    if (failed == 0 && !envelope.test_ended_early) {
       return i18n::format<Key::CliUnitsPassed>(
           language, envelope.test_count,
           noun_for(envelope.test_count, one, many));
     }
     const usize total =
         envelope.units_run == 0 ? envelope.test_count : envelope.units_run;
-    return failed_phrase(envelope.test_failed, total, many,
-                         join_names(envelope.failed_units), language);
+    return failed_phrase(failed, total, many, join_names(envelope.failed_units),
+                         language);
   }
   if (envelope.command == "build") {
     const std::string_view one = i18n::text<Key::CliPackageSingular>(language);

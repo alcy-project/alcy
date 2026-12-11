@@ -52,6 +52,7 @@ std::string_view count_word(usize count, i18n::Language language) {
 struct Progress {
   const Logger& err;
   diag::RenderOptions options;
+  std::vector<std::string>& failed_labels;
 };
 
 // Reports one test as it finishes, from the process that watched it. The
@@ -60,6 +61,9 @@ struct Progress {
 // interleaved with the lines about it.
 void report_test(const pipeline::TestEvent& event, const void* ctx) {
   const auto& progress = *static_cast<const Progress*>(ctx);
+  if (event.ending != pipeline::TestEnding::Passed) {
+    progress.failed_labels.emplace_back(event.label);
+  }
   progress.err.block(render_test_case(event, progress.options));
 }
 
@@ -108,8 +112,11 @@ i32 run_test(const CliConfig& config,
       build_progress_observer(build_progress);
   const pipeline::BuildProgressObserver* observer =
       config.test_list ? nullptr : &build_observer;
-  const Progress progress{err, announce_options};
+  std::vector<std::string> failed_labels;
+  usize died_tests = 0;
+  const Progress progress{err, announce_options, failed_labels};
   const bool runs = !config.test_no_run;
+  bool shown_freestanding = false;
 
   pipeline::TestSummary total;
   std::string built_exe;
@@ -126,6 +133,8 @@ i32 run_test(const CliConfig& config,
     // A test is a process the run starts and watches; a target that cannot
     // start one has nothing to report tests with. Freestanding ELF targets
     // can: their entry reads argc and argv off the initial stack.
+    shown_freestanding =
+        shown_freestanding || config.freestanding || tool.freestanding;
     ctx.freestanding = config.freestanding || tool.freestanding ||
                        force_freestanding_elf(ctx.target.triple);
     if (ctx.target.is_wasm() ||
@@ -213,6 +222,33 @@ i32 run_test(const CliConfig& config,
     total.failed += done.failed;
     total.output_bytes += done.output_bytes;
     total.ended_early = total.ended_early || done.ended_early;
+    // A test that ends its own process reports no verdict event: the
+    // next selected test in order is the one that died, and the
+    // receipt names it as the failure it was.
+    if (done.ended_early) {
+      const usize reached = done.passed + done.failed;
+      if (reached < chosen.size()) {
+        failed_labels.push_back(built.tests[chosen[reached]].label);
+        ++died_tests;
+      }
+    }
+    // Record the run on the envelope as each member finishes, so a
+    // member that fails to build afterwards still leaves the receipt
+    // the tests that did run have earned.
+    if (runs && !config.test_list) {
+      envelope.test_ran = true;
+      envelope.test_count = total.total;
+      envelope.test_failed = total.failed;
+      envelope.test_ended_early = total.ended_early;
+      envelope.output_bytes = total.output_bytes;
+      envelope.failed_units = failed_labels;
+      envelope.units_run = total.ended_early
+                               ? total.passed + total.failed + died_tests
+                               : total.total;
+      envelope.receipt = true;
+      envelope.profile_name = std::string(config.profile);
+      envelope.freestanding = shown_freestanding;
+    }
     if (!runs) {
       built_exe = done.exe_path;
     }
