@@ -916,4 +916,56 @@ VerificationResult verify_storage(const Storage& storage) {
   return base::make_ok();
 }
 
+std::string_view format_as(const VerificationErrorKind kind) {
+  using K = VerificationErrorKind;
+  switch (kind) {
+    case K::FunctionBlocksOutOfRange: return "FunctionBlocksOutOfRange";
+    case K::FunctionParamTypesOutOfRange: return "FunctionParamTypesOutOfRange";
+    case K::BlockInstrsOutOfRange: return "BlockInstrsOutOfRange";
+    case K::BlockParamsOutOfRange: return "BlockParamsOutOfRange";
+    case K::BlockParamRegOutOfRange: return "BlockParamRegOutOfRange";
+    case K::InstrOperandsOutOfRange: return "InstrOperandsOutOfRange";
+    case K::InstrDstOutOfRange: return "InstrDstOutOfRange";
+    case K::UnknownOperandTag: return "UnknownOperandTag";
+    case K::OperandIdxOutOfRange: return "OperandIdxOutOfRange";
+    case K::TypeIdxOutOfRange: return "TypeIdxOutOfRange";
+    case K::StructFieldsOutOfRange: return "StructFieldsOutOfRange";
+    case K::TypeMetadataOutOfRange: return "TypeMetadataOutOfRange";
+    case K::UndefinedRegister: return "UndefinedRegister";
+    case K::RedefinedRegister: return "RedefinedRegister";
+    case K::UnterminatedBlock: return "UnterminatedBlock";
+    case K::MisplacedTerminator: return "MisplacedTerminator";
+    case K::InvalidCallee: return "InvalidCallee";
+    case K::InvalidBranchTarget: return "InvalidBranchTarget";
+    case K::InvalidCondBr: return "InvalidCondBr";
+    case K::InvalidSwitch: return "InvalidSwitch";
+    case K::InvalidGetElementPtr: return "InvalidGetElementPtr";
+    case K::InvalidExtractInsert: return "InvalidExtractInsert";
+    case K::InvalidBorrow: return "InvalidBorrow";
+    case K::InvalidMemcopy: return "InvalidMemcopy";
+    case K::InvalidMemset: return "InvalidMemset";
+    case K::InvalidTypeQuery: return "InvalidTypeQuery";
+    case K::EnumFieldsOutOfRange: return "EnumFieldsOutOfRange";
+    case K::TupleFieldsOutOfRange: return "TupleFieldsOutOfRange";
+    case K::FuncFieldsOutOfRange: return "FuncFieldsOutOfRange";
+    case K::StructParamsOutOfRange: return "StructParamsOutOfRange";
+    case K::StructLayoutHintsOutOfRange: return "StructLayoutHintsOutOfRange";
+    case K::EnumParamsOutOfRange: return "EnumParamsOutOfRange";
+    case K::FunctionGenericsOutOfRange: return "FunctionGenericsOutOfRange";
+    case K::InvalidSymbolKind: return "InvalidSymbolKind";
+    case K::InvalidCallingConvention: return "InvalidCallingConvention";
+    case K::UnknownOpcode: return "UnknownOpcode";
+    case K::InstrOperandArity: return "InstrOperandArity";
+    case K::ParametricCalleeOutOfRange: return "ParametricCalleeOutOfRange";
+    case K::ParametricCalleeArgsOutOfRange:
+      return "ParametricCalleeArgsOutOfRange";
+    case K::ParametricFunctionOutOfRange: return "ParametricFunctionOutOfRange";
+    case K::MisplacedParametricDrop: return "MisplacedParametricDrop";
+    case K::MisplacedParametricCall: return "MisplacedParametricCall";
+    case K::MisplacedParametricType: return "MisplacedParametricType";
+    case K::OperandTypeMismatch: return "OperandTypeMismatch";
+    case K::MisplacedSemanticMarker: return "MisplacedSemanticMarker";
+  }
+}
+
 }  // namespace ir
