@@ -245,7 +245,7 @@ i32 run_test(const CliConfig& config,
       envelope.units_run = total.ended_early
                                ? total.passed + total.failed + died_tests
                                : total.total;
-      envelope.receipt = true;
+      envelope.receipt_kind = ReceiptKind::Test;
       envelope.profile_name = std::string(config.profile);
       envelope.freestanding = shown_freestanding;
     }

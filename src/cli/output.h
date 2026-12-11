@@ -70,6 +70,20 @@ enum class Status : u8 {
   Error,
 };
 
+// Which command's closing receipt an envelope carries. The command
+// sets it once a unit has run; `None` until then, and forever for a
+// command that reports no receipt. The renderer phrases by this
+// rather than by the command's name, so a missing kind is a compile
+// error at the switch, not a silently different line.
+enum class ReceiptKind : u8 {
+  None,
+  Check,
+  Build,
+  Test,
+  Fmt,
+  Lint,
+};
+
 // One target the command checked, with the diagnostics its run produced.
 // Owned by the envelope that produced it; the bag and the sources are
 // kept alive by the per-configuration contexts the caller stores in
@@ -199,10 +213,10 @@ struct Envelope {
   std::vector<ConfigReport> configs;
   std::vector<std::unique_ptr<pipeline::PipelineContext>> owned_contexts;
   // The closing receipt: a `Summary` line saying what ran and how it
-  // ended, printed whenever at least one unit ran. `receipt` is set by
-  // the command once a unit has run; the counts and names below say how
-  // many ran and which of them failed, in run order.
-  bool receipt = false;
+  // ended, printed whenever at least one unit ran. The counts and
+  // names below say how many ran and which of them failed, in run
+  // order.
+  ReceiptKind receipt_kind = ReceiptKind::None;
   usize units_run = 0;
   std::vector<std::string> failed_units;
   // The profile the receipt's note names (`debug profile`), and whether

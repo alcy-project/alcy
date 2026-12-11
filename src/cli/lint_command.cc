@@ -208,7 +208,7 @@ u32 run_fix_passes(pipeline::PipelineContext& ctx,
 void finish(const linter::LintOutcome& result, Envelope& envelope) {
   envelope.status = Status::Ok;
   envelope.outcome = Outcome::Linted;
-  envelope.receipt = true;
+  envelope.receipt_kind = ReceiptKind::Lint;
   envelope.units_run = result.file_count;
   envelope.file_count = result.file_count;
   envelope.module_count = result.module_count;

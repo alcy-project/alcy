@@ -29,7 +29,7 @@ Envelope built(std::string path, u64 bytes, u64 wall_ns) {
   envelope.output_path = std::move(path);
   envelope.output_bytes = bytes;
   envelope.wall_ns = wall_ns;
-  envelope.receipt = true;
+  envelope.receipt_kind = ReceiptKind::Build;
   envelope.profile_name = "debug";
   return envelope;
 }
@@ -90,7 +90,7 @@ TEST_CASE("Result lines start their subject in one column") {
   checked.command = "check";
   checked.status = Status::Ok;
   checked.outcome = Outcome::Checked;
-  checked.receipt = true;
+  checked.receipt_kind = ReceiptKind::Check;
   checked.file_count = 1;
 
   const std::string built_line = text(built("out/demo", 1, 1));
@@ -146,7 +146,7 @@ TEST_CASE("A build that read a manifest reports what it built") {
   checked.command = "check";
   checked.status = Status::Ok;
   checked.outcome = Outcome::Checked;
-  checked.receipt = true;
+  checked.receipt_kind = ReceiptKind::Check;
   checked.file_count = 1;
   CHECK(render_json(checked, i18n::Language::EnUs)
             .find("\"subject\":\"1 check passed\"") != std::string::npos);
@@ -217,7 +217,7 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   passed.test_ran = true;
   passed.status = Status::Ok;
   passed.outcome = Outcome::Tested;
-  passed.receipt = true;
+  passed.receipt_kind = ReceiptKind::Test;
   passed.profile_name = "debug";
   passed.test_count = 305;
   passed.test_failed = 0;
@@ -233,7 +233,7 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   failed.test_ran = true;
   failed.status = Status::Error;
   failed.outcome = Outcome::Failed;
-  failed.receipt = true;
+  failed.receipt_kind = ReceiptKind::Test;
   failed.profile_name = "debug";
   failed.test_count = 305;
   failed.test_failed = 2;
@@ -250,7 +250,7 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   stopped.test_ran = true;
   stopped.status = Status::Error;
   stopped.outcome = Outcome::Failed;
-  stopped.receipt = true;
+  stopped.receipt_kind = ReceiptKind::Test;
   stopped.profile_name = "debug";
   stopped.test_count = 305;
   stopped.units_run = 2;
@@ -269,7 +269,7 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   empty.test_ran = true;
   empty.status = Status::Ok;
   empty.outcome = Outcome::Tested;
-  empty.receipt = true;
+  empty.receipt_kind = ReceiptKind::Test;
   empty.profile_name = "debug";
   empty.wall_ns = 1'470'000'000ull;
   CHECK(text(empty) == "Summary   0 tests passed  (debug profile, 1.47 s)\n");
@@ -324,7 +324,7 @@ TEST_CASE("A check pluralizes its counts") {
   one.command = "check";
   one.status = Status::Ok;
   one.outcome = Outcome::Checked;
-  one.receipt = true;
+  one.receipt_kind = ReceiptKind::Check;
   one.profile_name = "debug";
   one.file_count = 1;
   one.module_count = 1;
@@ -334,7 +334,7 @@ TEST_CASE("A check pluralizes its counts") {
   two.command = "check";
   two.status = Status::Ok;
   two.outcome = Outcome::Checked;
-  two.receipt = true;
+  two.receipt_kind = ReceiptKind::Check;
   two.profile_name = "debug";
   two.file_count = 2;
   two.module_count = 3;

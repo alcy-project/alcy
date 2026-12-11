@@ -42,7 +42,7 @@ ResultCode finish(const pipeline::CheckOutcome& result,
                   const CliConfig& config) {
   envelope.status = Status::Ok;
   envelope.outcome = Outcome::Checked;
-  envelope.receipt = true;
+  envelope.receipt_kind = ReceiptKind::Check;
   envelope.units_run = 1;
   envelope.profile_name = std::string(config.profile);
   envelope.freestanding = config.freestanding;
@@ -291,7 +291,7 @@ ResultCode run_check(const CliConfig& config,
       if (!unit_ran) {
         return;
       }
-      envelope.receipt = true;
+      envelope.receipt_kind = ReceiptKind::Check;
       envelope.units_run = 1;
       envelope.profile_name = std::string(config.profile);
       envelope.freestanding = config.freestanding;
@@ -393,7 +393,7 @@ ResultCode run_check(const CliConfig& config,
   envelope.trace = std::move(merged);
   envelope.status = any_failed ? Status::Error : Status::Ok;
   envelope.outcome = Outcome::Checked;
-  envelope.receipt = true;
+  envelope.receipt_kind = ReceiptKind::Check;
   envelope.units_run = configs.size();
   envelope.profile_name = std::string(config.profile);
   envelope.freestanding = config.freestanding;

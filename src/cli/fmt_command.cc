@@ -411,14 +411,14 @@ ResultCode run_fmt(const CliConfig& config,
                                i18n::format<i18n::Key::CliFmtNotFormatted>(
                                    config.language, STDIN_NAME));
         }
-        envelope.receipt = true;
+        envelope.receipt_kind = ReceiptKind::Fmt;
         envelope.units_run = 1;
         envelope.failed_units = {std::string(STDIN_NAME)};
         return ResultCode::FmtNotClean;
       }
       envelope.status = Status::Ok;
       envelope.outcome = Outcome::Formatted;
-      envelope.receipt = true;
+      envelope.receipt_kind = ReceiptKind::Fmt;
       envelope.units_run = 1;
       return ResultCode::Success;
     }
@@ -516,7 +516,7 @@ ResultCode run_fmt(const CliConfig& config,
     envelope.file_count = 0;
     envelope.status = Status::Ok;
     envelope.outcome = Outcome::Formatted;
-    envelope.receipt = true;
+    envelope.receipt_kind = ReceiptKind::Fmt;
     return ResultCode::Success;
   }
 
@@ -582,7 +582,7 @@ ResultCode run_fmt(const CliConfig& config,
   }
   envelope.file_count = files.size();
   if (failed || unclean > 0) {
-    envelope.receipt = true;
+    envelope.receipt_kind = ReceiptKind::Fmt;
     envelope.units_run = files.size();
     envelope.failed_units = std::move(failed_names);
     if (failed) {
@@ -595,7 +595,7 @@ ResultCode run_fmt(const CliConfig& config,
     envelope.outcome = Outcome::Piped;
   } else {
     envelope.outcome = Outcome::Formatted;
-    envelope.receipt = true;
+    envelope.receipt_kind = ReceiptKind::Fmt;
     envelope.units_run = files.size();
   }
   return ResultCode::Success;

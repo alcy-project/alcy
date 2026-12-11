@@ -97,7 +97,7 @@ ResultCode run_build(const CliConfig& config,
     envelope.freestanding = ctx.freestanding;
     envelope.cache = ctx.cache_outcome;
     if (res.is_err() || ctx.bag.has_errors()) {
-      envelope.receipt = true;
+      envelope.receipt_kind = ReceiptKind::Build;
       envelope.units_run = 1;
       envelope.failed_units = {std::string(config.file)};
       return failed;
@@ -105,7 +105,7 @@ ResultCode run_build(const CliConfig& config,
     envelope.link_sdk_path = ctx.link_sdk_path;
     envelope.status = Status::Ok;
     envelope.outcome = Outcome::Built;
-    envelope.receipt = true;
+    envelope.receipt_kind = ReceiptKind::Build;
     envelope.units_run = 1;
     record_output(std::move(res).unwrap(), envelope);
     return ResultCode::Success;
@@ -194,7 +194,7 @@ ResultCode run_build(const CliConfig& config,
         failed_member = subject->members[progress.done()];
       }
       if (!failed_member.empty()) {
-        envelope.receipt = true;
+        envelope.receipt_kind = ReceiptKind::Build;
         envelope.built_suite = true;
         envelope.units_run = progress.done() + 1;
         envelope.failed_units = {std::move(failed_member)};
@@ -203,7 +203,7 @@ ResultCode run_build(const CliConfig& config,
       std::string failed_name =
           subject.has_value() ? subject->name : std::string(progress.name());
       if (!failed_name.empty()) {
-        envelope.receipt = true;
+        envelope.receipt_kind = ReceiptKind::Build;
         envelope.units_run = 1;
         envelope.failed_units = {std::move(failed_name)};
       }
@@ -218,7 +218,7 @@ ResultCode run_build(const CliConfig& config,
   envelope.link_sdk_path = ctx.link_sdk_path;
   envelope.status = Status::Ok;
   envelope.outcome = Outcome::Built;
-  envelope.receipt = true;
+  envelope.receipt_kind = ReceiptKind::Build;
   envelope.units_run = built.suite ? built.count : 1;
   return ResultCode::Success;
 }
