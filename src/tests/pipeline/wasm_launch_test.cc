@@ -30,27 +30,36 @@ class ScopedPath {
       saved_ = old;
       have_saved_ = true;
     }
-    setenv("PATH", std::string(value).c_str(), 1);
+    set(value);
   }
   ~ScopedPath() {
     if (have_saved_) {
-      setenv("PATH", saved_.c_str(), 1);
+      set(saved_);
+    } else {
+      unset();
     }
-#if BUILD_FLAG(IS_OS_WIN)
-    else {
-      _putenv("PATH=");
-    }
-#else
-    else {
-      unsetenv("PATH");
-    }
-#endif
   }
 
   ScopedPath(const ScopedPath&) = delete;
   ScopedPath& operator=(const ScopedPath&) = delete;
 
  private:
+  static void set(std::string_view value) {
+#if BUILD_FLAG(IS_OS_WIN)
+    _putenv_s("PATH", std::string(value).c_str());
+#else
+    setenv("PATH", std::string(value).c_str(), 1);
+#endif
+  }
+  static void unset() {
+#if BUILD_FLAG(IS_OS_WIN)
+    // An empty value deletes the variable on this CRT.
+    _putenv_s("PATH", "");
+#else
+    unsetenv("PATH");
+#endif
+  }
+
   std::string saved_;
   bool have_saved_ = false;
 };
@@ -58,12 +67,11 @@ class ScopedPath {
 // An executable file the walker can find, and its name on this platform.
 std::string write_probe(io::TempDir& dir,
                         std::string_view name,
-                        bool executable) {
-  const std::string rel(name)
+                        [[maybe_unused]] bool executable) {
+  std::string rel(name);
 #if BUILD_FLAG(IS_OS_WIN)
-      + ".exe"
+  rel += ".exe";
 #endif
-      ;
   const std::string script =
 #if BUILD_FLAG(IS_OS_WIN)
       "@echo off\r\n";
