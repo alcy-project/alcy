@@ -7,10 +7,12 @@
 #include <cstdlib>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "config/build_config.h"
 #include "fpag/base/numeric.h"
 #include "fpag/io/io_util.h"
+#include "path/path.h"
 
 #if BUILD_FLAG(IS_OS_WIN)
 #include <direct.h>
@@ -22,22 +24,47 @@ namespace pipeline {
 
 namespace {
 
-bool is_executable(const std::string& file) {
+bool is_executable(const path::Path& file) {
 #if BUILD_FLAG(IS_OS_WIN)
-  if (!io::is_file(file)) {
+  if (!io::is_file(std::string(file.as_view()))) {
     return false;
   }
-  const usize dot = file.rfind('.');
-  if (dot == std::string::npos) {
+  const std::string_view spelling = file.as_view();
+  const usize dot = spelling.rfind('.');
+  if (dot == std::string_view::npos) {
     return false;
   }
-  std::string suffix = file.substr(dot);
+  std::string suffix(spelling.substr(dot));
   std::transform(suffix.begin(), suffix.end(), suffix.begin(), ::tolower);
   return suffix == ".exe" || suffix == ".com" || suffix == ".bat" ||
          suffix == ".cmd";
 #else
   return ::access(file.c_str(), X_OK) == 0;
 #endif
+}
+
+// The next entry of PATH, and the rest after it. An empty entry names
+// the process's own directory, which the search deliberately skips.
+bool next_entry(std::string_view& remaining, std::string_view& entry) {
+  const char separator =
+#if BUILD_FLAG(IS_OS_WIN)
+      ';';
+#else
+      ':';
+#endif
+  while (!remaining.empty()) {
+    const usize end = remaining.find(separator);
+    entry = remaining.substr(0, end);
+    if (end == std::string_view::npos) {
+      remaining = std::string_view();
+    } else {
+      remaining.remove_prefix(end + 1);
+    }
+    if (!entry.empty()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace
@@ -47,24 +74,20 @@ bool on_path(std::string_view executable) {
   if (path_env == nullptr) {
     return false;
   }
-  const char separator =
-#if BUILD_FLAG(IS_OS_WIN)
-      ';';
-#else
-      ':';
-#endif
   std::string_view remaining(path_env);
-  while (!remaining.empty()) {
-    const usize end = remaining.find(separator);
-    const std::string_view entry = remaining.substr(0, end);
-    if (!entry.empty() &&
-        is_executable(std::string(entry) + "/" + std::string(executable))) {
+  std::string_view entry;
+  while (next_entry(remaining, entry)) {
+    // An entry is the platform's own spelling: folded to the canonical
+    // form the join appends to. An entry the spelling cannot represent
+    // is not searched.
+    base::Result<path::Path, path::PathError> dir =
+        path::Path::from_native(entry);
+    if (dir.is_err()) {
+      continue;
+    }
+    if (is_executable(std::move(dir).unwrap().join(executable))) {
       return true;
     }
-    if (end == std::string_view::npos) {
-      break;
-    }
-    remaining.remove_prefix(end + 1);
   }
   return false;
 }
