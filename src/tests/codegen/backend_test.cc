@@ -177,11 +177,11 @@ TEST_CASE("Every backend answers the kinds its implementation supports") {
   const codegen::Target x86{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
   const codegen::Target riscv{"riscv64-unknown-linux-gnu",
                               ir::PointerWidth::W64};
-  constexpr codegen::OutputKind kinds[] = {
+  constexpr codegen::OutputKind KINDS[] = {
       codegen::OutputKind::Object, codegen::OutputKind::Module,
       codegen::OutputKind::Text, codegen::OutputKind::Bitcode,
       codegen::OutputKind::Assembly};
-  for (const codegen::OutputKind kind : kinds) {
+  for (const codegen::OutputKind kind : KINDS) {
     CHECK(!backend_supports(codegen::Backend::None, kind, x86));
     CHECK(backend_supports(codegen::Backend::Direct, kind, wasm) ==
           (kind == codegen::OutputKind::Module));

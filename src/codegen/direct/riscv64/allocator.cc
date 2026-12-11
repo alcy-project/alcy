@@ -53,7 +53,7 @@ void allocate(Body& body, const Frame& frame) {
   // materialized into a scratch before the access.
   // Use a caller-saved scratch: X24 is callee-saved and is itself saved
   // through this helper in the prologue.
-  constexpr Reg kAddr = Reg::X29;
+  constexpr Reg ADDR = Reg::X29;
   const auto fits = fits_i12;
   const auto address = [&](i64 disp) -> Mem {
     if (fits(disp)) {
@@ -61,12 +61,12 @@ void allocate(Body& body, const Frame& frame) {
     }
     const i64 hi = upper20(disp);
     const i64 lo = lower12(disp);
-    emit(make_inst(MOp::Lui, 8, Operand{kAddr}, Operand{Imm{hi << 12}}));
-    push(make_inst(MOp::Addi, 8, Operand{kAddr}, Operand{kAddr},
+    emit(make_inst(MOp::Lui, 8, Operand{ADDR}, Operand{Imm{hi << 12}}));
+    push(make_inst(MOp::Addi, 8, Operand{ADDR}, Operand{ADDR},
                    Operand{Imm{lo}}));
-    push(make_inst(MOp::Add, 8, Operand{kAddr}, Operand{Reg::X2},
-                   Operand{kAddr}));
-    return Mem{.base = RegRef{kAddr}, .disp = 0};
+    push(
+        make_inst(MOp::Add, 8, Operand{ADDR}, Operand{Reg::X2}, Operand{ADDR}));
+    return Mem{.base = RegRef{ADDR}, .disp = 0};
   };
   const auto slot = [&](const VReg vreg) {
     return address(frame.vreg_disp[vreg.index]);
@@ -213,18 +213,18 @@ void allocate(Body& body, const Frame& frame) {
           } else {
             // A 64-bit constant: build the low word, then the high word
             // in a scratch register and fold it in after a 32-bit shift.
-            constexpr Reg high = Reg::X25;
+            constexpr Reg HIGH = Reg::X25;
             imm32(into, static_cast<i32>(static_cast<u64>(v)));
             // imm32 sign-extends; zero-extend the low word before adding.
             emit(make_inst(MOp::Slli, 8, Operand{into}, Operand{into},
                            Operand{Imm{32}}));
             emit(make_inst(MOp::Srli, 8, Operand{into}, Operand{into},
                            Operand{Imm{32}}));
-            imm32(high, static_cast<i32>(static_cast<u64>(v) >> 32));
-            emit(make_inst(MOp::Slli, 8, Operand{high}, Operand{high},
+            imm32(HIGH, static_cast<i32>(static_cast<u64>(v) >> 32));
+            emit(make_inst(MOp::Slli, 8, Operand{HIGH}, Operand{HIGH},
                            Operand{Imm{32}}));
             emit(make_inst(MOp::Add, 8, Operand{into}, Operand{into},
-                           Operand{high}));
+                           Operand{HIGH}));
           }
           operand = Operand{into};
         } else {
@@ -256,8 +256,8 @@ void allocate(Body& body, const Frame& frame) {
           }
           // A memory base is an integer address even in a float op; a
           // float scratch register cannot hold it.
-          constexpr u32 integer_count = std::size(INTEGER_SCRATCH);
-          const Reg reg = INTEGER_SCRATCH[next++ % integer_count];
+          constexpr u32 INTEGER_COUNT = std::size(INTEGER_SCRATCH);
+          const Reg reg = INTEGER_SCRATCH[next++ % INTEGER_COUNT];
           emit(make_inst(MOp::Ld, 8, Operand{reg}, Operand{slot(*vreg)}));
           mem->base = RegRef{reg};
         }

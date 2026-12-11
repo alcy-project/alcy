@@ -68,7 +68,7 @@ void run_lsp_cases(Runner<SteadyClock>& runner,
   // A position inside the first function's body: the request cases need
   // somewhere to sit, and the head of the file is the one place every
   // generated source has.
-  constexpr lsp::Position kCursor{3, 8};
+  constexpr lsp::Position CURSOR{3, 8};
   // The state a case prepares and its run reads. The prepare rebuilds
   // them per sample - the reading's arena is not reused across samples
   // - and the request cases keep theirs warm through a batch.
@@ -118,7 +118,7 @@ void run_lsp_cases(Runner<SteadyClock>& runner,
              },
              [&] {
                static_cast<void>(
-                   lsp::hover_markdown(document, *analysis, kCursor));
+                   lsp::hover_markdown(document, *analysis, CURSOR));
              }));
   }
 
@@ -132,7 +132,7 @@ void run_lsp_cases(Runner<SteadyClock>& runner,
              },
              [&] {
                static_cast<void>(
-                   lsp::code_actions(document, *cache, kCursor, kCursor));
+                   lsp::code_actions(document, *cache, CURSOR, CURSOR));
              }));
   }
 

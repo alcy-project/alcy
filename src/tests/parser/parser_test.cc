@@ -1905,13 +1905,13 @@ TEST_CASE("Parser requires an arrow after closure params") {
 
 TEST_CASE("Parser rejects a token stream without Eof") {
   Fixture f;
-  constexpr std::string_view bytes = "fn main() {}\n";
-  lexer::Lexer lexer(bytes, source::UNKNOWN_FILE, f.bag);
+  constexpr std::string_view BYTES = "fn main() {}\n";
+  lexer::Lexer lexer(BYTES, source::UNKNOWN_FILE, f.bag);
   std::vector<lexer::Token> tokens;
   lexer.tokenize(tokens);
   tokens.pop_back();
   Parser parser(std::span<const lexer::Token>(tokens.data(), tokens.size()),
-                bytes, source::UNKNOWN_FILE, f.ast, f.bag);
+                BYTES, source::UNKNOWN_FILE, f.ast, f.bag);
   CHECK(parser.parse().is_err());
   CHECK(f.bag.has_errors());
 }

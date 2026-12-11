@@ -86,14 +86,14 @@ std::optional<std::string> uri_to_path(std::string_view uri) {
 }
 
 std::string path_to_uri(std::string_view path) {
-  constexpr std::string_view unreserved =
+  constexpr std::string_view UNRESERVED =
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/";
   std::string out(FILE_SCHEME);
   out.reserve(FILE_SCHEME.size() + path.size());
   for (char c : path) {
     if (c == '\\') {
       out.push_back('/');
-    } else if (unreserved.find(c) != std::string_view::npos || c == ':') {
+    } else if (UNRESERVED.find(c) != std::string_view::npos || c == ':') {
       out.push_back(c);
     } else {
       static constexpr char DIGITS[] = "0123456789ABCDEF";

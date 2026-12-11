@@ -270,31 +270,31 @@ class Selector {
   }
 
   void emit_copy(const Operand& dst, const Operand& src, u64 size) {
-    constexpr Reg dst_cursor = Reg::X22;
-    constexpr Reg src_cursor = Reg::X23;
-    constexpr Reg word = Reg::X26;
-    constexpr Reg temp = Reg::X27;
-    emit_address(src_cursor, src, temp);
-    emit_address(dst_cursor, dst, temp);
+    constexpr Reg DST_CURSOR = Reg::X22;
+    constexpr Reg SRC_CURSOR = Reg::X23;
+    constexpr Reg WORD = Reg::X26;
+    constexpr Reg TEMP = Reg::X27;
+    emit_address(SRC_CURSOR, src, TEMP);
+    emit_address(DST_CURSOR, dst, TEMP);
     u64 off = 0;
     for (; off + 8 <= size; off += 8) {
-      push(make_inst(MOp::Ld, 8, Operand{word},
-                     Operand{Mem{.base = RegRef{src_cursor}, .disp = 0}}));
-      push(make_inst(MOp::Sd, 8, Operand{word},
-                     Operand{Mem{.base = RegRef{dst_cursor}, .disp = 0}}));
-      push(make_inst(MOp::Addi, 8, Operand{src_cursor}, Operand{src_cursor},
+      push(make_inst(MOp::Ld, 8, Operand{WORD},
+                     Operand{Mem{.base = RegRef{SRC_CURSOR}, .disp = 0}}));
+      push(make_inst(MOp::Sd, 8, Operand{WORD},
+                     Operand{Mem{.base = RegRef{DST_CURSOR}, .disp = 0}}));
+      push(make_inst(MOp::Addi, 8, Operand{SRC_CURSOR}, Operand{SRC_CURSOR},
                      Operand{Imm{8}}));
-      push(make_inst(MOp::Addi, 8, Operand{dst_cursor}, Operand{dst_cursor},
+      push(make_inst(MOp::Addi, 8, Operand{DST_CURSOR}, Operand{DST_CURSOR},
                      Operand{Imm{8}}));
     }
     for (; off < size; ++off) {
-      push(make_inst(MOp::Lbu, 1, Operand{word},
-                     Operand{Mem{.base = RegRef{src_cursor}, .disp = 0}}));
-      push(make_inst(MOp::Sb, 1, Operand{word},
-                     Operand{Mem{.base = RegRef{dst_cursor}, .disp = 0}}));
-      push(make_inst(MOp::Addi, 8, Operand{src_cursor}, Operand{src_cursor},
+      push(make_inst(MOp::Lbu, 1, Operand{WORD},
+                     Operand{Mem{.base = RegRef{SRC_CURSOR}, .disp = 0}}));
+      push(make_inst(MOp::Sb, 1, Operand{WORD},
+                     Operand{Mem{.base = RegRef{DST_CURSOR}, .disp = 0}}));
+      push(make_inst(MOp::Addi, 8, Operand{SRC_CURSOR}, Operand{SRC_CURSOR},
                      Operand{Imm{1}}));
-      push(make_inst(MOp::Addi, 8, Operand{dst_cursor}, Operand{dst_cursor},
+      push(make_inst(MOp::Addi, 8, Operand{DST_CURSOR}, Operand{DST_CURSOR},
                      Operand{Imm{1}}));
     }
   }
@@ -500,12 +500,12 @@ base::Result<Body, EmitError> Selector::run() {
           if (next_float >= ARG_FREG_COUNT) {
             // The slot address is [fp+16+stack_offset]; borrow a scratch
             // GPR to hold that address for the float load.
-            constexpr Reg addr = Reg::X29;
+            constexpr Reg ADDR = Reg::X29;
             const i64 disp = 16 + static_cast<i64>(stack_offset);
-            push(make_inst(MOp::Addi, 8, Operand{addr}, Operand{S1},
+            push(make_inst(MOp::Addi, 8, Operand{ADDR}, Operand{S1},
                            Operand{Imm{disp}}));
             push(make_inst(w == 4 ? MOp::Flw : MOp::Fld, w, Operand{Reg::F0},
-                           Operand{Mem{.base = RegRef{addr}, .disp = 0}}));
+                           Operand{Mem{.base = RegRef{ADDR}, .disp = 0}}));
             push(make_inst(w == 4 ? MOp::Fsw : MOp::Fsd, w, Operand{Reg::F0},
                            Operand{SlotRef{vreg, 0}}));
             stack_offset += 8;
@@ -695,34 +695,34 @@ bool Selector::emit_overflow_check(const ir::Instruction& instr,
   const bool uns = ir::is_unsigned_integer_type(tag);
   const i64 bits = int_bits_of(tag);
   const u32 ok = body_.label_count++;
-  constexpr Reg result = Reg::X22;
-  constexpr Reg left = Reg::X23;
-  constexpr Reg right = Reg::X25;
-  constexpr Reg temp = Reg::X26;
+  constexpr Reg RESULT = Reg::X22;
+  constexpr Reg LEFT = Reg::X23;
+  constexpr Reg RIGHT = Reg::X25;
+  constexpr Reg TEMP = Reg::X26;
   // Recompute the full-width result here: a narrow result read back from
   // its slot is zero-extended and would fail a sign-extension check.
   bool immediate = false;
   const MOp alu = alu_of(instr.op, immediate);
-  emit_move(Operand{left}, lhs);
-  emit_move(Operand{right}, rhs);
-  push(make_inst(alu, 8, Operand{result}, Operand{left}, Operand{right}));
+  emit_move(Operand{LEFT}, lhs);
+  emit_move(Operand{RIGHT}, rhs);
+  push(make_inst(alu, 8, Operand{RESULT}, Operand{LEFT}, Operand{RIGHT}));
   MInst to_ok;
   if (!uns && bits < 64) {
     // The wrapped result must be the sign extension of its low `bits`.
-    push(make_inst(MOp::Slli, 8, Operand{temp}, Operand{result},
+    push(make_inst(MOp::Slli, 8, Operand{TEMP}, Operand{RESULT},
                    Operand{Imm{64 - bits}}));
-    push(make_inst(MOp::Srai, 8, Operand{temp}, Operand{temp},
+    push(make_inst(MOp::Srai, 8, Operand{TEMP}, Operand{TEMP},
                    Operand{Imm{64 - bits}}));
-    to_ok = make_inst(MOp::Beq, 8, Operand{temp}, Operand{result},
+    to_ok = make_inst(MOp::Beq, 8, Operand{TEMP}, Operand{RESULT},
                       Operand{Label{ok}});
     to_ok.cond = Cond::Eq;
   } else if (!uns && instr.op == ir::Opcode::IntMul) {
     // A multiply overflows when the high half of the product differs
     // from the sign extension of the low half.
-    push(make_inst(MOp::Mulh, 8, Operand{temp}, Operand{left}, Operand{right}));
-    push(make_inst(MOp::Srai, 8, Operand{left}, Operand{result},
+    push(make_inst(MOp::Mulh, 8, Operand{TEMP}, Operand{LEFT}, Operand{RIGHT}));
+    push(make_inst(MOp::Srai, 8, Operand{LEFT}, Operand{RESULT},
                    Operand{Imm{63}}));
-    to_ok = make_inst(MOp::Beq, 8, Operand{temp}, Operand{left},
+    to_ok = make_inst(MOp::Beq, 8, Operand{TEMP}, Operand{LEFT},
                       Operand{Label{ok}});
     to_ok.cond = Cond::Eq;
   } else if (!uns) {
@@ -730,42 +730,42 @@ bool Selector::emit_overflow_check(const ir::Instruction& instr,
     // lacks; subtraction overflows when they differ in sign from it.
     if (instr.op == ir::Opcode::IntSub) {
       push(
-          make_inst(MOp::Xor, 8, Operand{temp}, Operand{left}, Operand{right}));
-      push(make_inst(MOp::Xor, 8, Operand{left}, Operand{left},
-                     Operand{result}));
+          make_inst(MOp::Xor, 8, Operand{TEMP}, Operand{LEFT}, Operand{RIGHT}));
+      push(make_inst(MOp::Xor, 8, Operand{LEFT}, Operand{LEFT},
+                     Operand{RESULT}));
     } else {
-      push(make_inst(MOp::Xor, 8, Operand{temp}, Operand{left},
-                     Operand{result}));
-      push(make_inst(MOp::Xor, 8, Operand{left}, Operand{right},
-                     Operand{result}));
+      push(make_inst(MOp::Xor, 8, Operand{TEMP}, Operand{LEFT},
+                     Operand{RESULT}));
+      push(make_inst(MOp::Xor, 8, Operand{LEFT}, Operand{RIGHT},
+                     Operand{RESULT}));
     }
-    push(make_inst(MOp::And, 8, Operand{temp}, Operand{temp}, Operand{left}));
-    to_ok = make_inst(MOp::Blt, 8, Operand{temp}, Operand{ZERO},
+    push(make_inst(MOp::And, 8, Operand{TEMP}, Operand{TEMP}, Operand{LEFT}));
+    to_ok = make_inst(MOp::Blt, 8, Operand{TEMP}, Operand{ZERO},
                       Operand{Label{ok}});
     to_ok.cond = Cond::Ge;
   } else if (bits < 64) {
     // An unsigned result fits its width when the high bits are clear.
-    push(make_inst(MOp::Srli, 8, Operand{temp}, Operand{result},
+    push(make_inst(MOp::Srli, 8, Operand{TEMP}, Operand{RESULT},
                    Operand{Imm{bits}}));
-    to_ok = make_inst(MOp::Beq, 8, Operand{temp}, Operand{ZERO},
+    to_ok = make_inst(MOp::Beq, 8, Operand{TEMP}, Operand{ZERO},
                       Operand{Label{ok}});
     to_ok.cond = Cond::Eq;
   } else if (instr.op == ir::Opcode::IntMul) {
     // An unsigned product overflows when its high word is non-zero.
     push(
-        make_inst(MOp::Mulhu, 8, Operand{temp}, Operand{left}, Operand{right}));
-    to_ok = make_inst(MOp::Beq, 8, Operand{temp}, Operand{ZERO},
+        make_inst(MOp::Mulhu, 8, Operand{TEMP}, Operand{LEFT}, Operand{RIGHT}));
+    to_ok = make_inst(MOp::Beq, 8, Operand{TEMP}, Operand{ZERO},
                       Operand{Label{ok}});
     to_ok.cond = Cond::Eq;
   } else if (instr.op == ir::Opcode::IntSub) {
     // Wrapping subtraction underflows when the result exceeds the left
     // operand as an unsigned value.
-    to_ok = make_inst(MOp::Bgeu, 8, Operand{left}, Operand{result},
+    to_ok = make_inst(MOp::Bgeu, 8, Operand{LEFT}, Operand{RESULT},
                       Operand{Label{ok}});
     to_ok.cond = Cond::Geu;
   } else {
     // Addition wraps only when the result drops below the left operand.
-    to_ok = make_inst(MOp::Bgeu, 8, Operand{result}, Operand{left},
+    to_ok = make_inst(MOp::Bgeu, 8, Operand{RESULT}, Operand{LEFT},
                       Operand{Label{ok}});
     to_ok.cond = Cond::Geu;
   }
@@ -1438,43 +1438,43 @@ bool Selector::emit_inner(const ir::Instruction& instr,
                         .layout_of(storage_.registers()[instr.dst].type, width_)
                         .size) *
                     8;
-      constexpr Reg integer = Reg::X18;  // outside the allocator pool
-      constexpr Reg scratch = Reg::X19;
-      constexpr Reg edge = Reg::X20;
+      constexpr Reg INTEGER = Reg::X18;  // outside the allocator pool
+      constexpr Reg SCRATCH = Reg::X19;
+      constexpr Reg EDGE = Reg::X20;
       const u32 not_nan = body_.label_count++;
       const u32 done = body_.label_count++;
-      push(make_inst(MOp::Feq, w, Operand{scratch}, *value, *value));
-      MInst nan_branch = make_inst(MOp::Bne, 8, Operand{scratch}, Operand{ZERO},
+      push(make_inst(MOp::Feq, w, Operand{SCRATCH}, *value, *value));
+      MInst nan_branch = make_inst(MOp::Bne, 8, Operand{SCRATCH}, Operand{ZERO},
                                    Operand{Label{not_nan}});
       nan_branch.cond = Cond::Ne;
       push(nan_branch);
-      push(make_inst(MOp::Addi, 8, Operand{integer}, Operand{ZERO},
+      push(make_inst(MOp::Addi, 8, Operand{INTEGER}, Operand{ZERO},
                      Operand{Imm{0}}));
       push(make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{done}}));
       MInst at_convert = make_inst(MOp::Nop, 8);
       at_convert.label = not_nan;
       push(at_convert);
-      push(make_inst(MOp::Fcvt, w, Operand{integer}, *value, Operand{mode}));
+      push(make_inst(MOp::Fcvt, w, Operand{INTEGER}, *value, Operand{mode}));
       if (bits < 64) {
         // edge = 1 << (bits-1); max = edge-1 for signed, 2*edge-1 unsigned.
-        push(make_inst(MOp::Addi, 8, Operand{scratch}, Operand{ZERO},
+        push(make_inst(MOp::Addi, 8, Operand{SCRATCH}, Operand{ZERO},
                        Operand{Imm{1}}));
-        push(make_inst(MOp::Slli, 8, Operand{scratch}, Operand{scratch},
+        push(make_inst(MOp::Slli, 8, Operand{SCRATCH}, Operand{SCRATCH},
                        Operand{Imm{static_cast<i64>(bits - 1)}}));
-        push(make_inst(MOp::Addi, 8, Operand{edge}, Operand{scratch},
+        push(make_inst(MOp::Addi, 8, Operand{EDGE}, Operand{SCRATCH},
                        Operand{Imm{-1}}));
         if (uns) {
           // max_u = 2*edge - 1; clamp unsigned values above it.
-          push(make_inst(MOp::Add, 8, Operand{edge}, Operand{scratch},
-                         Operand{edge}));
+          push(make_inst(MOp::Add, 8, Operand{EDGE}, Operand{SCRATCH},
+                         Operand{EDGE}));
         }
         const u32 keep_high = body_.label_count++;
         const u32 high_done = body_.label_count++;
-        MInst high = make_inst(uns ? MOp::Bltu : MOp::Blt, 8, Operand{integer},
-                               Operand{edge}, Operand{Label{keep_high}});
+        MInst high = make_inst(uns ? MOp::Bltu : MOp::Blt, 8, Operand{INTEGER},
+                               Operand{EDGE}, Operand{Label{keep_high}});
         high.cond = uns ? Cond::Ltu : Cond::Lt;
         push(high);
-        push(make_inst(MOp::Addi, 8, Operand{integer}, Operand{edge},
+        push(make_inst(MOp::Addi, 8, Operand{INTEGER}, Operand{EDGE},
                        Operand{Imm{0}}));
         push(make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{high_done}}));
         MInst at_high = make_inst(MOp::Nop, 8);
@@ -1487,13 +1487,13 @@ bool Selector::emit_inner(const ir::Instruction& instr,
           // min_s = -(1 << (bits-1)); clamp signed values below it.
           const u32 keep_low = body_.label_count++;
           const u32 low_done = body_.label_count++;
-          push(make_inst(MOp::Sub, 8, Operand{edge}, Operand{ZERO},
-                         Operand{scratch}));
-          MInst low = make_inst(MOp::Bge, 8, Operand{integer}, Operand{edge},
+          push(make_inst(MOp::Sub, 8, Operand{EDGE}, Operand{ZERO},
+                         Operand{SCRATCH}));
+          MInst low = make_inst(MOp::Bge, 8, Operand{INTEGER}, Operand{EDGE},
                                 Operand{Label{keep_low}});
           low.cond = Cond::Ge;
           push(low);
-          push(make_inst(MOp::Addi, 8, Operand{integer}, Operand{edge},
+          push(make_inst(MOp::Addi, 8, Operand{INTEGER}, Operand{EDGE},
                          Operand{Imm{0}}));
           push(make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{low_done}}));
           MInst at_low = make_inst(MOp::Nop, 8);
@@ -1507,7 +1507,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       MInst at_done = make_inst(MOp::Nop, 8);
       at_done.label = done;
       push(at_done);
-      emit_move(dst_of(instr), Operand{integer});
+      emit_move(dst_of(instr), Operand{INTEGER});
       return true;
     }
     if (src_float && dst_float && src_tag != dst_tag) {
@@ -1591,14 +1591,14 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       if (!index.has_value()) {
         return false;
       }
-      constexpr Reg scaled = Reg::X26;
-      constexpr Reg result = Reg::X27;
-      emit_move(Operand{scaled}, *index);
-      push(make_inst(MOp::Addi, 8, Operand{result}, Operand{ZERO},
+      constexpr Reg SCALED = Reg::X26;
+      constexpr Reg RESULT = Reg::X27;
+      emit_move(Operand{SCALED}, *index);
+      push(make_inst(MOp::Addi, 8, Operand{RESULT}, Operand{ZERO},
                      Operand{Imm{static_cast<i64>(stride)}}));
-      push(make_inst(MOp::Mul, 8, Operand{result}, Operand{scaled},
-                     Operand{result}));
-      push(make_inst(MOp::Add, 8, addr, addr, Operand{result}));
+      push(make_inst(MOp::Mul, 8, Operand{RESULT}, Operand{SCALED},
+                     Operand{RESULT}));
+      push(make_inst(MOp::Add, 8, addr, addr, Operand{RESULT}));
     }
     return true;
   }
@@ -1642,28 +1642,28 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     }
     // The loop counters live across instructions, so they must avoid
     // the allocator's per-instruction scratch pool (t0-t2, ...).
-    constexpr Reg dst_reg = Reg::X25;
-    constexpr Reg src_reg = Reg::X26;
-    constexpr Reg len_reg = Reg::X27;
-    emit_move(Operand{dst_reg}, *dst);
-    emit_move(Operand{src_reg}, *src);
-    emit_move(Operand{len_reg}, *len);
+    constexpr Reg DST_REG = Reg::X25;
+    constexpr Reg SRC_REG = Reg::X26;
+    constexpr Reg LEN_REG = Reg::X27;
+    emit_move(Operand{DST_REG}, *dst);
+    emit_move(Operand{SRC_REG}, *src);
+    emit_move(Operand{LEN_REG}, *len);
     const u32 loop = body_.label_count++;
     const u32 done = body_.label_count++;
     MInst at_loop = make_inst(MOp::Nop, 8);
     at_loop.label = loop;
     push(at_loop);
-    push(make_inst(MOp::Beq, 8, Operand{len_reg}, Operand{ZERO},
+    push(make_inst(MOp::Beq, 8, Operand{LEN_REG}, Operand{ZERO},
                    Operand{Label{done}}));
     push(make_inst(MOp::Lb, 1, Operand{A0},
-                   Operand{Mem{.base = RegRef{src_reg}, .disp = 0}}));
+                   Operand{Mem{.base = RegRef{SRC_REG}, .disp = 0}}));
     push(make_inst(MOp::Sb, 1, Operand{A0},
-                   Operand{Mem{.base = RegRef{dst_reg}, .disp = 0}}));
-    push(make_inst(MOp::Addi, 8, Operand{dst_reg}, Operand{dst_reg},
+                   Operand{Mem{.base = RegRef{DST_REG}, .disp = 0}}));
+    push(make_inst(MOp::Addi, 8, Operand{DST_REG}, Operand{DST_REG},
                    Operand{Imm{1}}));
-    push(make_inst(MOp::Addi, 8, Operand{src_reg}, Operand{src_reg},
+    push(make_inst(MOp::Addi, 8, Operand{SRC_REG}, Operand{SRC_REG},
                    Operand{Imm{1}}));
-    push(make_inst(MOp::Addi, 8, Operand{len_reg}, Operand{len_reg},
+    push(make_inst(MOp::Addi, 8, Operand{LEN_REG}, Operand{LEN_REG},
                    Operand{Imm{-1}}));
     push(make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{loop}}));
     MInst at_done = make_inst(MOp::Nop, 8);
@@ -1684,24 +1684,24 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     // Loop state lives across instructions, so keep it outside the
     // allocator's scratch pool; a large length immediate is materialized
     // into pool[0] and would clobber the cursor otherwise.
-    constexpr Reg cursor = Reg::X25;
-    constexpr Reg remaining = Reg::X26;
-    constexpr Reg byte_value = Reg::X27;
-    emit_move(Operand{cursor}, *dst);
-    emit_move(Operand{remaining}, *len);
-    emit_move(Operand{byte_value}, *value);
+    constexpr Reg CURSOR = Reg::X25;
+    constexpr Reg REMAINING = Reg::X26;
+    constexpr Reg BYTE_VALUE = Reg::X27;
+    emit_move(Operand{CURSOR}, *dst);
+    emit_move(Operand{REMAINING}, *len);
+    emit_move(Operand{BYTE_VALUE}, *value);
     const u32 loop = body_.label_count++;
     const u32 done = body_.label_count++;
     MInst at_loop = make_inst(MOp::Nop, 8);
     at_loop.label = loop;
     push(at_loop);
-    push(make_inst(MOp::Beq, 8, Operand{remaining}, Operand{ZERO},
+    push(make_inst(MOp::Beq, 8, Operand{REMAINING}, Operand{ZERO},
                    Operand{Label{done}}));
-    push(make_inst(MOp::Sb, 1, Operand{byte_value},
-                   Operand{Mem{.base = RegRef{cursor}, .disp = 0}}));
-    push(make_inst(MOp::Addi, 8, Operand{cursor}, Operand{cursor},
+    push(make_inst(MOp::Sb, 1, Operand{BYTE_VALUE},
+                   Operand{Mem{.base = RegRef{CURSOR}, .disp = 0}}));
+    push(make_inst(MOp::Addi, 8, Operand{CURSOR}, Operand{CURSOR},
                    Operand{Imm{1}}));
-    push(make_inst(MOp::Addi, 8, Operand{remaining}, Operand{remaining},
+    push(make_inst(MOp::Addi, 8, Operand{REMAINING}, Operand{REMAINING},
                    Operand{Imm{-1}}));
     push(make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{loop}}));
     MInst at_done = make_inst(MOp::Nop, 8);
@@ -1751,15 +1751,15 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       // Use scratch registers outside the allocator pool: the final Add's
       // destination vreg is materialized into pool[0] (T0), which would
       // clobber the scaled index held there.
-      constexpr Reg idx = Reg::X25;
-      constexpr Reg scaled = Reg::X26;
-      emit_move(Operand{idx}, *index);
-      push(make_inst(MOp::Addi, 8, Operand{scaled}, Operand{ZERO},
+      constexpr Reg IDX = Reg::X25;
+      constexpr Reg SCALED = Reg::X26;
+      emit_move(Operand{IDX}, *index);
+      push(make_inst(MOp::Addi, 8, Operand{SCALED}, Operand{ZERO},
                      Operand{Imm{static_cast<i64>(stride)}}));
-      push(make_inst(MOp::Mul, 8, Operand{scaled}, Operand{idx},
-                     Operand{scaled}));
+      push(make_inst(MOp::Mul, 8, Operand{SCALED}, Operand{IDX},
+                     Operand{SCALED}));
       push(make_inst(MOp::Add, 8, dst_of(instr), Operand{VReg{base_vreg}},
-                     Operand{scaled}));
+                     Operand{SCALED}));
     }
     pointee_of_vreg_.insert_or_assign(vreg_of(instr.dst, dst_type), element);
     return true;

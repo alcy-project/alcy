@@ -97,11 +97,11 @@ std::optional<ManifestFix> std_dependency_fix(
   if (text.find(spelling) != std::string::npos) {
     return std::nullopt;
   }
-  constexpr std::string_view section = "[dependencies]";
-  const usize section_at = text.find(section);
+  constexpr std::string_view SECTION = "[dependencies]";
+  const usize section_at = text.find(SECTION);
   usize offset = text.size();
   std::string replacement =
-      "\n" + std::string(section) + "\n" + spelling + "\n";
+      "\n" + std::string(SECTION) + "\n" + spelling + "\n";
   if (section_at != std::string::npos) {
     const usize line_end = text.find('\n', section_at);
     if (line_end == std::string::npos) {

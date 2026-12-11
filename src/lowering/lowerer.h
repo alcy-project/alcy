@@ -318,12 +318,12 @@ class Lowerer {
   // A type's copy-ness is asked about repeatedly, so the memo hit is here
   // and only the walk behind the first question stays out of line.
   bool is_copy(ir::TypeIdx type) {
-    constexpr u8 kCopy = 1;
+    constexpr u8 COPY = 1;
     const usize index = type.idx;
     if (index < copy_memo_.size()) {
       const u8 memo = copy_memo_[index];
       if (memo != 0) {
-        return memo == kCopy;
+        return memo == COPY;
       }
     }
     return is_copy_slow(type);
@@ -500,12 +500,12 @@ class Lowerer {
   // repeat, so the memo hit stays at the call and only the walk is out of
   // line.
   [[gnu::always_inline]] bool carries_borrow(ir::TypeIdx type) const {
-    constexpr u8 kBorrows = 1;
+    constexpr u8 BORROWS = 1;
     const usize index = type.idx;
     if (index < borrow_memo_.size()) {
       const u8 memo = borrow_memo_[index];
       if (memo != 0) {
-        return memo == kBorrows;
+        return memo == BORROWS;
       }
     }
     return carries_borrow_slow(type);

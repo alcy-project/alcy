@@ -1052,10 +1052,10 @@ bool Checker::bind_fn_slots(u32 module,
 // key collides with another function's is ruled out by the comparisons it
 // makes against the stored entry.
 static u64 fn_instance_key(u32 module, ast::ItemIdx item, u64 digest) {
-  constexpr u64 kMix = 0x9E3779B97F4A7C15ull;
+  constexpr u64 MIX = 0x9E3779B97F4A7C15ull;
   const u64 head =
       (static_cast<u64>(module) << 32) | static_cast<u64>(item.idx);
-  return (head * kMix) ^ digest;
+  return (head * MIX) ^ digest;
 }
 
 void Checker::push_fn_instance(ast::ItemIdx item,

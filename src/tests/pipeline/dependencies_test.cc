@@ -1889,7 +1889,7 @@ TEST_CASE("A summary destructor the carrier did not cross is refused") {
   CHECK(built.is_err());
   // The refusal carries its own code, names the type, and points at the
   // call the body was instantiated from.
-  constexpr std::string_view app_source =
+  constexpr std::string_view APP_SOURCE =
       "use dep::outer\n\nfn main() -> i32 {\n  ret outer(3) - 3\n}\n";
   base::Result<source::FileId, source::SourceError> main_file =
       ctx.sources.load(root_path.join("main.al").as_view());
@@ -1913,7 +1913,7 @@ TEST_CASE("A summary destructor the carrier did not cross is refused") {
           "here is not supported yet");
     CHECK(diagnostic.has_primary_span);
     CHECK(diagnostic.primary_span.file == main_id);
-    CHECK(diagnostic.primary_span.offset == app_source.find("outer(3)"));
+    CHECK(diagnostic.primary_span.offset == APP_SOURCE.find("outer(3)"));
     CHECK(diagnostic.primary_span.length == 8);
   });
   CHECK(refused);

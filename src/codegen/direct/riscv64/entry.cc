@@ -29,9 +29,9 @@ EntryBody build_entry(const ir::Function& function,
     const u64 raw = storage.layout_of(result_type, width).size;
     entry.sret_bytes = static_cast<i64>((raw + 15) & ~15ull);
   }
-  constexpr std::string_view kErr = "main returned Err\n";
+  constexpr std::string_view ERR = "main returned Err\n";
   if (entry.returns_enum) {
-    entry.err_index = rodata.intern(kErr);
+    entry.err_index = rodata.intern(ERR);
   }
 
   std::vector<MInst>& wrapper = entry.insts;
@@ -81,7 +81,7 @@ EntryBody build_entry(const ir::Function& function,
     wrapper.push_back(
         make_inst(MOp::Addi, 8, Operand{A0}, Operand{ZERO}, Operand{Imm{2}}));
     wrapper.push_back(make_inst(MOp::Addi, 8, Operand{A2}, Operand{ZERO},
-                                Operand{Imm{static_cast<i64>(kErr.size())}}));
+                                Operand{Imm{static_cast<i64>(ERR.size())}}));
     wrapper.push_back(make_inst(MOp::Ecall, 8));
     wrapper.push_back(
         make_inst(MOp::Addi, 8, Operand{A0}, Operand{ZERO}, Operand{Imm{1}}));

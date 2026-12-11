@@ -389,39 +389,39 @@ TEST_CASE("A statement an unterminated literal ends still gets its semi") {
 
 TEST_CASE("Token stream verification accepts lexer output") {
   Fixture f;
-  constexpr std::string_view bytes = "fn main() {}\n";
-  const std::vector<Token> tokens = lex_all(bytes, f.bag);
+  constexpr std::string_view BYTES = "fn main() {}\n";
+  const std::vector<Token> tokens = lex_all(BYTES, f.bag);
   CHECK(
       verify_token_stream(std::span<const Token>(tokens.data(), tokens.size()),
-                          source::UNKNOWN_FILE, bytes)
+                          source::UNKNOWN_FILE, BYTES)
           .is_ok());
 }
 
 TEST_CASE("Token stream verification rejects malformed streams") {
   Fixture f;
-  constexpr std::string_view bytes = "fn main() {}\n";
+  constexpr std::string_view BYTES = "fn main() {}\n";
 
   const std::vector<Token> empty;
-  CHECK(verify_token_stream({}, source::UNKNOWN_FILE, bytes).is_err());
+  CHECK(verify_token_stream({}, source::UNKNOWN_FILE, BYTES).is_err());
 
-  const std::vector<Token> tokens = lex_all(bytes, f.bag);
+  const std::vector<Token> tokens = lex_all(BYTES, f.bag);
   const std::span<const Token> all(tokens.data(), tokens.size());
   CHECK(verify_token_stream(all.subspan(0, all.size() - 1),
-                            source::UNKNOWN_FILE, bytes)
+                            source::UNKNOWN_FILE, BYTES)
             .is_err());
 
-  Lexer other(bytes, 5, f.bag);
+  Lexer other(BYTES, 5, f.bag);
   std::vector<Token> foreign;
   other.tokenize(foreign);
   CHECK(verify_token_stream(
             std::span<const Token>(foreign.data(), foreign.size()),
-            source::UNKNOWN_FILE, bytes)
+            source::UNKNOWN_FILE, BYTES)
             .is_err());
 
   const Token past_end{.kind = TokenKind::Eof,
                        .span = {source::UNKNOWN_FILE, 100, 1}};
   CHECK(verify_token_stream(std::span<const Token>(&past_end, 1),
-                            source::UNKNOWN_FILE, bytes)
+                            source::UNKNOWN_FILE, BYTES)
             .is_err());
 }
 

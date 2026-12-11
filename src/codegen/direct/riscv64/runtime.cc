@@ -123,16 +123,16 @@ Body build_alloc(RoData& rodata) {
   MInst at_failed = make_inst(MOp::Auipc, 8, Operand{T0}, Operand{Imm{0}});
   at_failed.label = failed;
   body.insts.push_back(at_failed);
-  constexpr std::string_view kMessage = "panic: allocation failed\n";
+  constexpr std::string_view MESSAGE = "panic: allocation failed\n";
   const u32 message_id = static_cast<u32>(body.symbols.size());
-  body.symbols.push_back(rodata.name(rodata.intern(kMessage)));
+  body.symbols.push_back(rodata.name(rodata.intern(MESSAGE)));
   body.insts.push_back(make_inst(MOp::Addi, 8, Operand{T0}, Operand{T0},
                                  Operand{SymbolRef{message_id}}));
   body.insts.push_back(
       make_inst(MOp::Addi, 8, Operand{A1}, Operand{T0}, Operand{Imm{0}}));
   body.insts.push_back(
       make_inst(MOp::Addi, 8, Operand{A2}, Operand{ZERO},
-                Operand{Imm{static_cast<i64>(kMessage.size())}}));
+                Operand{Imm{static_cast<i64>(MESSAGE.size())}}));
   body.insts.push_back(
       make_inst(MOp::Addi, 8, Operand{A0}, Operand{ZERO}, Operand{Imm{2}}));
   ecall(body, SYS_WRITE);
@@ -213,24 +213,24 @@ void write_register(Body& body, Reg ptr, Reg length) {
 // ends with an all-ones start word. Every live value is in a distinct
 // register so writes and frame advancement cannot clobber one another.
 void emit_backtrace_walk(Body& body, RoData& rodata) {
-  constexpr Reg base = S0;
-  constexpr Reg cursor = Reg::X18;
-  constexpr Reg table = Reg::X19;
-  constexpr Reg pc = Reg::X20;
-  constexpr Reg start = Reg::X21;
-  constexpr Reg span = Reg::X22;
-  constexpr Reg name = Reg::X23;
-  constexpr Reg length = Reg::X24;
-  constexpr Reg previous = Reg::X25;
-  constexpr Reg sentinel = Reg::X27;
+  constexpr Reg BASE = S0;
+  constexpr Reg CURSOR = Reg::X18;
+  constexpr Reg TABLE = Reg::X19;
+  constexpr Reg PC = Reg::X20;
+  constexpr Reg START = Reg::X21;
+  constexpr Reg SPAN = Reg::X22;
+  constexpr Reg NAME = Reg::X23;
+  constexpr Reg LENGTH = Reg::X24;
+  constexpr Reg PREVIOUS = Reg::X25;
+  constexpr Reg SENTINEL = Reg::X27;
 
   const u32 table_id = static_cast<u32>(body.symbols.size());
   body.symbols.push_back("alcy_bt_funcs_array");
   const u32 base_id = static_cast<u32>(body.symbols.size());
   body.symbols.push_back("alcy_bt_text_base");
   body.insts.push_back(
-      make_inst(MOp::Auipc, 8, Operand{base}, Operand{Imm{0}}));
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{base}, Operand{base},
+      make_inst(MOp::Auipc, 8, Operand{BASE}, Operand{Imm{0}}));
+  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{BASE}, Operand{BASE},
                                  Operand{SymbolRef{base_id}}));
   const u32 sites_id = static_cast<u32>(body.symbols.size());
   body.symbols.push_back("alcy_bt_sites_array");
@@ -249,69 +249,69 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
   const u32 no_match = body.label_count++;
   const u32 finish = body.label_count++;
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{cursor}, Operand{S1}, Operand{Imm{0}}));
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{sentinel}, Operand{ZERO},
+      make_inst(MOp::Addi, 8, Operand{CURSOR}, Operand{S1}, Operand{Imm{0}}));
+  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{SENTINEL}, Operand{ZERO},
                                  Operand{Imm{-1}}));
   MInst at_frame = make_inst(MOp::Nop, 8);
   at_frame.label = frame_loop;
   body.insts.push_back(at_frame);
   body.insts.push_back(
-      make_inst(MOp::Auipc, 8, Operand{table}, Operand{Imm{0}}));
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{table}, Operand{table},
+      make_inst(MOp::Auipc, 8, Operand{TABLE}, Operand{Imm{0}}));
+  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{TABLE}, Operand{TABLE},
                                  Operand{SymbolRef{table_id}}));
   body.insts.push_back(make_inst(
-      MOp::Ld, 8, Operand{pc},
-      Operand{Mem{.base = RegRef{cursor}, .disp = RETURN_ADDR_DISP}}));
+      MOp::Ld, 8, Operand{PC},
+      Operand{Mem{.base = RegRef{CURSOR}, .disp = RETURN_ADDR_DISP}}));
   body.insts.push_back(
-      make_inst(MOp::Sub, 8, Operand{pc}, Operand{pc}, Operand{base}));
-  MInst no_pc = make_inst(MOp::Beq, 8, Operand{pc}, Operand{ZERO},
+      make_inst(MOp::Sub, 8, Operand{PC}, Operand{PC}, Operand{BASE}));
+  MInst no_pc = make_inst(MOp::Beq, 8, Operand{PC}, Operand{ZERO},
                           Operand{Label{finish}});
   no_pc.cond = Cond::Eq;
   body.insts.push_back(no_pc);
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{name}, Operand{ZERO}, Operand{Imm{0}}));
+      make_inst(MOp::Addi, 8, Operand{NAME}, Operand{ZERO}, Operand{Imm{0}}));
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{length}, Operand{ZERO}, Operand{Imm{0}}));
+      make_inst(MOp::Addi, 8, Operand{LENGTH}, Operand{ZERO}, Operand{Imm{0}}));
   MInst at_scan = make_inst(MOp::Nop, 8);
   at_scan.label = scan;
   body.insts.push_back(at_scan);
   body.insts.push_back(
-      make_inst(MOp::Ld, 8, Operand{start},
-                Operand{Mem{.base = RegRef{table}, .disp = 0}}));
+      make_inst(MOp::Ld, 8, Operand{START},
+                Operand{Mem{.base = RegRef{TABLE}, .disp = 0}}));
   body.insts.push_back(
-      make_inst(MOp::Ld, 8, Operand{length},
-                Operand{Mem{.base = RegRef{table}, .disp = 16}}));
-  MInst at_end = make_inst(MOp::Beq, 8, Operand{start}, Operand{sentinel},
+      make_inst(MOp::Ld, 8, Operand{LENGTH},
+                Operand{Mem{.base = RegRef{TABLE}, .disp = 16}}));
+  MInst at_end = make_inst(MOp::Beq, 8, Operand{START}, Operand{SENTINEL},
                            Operand{Label{no_match}});
   at_end.cond = Cond::Eq;
   body.insts.push_back(at_end);
-  MInst too_high = make_inst(MOp::Bltu, 8, Operand{pc}, Operand{start},
+  MInst too_high = make_inst(MOp::Bltu, 8, Operand{PC}, Operand{START},
                              Operand{Label{no_match}});
   too_high.cond = Cond::Ltu;
   body.insts.push_back(too_high);
   body.insts.push_back(
-      make_inst(MOp::Ld, 8, Operand{span},
-                Operand{Mem{.base = RegRef{table}, .disp = 8}}));
+      make_inst(MOp::Ld, 8, Operand{SPAN},
+                Operand{Mem{.base = RegRef{TABLE}, .disp = 8}}));
   body.insts.push_back(
-      make_inst(MOp::Add, 8, Operand{span}, Operand{start}, Operand{span}));
-  MInst too_low = make_inst(MOp::Bgeu, 8, Operand{pc}, Operand{span},
+      make_inst(MOp::Add, 8, Operand{SPAN}, Operand{START}, Operand{SPAN}));
+  MInst too_low = make_inst(MOp::Bgeu, 8, Operand{PC}, Operand{SPAN},
                             Operand{Label{advance}});
   too_low.cond = Cond::Geu;
   body.insts.push_back(too_low);
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{name}, Operand{table}, Operand{Imm{32}}));
+      make_inst(MOp::Addi, 8, Operand{NAME}, Operand{TABLE}, Operand{Imm{32}}));
   body.insts.push_back(
       make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{next_frame}}));
   MInst at_advance = make_inst(MOp::Nop, 8);
   at_advance.label = advance;
   body.insts.push_back(at_advance);
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{table}, Operand{table},
+  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{TABLE}, Operand{TABLE},
                                  Operand{Imm{32}}));
   body.insts.push_back(
-      make_inst(MOp::Add, 8, Operand{table}, Operand{table}, Operand{length}));
+      make_inst(MOp::Add, 8, Operand{TABLE}, Operand{TABLE}, Operand{LENGTH}));
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{table}, Operand{table}, Operand{Imm{7}}));
-  body.insts.push_back(make_inst(MOp::Andi, 8, Operand{table}, Operand{table},
+      make_inst(MOp::Addi, 8, Operand{TABLE}, Operand{TABLE}, Operand{Imm{7}}));
+  body.insts.push_back(make_inst(MOp::Andi, 8, Operand{TABLE}, Operand{TABLE},
                                  Operand{Imm{-8}}));
   body.insts.push_back(
       make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{scan}}));
@@ -319,59 +319,59 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
   at_next.label = next_frame;
   body.insts.push_back(at_next);
   write_text(body, at_text, 5);
-  write_register(body, name, length);
+  write_register(body, NAME, LENGTH);
   // A second lookup with the same return address finds the call site.
   body.insts.push_back(
-      make_inst(MOp::Auipc, 8, Operand{table}, Operand{Imm{0}}));
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{table}, Operand{table},
+      make_inst(MOp::Auipc, 8, Operand{TABLE}, Operand{Imm{0}}));
+  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{TABLE}, Operand{TABLE},
                                  Operand{SymbolRef{sites_id}}));
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{name}, Operand{ZERO}, Operand{Imm{0}}));
+      make_inst(MOp::Addi, 8, Operand{NAME}, Operand{ZERO}, Operand{Imm{0}}));
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{length}, Operand{ZERO}, Operand{Imm{0}}));
+      make_inst(MOp::Addi, 8, Operand{LENGTH}, Operand{ZERO}, Operand{Imm{0}}));
   MInst at_site_scan = make_inst(MOp::Nop, 8);
   at_site_scan.label = site_scan;
   body.insts.push_back(at_site_scan);
   body.insts.push_back(
-      make_inst(MOp::Ld, 8, Operand{start},
-                Operand{Mem{.base = RegRef{table}, .disp = 0}}));
+      make_inst(MOp::Ld, 8, Operand{START},
+                Operand{Mem{.base = RegRef{TABLE}, .disp = 0}}));
   body.insts.push_back(
-      make_inst(MOp::Ld, 8, Operand{span},
-                Operand{Mem{.base = RegRef{table}, .disp = 16}}));
-  MInst site_end = make_inst(MOp::Beq, 8, Operand{start}, Operand{sentinel},
+      make_inst(MOp::Ld, 8, Operand{SPAN},
+                Operand{Mem{.base = RegRef{TABLE}, .disp = 16}}));
+  MInst site_end = make_inst(MOp::Beq, 8, Operand{START}, Operand{SENTINEL},
                              Operand{Label{print_newline}});
   site_end.cond = Cond::Eq;
   body.insts.push_back(site_end);
-  MInst site_high = make_inst(MOp::Bltu, 8, Operand{pc}, Operand{start},
+  MInst site_high = make_inst(MOp::Bltu, 8, Operand{PC}, Operand{START},
                               Operand{Label{site_advance}});
   site_high.cond = Cond::Ltu;
   body.insts.push_back(site_high);
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{length}, Operand{span}, Operand{Imm{0}}));
+      make_inst(MOp::Addi, 8, Operand{LENGTH}, Operand{SPAN}, Operand{Imm{0}}));
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{name}, Operand{table}, Operand{Imm{32}}));
+      make_inst(MOp::Addi, 8, Operand{NAME}, Operand{TABLE}, Operand{Imm{32}}));
   MInst at_site_advance = make_inst(MOp::Nop, 8);
   at_site_advance.label = site_advance;
   body.insts.push_back(at_site_advance);
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{table}, Operand{table},
+  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{TABLE}, Operand{TABLE},
                                  Operand{Imm{32}}));
   body.insts.push_back(
-      make_inst(MOp::Add, 8, Operand{table}, Operand{table}, Operand{span}));
+      make_inst(MOp::Add, 8, Operand{TABLE}, Operand{TABLE}, Operand{SPAN}));
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{table}, Operand{table}, Operand{Imm{7}}));
-  body.insts.push_back(make_inst(MOp::Andi, 8, Operand{table}, Operand{table},
+      make_inst(MOp::Addi, 8, Operand{TABLE}, Operand{TABLE}, Operand{Imm{7}}));
+  body.insts.push_back(make_inst(MOp::Andi, 8, Operand{TABLE}, Operand{TABLE},
                                  Operand{Imm{-8}}));
   body.insts.push_back(
       make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{site_scan}}));
   MInst at_newline = make_inst(MOp::Nop, 8);
   at_newline.label = print_newline;
   body.insts.push_back(at_newline);
-  MInst site_none = make_inst(MOp::Beq, 8, Operand{length}, Operand{ZERO},
+  MInst site_none = make_inst(MOp::Beq, 8, Operand{LENGTH}, Operand{ZERO},
                               Operand{Label{skip_print}});
   site_none.cond = Cond::Eq;
   body.insts.push_back(site_none);
   write_text(body, open_text, 2);
-  write_register(body, name, length);
+  write_register(body, NAME, LENGTH);
   write_text(body, close_text, 1);
   MInst at_frame_next = make_inst(MOp::Nop, 8);
   at_frame_next.label = skip_print;
@@ -381,14 +381,14 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
   at_no_match.label = no_match;
   body.insts.push_back(at_no_match);
   body.insts.push_back(
-      make_inst(MOp::Ld, 8, Operand{previous},
-                Operand{Mem{.base = RegRef{cursor}, .disp = PREV_FP_DISP}}));
-  MInst bad_chain = make_inst(MOp::Bgeu, 8, Operand{cursor}, Operand{previous},
+      make_inst(MOp::Ld, 8, Operand{PREVIOUS},
+                Operand{Mem{.base = RegRef{CURSOR}, .disp = PREV_FP_DISP}}));
+  MInst bad_chain = make_inst(MOp::Bgeu, 8, Operand{CURSOR}, Operand{PREVIOUS},
                               Operand{Label{finish}});
   bad_chain.cond = Cond::Geu;
   body.insts.push_back(bad_chain);
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{cursor},
-                                 Operand{previous}, Operand{Imm{0}}));
+  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{CURSOR},
+                                 Operand{PREVIOUS}, Operand{Imm{0}}));
   body.insts.push_back(
       make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{frame_loop}}));
   MInst at_finish = make_inst(MOp::Nop, 8);
@@ -466,11 +466,11 @@ Body build_syscall(const i64 number) {
 // every displacement stays inside a signed 12-bit immediate.
 Body build_file(const FileOp op) {
   Body body;
-  constexpr Reg cursor = Reg::X22;
-  constexpr Reg bound = Reg::X23;
-  constexpr Reg fd = Reg::X25;
-  constexpr Reg result = Reg::X26;
-  constexpr Reg temp = Reg::X27;
+  constexpr Reg CURSOR = Reg::X22;
+  constexpr Reg BOUND = Reg::X23;
+  constexpr Reg FD = Reg::X25;
+  constexpr Reg RESULT = Reg::X26;
+  constexpr Reg TEMP = Reg::X27;
   const auto addi = [&](Reg dst, Reg src, i64 value) {
     body.insts.push_back(make_inst(MOp::Addi, 8, Operand{dst}, Operand{src},
                                    Operand{Imm{value}}));
@@ -500,9 +500,9 @@ Body build_file(const FileOp op) {
   sd(A2, FILE_ARG0_SLOT);
   sd(A3, FILE_ARG1_SLOT);
   // Clamp the path to the FILE_PATH_MAX bytes the frame leaves for it.
-  addi(bound, ZERO, FILE_PATH_MAX);
+  addi(BOUND, ZERO, FILE_PATH_MAX);
   const u32 fits = body.label_count++;
-  MInst too_long = make_inst(MOp::Bltu, 8, Operand{A1}, Operand{bound},
+  MInst too_long = make_inst(MOp::Bltu, 8, Operand{A1}, Operand{BOUND},
                              Operand{Label{fits}});
   too_long.cond = Cond::Ltu;
   body.insts.push_back(too_long);
@@ -511,28 +511,28 @@ Body build_file(const FileOp op) {
 
   const u32 copy = body.label_count++;
   const u32 copied = body.label_count++;
-  addi(cursor, ZERO, 0);
+  addi(CURSOR, ZERO, 0);
   at(copy);
-  MInst end_copy = make_inst(MOp::Beq, 8, Operand{cursor}, Operand{A1},
+  MInst end_copy = make_inst(MOp::Beq, 8, Operand{CURSOR}, Operand{A1},
                              Operand{Label{copied}});
   end_copy.cond = Cond::Eq;
   body.insts.push_back(end_copy);
-  add(temp, A0, cursor);
+  add(TEMP, A0, CURSOR);
   body.insts.push_back(
-      make_inst(MOp::Lbu, 1, Operand{result},
-                Operand{Mem{.base = RegRef{temp}, .disp = 0}}));
-  add(temp, SP, cursor);
+      make_inst(MOp::Lbu, 1, Operand{RESULT},
+                Operand{Mem{.base = RegRef{TEMP}, .disp = 0}}));
+  add(TEMP, SP, CURSOR);
   body.insts.push_back(
-      make_inst(MOp::Sb, 1, Operand{result},
-                Operand{Mem{.base = RegRef{temp}, .disp = 0}}));
-  addi(cursor, cursor, 1);
+      make_inst(MOp::Sb, 1, Operand{RESULT},
+                Operand{Mem{.base = RegRef{TEMP}, .disp = 0}}));
+  addi(CURSOR, CURSOR, 1);
   body.insts.push_back(
       make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{copy}}));
   at(copied);
-  add(temp, SP, cursor);
+  add(TEMP, SP, CURSOR);
   body.insts.push_back(
       make_inst(MOp::Sb, 1, Operand{ZERO},
-                Operand{Mem{.base = RegRef{temp}, .disp = 0}}));
+                Operand{Mem{.base = RegRef{TEMP}, .disp = 0}}));
 
   addi(A7, ZERO, SYS_OPENAT);
   addi(A0, ZERO, -100);  // AT_FDCWD
@@ -540,32 +540,32 @@ Body build_file(const FileOp op) {
   addi(A2, ZERO, op == FileOp::Write ? O_WRONLY_CREAT_TRUNC : 0);
   addi(A3, ZERO, FILE_MODE);
   body.insts.push_back(make_inst(MOp::Ecall, 8));
-  addi(fd, A0, 0);
+  addi(FD, A0, 0);
   const u32 failed = body.label_count++;
-  addi(result, ZERO, -4095);
-  MInst is_error = make_inst(MOp::Bgeu, 8, Operand{fd}, Operand{result},
+  addi(RESULT, ZERO, -4095);
+  MInst is_error = make_inst(MOp::Bgeu, 8, Operand{FD}, Operand{RESULT},
                              Operand{Label{failed}});
   is_error.cond = Cond::Geu;
   body.insts.push_back(is_error);
 
   if (op == FileOp::Size) {
     addi(A7, ZERO, SYS_FSTAT);
-    addi(A0, fd, 0);
+    addi(A0, FD, 0);
     addi(A1, SP, 512);
     body.insts.push_back(make_inst(MOp::Ecall, 8));
-    ld(result, STAT_SIZE_OFFSET);
+    ld(RESULT, STAT_SIZE_OFFSET);
   } else {
     addi(A7, ZERO, op == FileOp::Read ? SYS_READ : SYS_WRITE);
-    addi(A0, fd, 0);
+    addi(A0, FD, 0);
     ld(A1, FILE_ARG0_SLOT);
     ld(A2, FILE_ARG1_SLOT);
     body.insts.push_back(make_inst(MOp::Ecall, 8));
-    addi(result, A0, 0);
+    addi(RESULT, A0, 0);
   }
   addi(A7, ZERO, SYS_CLOSE);
-  addi(A0, fd, 0);
+  addi(A0, FD, 0);
   body.insts.push_back(make_inst(MOp::Ecall, 8));
-  addi(A0, result, 0);
+  addi(A0, RESULT, 0);
   const u32 finish = body.label_count++;
   body.insts.push_back(
       make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{finish}}));
@@ -579,11 +579,11 @@ Body build_file(const FileOp op) {
 
 Body build_memcpy() {
   Body body;
-  constexpr Reg result = Reg::X25;
+  constexpr Reg RESULT = Reg::X25;
   const u32 loop = body.label_count++;
   const u32 done = body.label_count++;
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{result}, Operand{A0}, Operand{Imm{0}}));
+      make_inst(MOp::Addi, 8, Operand{RESULT}, Operand{A0}, Operand{Imm{0}}));
   MInst at_loop = make_inst(MOp::Nop, 8);
   at_loop.label = loop;
   body.insts.push_back(at_loop);
@@ -607,19 +607,19 @@ Body build_memcpy() {
   at_done.label = done;
   body.insts.push_back(at_done);
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{A0}, Operand{result}, Operand{Imm{0}}));
+      make_inst(MOp::Addi, 8, Operand{A0}, Operand{RESULT}, Operand{Imm{0}}));
   return body;
 }
 
 Body build_error_kind() {
   Body body;
   // Linux errno numbers mapped to the portable codes lib/std/sys names.
-  constexpr i64 kErrEintr = 4;
-  constexpr i64 kErrEagain = 11;
-  constexpr i64 kErrEnoent = 2;
-  constexpr i64 kErrEacces = 13;
-  constexpr i64 kErrEpipe = 32;
-  constexpr i64 kErrEinval = 22;
+  constexpr i64 ERR_EINTR = 4;
+  constexpr i64 ERR_EAGAIN = 11;
+  constexpr i64 ERR_ENOENT = 2;
+  constexpr i64 ERR_EACCES = 13;
+  constexpr i64 ERR_EPIPE = 32;
+  constexpr i64 ERR_EINVAL = 22;
   constexpr i64 INTERRUPTED = 1;
   constexpr i64 WOULD_BLOCK = 2;
   constexpr i64 NOT_FOUND = 3;
@@ -629,9 +629,9 @@ Body build_error_kind() {
   constexpr struct {
     i64 number;
     i64 kind;
-  } mappings[] = {{kErrEintr, INTERRUPTED}, {kErrEagain, WOULD_BLOCK},
-                  {kErrEnoent, NOT_FOUND},  {kErrEacces, PERMISSION_DENIED},
-                  {kErrEpipe, BROKEN_PIPE}, {kErrEinval, INVALID_INPUT}};
+  } mappings[] = {{ERR_EINTR, INTERRUPTED}, {ERR_EAGAIN, WOULD_BLOCK},
+                  {ERR_ENOENT, NOT_FOUND},  {ERR_EACCES, PERMISSION_DENIED},
+                  {ERR_EPIPE, BROKEN_PIPE}, {ERR_EINVAL, INVALID_INPUT}};
   const u32 done = body.label_count++;
   for (const auto& mapping : mappings) {
     const u32 next = body.label_count++;
@@ -674,28 +674,28 @@ Body build_arg() {
   body.insts.push_back(make_inst(MOp::Ld, 8, Operand{A0},
                                  Operand{Mem{.base = RegRef{T0}, .disp = 0}}));
   // The result is a byte slice: a0 is the pointer, a1 its length.
-  constexpr Reg cursor = Reg::X22;
-  constexpr Reg length = Reg::X23;
-  constexpr Reg byte = Reg::X25;
+  constexpr Reg CURSOR = Reg::X22;
+  constexpr Reg LENGTH = Reg::X23;
+  constexpr Reg BYTE = Reg::X25;
   const u32 scan = body.label_count++;
   const u32 have_length = body.label_count++;
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{cursor}, Operand{A0}, Operand{Imm{0}}));
+      make_inst(MOp::Addi, 8, Operand{CURSOR}, Operand{A0}, Operand{Imm{0}}));
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{length}, Operand{ZERO}, Operand{Imm{0}}));
+      make_inst(MOp::Addi, 8, Operand{LENGTH}, Operand{ZERO}, Operand{Imm{0}}));
   MInst at_scan = make_inst(MOp::Nop, 8);
   at_scan.label = scan;
   body.insts.push_back(at_scan);
   body.insts.push_back(
-      make_inst(MOp::Lbu, 1, Operand{byte},
-                Operand{Mem{.base = RegRef{cursor}, .disp = 0}}));
-  MInst end_scan = make_inst(MOp::Beq, 8, Operand{byte}, Operand{ZERO},
+      make_inst(MOp::Lbu, 1, Operand{BYTE},
+                Operand{Mem{.base = RegRef{CURSOR}, .disp = 0}}));
+  MInst end_scan = make_inst(MOp::Beq, 8, Operand{BYTE}, Operand{ZERO},
                              Operand{Label{have_length}});
   end_scan.cond = Cond::Eq;
   body.insts.push_back(end_scan);
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{cursor}, Operand{cursor},
+  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{CURSOR}, Operand{CURSOR},
                                  Operand{Imm{1}}));
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{length}, Operand{length},
+  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{LENGTH}, Operand{LENGTH},
                                  Operand{Imm{1}}));
   body.insts.push_back(
       make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{scan}}));
@@ -703,7 +703,7 @@ Body build_arg() {
   at_length.label = have_length;
   body.insts.push_back(at_length);
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{A1}, Operand{length}, Operand{Imm{0}}));
+      make_inst(MOp::Addi, 8, Operand{A1}, Operand{LENGTH}, Operand{Imm{0}}));
   body.insts.push_back(
       make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{done}}));
   MInst at_end = make_inst(MOp::Nop, 8);

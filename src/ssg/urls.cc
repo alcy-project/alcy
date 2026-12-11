@@ -13,12 +13,12 @@
 namespace ssg {
 
 std::string canonical_url(std::string_view route) {
-  constexpr std::string_view suffix = "index.html";
+  constexpr std::string_view SUFFIX = "index.html";
   std::string trimmed = std::string(route);
-  if (trimmed.size() >= suffix.size() &&
-      trimmed.compare(trimmed.size() - suffix.size(), suffix.size(), suffix) ==
+  if (trimmed.size() >= SUFFIX.size() &&
+      trimmed.compare(trimmed.size() - SUFFIX.size(), SUFFIX.size(), SUFFIX) ==
           0) {
-    trimmed.erase(trimmed.size() - suffix.size());
+    trimmed.erase(trimmed.size() - SUFFIX.size());
   }
   return std::string(SITE_URL) + trimmed;
 }

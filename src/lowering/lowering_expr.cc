@@ -151,8 +151,8 @@ Val Lowerer::stopped_value() {
 }
 
 bool Lowerer::is_copy_slow(ir::TypeIdx type) {
-  constexpr u8 kCopy = 1;
-  constexpr u8 kNotCopy = 2;
+  constexpr u8 COPY = 1;
+  constexpr u8 NOT_COPY = 2;
   const usize index = type.idx;
   const bool copy = ir::is_copy_type(builder.state(), type, pkg.needs_drop,
                                      pkg.not_movable, copy_inside_);
@@ -161,7 +161,7 @@ bool Lowerer::is_copy_slow(ir::TypeIdx type) {
     if (copy_memo_.size() < types) {
       copy_memo_.resize(types, 0);
     }
-    copy_memo_[index] = copy ? kCopy : kNotCopy;
+    copy_memo_[index] = copy ? COPY : NOT_COPY;
   }
   return copy;
 }

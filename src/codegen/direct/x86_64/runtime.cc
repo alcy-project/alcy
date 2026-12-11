@@ -343,23 +343,23 @@ Body build_error_kind() {
     i32 number;
     i32 kind;
   };
-  constexpr i64 kErrEintr = 4;
-  constexpr i64 kErrEagain = 11;
-  constexpr i64 kErrEnoent = 2;
-  constexpr i64 kErrEacces = 13;
-  constexpr i64 kErrEpipe = 32;
-  constexpr i64 kErrEinval = 22;
+  constexpr i64 ERR_EINTR = 4;
+  constexpr i64 ERR_EAGAIN = 11;
+  constexpr i64 ERR_ENOENT = 2;
+  constexpr i64 ERR_EACCES = 13;
+  constexpr i64 ERR_EPIPE = 32;
+  constexpr i64 ERR_EINVAL = 22;
   constexpr i64 INTERRUPTED = 1;
   constexpr i64 WOULD_BLOCK = 2;
   constexpr i64 NOT_FOUND = 3;
   constexpr i64 PERMISSION_DENIED = 4;
   constexpr i64 BROKEN_PIPE = 5;
   constexpr i64 INVALID_INPUT = 6;
-  constexpr Mapping mappings[] = {
-      {kErrEintr, INTERRUPTED}, {kErrEagain, WOULD_BLOCK},
-      {kErrEnoent, NOT_FOUND},  {kErrEacces, PERMISSION_DENIED},
-      {kErrEpipe, BROKEN_PIPE}, {kErrEinval, INVALID_INPUT}};
-  for (const Mapping& mapping : mappings) {
+  constexpr Mapping MAPPINGS[] = {
+      {ERR_EINTR, INTERRUPTED}, {ERR_EAGAIN, WOULD_BLOCK},
+      {ERR_ENOENT, NOT_FOUND},  {ERR_EACCES, PERMISSION_DENIED},
+      {ERR_EPIPE, BROKEN_PIPE}, {ERR_EINVAL, INVALID_INPUT}};
+  for (const Mapping& mapping : MAPPINGS) {
     body.insts.push_back(make_inst(MOp::Cmp, 4, Operand{Reg::Rdi},
                                    Operand{Imm{mapping.number}}));
     const u32 next = body.label_count++;
@@ -380,10 +380,10 @@ Body build_error_kind() {
 // Refuses a request the runtime cannot meet. Both allocator paths report
 // the same failure as the hosted backend's allocation panic.
 void emit_alloc_failure(Body& body, RoData& rodata) {
-  constexpr std::string_view kMessage = "panic: allocation failed\n";
-  const SymbolRef ref = text(body, rodata, kMessage);
+  constexpr std::string_view MESSAGE = "panic: allocation failed\n";
+  const SymbolRef ref = text(body, rodata, MESSAGE);
   emit_write(body, 2, Operand{ref},
-             Operand{Imm{static_cast<i64>(kMessage.size())}});
+             Operand{Imm{static_cast<i64>(MESSAGE.size())}});
   body.insts.push_back(
       make_inst(MOp::Mov, 8, Operand{Reg::Rdi}, Operand{Imm{1}}));
   body.insts.push_back(

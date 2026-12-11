@@ -426,11 +426,11 @@ TEST_CASE("A string target compared to a boolean literal is named as string") {
       f.bag, "`target.os` is a string; compare it to one of the known values"));
 }
 TEST_CASE("The wasi os value is a recognized arm") {
-  constexpr parser::BuildFacts kWasi{
+  constexpr parser::BuildFacts WASI{
       .os = "wasi", .arch = "wasm32", .freestanding = false};
   Fixture f;
   ParseResult r = parse_with(
-      "#[when(target.os == \"wasi\")]\nfn x() -> i32 { ret 1 }\n", kWasi, f);
+      "#[when(target.os == \"wasi\")]\nfn x() -> i32 { ret 1 }\n", WASI, f);
   CHECK(r.ok);
   CHECK(r.items.size() == 1);
 }

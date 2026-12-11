@@ -816,15 +816,15 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     }
     return semantic_error(bag, filename, "missing [package] table");
   }
-  constexpr std::string_view kRootKeys[] = {
+  constexpr std::string_view ROOT_KEYS[] = {
       "package", "modules", "dependencies", "bin", "lib", "spec"};
-  if (!known_keys(root, kRootKeys, bag, filename)) {
+  if (!known_keys(root, ROOT_KEYS, bag, filename)) {
     return base::make_err(diag::Reported{});
   }
   const toml::table* const pkg_table = pkg_it->second.as_table();
-  constexpr std::string_view kPackageKeys[] = {"name",    "version", "owner",
+  constexpr std::string_view PACKAGE_KEYS[] = {"name",    "version", "owner",
                                                "license", "edition", "targets"};
-  if (!known_keys(*pkg_table, kPackageKeys, bag, filename)) {
+  if (!known_keys(*pkg_table, PACKAGE_KEYS, bag, filename)) {
     return base::make_err(diag::Reported{});
   }
 
@@ -980,8 +980,8 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
         return semantic_error(bag, filename, "[[bin]] entries must be tables");
       }
       const toml::table* const bin_table = node.as_table();
-      constexpr std::string_view kTargetKeys[] = {"path", "name"};
-      if (!known_keys(*bin_table, kTargetKeys, bag, filename)) {
+      constexpr std::string_view TARGET_KEYS[] = {"path", "name"};
+      if (!known_keys(*bin_table, TARGET_KEYS, bag, filename)) {
         return base::make_err(diag::Reported{});
       }
       const auto path_it = bin_table->find("path");
@@ -1054,8 +1054,8 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     }
     modules.present = true;
     const toml::table* const modules_table = modules_it->second.as_table();
-    constexpr std::string_view kModuleKeys[] = {"include", "export"};
-    if (!known_keys(*modules_table, kModuleKeys, bag, filename)) {
+    constexpr std::string_view MODULE_KEYS[] = {"include", "export"};
+    if (!known_keys(*modules_table, MODULE_KEYS, bag, filename)) {
       return base::make_err(diag::Reported{});
     }
     const auto include_it = modules_table->find("include");
@@ -1261,8 +1261,8 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
     return suite_semantic_error(bag, filename,
                                 "is a package manifest, not a suite manifest");
   }
-  constexpr std::string_view kSuiteRootKeys[] = {"suite"};
-  if (!known_keys(root, kSuiteRootKeys, bag, filename) || bag.has_errors()) {
+  constexpr std::string_view SUITE_ROOT_KEYS[] = {"suite"};
+  if (!known_keys(root, SUITE_ROOT_KEYS, bag, filename) || bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }
   const auto suite_it = root.find("suite");
@@ -1270,9 +1270,9 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
     return suite_semantic_error(bag, filename, "missing [suite] table");
   }
   const toml::table* const suite_table = suite_it->second.as_table();
-  constexpr std::string_view kSuiteKeys[] = {
+  constexpr std::string_view SUITE_KEYS[] = {
       "name", "owner", "version", "license", "packages", "default_run"};
-  if (!known_keys(*suite_table, kSuiteKeys, bag, filename)) {
+  if (!known_keys(*suite_table, SUITE_KEYS, bag, filename)) {
     return base::make_err(diag::Reported{});
   }
 
@@ -1421,7 +1421,7 @@ base::Result<Dependency, diag::Reported> parse_dependency_flag(
     diag::DiagBag& bag,
     mem::Arena& arena,
     std::string_view fragment) {
-  constexpr std::string_view filename = "command line";
+  constexpr std::string_view FILENAME = "command line";
   std::string_view body = trim_flag(fragment);
   std::string table;
   const usize eq = body.find('=');
@@ -1435,7 +1435,7 @@ base::Result<Dependency, diag::Reported> parse_dependency_flag(
     std::string_view value = trim_flag(body.substr(eq + 1));
     if (value.empty()) {
       bag.emit<i18n::Key::PkgDependencyNotASpecifier>(
-          DiagCode::ManifestSemanticError, filename, fragment);
+          DiagCode::ManifestSemanticError, FILENAME, fragment);
       return base::make_err(diag::Reported{});
     }
     // Slashes need quoting for TOML, so a bare key is quoted here
@@ -1451,10 +1451,10 @@ base::Result<Dependency, diag::Reported> parse_dependency_flag(
     table += std::string(value);
   }
   toml::parse_result parsed =
-      toml::parse("[dependencies]\n" + table + "\n", filename);
+      toml::parse("[dependencies]\n" + table + "\n", FILENAME);
   if (!parsed) {
     bag.emit<i18n::Key::PkgDependencyDoesNotParse>(
-        DiagCode::ManifestSyntaxError, filename, fragment);
+        DiagCode::ManifestSyntaxError, FILENAME, fragment);
     return base::make_err(diag::Reported{});
   }
   const toml::table& root = parsed.table();
@@ -1462,17 +1462,17 @@ base::Result<Dependency, diag::Reported> parse_dependency_flag(
   if (deps_it == root.end() || !deps_it->second.is_table() ||
       deps_it->second.as_table()->empty()) {
     bag.emit<i18n::Key::PkgDependencyNotASpecifier>(
-        DiagCode::ManifestSemanticError, filename, fragment);
+        DiagCode::ManifestSemanticError, FILENAME, fragment);
     return base::make_err(diag::Reported{});
   }
   const toml::table* const deps = deps_it->second.as_table();
   if (deps->size() != 1) {
     bag.emit<i18n::Key::PkgDependencyTooManyEntries>(
-        DiagCode::ManifestSemanticError, filename, fragment);
+        DiagCode::ManifestSemanticError, FILENAME, fragment);
     return base::make_err(diag::Reported{});
   }
   const auto entry = deps->begin();
-  return parse_dependency(bag, filename, arena, entry->first.str(),
+  return parse_dependency(bag, FILENAME, arena, entry->first.str(),
                           entry->second);
 }
 

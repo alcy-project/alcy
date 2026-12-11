@@ -399,8 +399,8 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     } else if (returns_enum) {
       // A variant past the first is an error: the status is one and
       // the reason goes to stderr, the same as the other backends.
-      constexpr std::string_view kError = "main returned Err\n";
-      const std::string& message = rodata.name(rodata.intern(kError));
+      constexpr std::string_view ERROR = "main returned Err\n";
+      const std::string& message = rodata.name(rodata.intern(ERROR));
       const u32 message_id = static_cast<u32>(wrapper.symbols.size());
       wrapper.symbols.push_back(message);
       wrapper.insts.push_back(make_inst(MOp::Mov, 4, Operand{Reg::Rax},
@@ -414,7 +414,7 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
       wrapper.insts.push_back(make_jcc(Cond::E, Operand{Label{is_ok}}));
       wrapper.insts.push_back(
           make_inst(MOp::Mov, 8, Operand{Reg::Rdx},
-                    Operand{Imm{static_cast<i64>(kError.size())}}));
+                    Operand{Imm{static_cast<i64>(ERROR.size())}}));
       wrapper.insts.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rsi},
                                         Operand{SymbolRef{message_id}}));
       wrapper.insts.push_back(

@@ -307,15 +307,15 @@ TEST_CASE("Completion offers only names visible from the buffer") {
 
 TEST_CASE("An unresolved standard library name offers a manifest fix") {
   Fixture f;
-  constexpr std::string_view source =
+  constexpr std::string_view SOURCE =
       "fn main() -> i32 {\n"
       "  ret 0\n"
       "}\n"
       "fn take(s: String) -> i32 {\n"
       "  ret 0\n"
       "}\n";
-  CHECK(f.dir.write_file("proj/main.al", source));
-  const Document document(f.main_uri, "alcy", 1, std::string(source));
+  CHECK(f.dir.write_file("proj/main.al", SOURCE));
+  const Document document(f.main_uri, "alcy", 1, std::string(SOURCE));
   AnalysisCache cache;
   CHECK(cache.analysis_for(document).ok());
 
@@ -424,19 +424,19 @@ TEST_CASE("Code lens locations point at the file that holds the reference") {
 
 TEST_CASE("Completion offers the alias an import gives a name") {
   Fixture f;
-  constexpr std::string_view main_source =
+  constexpr std::string_view MAIN_SOURCE =
       "use package::helper::helper_fn as renamed_fn;\n"
       "\n"
       "fn main() -> i32 {\n"
       "  ret renamed_fn()\n"
       "}\n";
-  constexpr std::string_view helper_source =
+  constexpr std::string_view HELPER_SOURCE =
       "pub fn helper_fn() -> i32 {\n"
       "  ret 0\n"
       "}\n";
-  CHECK(f.dir.write_file("proj/main.al", main_source));
-  CHECK(f.dir.write_file("proj/helper.al", helper_source));
-  const Document document(f.main_uri, "alcy", 1, std::string(main_source));
+  CHECK(f.dir.write_file("proj/main.al", MAIN_SOURCE));
+  CHECK(f.dir.write_file("proj/helper.al", HELPER_SOURCE));
+  const Document document(f.main_uri, "alcy", 1, std::string(MAIN_SOURCE));
   const DocumentAnalysis analysis(document);
   CHECK(analysis.ok());
   if (!analysis.ok()) {
@@ -469,11 +469,11 @@ TEST_CASE("Completion offers the alias an import gives a name") {
 
 TEST_CASE("Completion does not duplicate a name from an unimported module") {
   Fixture f;
-  constexpr std::string_view manifest =
+  constexpr std::string_view MANIFEST =
       "[package]\nname = \"app\"\nversion = \"0.1.0\"\nlicense = \"\"\n\n"
       "[modules]\ninclude = [\"main\", \"helper\", \"other\"]\n\n"
       "[[bin]]\npath = \"main.al\"\n";
-  CHECK(f.dir.write_file("proj/alcy.toml", manifest));
+  CHECK(f.dir.write_file("proj/alcy.toml", MANIFEST));
   CHECK(f.dir.write_file("proj/other.al",
                          "pub fn helper_fn() -> i32 { ret 0 }\n"));
   const Document document(f.main_uri, "alcy", 1, std::string(MAIN));

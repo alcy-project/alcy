@@ -124,8 +124,8 @@ std::string object_entry_path(std::string_view dir, base::Digest128 key) {
 std::vector<u8> object_cache_serialize(const base::Digest128& key,
                                        std::span<const std::vector<u8>> parts) {
   std::vector<u8> blob;
-  constexpr char kMagic[8] = {'A', 'L', 'C', 'Y', 'O', 'B', 'J', '1'};
-  blob.insert(blob.end(), kMagic, kMagic + 8);
+  constexpr char MAGIC[8] = {'A', 'L', 'C', 'Y', 'O', 'B', 'J', '1'};
+  blob.insert(blob.end(), MAGIC, MAGIC + 8);
   const auto put_u32 = [&blob](u32 value) {
     for (usize shift = 0; shift < sizeof(u32) * BITS_PER_BYTE;
          shift += BITS_PER_BYTE) {
@@ -155,12 +155,12 @@ std::optional<std::vector<std::vector<u8>>> object_cache_load(
   const base::Digest128& key = entry.key;
   const std::span<const u8> bytes(reinterpret_cast<const u8*>(raw.data()),
                                   raw.size());
-  constexpr usize kHeader = 8 + 16 + 4;
-  if (bytes.size() < kHeader) {
+  constexpr usize HEADER = 8 + 16 + 4;
+  if (bytes.size() < HEADER) {
     return std::nullopt;
   }
-  constexpr char kMagic[8] = {'A', 'L', 'C', 'Y', 'O', 'B', 'J', '1'};
-  if (std::equal(kMagic, kMagic + 8, bytes.begin())) {
+  constexpr char MAGIC[8] = {'A', 'L', 'C', 'Y', 'O', 'B', 'J', '1'};
+  if (std::equal(MAGIC, MAGIC + 8, bytes.begin())) {
   } else {
     return std::nullopt;
   }
@@ -171,14 +171,14 @@ std::optional<std::vector<std::vector<u8>>> object_cache_load(
                       (static_cast<usize>(bytes[25]) << 8) |
                       (static_cast<usize>(bytes[26]) << 16) |
                       (static_cast<usize>(bytes[27]) << 24);
-  if (count == 0 || count > 4096 || bytes.size() < kHeader + count * 8) {
+  if (count == 0 || count > 4096 || bytes.size() < HEADER + count * 8) {
     return std::nullopt;
   }
   std::vector<std::vector<u8>> parts;
   parts.reserve(count);
-  usize at = kHeader + count * 8;
+  usize at = HEADER + count * 8;
   for (usize part = 0; part < count; ++part) {
-    const usize base = kHeader + part * 8;
+    const usize base = HEADER + part * 8;
     usize size = 0;
     for (usize shift = 0, i = 0; shift < 64; shift += 8, ++i) {
       size |= static_cast<u64>(bytes[base + i]) << shift;

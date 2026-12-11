@@ -95,10 +95,10 @@ CheckOutcome check_case(
       inputs.push_back({"", id});
     } else {
       std::string_view name = rel;
-      constexpr std::string_view suffix = ".al";
-      if (name.size() > suffix.size() &&
-          name.substr(name.size() - suffix.size()) == suffix) {
-        name.remove_suffix(suffix.size());
+      constexpr std::string_view SUFFIX = ".al";
+      if (name.size() > SUFFIX.size() &&
+          name.substr(name.size() - SUFFIX.size()) == SUFFIX) {
+        name.remove_suffix(SUFFIX.size());
       }
       inputs.push_back({name, id});
     }

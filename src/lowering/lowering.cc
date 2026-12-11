@@ -1108,8 +1108,8 @@ const Local* Lowerer::rooted_local(ast::ExprIdx place,
 }
 
 bool Lowerer::carries_borrow_slow(ir::TypeIdx type) const {
-  constexpr u8 kBorrows = 1;
-  constexpr u8 kNoBorrow = 2;
+  constexpr u8 BORROWS = 1;
+  constexpr u8 NO_BORROW = 2;
   const usize index = type.idx;
   const bool borrows = carries_borrow_walk(type);
   const usize types = builder.types().size();
@@ -1117,7 +1117,7 @@ bool Lowerer::carries_borrow_slow(ir::TypeIdx type) const {
     if (borrow_memo_.size() < types) {
       borrow_memo_.resize(types, 0);
     }
-    borrow_memo_[index] = borrows ? kBorrows : kNoBorrow;
+    borrow_memo_[index] = borrows ? BORROWS : NO_BORROW;
   }
   return borrows;
 }
@@ -1776,12 +1776,12 @@ static bool mentions_param_slow(const ir::StorageState& state,
 [[gnu::always_inline]] static bool mentions_param(const ir::StorageState& state,
                                                   ir::TypeIdx type,
                                                   std::vector<u8>& memo) {
-  constexpr u8 kMentions = 1;
+  constexpr u8 MENTIONS = 1;
   const usize index = type.idx;
   if (index < memo.size()) {
     const u8 held = memo[index];
     if (held != 0) {
-      return held == kMentions;
+      return held == MENTIONS;
     }
   }
   return mentions_param_slow(state, type, memo);
@@ -1790,8 +1790,8 @@ static bool mentions_param_slow(const ir::StorageState& state,
 static bool mentions_param_slow(const ir::StorageState& state,
                                 ir::TypeIdx type,
                                 std::vector<u8>& memo) {
-  constexpr u8 kMentions = 1;
-  constexpr u8 kClear = 2;
+  constexpr u8 MENTIONS = 1;
+  constexpr u8 CLEAR = 2;
   if (!type.is_valid() || type.idx >= state.types.size()) {
     return false;
   }
@@ -1857,7 +1857,7 @@ static bool mentions_param_slow(const ir::StorageState& state,
   if (type.idx >= memo.size()) {
     memo.resize(type.idx + 1, 0);
   }
-  memo[type.idx] = answer ? kMentions : kClear;
+  memo[type.idx] = answer ? MENTIONS : CLEAR;
   return answer;
 }
 

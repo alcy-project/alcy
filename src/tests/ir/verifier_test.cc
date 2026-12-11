@@ -1575,9 +1575,9 @@ TEST_CASE("Verify instruction operand arity") {
 }
 
 TEST_CASE("Every verification kind maps to its own stable diagnostic code") {
-  constexpr u8 last =
+  constexpr u8 LAST =
       static_cast<u8>(VerificationErrorKind::MisplacedSemanticMarker);
-  for (u8 raw = 0; raw <= last; ++raw) {
+  for (u8 raw = 0; raw <= LAST; ++raw) {
     const auto kind = static_cast<VerificationErrorKind>(raw);
     const diag::Diagnostic diagnostic =
         to_diagnostic(VerificationError{kind, 0});
