@@ -4,5 +4,5 @@ args = ["--json"]
 
 [cli.expect]
 exit = 0
-contains = ["\"output_path\":\"out/hash.o\"", "\"subject\":\"package hash (1 target)\""]
+contains = ["\"output_path\":\"out/hash.o\"", "\"subject\":\"1 package built\""]
 not_contains = ["error"]

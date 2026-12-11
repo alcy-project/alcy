@@ -3,5 +3,5 @@ subcommand = "build"
 
 [cli.expect]
 exit = 0
-contains = ["Built", "app"]
+contains = ["Summary   1 package built", "app"]
 not_contains = ["error"]
