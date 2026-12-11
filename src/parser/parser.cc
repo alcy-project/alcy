@@ -56,7 +56,7 @@ bool is_primitive_type_token(lexer::TokenKind kind) {
 }
 
 bool is_compound_assign(lexer::TokenKind kind) {
-  return (TOKEN_FLAGS[static_cast<u8>(kind)] & kTokenCompoundAssign) != 0;
+  return (TOKEN_FLAGS[static_cast<u8>(kind)] & TokenCompoundAssign) != 0;
 }
 
 ast::BinaryOp compound_op(lexer::TokenKind kind) {
@@ -588,31 +588,31 @@ Parser::StmtLead Parser::scan_lead() const {
   for (usize i = pos_; i < count;) {
     const u8 step = TOKEN_LEAD[static_cast<u8>(tokens_[i].kind)];
     ++i;
-    if (step == kLeadOther) {
+    if (step == LeadOther) {
       continue;
     }
-    if (step <= kLeadStmtEnd) {
-      if (step == kLeadInsignificant) {
+    if (step <= LeadStmtEnd) {
+      if (step == LeadInsignificant) {
         continue;
       }
       if (depth == 0) {
-        return step == kLeadDecl       ? StmtLead::Decl
-               : step == kLeadReassign ? StmtLead::Reassign
-                                       : StmtLead::None;
+        return step == LeadDecl       ? StmtLead::Decl
+               : step == LeadReassign ? StmtLead::Reassign
+                                      : StmtLead::None;
       }
       continue;
     }
     // A `{` is not a boundary by itself: a struct pattern in a
     // declaration or a condition carries one before the `:=`, so
     // braces count as nesting here like parens and brackets.
-    if (step == kLeadRBrace) {
+    if (step == LeadRBrace) {
       if (depth == 0) {
         return StmtLead::None;
       }
       --depth;
       continue;
     }
-    if (step == kLeadOpens) {
+    if (step == LeadOpens) {
       ++depth;
     } else if (depth > 0) {
       --depth;

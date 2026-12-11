@@ -64,18 +64,18 @@ enum TokenFlag : u8 {
   // Kinds the cursor never rests on: lexer errors (already diagnosed), doc
   // comments (trivia the item above claims), and reserved words, which the
   // skip diagnoses with guidance.
-  kTokenInsignificant = 1 << 0,
-  kTokenReserved = 1 << 1,
+  TokenInsignificant = 1 << 0,
+  TokenReserved = 1 << 1,
   // What the statement-lead scan looks for.
-  kTokenDeclLead = 1 << 2,
-  kTokenReassignLead = 1 << 3,
+  TokenDeclLead = 1 << 2,
+  TokenReassignLead = 1 << 3,
   // The compound assignment operators, which read as a reassignment.
-  kTokenCompoundAssign = 1 << 4,
+  TokenCompoundAssign = 1 << 4,
   // A statement ends here: no lead precedes this token.
-  kTokenStmtEnd = 1 << 5,
+  TokenStmtEnd = 1 << 5,
   // Bracket depth, so a nested lead is not the construct's own.
-  kTokenOpens = 1 << 6,
-  kTokenCloses = 1 << 7,
+  TokenOpens = 1 << 6,
+  TokenCloses = 1 << 7,
 };
 
 constexpr std::array<u8, 256> token_flags() {
@@ -83,25 +83,25 @@ constexpr std::array<u8, 256> token_flags() {
   const auto mark = [&flags](u8 bits, auto... kinds) {
     ((flags[static_cast<u8>(kinds)] |= bits), ...);
   };
-  mark(kTokenInsignificant, lexer::TokenKind::Error,
+  mark(TokenInsignificant, lexer::TokenKind::Error,
        lexer::TokenKind::DocComment);
-  mark(kTokenReserved | kTokenInsignificant, lexer::TokenKind::Async,
+  mark(TokenReserved | TokenInsignificant, lexer::TokenKind::Async,
        lexer::TokenKind::Await, lexer::TokenKind::Union,
        lexer::TokenKind::Register, lexer::TokenKind::Where,
        lexer::TokenKind::Dyn);
-  mark(kTokenDeclLead, lexer::TokenKind::ColonEq);
-  mark(kTokenReassignLead, lexer::TokenKind::Eq);
-  mark(kTokenCompoundAssign | kTokenReassignLead, lexer::TokenKind::PlusEq,
+  mark(TokenDeclLead, lexer::TokenKind::ColonEq);
+  mark(TokenReassignLead, lexer::TokenKind::Eq);
+  mark(TokenCompoundAssign | TokenReassignLead, lexer::TokenKind::PlusEq,
        lexer::TokenKind::MinusEq, lexer::TokenKind::StarEq,
        lexer::TokenKind::SlashEq, lexer::TokenKind::PercentEq,
        lexer::TokenKind::StarStarEq, lexer::TokenKind::AmpEq,
        lexer::TokenKind::PipeEq, lexer::TokenKind::CaretEq,
        lexer::TokenKind::LessLessEq, lexer::TokenKind::GreaterGreaterEq);
-  mark(kTokenStmtEnd, lexer::TokenKind::Semicolon, lexer::TokenKind::Eof);
-  mark(kTokenStmtEnd | kTokenCloses, lexer::TokenKind::RBrace);
-  mark(kTokenOpens, lexer::TokenKind::LParen, lexer::TokenKind::LBrace,
+  mark(TokenStmtEnd, lexer::TokenKind::Semicolon, lexer::TokenKind::Eof);
+  mark(TokenStmtEnd | TokenCloses, lexer::TokenKind::RBrace);
+  mark(TokenOpens, lexer::TokenKind::LParen, lexer::TokenKind::LBrace,
        lexer::TokenKind::LBracket);
-  mark(kTokenCloses, lexer::TokenKind::RParen, lexer::TokenKind::RBracket);
+  mark(TokenCloses, lexer::TokenKind::RParen, lexer::TokenKind::RBracket);
   return flags;
 }
 
@@ -114,33 +114,33 @@ constexpr std::array<u8, 256> TOKEN_FLAGS = token_flags();
 // statement and closes a bracket has a class of its own, because which of the
 // two it is depends on the depth the scan has reached.
 enum LeadClass : u8 {
-  kLeadInsignificant,
-  kLeadDecl,
-  kLeadReassign,
-  kLeadStmtEnd,
-  kLeadOpens,
-  kLeadCloses,
-  kLeadRBrace,
-  kLeadOther,
+  LeadInsignificant,
+  LeadDecl,
+  LeadReassign,
+  LeadStmtEnd,
+  LeadOpens,
+  LeadCloses,
+  LeadRBrace,
+  LeadOther,
 };
 
 constexpr std::array<u8, 256> token_lead_classes() {
   std::array<u8, 256> classes{};
   for (usize i = 0; i < classes.size(); ++i) {
     const u8 flags = TOKEN_FLAGS[i];
-    u8 step = kLeadOther;
-    if ((flags & kTokenInsignificant) != 0) {
-      step = kLeadInsignificant;
-    } else if ((flags & kTokenDeclLead) != 0) {
-      step = kLeadDecl;
-    } else if ((flags & kTokenReassignLead) != 0) {
-      step = kLeadReassign;
-    } else if ((flags & kTokenStmtEnd) != 0) {
-      step = (flags & kTokenCloses) != 0 ? kLeadRBrace : kLeadStmtEnd;
-    } else if ((flags & kTokenOpens) != 0) {
-      step = kLeadOpens;
-    } else if ((flags & kTokenCloses) != 0) {
-      step = kLeadCloses;
+    u8 step = LeadOther;
+    if ((flags & TokenInsignificant) != 0) {
+      step = LeadInsignificant;
+    } else if ((flags & TokenDeclLead) != 0) {
+      step = LeadDecl;
+    } else if ((flags & TokenReassignLead) != 0) {
+      step = LeadReassign;
+    } else if ((flags & TokenStmtEnd) != 0) {
+      step = (flags & TokenCloses) != 0 ? LeadRBrace : LeadStmtEnd;
+    } else if ((flags & TokenOpens) != 0) {
+      step = LeadOpens;
+    } else if ((flags & TokenCloses) != 0) {
+      step = LeadCloses;
     }
     classes[i] = step;
   }
@@ -150,11 +150,11 @@ constexpr std::array<u8, 256> token_lead_classes() {
 constexpr std::array<u8, 256> TOKEN_LEAD = token_lead_classes();
 
 constexpr bool is_reserved(lexer::TokenKind kind) {
-  return (TOKEN_FLAGS[static_cast<u8>(kind)] & kTokenReserved) != 0;
+  return (TOKEN_FLAGS[static_cast<u8>(kind)] & TokenReserved) != 0;
 }
 
 constexpr bool is_insignificant(lexer::TokenKind kind) {
-  return (TOKEN_FLAGS[static_cast<u8>(kind)] & kTokenInsignificant) != 0;
+  return (TOKEN_FLAGS[static_cast<u8>(kind)] & TokenInsignificant) != 0;
 }
 
 // Hand-written recursive-descent parser over a token stream. Parsing is
