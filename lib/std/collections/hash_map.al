@@ -689,7 +689,7 @@ impl<K, V> HashMapIntoIter<K, V> {
       mut bits := (~word) & MSB_WORD
       bits = bits & ~((1u64 << (((at % 8) * 8) as u64)) - 1u64)
       while bits != 0u64 {
-        slot := at + first_slot(bits)
+        slot := (at / 8) * 8 + first_slot(bits)
         unsafe { drop_in_place::<K>(uninit_assume(elem_ptr(self.m.keys, slot))) }
         unsafe { drop_in_place::<V>(uninit_assume(elem_ptr(self.m.values, slot))) }
         bits = bits & wrapping_sub(bits, 1u64)
