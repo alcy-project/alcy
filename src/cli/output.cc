@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "cli/duration.h"
@@ -26,6 +27,7 @@
 #include "fpag/debug/profiler/profile_event.h"
 #include "fpag/debug/profiler/profiler.h"
 #include "fpag/io/io_util.h"
+#include "fpag/mem/arena.h"
 #include "fpag/str/string_pool_id.h"
 #include "fpag/term/color_mode.h"
 #include "fpag/term/color_style.h"
@@ -33,7 +35,10 @@
 #include "fpag/term/style.h"
 #include "i18n/language.h"
 #include "i18n/messages.h"
+#include "pipeline/artifact.h"
 #include "pipeline/cache.h"
+#include "pipeline/pipeline_context.h"
+#include "pkg/manifest.h"
 #include "source/source.h"
 #include "text/json.h"
 
@@ -218,30 +223,14 @@ bool has_test_summary(const Envelope& envelope) {
                                envelope.outcome == Outcome::Failed);
 }
 
-std::string_view test_count_word(usize count, i18n::Language language) {
-  return count == 1 ? i18n::text<i18n::Key::CliTestSingular>(language)
-                    : i18n::text<i18n::Key::CliTestPlural>(language);
-}
-
-std::string test_summary(const Envelope& envelope, i18n::Language language) {
-  using i18n::Key;
-  if (envelope.test_ended_early) {
-    return i18n::format<Key::CliTestSummaryStopped>(
-        language, envelope.test_count,
-        test_count_word(envelope.test_count, language));
-  }
-  const usize failed = envelope.test_failed;
-  const usize passed = envelope.test_count - failed;
-  return i18n::format<Key::CliTestSummary>(
-      language, envelope.test_count,
-      test_count_word(envelope.test_count, language), passed, failed);
-}
-
 // The verb each outcome reports itself as. Owned here so the wording
 // lives in one place and a new outcome cannot add a second phrasing of
 // the same result.
 std::string_view verb_for(const Envelope& envelope, i18n::Language language) {
   using i18n::Key;
+  if (envelope.receipt) {
+    return i18n::text<Key::CliVerbSummary>(language);
+  }
   if (has_test_summary(envelope)) {
     return i18n::text<Key::CliVerbSummary>(language);
   }
@@ -333,6 +322,226 @@ void append_size(std::string& out, u64 bytes, i18n::Language language) {
   }
 }
 
+std::string_view noun_for(usize count,
+                          std::string_view one,
+                          std::string_view many) {
+  return count == 1 ? one : many;
+}
+
+std::string join_names(const std::vector<std::string>& names) {
+  std::string joined;
+  for (const std::string& name : names) {
+    if (!joined.empty()) {
+      joined += ", ";
+    }
+    joined += name;
+  }
+  return joined;
+}
+
+std::string failed_phrase(usize failed,
+                          usize total,
+                          std::string_view one,
+                          std::string_view many,
+                          const std::string& names,
+                          i18n::Language language) {
+  using i18n::Key;
+  const std::string_view word = noun_for(total, one, many);
+  if (names.empty()) {
+    return i18n::format<Key::CliUnitsFailedBare>(language, failed, total, word);
+  }
+  return i18n::format<Key::CliUnitsFailed>(language, failed, total, word,
+                                           names);
+}
+
+// The file, module and function counts a check read, as its subject
+// once spelled them and as its receipt note still does.
+std::string check_counts(const Envelope& envelope, i18n::Language language) {
+  using i18n::Key;
+  std::string subject;
+  if (envelope.file_count > 0) {
+    append_count(subject, envelope.file_count,
+                 i18n::text<Key::CliFileSingular>(language),
+                 i18n::text<Key::CliFilePlural>(language));
+    subject += ", ";
+  }
+  if (envelope.module_count > 0) {
+    append_count(subject, envelope.module_count,
+                 i18n::text<Key::CliModuleSingular>(language),
+                 i18n::text<Key::CliModulePlural>(language));
+    subject += ", ";
+  }
+  if (envelope.function_count > 0) {
+    append_count(subject, envelope.function_count,
+                 i18n::text<Key::CliFunctionSingular>(language),
+                 i18n::text<Key::CliFunctionPlural>(language));
+  }
+  strip_trailing_separator(subject);
+  return subject;
+}
+
+// The receipt's phrase: what ran, and how it ended. A failure names
+// only the failures against the units that ran, so a run stopped
+// partway cannot read as a share of a whole it never reached.
+std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
+  using i18n::Key;
+  if (!envelope.configs.empty()) {
+    usize failed = 0;
+    std::string names;
+    for (const ConfigReport& config : envelope.configs) {
+      if (config.status == Status::Ok) {
+        continue;
+      }
+      ++failed;
+      if (!names.empty()) {
+        names += ", ";
+      }
+      names += config.target;
+    }
+    const std::string_view one = i18n::text<Key::CliCheckSingular>(language);
+    const std::string_view many = i18n::text<Key::CliCheckPlural>(language);
+    if (failed == 0) {
+      return i18n::format<Key::CliUnitsPassed>(
+          language, envelope.configs.size(),
+          noun_for(envelope.configs.size(), one, many));
+    }
+    return failed_phrase(failed, envelope.configs.size(), one, many, names,
+                         language);
+  }
+  if (envelope.command == "check") {
+    const std::string_view one = i18n::text<Key::CliCheckSingular>(language);
+    const std::string_view many = i18n::text<Key::CliCheckPlural>(language);
+    if (!envelope.failed_units.empty()) {
+      const usize total = envelope.units_run == 0 ? 1 : envelope.units_run;
+      return failed_phrase(envelope.failed_units.size(), total, one, many,
+                           join_names(envelope.failed_units), language);
+    }
+    return i18n::format<Key::CliUnitsPassed>(language, 1, one);
+  }
+  if (envelope.test_ran) {
+    const std::string_view one = i18n::text<Key::CliTestSingular>(language);
+    const std::string_view many = i18n::text<Key::CliTestPlural>(language);
+    if (envelope.test_failed == 0 && !envelope.test_ended_early) {
+      return i18n::format<Key::CliUnitsPassed>(
+          language, envelope.test_count,
+          noun_for(envelope.test_count, one, many));
+    }
+    const usize total =
+        envelope.units_run == 0 ? envelope.test_count : envelope.units_run;
+    return failed_phrase(envelope.test_failed, total, one, many,
+                         join_names(envelope.failed_units), language);
+  }
+  if (envelope.command == "build") {
+    const std::string_view one = i18n::text<Key::CliPackageSingular>(language);
+    const std::string_view many = i18n::text<Key::CliPackagePlural>(language);
+    if (!envelope.failed_units.empty()) {
+      const usize total = envelope.units_run == 0 ? 1 : envelope.units_run;
+      return failed_phrase(envelope.failed_units.size(), total, one, many,
+                           join_names(envelope.failed_units), language);
+    }
+    if (envelope.built_suite) {
+      return i18n::format<Key::CliUnitsBuilt>(
+          language, envelope.built_count,
+          noun_for(envelope.built_count, one, many));
+    }
+    if (!envelope.built_name.empty()) {
+      return i18n::format<Key::CliUnitsBuilt>(language, 1, one);
+    }
+    return envelope.output_path;
+  }
+  if (envelope.command == "fmt") {
+    const std::string_view one = i18n::text<Key::CliFileSingular>(language);
+    const std::string_view many = i18n::text<Key::CliFilePlural>(language);
+    if (!envelope.failed_units.empty()) {
+      const usize total =
+          envelope.units_run == 0 ? envelope.file_count : envelope.units_run;
+      return failed_phrase(envelope.failed_units.size(), total, one, many,
+                           join_names(envelope.failed_units), language);
+    }
+    return i18n::format<Key::CliUnitsFormatted>(
+        language, envelope.file_count,
+        noun_for(envelope.file_count, one, many));
+  }
+  if (envelope.command == "lint") {
+    const std::string_view one = i18n::text<Key::CliFileSingular>(language);
+    const std::string_view many = i18n::text<Key::CliFilePlural>(language);
+    if (!envelope.failed_units.empty()) {
+      const usize total =
+          envelope.units_run == 0 ? envelope.file_count : envelope.units_run;
+      return failed_phrase(envelope.failed_units.size(), total, one, many,
+                           join_names(envelope.failed_units), language);
+    }
+    std::string subject = i18n::format<Key::CliUnitsLinted>(
+        language, envelope.file_count,
+        noun_for(envelope.file_count, one, many));
+    subject += ", ";
+    append_count(subject, envelope.lint_count,
+                 i18n::text<Key::CliLintFindingSingular>(language),
+                 i18n::text<Key::CliLintFindingPlural>(language));
+    if (envelope.fix_count > 0) {
+      subject += ", ";
+      append_count(subject, envelope.fix_count,
+                   i18n::text<Key::CliLintFixSingular>(language),
+                   i18n::text<Key::CliLintFixPlural>(language));
+    }
+    return subject;
+  }
+  return {};
+}
+
+// The receipt's note, in its fixed order: a single-configuration
+// check's counts, the profile, freestanding, a build's size, the time,
+// the peak, the cache, and a test run's early stop. One parenthesis,
+// so the parts can be scanned left to right on every command.
+std::string receipt_note(const Envelope& envelope, i18n::Language language) {
+  using i18n::Key;
+  std::vector<std::string> parts;
+  if (envelope.command == "check" && envelope.configs.empty()) {
+    std::string counts = check_counts(envelope, language);
+    if (!counts.empty()) {
+      parts.push_back(std::move(counts));
+    }
+  }
+  if (!envelope.profile_name.empty()) {
+    parts.push_back(
+        i18n::format<Key::CliProfileNote>(language, envelope.profile_name));
+  }
+  if (envelope.freestanding) {
+    parts.emplace_back(i18n::text<Key::CliFreestandingWord>(language));
+  }
+  if (envelope.command == "build" && !envelope.built_suite &&
+      envelope.output_bytes > 0) {
+    std::string size;
+    append_size(size, envelope.output_bytes, language);
+    parts.push_back(std::move(size));
+  }
+  parts.push_back(format_duration(envelope.wall_ns));
+  if (envelope.peak_memory_bytes > 0) {
+    std::string peak;
+    append_size(peak, envelope.peak_memory_bytes, language);
+    parts.push_back(i18n::format<Key::CliMemoryPeak>(language, peak));
+  }
+  if (envelope.cache != pipeline::CacheOutcome::Off) {
+    parts.emplace_back(envelope.cache == pipeline::CacheOutcome::Hit
+                           ? i18n::text<Key::CliCacheHit>(language)
+                           : i18n::text<Key::CliCacheMiss>(language));
+  }
+  if (envelope.test_ended_early) {
+    parts.emplace_back(i18n::text<Key::CliStoppedEarly>(language));
+  }
+  std::string note = "(";
+  bool first = true;
+  for (const std::string& part : parts) {
+    if (!first) {
+      note += ", ";
+    }
+    first = false;
+    note += part;
+  }
+  note += ')';
+  return note;
+}
+
 // A run's wall time covers the program's own execution, so a duration
 // beside it would be reporting the program as the build. Every other
 // outcome measures the compiler alone, and says so.
@@ -353,29 +562,12 @@ bool note_has_size(const Envelope& envelope) {
 // what was counted.
 std::string result_subject(const Envelope& envelope, i18n::Language language) {
   using i18n::Key;
-  if (!envelope.configs.empty()) {
-    const usize total = envelope.configs.size();
-    usize failed = 0;
-    std::string names;
-    for (const ConfigReport& config : envelope.configs) {
-      if (config.status == Status::Ok) {
-        continue;
-      }
-      ++failed;
-      if (!names.empty()) {
-        names += ", ";
-      }
-      names += config.target;
-    }
-    if (failed == 0) {
-      return i18n::format<Key::CliCheckConfigurationsOk>(language, total);
-    }
-    return i18n::format<Key::CliCheckConfigurationsFailed>(language, failed,
-                                                           total, names);
+  if (envelope.receipt) {
+    return receipt_subject(envelope, language);
   }
   switch (envelope.outcome) {
     case Outcome::Failed:
-      return has_test_summary(envelope) ? test_summary(envelope, language)
+      return has_test_summary(envelope) ? receipt_subject(envelope, language)
                                         : std::string();
     case Outcome::CreatedPackage: {
       std::string subject = i18n::format<Key::CliPackageCreatedAt>(
@@ -389,28 +581,7 @@ std::string result_subject(const Envelope& envelope, i18n::Language language) {
     case Outcome::CreatedSuite:
       return i18n::format<Key::CliPackageCreatedAt>(
           language, envelope.package_name, envelope.package_dir);
-    case Outcome::Checked: {
-      std::string subject;
-      if (envelope.file_count > 0) {
-        append_count(subject, envelope.file_count,
-                     i18n::text<Key::CliFileSingular>(language),
-                     i18n::text<Key::CliFilePlural>(language));
-        subject += ", ";
-      }
-      if (envelope.module_count > 0) {
-        append_count(subject, envelope.module_count,
-                     i18n::text<Key::CliModuleSingular>(language),
-                     i18n::text<Key::CliModulePlural>(language));
-        subject += ", ";
-      }
-      if (envelope.function_count > 0) {
-        append_count(subject, envelope.function_count,
-                     i18n::text<Key::CliFunctionSingular>(language),
-                     i18n::text<Key::CliFunctionPlural>(language));
-      }
-      strip_trailing_separator(subject);
-      return subject;
-    }
+    case Outcome::Checked: return check_counts(envelope, language);
     case Outcome::Formatted: {
       std::string subject;
       append_count(subject, envelope.file_count,
@@ -441,7 +612,7 @@ std::string result_subject(const Envelope& envelope, i18n::Language language) {
       strip_trailing_separator(subject);
       return subject;
     }
-    case Outcome::Tested: return test_summary(envelope, language);
+    case Outcome::Tested: return receipt_subject(envelope, language);
     case Outcome::Listed: {
       std::string subject;
       append_count(subject, envelope.test_count,
@@ -482,6 +653,9 @@ std::string result_subject(const Envelope& envelope, i18n::Language language) {
 // the platform cannot measure it, which reads as "not measured" rather
 // than as zero.
 std::string result_note(const Envelope& envelope, i18n::Language language) {
+  if (envelope.receipt) {
+    return receipt_note(envelope, language);
+  }
   std::string note = "(";
   if (note_has_size(envelope) && envelope.output_bytes > 0) {
     append_size(note, envelope.output_bytes, language);
@@ -520,7 +694,8 @@ void render_result_line_internal(std::string& out,
                          envelope.outcome == Outcome::CreatedSuite;
   render_labelled(out, verb, subject, !scaffolds, color, false);
 
-  if (note_has_size(envelope) || note_has_duration(envelope)) {
+  if (envelope.receipt || note_has_size(envelope) ||
+      note_has_duration(envelope)) {
     out.append("  ");
     const std::string note = result_note(envelope, language);
     if (color) {
@@ -563,6 +738,12 @@ void append_underline(std::string& out, std::string_view text) {
 
 void append_dim(std::string& out, std::string_view text) {
   out.append(term::DIM);
+  out.append(text);
+  out.append(term::RESET);
+}
+
+void append_red(std::string& out, std::string_view text) {
+  out.append(term::FG_RED);
   out.append(text);
   out.append(term::RESET);
 }
@@ -617,6 +798,83 @@ void announce(const Logger& err,
   err.block(line);
 }
 
+void report_unit(const Logger& err,
+                 std::string_view name,
+                 u64 duration_ns,
+                 bool failed,
+                 const diag::RenderOptions& options) {
+  std::string body(name);
+  body += " (";
+  body += format_duration(duration_ns);
+  body += ')';
+  std::string line;
+  if (options.color) {
+    append_dim(line, body);
+  } else {
+    line = body;
+  }
+  if (failed) {
+    line += "  ";
+    const std::string_view word =
+        i18n::text<i18n::Key::CliTestVerdictFailed>(options.language);
+    if (options.color) {
+      append_red(line, word);
+    } else {
+      line.append(word);
+    }
+  }
+  line += '\n';
+  err.block(line);
+}
+
+std::optional<ManifestSubject> manifest_subject(
+    pipeline::PipelineContext& ctx,
+    const pipeline::ManifestProbe& found,
+    i18n::Language language) {
+  const std::optional<std::string_view> bytes =
+      ctx.sources.bytes(found.manifest);
+  if (!bytes.has_value()) {
+    return std::nullopt;
+  }
+  // A throwaway bag and arena: the subject is read for the announce
+  // line only, and the command's own run reports a manifest it cannot
+  // read through the bag it keeps.
+  mem::Arena arena;
+  arena.reserve(1u << 20);
+  diag::DiagBag throwaway(arena, ctx.bag.language());
+  ManifestSubject subject;
+  if (pkg::probe_manifest_kind(*bytes) == pkg::ManifestKind::Suite) {
+    base::Result<pkg::SuiteManifest, diag::Reported> parsed =
+        pkg::parse_suite_manifest(*bytes, found.manifest_name, found.manifest,
+                                  throwaway, arena);
+    if (parsed.is_err()) {
+      return std::nullopt;
+    }
+    const pkg::SuiteManifest manifest = std::move(parsed).unwrap();
+    subject.suite = true;
+    subject.name = pipeline::suite_spelling(manifest);
+    subject.display =
+        std::string(i18n::text<i18n::Key::CliSuiteWord>(language)) + ' ' +
+        subject.name;
+    for (u32 i = 0; i < manifest.package_count; ++i) {
+      subject.members.emplace_back(manifest.packages[i]);
+    }
+    return subject;
+  }
+  base::Result<pkg::PackageManifest, diag::Reported> parsed =
+      pkg::parse_manifest(*bytes, found.manifest_name, found.manifest,
+                          throwaway, arena);
+  if (parsed.is_err()) {
+    return std::nullopt;
+  }
+  const pkg::PackageManifest manifest = std::move(parsed).unwrap();
+  subject.name = std::string(manifest.name);
+  subject.display =
+      std::string(i18n::text<i18n::Key::CliPackageSingular>(language)) + ' ' +
+      subject.name;
+  return subject;
+}
+
 u64 elapsed_ns_since(std::chrono::steady_clock::time_point start) {
   const std::chrono::steady_clock::duration elapsed =
       std::chrono::steady_clock::now() - start;
@@ -657,29 +915,10 @@ std::string render_bag_diagnostics(const diag::DiagBag& bag,
 std::string render_diagnostics(const Envelope& envelope,
                                const diag::RenderOptions& options) {
   std::string out;
-  // A multi-configuration run prints its sections one configuration at a
-  // time; the aggregate report counts them in the summary line instead
-  // of repeating every diagnostic here.
-  if (!envelope.configs.empty()) {
-    for (const ConfigReport& config : envelope.configs) {
-      const bool reports = (config.bag != nullptr && config.bag->size() > 0) ||
-                           config.status == Status::Error;
-      if (!reports) {
-        continue;
-      }
-      std::string header;
-      render_labelled(header,
-                      i18n::text<i18n::Key::CliVerbChecking>(options.language),
-                      config.target,
-                      /*pad_verb=*/false, options.color, /*newline=*/true);
-      out += header;
-      if (config.bag != nullptr && config.sources != nullptr) {
-        out += render_bag_diagnostics(*config.bag, *config.sources, options);
-      }
-    }
-    if (envelope.failure.has_value()) {
-      append_diagnostic_text(out, *envelope.failure, options);
-    }
+  // A check that streamed each configuration as it finished has
+  // already written these diagnostics; writing them again would
+  // repeat every one.
+  if (envelope.diagnostics_streamed) {
     return out;
   }
   if (envelope.bag != nullptr && envelope.sources != nullptr) {
@@ -705,8 +944,8 @@ std::string render_result(const Envelope& envelope,
   // A test run that failed has an Error status, but its summary is a
   // result rather than a diagnostic: the one line a reader tails says
   // how many tests ran and how many of them passed.
-  if (envelope.status == Status::Ok || has_test_summary(envelope) ||
-      !envelope.configs.empty()) {
+  if (envelope.receipt || envelope.status == Status::Ok ||
+      has_test_summary(envelope) || !envelope.configs.empty()) {
     // A run already announced itself before the program started, and a
     // second line after the program's own output would sit below that
     // output and read as more of it. A command that piped its result to
@@ -817,7 +1056,9 @@ std::string render_json(const Envelope& envelope, i18n::Language language) {
     case pipeline::CacheOutcome::Off: append_json_string(out, "off"); break;
   }
   out += R"(,"summary":)";
-  if (envelope.status != Status::Ok) {
+  if (envelope.receipt) {
+    append_json_string(out, result_line(envelope, language));
+  } else if (envelope.status != Status::Ok) {
     if (!envelope.failure.has_value()) {
       out += "null";
     } else {

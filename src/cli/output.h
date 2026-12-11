@@ -20,6 +20,7 @@
 #include "pipeline/cache.h"
 
 namespace pipeline {
+struct ManifestProbe;
 struct PipelineContext;
 }  // namespace pipeline
 
@@ -81,6 +82,8 @@ struct ConfigReport {
   usize file_count = 0;
   usize module_count = 0;
   usize function_count = 0;
+  // Wall time of this configuration alone, for its unit line.
+  u64 duration_ns = 0;
   const diag::DiagBag* bag = nullptr;
   const source::SourceManager* sources = nullptr;
 };
@@ -195,6 +198,21 @@ struct Envelope {
   // the bags and sources the reports point at outlive the render.
   std::vector<ConfigReport> configs;
   std::vector<std::unique_ptr<pipeline::PipelineContext>> owned_contexts;
+  // The closing receipt: a `Summary` line saying what ran and how it
+  // ended, printed whenever at least one unit ran. `receipt` is set by
+  // the command once a unit has run; the counts and names below say how
+  // many ran and which of them failed, in run order.
+  bool receipt = false;
+  usize units_run = 0;
+  std::vector<std::string> failed_units;
+  // The profile the receipt's note names (`debug profile`), and whether
+  // the run linked freestanding. Empty and false keep both out of the
+  // note, which is what `fmt` and `lint` do.
+  std::string profile_name;
+  bool freestanding = false;
+  // The text report's diagnostics already reached standard error as
+  // each unit finished, so the report writes only the receipt.
+  bool diagnostics_streamed = false;
 };
 
 // The diagnostics, as one block: everything in the bag, then a failure
@@ -231,6 +249,7 @@ std::string render_result_line(const Envelope& envelope,
 void append_bold_bright_green(std::string& out, std::string_view text);
 void append_underline(std::string& out, std::string_view text);
 void append_dim(std::string& out, std::string_view text);
+void append_red(std::string& out, std::string_view text);
 
 // A verb and its subject, in the column every result line uses.
 void render_labelled(std::string& out,
@@ -252,6 +271,32 @@ void announce(const Logger& err,
               std::string_view verb,
               std::string_view subject,
               const diag::RenderOptions& options);
+
+// One finished unit -- a checked configuration -- as a dim line on
+// standard error, with `FAILED` in red appended when it failed, so a
+// failure is findable even where it produced no diagnostic.
+void report_unit(const Logger& err,
+                 std::string_view name,
+                 u64 duration_ns,
+                 bool failed,
+                 const diag::RenderOptions& options);
+
+// What a manifest calls itself, for an announce line: the package or
+// suite name, spelled as the announce spells it (`package demo`,
+// `suite owner/name`), with a suite's member spellings beside it.
+// Nothing when the manifest does not parse: the command's own run
+// reports that, and a second telling from here would only repeat it.
+struct ManifestSubject {
+  std::string name;
+  std::string display;
+  bool suite = false;
+  std::vector<std::string> members;
+};
+
+std::optional<ManifestSubject> manifest_subject(
+    pipeline::PipelineContext& ctx,
+    const pipeline::ManifestProbe& found,
+    i18n::Language language);
 
 // Records what was written and how large it is. The pipeline resolved the
 // path, so the report names the file that exists and measures that, rather

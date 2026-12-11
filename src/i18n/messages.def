@@ -549,8 +549,9 @@
   F(CliAllTargetsHelp, Note, Pipeline, "Check every target the package declares, or the toolchain default set. With --target, those targets are checked as well.") \
   F(CliAllowUnsupportedTargetsHelp, Note, Pipeline, "Warn instead of failing when the package or a dependency does not declare the target") \
   F(CliVerbChecking, Note, Pipeline, "Checking") \
-  F(CliCheckConfigurationsOk, Note, Pipeline, "All {} configurations passed") \
-  F(CliCheckConfigurationsFailed, Note, Pipeline, "{} of {} configurations failed: {}") \
+  F(CliConfigurationPlural, Note, Pipeline, "configurations") \
+  F(CliCheckPlural, Note, Pipeline, "checks") \
+  F(CliCheckSingular, Note, Pipeline, "check") \
   F(CliCheckFileOrInput, Note, Pipeline, "The `check` command takes a directory or `--file`, not both") \
   F(CliCheckAllTargetsNeedPackage, Note, Pipeline, "`--all-targets` cannot be used with `--file`; check the file once per target with `--target`") \
   F(CliColorHelp, Note, Pipeline, "Color mode for logging and diagnostics") \
@@ -565,6 +566,7 @@
   F(CliEmitHelp, Note, Pipeline, "What to write: executable (default), object, asm, llvm-ir, llvm-bc, or ir. The output's extension no longer decides.") \
   F(CliFilePlural, Note, Pipeline, "files") \
   F(CliFileSingular, Note, Pipeline, "file") \
+  F(CliFreestandingWord, Note, Pipeline, "freestanding") \
   F(CliFmtAbout, Note, Pipeline, "Format source files") \
   F(CliFmtFileHelp, Note, Pipeline, "Format one source file instead of a package directory.") \
   F(CliFmtCheckHelp, Note, Pipeline, "Report the files whose layout would change, without writing them.") \
@@ -602,6 +604,7 @@
   F(CliOverflowChecksHelp, Note, Pipeline, "Whether the source arithmetic aborts on overflow: on or off. Overrides the selected profile's overflow-checks.") \
   F(CliPackageAddedToSuite, Note, Pipeline, " (added to suite {})") \
   F(CliPackageCreatedAt, Note, Pipeline, "'{}' in {}") \
+  F(CliProfileNote, Note, Pipeline, "{} profile") \
   F(CliProfileHelp, Note, Pipeline, "Build profile to use: debug (the default), release, or one that .alcy/profile.toml defines.") \
   F(CliProgramArgsOnlyForRun, Note, Pipeline, "Program arguments are only accepted by `run`") \
   F(CliReleaseHelp, Note, Pipeline, "Build with optimizations. The same as --profile release.") \
@@ -624,13 +627,11 @@
   F(CliTestFilterHelp, Note, Pipeline, "Keep only the tests whose report name contains this text, so 'vector' keeps 'my_vector' too.") \
   F(CliTestListHelp, Note, Pipeline, "Print the selected tests, one name per line, and run none.") \
   F(CliTestNoRunHelp, Note, Pipeline, "Build the program the tests became and stop before executing it.") \
-  F(CliTestPassed, Note, Pipeline, "{} {} passed") \
   F(CliTestPlural, Note, Pipeline, "tests") \
   F(CliTestRunning, Note, Pipeline, "{} {} (package {})") \
   F(CliTestSingular, Note, Pipeline, "test") \
-  F(CliTestSummary, Note, Pipeline, "{} {} run: {} passed, {} failed") \
   F(CliTestStopped, Note, Pipeline, "the run stopped before every test finished") \
-  F(CliTestSummaryStopped, Note, Pipeline, "{} {} run: stopped early") \
+  F(CliStoppedEarly, Note, Pipeline, "stopped early") \
   F(CliTestTakesDirectory, Note, Pipeline, "The `test` command takes a package directory; use `check` for a file") \
   F(CliTestTargetNotRunnable, Error, Pipeline, "Cannot run tests for target '{}'; a test is a process the run starts") \
   F(CliTestUnmeasured, Note, Pipeline, "unmeasured") \
@@ -639,6 +640,12 @@
   F(CliTimeTraceHelp, Note, Pipeline, "Time the compilation phases and report where the run went. With --json the phases are embedded in the document; on their own they are a pruned call tree.") \
   F(CliUnknownSubcommand, Note, Pipeline, "Unknown subcommand '{}'; see '{} --help'") \
   F(CliVcsHelp, Note, Pipeline, "Version control to prepare the package for: git (default) writes .gitignore, none writes no ignore file. No repository is created either way.") \
+  F(CliUnitsBuilt, Note, Pipeline, "{} {} built") \
+  F(CliUnitsFailed, Note, Pipeline, "{} of {} {} failed: {}") \
+  F(CliUnitsFailedBare, Note, Pipeline, "{} of {} {} failed") \
+  F(CliUnitsFormatted, Note, Pipeline, "{} {} formatted") \
+  F(CliUnitsLinted, Note, Pipeline, "{} {} linted") \
+  F(CliUnitsPassed, Note, Pipeline, "{} {} passed") \
   F(CliVerbBuilt, Note, Pipeline, "Built") \
   F(CliVerbBuilding, Note, Pipeline, "Building") \
   F(CliVerbChecked, Note, Pipeline, "Checked") \

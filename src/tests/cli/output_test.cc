@@ -29,6 +29,8 @@ Envelope built(std::string path, u64 bytes, u64 wall_ns) {
   envelope.output_path = std::move(path);
   envelope.output_bytes = bytes;
   envelope.wall_ns = wall_ns;
+  envelope.receipt = true;
+  envelope.profile_name = "debug";
   return envelope;
 }
 
@@ -88,6 +90,7 @@ TEST_CASE("Result lines start their subject in one column") {
   checked.command = "check";
   checked.status = Status::Ok;
   checked.outcome = Outcome::Checked;
+  checked.receipt = true;
   checked.file_count = 1;
 
   const std::string built_line = text(built("out/demo", 1, 1));
@@ -96,9 +99,9 @@ TEST_CASE("Result lines start their subject in one column") {
 
   CHECK(subject_column(built_line) == subject_column(compiled_line));
   CHECK(subject_column(built_line) == subject_column(checked_line));
-  CHECK(built_line.starts_with("Built"));
+  CHECK(built_line.starts_with("Summary"));
   CHECK(compiled_line.starts_with("Compiled"));
-  CHECK(checked_line.starts_with("Checked"));
+  CHECK(checked_line.starts_with("Summary"));
 }
 
 TEST_CASE("The JSON reports the SDK a native link resolved") {
@@ -116,13 +119,12 @@ TEST_CASE("A build that read a manifest reports what it built") {
   package.built_name = "proj";
   package.built_count = 2;
 
-  CHECK(text(package).find("Built     package proj (2 targets)") == 0);
+  CHECK(text(package).find("Summary   1 package built") == 0);
   CHECK(render_json(package, i18n::Language::EnUs)
-            .find("\"subject\":\"package proj (2 targets)\"") !=
-        std::string::npos);
+            .find("\"subject\":\"1 package built\"") != std::string::npos);
 
   package.built_count = 1;
-  CHECK(text(package).find("Built     package proj (1 target)") == 0);
+  CHECK(text(package).find("Summary   1 package built") == 0);
 
   Envelope suite = built("out/std", 0, 2000000);
   suite.built_name = "alcy/std";
@@ -130,14 +132,13 @@ TEST_CASE("A build that read a manifest reports what it built") {
   suite.built_suite = true;
 
   const std::string line = text(suite);
-  CHECK(line.find("Built     suite alcy/std (17 packages)") == 0);
+  CHECK(line.find("Summary   17 packages built") == 0);
   // A suite's output is a directory, so the note names the time and
   // the peak, never a byte count.
   CHECK(line.find("KiB") == std::string::npos);
   CHECK(line.find("bytes") == std::string::npos);
   CHECK(render_json(suite, i18n::Language::EnUs)
-            .find("\"subject\":\"suite alcy/std (17 packages)\"") !=
-        std::string::npos);
+            .find("\"subject\":\"17 packages built\"") != std::string::npos);
 
   // A check names what it read, so the document carries a subject for
   // the machine reader and the old stats stay for the precise counts.
@@ -145,9 +146,10 @@ TEST_CASE("A build that read a manifest reports what it built") {
   checked.command = "check";
   checked.status = Status::Ok;
   checked.outcome = Outcome::Checked;
+  checked.receipt = true;
   checked.file_count = 1;
   CHECK(render_json(checked, i18n::Language::EnUs)
-            .find("\"subject\":\"1 file\"") != std::string::npos);
+            .find("\"subject\":\"1 check passed\"") != std::string::npos);
 }
 
 TEST_CASE("A run reports no result line, having announced itself already") {
@@ -215,11 +217,13 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   passed.test_ran = true;
   passed.status = Status::Ok;
   passed.outcome = Outcome::Tested;
+  passed.receipt = true;
+  passed.profile_name = "debug";
   passed.test_count = 305;
   passed.test_failed = 0;
   passed.wall_ns = 1'470'000'000ull;
   CHECK(text(passed) ==
-        "Summary   305 tests run: 305 passed, 0 failed  (1.47 s)\n");
+        "Summary   305 tests passed  (debug profile, 1.47 s)\n");
 
   // A failing run has an Error status, but it still reached its tests:
   // the summary is a result rather than a diagnostic, and it is the
@@ -229,11 +233,15 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   failed.test_ran = true;
   failed.status = Status::Error;
   failed.outcome = Outcome::Failed;
+  failed.receipt = true;
+  failed.profile_name = "debug";
   failed.test_count = 305;
   failed.test_failed = 2;
+  failed.failed_units = {"main::a", "main::b"};
   failed.wall_ns = 1'470'000'000ull;
   CHECK(text(failed) ==
-        "Summary   305 tests run: 303 passed, 2 failed  (1.47 s)\n");
+        "Summary   2 of 305 tests failed: main::a, main::b  (debug "
+        "profile, 1.47 s)\n");
 
   // A run that stopped inside a test cannot say how many passed, so it
   // names the stop instead of turning the missing verdicts into failures.
@@ -242,10 +250,17 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   stopped.test_ran = true;
   stopped.status = Status::Error;
   stopped.outcome = Outcome::Failed;
+  stopped.receipt = true;
+  stopped.profile_name = "debug";
   stopped.test_count = 305;
+  stopped.units_run = 2;
+  stopped.test_failed = 1;
+  stopped.failed_units = {"main::failing"};
   stopped.test_ended_early = true;
   stopped.wall_ns = 1'470'000'000ull;
-  CHECK(text(stopped) == "Summary   305 tests run: stopped early  (1.47 s)\n");
+  CHECK(text(stopped) ==
+        "Summary   1 of 2 tests failed: main::failing  (debug profile, "
+        "1.47 s, stopped early)\n");
 
   // An empty selection still ran: the summary says zero rather than
   // leaving the log without a verdict.
@@ -254,8 +269,10 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   empty.test_ran = true;
   empty.status = Status::Ok;
   empty.outcome = Outcome::Tested;
+  empty.receipt = true;
+  empty.profile_name = "debug";
   empty.wall_ns = 1'470'000'000ull;
-  CHECK(text(empty) == "Summary   0 tests run: 0 passed, 0 failed  (1.47 s)\n");
+  CHECK(text(empty) == "Summary   0 tests passed  (debug profile, 1.47 s)\n");
 }
 
 TEST_CASE("A scaffold reports its own shape, not a padded column") {
@@ -307,6 +324,8 @@ TEST_CASE("A check pluralizes its counts") {
   one.command = "check";
   one.status = Status::Ok;
   one.outcome = Outcome::Checked;
+  one.receipt = true;
+  one.profile_name = "debug";
   one.file_count = 1;
   one.module_count = 1;
   one.function_count = 1;
@@ -315,28 +334,36 @@ TEST_CASE("A check pluralizes its counts") {
   two.command = "check";
   two.status = Status::Ok;
   two.outcome = Outcome::Checked;
+  two.receipt = true;
+  two.profile_name = "debug";
   two.file_count = 2;
   two.module_count = 3;
   two.function_count = 4;
 
-  CHECK(text(one).starts_with("Checked   1 file, 1 module, 1 function  ("));
-  CHECK(text(two).starts_with("Checked   2 files, 3 modules, 4 functions  ("));
+  CHECK(text(one).starts_with(
+      "Summary   1 check passed  (1 file, 1 module, 1 function, debug "
+      "profile,"));
+  CHECK(text(two).starts_with(
+      "Summary   1 check passed  (2 files, 3 modules, 4 functions, debug "
+      "profile,"));
 }
 
 TEST_CASE("A size is counted below a kibibyte and scaled above it") {
   // Whole microseconds make the expected strings readable; the scaling
   // is what is under test, not the precision.
   constexpr u64 US = 1000;
-  CHECK(text(built("out/a", 0, US)).find("(1.00 us)") != std::string::npos);
-  CHECK(text(built("out/a", 1, US)).find("(1 byte, 1.00 us)") !=
+  CHECK(text(built("out/a", 0, US)).find("(debug profile, 1.00 us)") !=
         std::string::npos);
-  CHECK(text(built("out/a", 1023, US)).find("(1023 bytes, 1.00 us)") !=
+  CHECK(text(built("out/a", 1, US)).find("(debug profile, 1 byte, 1.00 us)") !=
         std::string::npos);
-  CHECK(text(built("out/a", 1024, US)).find("(1.0 KiB, 1.00 us)") !=
-        std::string::npos);
+  CHECK(text(built("out/a", 1023, US))
+            .find("(debug profile, 1023 bytes, 1.00 us)") != std::string::npos);
+  CHECK(text(built("out/a", 1024, US))
+            .find("(debug profile, 1.0 KiB, 1.00 us)") != std::string::npos);
   constexpr u64 MIB = static_cast<u64>(1024) * 1024;
-  CHECK(text(built("out/a", MIB, US)).find("(1.0 MiB, 1.00 us)") !=
-        std::string::npos);
+  CHECK(
+      text(built("out/a", MIB, US)).find("(debug profile, 1.0 MiB, 1.00 us)") !=
+      std::string::npos);
 }
 
 // The peak memory is an invocation measurement like the wall time, so it
@@ -346,8 +373,9 @@ TEST_CASE("A size is counted below a kibibyte and scaled above it") {
 TEST_CASE("A result notes the peak memory when the platform measured it") {
   Envelope measured = built("out/demo", 2048, 2000000);
   measured.peak_memory_bytes = 2 * static_cast<u64>(1024) * 1024;
-  CHECK(text(measured).find("(2.0 KiB, 2.00 ms, 2.0 MiB peak)") !=
-        std::string::npos);
+  CHECK(
+      text(measured).find("(debug profile, 2.0 KiB, 2.00 ms, 2.0 MiB peak)") !=
+      std::string::npos);
   CHECK(render_json(measured, i18n::Language::EnUs)
             .find("\"peak_memory_bytes\":2097152") != std::string::npos);
 
@@ -380,9 +408,9 @@ TEST_CASE("A failure with no bag is a diagnostic of its own") {
 }
 
 TEST_CASE("A failure with a diagnostic prints no result line") {
-  // The diagnostic is the report. A second line saying "Checked" beside
-  // an error is a contradiction, and the absence of one is what a reader
-  // greps for.
+  // The diagnostic is the report. A second line announcing a result
+  // beside an error is a contradiction, and the absence of one is what
+  // a reader greps for.
   Envelope envelope;
   envelope.command = "check";
   envelope.status = Status::Error;
@@ -481,7 +509,7 @@ TEST_CASE("A report splits the diagnostics from the result") {
   envelope.sources = &sources;
 
   const Streams text = report_to(envelope);
-  CHECK(text.out.find("Built     out/demo") == 0);
+  CHECK(text.out.find("Summary   out/demo") == 0);
   CHECK(text.out.find("W2") == std::string::npos);
   CHECK(text.err == "warning[WA002]: unused value\n");
   CHECK(is_block(text.out));
@@ -518,7 +546,7 @@ TEST_CASE("A failure reaches only one stream, and it is the error one") {
 TEST_CASE("A silent success writes nothing to the error stream") {
   const Streams text = report_to(built("out/demo", 2048, 2000000));
   CHECK(text.err.empty());
-  CHECK(text.out.find("Built") == 0);
+  CHECK(text.out.find("Summary") == 0);
 }
 
 TEST_CASE("Colour reaches the verb, the subject, and nothing else") {
@@ -527,15 +555,15 @@ TEST_CASE("Colour reaches the verb, the subject, and nothing else") {
 
   CHECK(plain.find("\x1b[") == std::string::npos);
   CHECK(colored ==
-        "\x1b[1m\x1b[92mBuilt\x1b[0m     "
+        "\x1b[1m\x1b[92mSummary\x1b[0m   "
         "\x1b[4mout/demo\x1b[0m  "
-        "\x1b[2m(2.0 KiB, 2.00 ms)\x1b[0m\n");
+        "\x1b[2m(debug profile, 2.0 KiB, 2.00 ms)\x1b[0m\n");
   // The JSON carries the sentence, not the layout: a consumer wants the
   // text, and a line of escape codes is not text.
   const std::string json =
       render_json(built("out/demo", 2048, 2000000), i18n::Language::EnUs);
-  CHECK(json.find("\"summary\":\"Built     out/demo  (2.0 KiB, 2.00 ms)\"") !=
-        std::string::npos);
+  CHECK(json.find("\"summary\":\"Summary   out/demo  (debug profile, 2.0 KiB, "
+                  "2.00 ms)\"") != std::string::npos);
   CHECK(json.find("\"outcome\":\"built\"") != std::string::npos);
   CHECK(json.find("\x1b[") == std::string::npos);
 }
