@@ -1690,7 +1690,10 @@ TEST_CASE("fmt --stdin --check answers clean and dirty by exit code") {
     if (!captured.ok()) {
       return;
     }
-    const std::vector<std::string_view> args{"--check"};
+    // --color=never because the sentence below is matched as plain
+    // text, and under Emscripten a terminal is present even when the
+    // capture is a file (see the statistics case above).
+    const std::vector<std::string_view> args{"--check", "--color=never"};
     CHECK(run_fmt_stdin(dir, ALIGNED_PROGRAM,
                         std::span<const std::string_view>(args)) == 0);
     CHECK(captured.text().find("Summary   1 file formatted") !=
@@ -1704,7 +1707,7 @@ TEST_CASE("fmt --stdin --check answers clean and dirty by exit code") {
     if (!captured.ok() || !complaints.ok()) {
       return;
     }
-    const std::vector<std::string_view> args{"--check"};
+    const std::vector<std::string_view> args{"--check", "--color=never"};
     CHECK(run_fmt_stdin(dir, UNALIGNED_PROGRAM,
                         std::span<const std::string_view>(args)) ==
           static_cast<i32>(ResultCode::FmtNotClean));
@@ -1760,7 +1763,7 @@ TEST_CASE("fmt accepts an empty stdin as one clean file") {
   if (!captured.ok()) {
     return;
   }
-  const std::vector<std::string_view> args{"--check"};
+  const std::vector<std::string_view> args{"--check", "--color=never"};
   CHECK(run_fmt_stdin(dir, "", std::span<const std::string_view>(args)) == 0);
   CHECK(captured.text().find("Summary   1 file formatted") !=
         std::string::npos);
@@ -1779,7 +1782,8 @@ TEST_CASE("fmt over a package whose every source is excluded still answers") {
   if (!captured.ok()) {
     return;
   }
-  const std::vector<std::string_view> args{"--exclude", "main.al"};
+  const std::vector<std::string_view> args{"--exclude", "main.al",
+                                           "--color=never"};
   CHECK(run_fmt_with(dir, "proj", std::span<const std::string_view>(args)) ==
         0);
   CHECK(captured.text().find("Summary   0 files formatted") !=
