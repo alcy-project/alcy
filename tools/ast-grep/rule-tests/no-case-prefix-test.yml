@@ -1,0 +1,12 @@
+id: no-case-prefix
+valid:
+  - "constexpr usize MAGIC = 4;"
+  - "constexpr usize WOULD_BLOCK = 11;"
+  - "enum class TokenFlag { Insignificant = 1 << 0 };"
+  - "enum class Machine : u8 { X86_64 = 62 };"
+  - "usize kib = 1;"
+invalid:
+  - "constexpr usize kMagic = 4;"
+  - "constexpr usize K_FIXUP_MODULE = 4;"
+  - "enum class TokenFlag { kInsignificant = 1 << 0 };"
+  - "static constexpr bool kReadsBindings = true;"

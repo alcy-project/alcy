@@ -1,0 +1,26 @@
+id: no-case-prefix
+snapshots:
+  constexpr usize K_FIXUP_MODULE = 4;:
+    labels:
+    - source: K_FIXUP_MODULE
+      style: primary
+      start: 16
+      end: 30
+  constexpr usize kMagic = 4;:
+    labels:
+    - source: kMagic
+      style: primary
+      start: 16
+      end: 22
+  "enum class TokenFlag { kInsignificant = 1 << 0 };":
+    labels:
+    - source: kInsignificant
+      style: primary
+      start: 23
+      end: 37
+  static constexpr bool kReadsBindings = true;:
+    labels:
+    - source: kReadsBindings
+      style: primary
+      start: 22
+      end: 36

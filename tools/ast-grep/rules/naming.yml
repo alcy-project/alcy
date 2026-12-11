@@ -1,0 +1,16 @@
+# A case prefix is a misreading of the naming convention: the case of the
+# name IS the convention, so `kMagic`, `kTokenLead`, and `K_FIXUP_MODULE`
+# are misspellings rather than styles. identifier-naming states the cases
+# themselves; this rule states the ban, and it reads the source rather
+# than a compile database, so constants behind sanitizer `#if` guards —
+# which the database never compiles — are covered too.
+
+id: no-case-prefix
+language: Cpp
+severity: error
+message: >
+  Name this by its case, not a prefix: constants are UPPER_SNAKE_CASE and
+  enumerators are CamelCase (see CONTRIBUTING "Naming & Types").
+rule:
+  kind: identifier
+  regex: ^k[A-Z]|^K_[A-Z0-9_]
