@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <string>
 #include <string_view>
 
 #include "cli/logger.h"
@@ -30,11 +31,21 @@ class BuildProgress {
 
   void begin(std::string_view name, usize count, bool suite) const;
   void member_done(std::string_view member, u64 duration_ns, bool cached) const;
+  void member_failed(std::string_view member, u64 duration_ns) const;
+
+  // What the callbacks recorded, for the receipt a failed build still
+  // owes: which member failed, and how many members finished before it.
+  usize done() const { return done_; }
+  std::string_view name() const { return name_; }
+  std::string_view failed_member() const { return failed_; }
 
  private:
   const Logger& err_;
   bool enabled_;
   diag::RenderOptions options_;
+  mutable usize done_ = 0;
+  mutable std::string name_;
+  mutable std::string failed_;
 };
 
 // The plain-callback shape the pipeline accepts, handing it this

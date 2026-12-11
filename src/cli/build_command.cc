@@ -22,6 +22,7 @@
 #include "fpag/term/color_mode.h"
 #include "fpag/term/color_style.h"
 #include "fpag/term/console.h"
+#include "i18n/messages.h"
 #include "pipeline/artifact.h"
 #include "pipeline/build.h"
 #include "pipeline/build_plan.h"
@@ -75,15 +76,37 @@ ResultCode run_build(const CliConfig& config,
         .profile = profile,
         .link = link,
     };
+    {
+      const term::ColorStyle style =
+          term::console_color_style(term::Stream::Stderr, config.color_mode);
+      const diag::RenderOptions announce_options{
+          .color = style != term::ColorStyle::Off,
+          .language = config.language,
+      };
+      FdSink err_sink{io::STDERR_FD};
+      const Logger err{&FdSink::write, &err_sink};
+      if (!config.json) {
+        announce(err, i18n::text<i18n::Key::CliVerbBuilding>(config.language),
+                 config.file, announce_options);
+      }
+    }
     base::Result<std::string, diag::Reported> res = pipeline::build_single_file(
         ctx, config.file, config.output, plan, config.emit, selection);
     envelope.trace = trace.take_events();
+    envelope.profile_name = std::string(config.profile);
+    envelope.freestanding = ctx.freestanding;
+    envelope.cache = ctx.cache_outcome;
     if (res.is_err() || ctx.bag.has_errors()) {
+      envelope.receipt = true;
+      envelope.units_run = 1;
+      envelope.failed_units = {std::string(config.file)};
       return failed;
     }
     envelope.link_sdk_path = ctx.link_sdk_path;
     envelope.status = Status::Ok;
     envelope.outcome = Outcome::Built;
+    envelope.receipt = true;
+    envelope.units_run = 1;
     record_output(std::move(res).unwrap(), envelope);
     return ResultCode::Success;
   }
@@ -137,6 +160,8 @@ ResultCode run_build(const CliConfig& config,
   const bool suite =
       manifest_bytes.has_value() &&
       pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Suite;
+  const std::optional<ManifestSubject> subject =
+      manifest_subject(ctx, found, config.language);
   const term::ColorStyle style =
       term::console_color_style(term::Stream::Stderr, config.color_mode);
   const diag::RenderOptions announce_options{
@@ -156,7 +181,33 @@ ResultCode run_build(const CliConfig& config,
                                       found.manifest_name, config.output, plan,
                                       config.emit, &progress_observer);
   envelope.trace = trace.take_events();
+  envelope.profile_name = std::string(config.profile);
+  envelope.freestanding = ctx.freestanding;
+  envelope.cache = ctx.cache_outcome;
   if (res.is_err() || ctx.bag.has_errors()) {
+    // The build ran, so its receipt names the unit that failed: the
+    // suite member in progress, or the package itself.
+    if (suite) {
+      std::string failed_member(progress.failed_member());
+      if (failed_member.empty() && subject.has_value() &&
+          progress.done() < subject->members.size()) {
+        failed_member = subject->members[progress.done()];
+      }
+      if (!failed_member.empty()) {
+        envelope.receipt = true;
+        envelope.built_suite = true;
+        envelope.units_run = progress.done() + 1;
+        envelope.failed_units = {std::move(failed_member)};
+      }
+    } else {
+      std::string failed_name =
+          subject.has_value() ? subject->name : std::string(progress.name());
+      if (!failed_name.empty()) {
+        envelope.receipt = true;
+        envelope.units_run = 1;
+        envelope.failed_units = {std::move(failed_name)};
+      }
+    }
     return failed;
   }
   pipeline::BuildResult built = std::move(res).unwrap();
@@ -167,7 +218,8 @@ ResultCode run_build(const CliConfig& config,
   envelope.link_sdk_path = ctx.link_sdk_path;
   envelope.status = Status::Ok;
   envelope.outcome = Outcome::Built;
-  envelope.cache = ctx.cache_outcome;
+  envelope.receipt = true;
+  envelope.units_run = built.suite ? built.count : 1;
   return ResultCode::Success;
 }
 

@@ -1382,6 +1382,12 @@ base::Result<BuildResult, diag::Reported> build_suite(
         build_package(ctx, member.root, member.manifest, member.manifest_name,
                       {}, plan, mode);
     if (built.is_err()) {
+      if (progress != nullptr && progress->member_failed != nullptr) {
+        const std::chrono::steady_clock::duration elapsed =
+            std::chrono::steady_clock::now() - started;
+        progress->member_failed(progress->ctx, suite.packages[i],
+                                static_cast<u64>(elapsed.count()));
+      }
       return base::make_err(diag::Reported{});
     }
     const BuildResult member_result = std::move(built).unwrap();

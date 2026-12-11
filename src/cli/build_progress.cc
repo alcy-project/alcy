@@ -16,6 +16,7 @@ namespace cli {
 void BuildProgress::begin(std::string_view name,
                           usize count,
                           bool suite) const {
+  name_ = std::string(name);
   if (!enabled_) {
     return;
   }
@@ -49,6 +50,7 @@ void BuildProgress::begin(std::string_view name,
 void BuildProgress::member_done(std::string_view member,
                                 u64 duration_ns,
                                 bool cached) const {
+  ++done_;
   if (!enabled_ || cached) {
     return;
   }
@@ -61,6 +63,31 @@ void BuildProgress::member_done(std::string_view member,
     append_dim(line, "  " + body);
   } else {
     line = "  " + body;
+  }
+  line += '\n';
+  err_.block(line);
+}
+
+void BuildProgress::member_failed(std::string_view member,
+                                  u64 duration_ns) const {
+  failed_ = std::string(member);
+  if (!enabled_) {
+    return;
+  }
+  std::string body = std::string(member);
+  body += " (";
+  body += format_duration(duration_ns);
+  body += ')';
+  std::string line;
+  if (options_.color) {
+    append_dim(line, "  " + body);
+    line += "  ";
+    append_red(line,
+               i18n::text<i18n::Key::CliTestVerdictFailed>(options_.language));
+  } else {
+    line = "  " + body + "  " +
+           std::string(
+               i18n::text<i18n::Key::CliTestVerdictFailed>(options_.language));
   }
   line += '\n';
   err_.block(line);
@@ -80,6 +107,12 @@ void member_done_fn(const void* ctx,
                                                       cached);
 }
 
+void member_failed_fn(const void* ctx,
+                      std::string_view member,
+                      u64 duration_ns) {
+  static_cast<const BuildProgress*>(ctx)->member_failed(member, duration_ns);
+}
+
 }  // namespace
 
 pipeline::BuildProgressObserver build_progress_observer(
@@ -88,6 +121,7 @@ pipeline::BuildProgressObserver build_progress_observer(
       .ctx = &progress,
       .begin = &begin_fn,
       .member_done = &member_done_fn,
+      .member_failed = &member_failed_fn,
   };
 }
 

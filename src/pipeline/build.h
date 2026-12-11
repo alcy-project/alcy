@@ -144,8 +144,9 @@ struct BuildResult {
 // manifest is read, so the scope of the build is known before any
 // compilation starts. `member_done` fires once per suite member, in the
 // order the suite builds them; it does not fire for a member that
-// failed. `cached` says the target's frontend was served from the
-// build cache, so a caller can stay silent about it.
+// failed, whose place `member_failed` takes instead. `cached` says the
+// target's frontend was served from the build cache, so a caller can
+// stay silent about it.
 struct BuildProgressObserver {
   const void* ctx = nullptr;
   void (*begin)(const void* ctx,
@@ -156,6 +157,9 @@ struct BuildProgressObserver {
                       std::string_view member,
                       u64 duration_ns,
                       bool cached) = nullptr;
+  void (*member_failed)(const void* ctx,
+                        std::string_view member,
+                        u64 duration_ns) = nullptr;
 };
 
 base::Result<BuildResult, diag::Reported> build_package(
