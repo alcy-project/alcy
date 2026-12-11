@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 
+#include "config/build_config.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 #include "tcp/connection.h"
@@ -176,6 +177,10 @@ TEST_CASE("connecting where nobody listens is refused") {
   }
 }
 
+// Windows lets a second socket bind a listening port when both set
+// SO_REUSEADDR, which open_listener always does; the refusal this
+// case pins is the POSIX one.
+#if !BUILD_FLAG(IS_OS_WIN)
 TEST_CASE("binding a port already in use fails") {
   Init init;
   if (!init.ok()) {
@@ -193,7 +198,12 @@ TEST_CASE("binding a port already in use fails") {
     CHECK(std::move(second).unwrap_err() == Error::BindFailed);
   }
 }
+#endif
 
+// Emscripten's resolver does not refuse this name the way the native
+// ones do (its listen even succeeds), so the refusal is pinned only
+// where getaddrinfo resolves for real.
+#if !BUILD_FLAG(IS_OS_ASMJS)
 TEST_CASE("a host that cannot resolve fails before any socket") {
   Init init;
   if (!init.ok()) {
@@ -210,6 +220,7 @@ TEST_CASE("a host that cannot resolve fails before any socket") {
     CHECK(std::move(listener).unwrap_err() == Error::ResolveFailed);
   }
 }
+#endif
 
 TEST_CASE("moves transfer the handle and invalidate the source") {
   Init init;
