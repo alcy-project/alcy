@@ -3,5 +3,5 @@ subcommand = "lint"
 
 [cli.expect]
 exit = 0
-contains = ["Linted"]
+contains = ["linted"]
 not_contains = ["unused-import"]

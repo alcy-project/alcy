@@ -16,6 +16,7 @@
 #include "cli/result_code.h"
 #include "cli/trace.h"
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/io/io_util.h"
@@ -207,6 +208,8 @@ u32 run_fix_passes(pipeline::PipelineContext& ctx,
 void finish(const linter::LintOutcome& result, Envelope& envelope) {
   envelope.status = Status::Ok;
   envelope.outcome = Outcome::Linted;
+  envelope.receipt = true;
+  envelope.units_run = result.file_count;
   envelope.file_count = result.file_count;
   envelope.module_count = result.module_count;
   envelope.lint_count = result.warning_count + result.error_count;
@@ -342,6 +345,28 @@ ResultCode run_lint(const CliConfig& config,
     return ResultCode::LintFailed;
   }
   finish(std::move(result).unwrap(), envelope);
+  if (ctx.bag.has_errors()) {
+    // A denied finding fails its file: the receipt names every file
+    // an error diagnostic sits in, in the order the bag reports
+    // them. An error with no span names no file and stays a
+    // diagnostic only.
+    ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
+      if (diagnostic.severity != diag::Severity::Error ||
+          !diagnostic.has_primary_span) {
+        return;
+      }
+      const std::optional<std::string_view> name =
+          ctx.sources.name(diagnostic.primary_span.file);
+      if (!name.has_value()) {
+        return;
+      }
+      const std::string file(*name);
+      if (std::find(envelope.failed_units.begin(), envelope.failed_units.end(),
+                    file) == envelope.failed_units.end()) {
+        envelope.failed_units.push_back(file);
+      }
+    });
+  }
   return lint_result_code(ctx);
 }
 

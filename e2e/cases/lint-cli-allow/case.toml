@@ -4,5 +4,5 @@ args = ["--allow", "all"]
 
 [cli.expect]
 exit = 0
-contains = ["Linted"]
+contains = ["linted"]
 not_contains = ["unused-variable"]
