@@ -113,7 +113,7 @@ TEST_CASE("two guide files may not share a number") {
 TEST_CASE("a translated page with no default counterpart is named") {
   TempDir dir = TempDir::create_unique("discover-guide-");
   write_file(dir, "en/01-first.md", "# First\n");
-  write_file(dir, "ja/09-only.md", "# Dake\n");
+  write_file(dir, "ja/09-only.md", "# Only\n");
   auto pages =
       ssg::discover_guide(dir.path(), catalog_with({"en", "ja"}, "en"));
   CHECK(err_of(pages) == "ja/09-only.md: no en page at guide/only.html");

@@ -49,6 +49,9 @@ halp = "halp"
 abd = "abd"
 # The String::truncate and strip_suffix cases cut "hello" short.
 hel = "hel"
+# The JSON tests cut the literals "true" and "false" short.
+tru = "tru"
+fals = "fals"
 # Completion tests request a prefix of "Some" ("Som" and "Option::Som").
 Som = "Som"
 # The workspace_symbols subsequence test queries "pn" ("Point").
