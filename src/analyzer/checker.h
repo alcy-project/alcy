@@ -439,7 +439,7 @@ class Checker {
     // The scope width above which a name is settled on its key: below it
     // a walk reads so few names that a key of the name sought costs more
     // than the names it saves.
-    static constexpr usize K_KEY_LIMIT = 8;
+    static constexpr usize KEY_LIMIT = 8;
 
     void push_back(const Local& local) {
       entries_.push_back(local);
@@ -475,7 +475,7 @@ class Checker {
 
    private:
     void widen() {
-      if (index_ || entries_.size() > K_KEY_LIMIT) {
+      if (index_ || entries_.size() > KEY_LIMIT) {
         index_last();
       }
     }

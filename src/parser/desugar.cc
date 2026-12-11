@@ -35,7 +35,7 @@ bool is_keyword_name(std::string_view name) {
 // The scope width above which a name is settled on its key: below it a
 // walk reads so few names that a key of the name sought costs more than
 // the names it saves.
-constexpr usize K_SCOPE_KEY_LIMIT = 32;
+constexpr usize SCOPE_KEY_LIMIT = 32;
 
 class Desugarer {
  public:
@@ -157,7 +157,7 @@ class Desugarer {
     }
     for (usize depth = scopes.size(); depth-- > 0;) {
       const std::vector<Binding>& scope = scopes[depth].bindings;
-      if (scope.size() > K_SCOPE_KEY_LIMIT) {
+      if (scope.size() > SCOPE_KEY_LIMIT) {
         if (const std::optional<u32> at = find_keyed(depth, name)) {
           return scope[*at].fresh;
         }
@@ -194,7 +194,7 @@ class Desugarer {
     }
     std::vector<Binding>& inner = scopes.back().bindings;
     std::optional<u32> existing;
-    if (inner.size() > K_SCOPE_KEY_LIMIT) {
+    if (inner.size() > SCOPE_KEY_LIMIT) {
       existing = find_keyed(scopes.size() - 1, ident.name);
     } else {
       for (usize i = 0; i < inner.size(); ++i) {
@@ -218,7 +218,7 @@ class Desugarer {
     bool shadowed = false;
     for (usize i = 0; i + 1 < scopes.size() && !shadowed; ++i) {
       const std::vector<Binding>& scope = scopes[i].bindings;
-      if (scope.size() > K_SCOPE_KEY_LIMIT) {
+      if (scope.size() > SCOPE_KEY_LIMIT) {
         shadowed = find_keyed(i, ident.name).has_value();
         continue;
       }

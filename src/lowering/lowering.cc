@@ -619,7 +619,7 @@ Val Lowerer::address_of(Val v) {
 bool Lowerer::place_of_register(u32 reg,
                                 u32& local_out,
                                 std::vector<u32>& path) const {
-  if (locals.size() <= K_LOCAL_KEY_LIMIT) {
+  if (locals.size() <= LOCAL_KEY_LIMIT) {
     for (u32 i = 0; i < static_cast<u32>(locals.size()); ++i) {
       if (locals[i].addr.idx == reg) {
         local_out = i;

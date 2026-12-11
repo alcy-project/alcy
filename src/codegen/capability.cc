@@ -14,8 +14,8 @@
 namespace codegen {
 namespace {
 
-constexpr std::array<Backend, 2> K_FALLBACK_ORDER = {Backend::Llvm,
-                                                     Backend::Direct};
+constexpr std::array<Backend, 2> FALLBACK_ORDER = {Backend::Llvm,
+                                                   Backend::Direct};
 
 bool has_llvm_pair(TargetArch arch) {
   switch (arch) {
@@ -181,7 +181,7 @@ std::vector<Backend> capable_backends(const Target& target,
                                       OutputKind kind,
                                       bool optimize) {
   std::vector<Backend> answer;
-  for (const Backend backend : K_FALLBACK_ORDER) {
+  for (const Backend backend : FALLBACK_ORDER) {
     if (!is_usable(backend, target, kind, optimize)) {
       continue;
     }

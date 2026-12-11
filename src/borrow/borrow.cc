@@ -51,7 +51,7 @@ constexpr u32 ELEMENT_STEP = 0xFFFFFFFEu;
 
 // Above this many loans in a function, one walk of the root groups costs
 // less than one walk of every loan.
-constexpr usize K_ROOT_GROUP_MIN = 64;
+constexpr usize ROOT_GROUP_MIN = 64;
 
 // A place: a root register (alloca or block parameter) plus a path.
 // Moves, borrows, and revives name overlapping places: one path prefixes
@@ -1975,8 +1975,8 @@ class Checker {
           // address carries the loan it was taken by; reading the same
           // place by another route is the conflict.
           const std::span<const u32> candidates =
-              loans.size() < K_ROOT_GROUP_MIN ? std::span<const u32>(loan_ids)
-                                              : conflicts_at_root(place, true);
+              loans.size() < ROOT_GROUP_MIN ? std::span<const u32>(loan_ids)
+                                            : conflicts_at_root(place, true);
           for (const u32 id : candidates) {
             const Loan& loan = loans[id];
             if (loan.param != NO_ROOT || !loan.exclusive) {
@@ -2092,8 +2092,8 @@ class Checker {
         }
         check_place_use(moved, place, span, "move");
         const std::span<const u32> move_candidates =
-            loans.size() < K_ROOT_GROUP_MIN ? std::span<const u32>(loan_ids)
-                                            : conflicts_at_root(place, false);
+            loans.size() < ROOT_GROUP_MIN ? std::span<const u32>(loan_ids)
+                                          : conflicts_at_root(place, false);
         for (const u32 id : move_candidates) {
           const Loan& loan = loans[id];
           if (loan.param != NO_ROOT) {
@@ -2175,7 +2175,7 @@ class Checker {
         u32 source = NO_ROOT;
         const bool has_source = operand_reg(0, source);
         const std::span<const u32> candidates =
-            loans.size() < K_ROOT_GROUP_MIN
+            loans.size() < ROOT_GROUP_MIN
                 ? std::span<const u32>(loan_ids)
                 : conflicts_at_root(place, !exclusive);
         for (const u32 id : candidates) {
@@ -2246,8 +2246,8 @@ class Checker {
           // what makes a write through one reference a conflict with a
           // loan taken through another.
           const std::span<const u32> candidates =
-              loans.size() < K_ROOT_GROUP_MIN ? std::span<const u32>(loan_ids)
-                                              : conflicts_at_root(place, false);
+              loans.size() < ROOT_GROUP_MIN ? std::span<const u32>(loan_ids)
+                                            : conflicts_at_root(place, false);
           for (const u32 id : candidates) {
             const Loan& loan = loans[id];
             if (loan.param != NO_ROOT) {
@@ -2291,8 +2291,8 @@ class Checker {
         if (operand_reg(0, target) && operand_place(0, place)) {
           kill_moved(moved, place);
           const std::span<const u32> assign_candidates =
-              loans.size() < K_ROOT_GROUP_MIN ? std::span<const u32>(loan_ids)
-                                              : conflicts_at_root(place, false);
+              loans.size() < ROOT_GROUP_MIN ? std::span<const u32>(loan_ids)
+                                            : conflicts_at_root(place, false);
           for (const u32 id : assign_candidates) {
             const Loan& loan = loans[id];
             if (loan.param != NO_ROOT) {

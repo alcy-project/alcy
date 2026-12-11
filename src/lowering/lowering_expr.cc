@@ -73,7 +73,7 @@ bool is_scalar_operator_tag(ir::TypeTag tag) {
 // The longest list of names walked rather than searched: below it a walk
 // reads a handful of entries, above it a table of a name order pays for
 // itself.
-constexpr usize K_NAME_WALK_LIMIT = 8;
+constexpr usize NAME_WALK_LIMIT = 8;
 
 }  // namespace
 
@@ -699,7 +699,7 @@ bool Lowerer::struct_field_index(ir::TypeIdx type,
     return false;
   }
   const auto& fields = declaring->second->fields;
-  if (fields.size() > K_NAME_WALK_LIMIT) {
+  if (fields.size() > NAME_WALK_LIMIT) {
     return name_index_of(origin.idx, fields, name, index_out);
   }
   for (u32 i = 0; i < static_cast<u32>(fields.size()); ++i) {
@@ -1060,7 +1060,7 @@ bool Lowerer::variant_index(ir::TypeIdx enum_type,
     return false;
   }
   const std::span<const std::string_view> names = info->variants;
-  if (names.size() > K_NAME_WALK_LIMIT) {
+  if (names.size() > NAME_WALK_LIMIT) {
     return name_index_of(type_origin(enum_type).idx, names, name, index_out);
   }
   for (u32 i = 0; i < static_cast<u32>(names.size()); ++i) {

@@ -14,7 +14,7 @@ namespace {
 // The `wasi:cli`/`wasi:io` release the component imports name. A host
 // that serves it serves the whole 0.2 series' surface this runtime
 // touches, `exit-with-code` included.
-constexpr std::string_view K_VERSION = "0.2.12";
+constexpr std::string_view VERSION = "0.2.12";
 
 void u32_leb(std::vector<u8>& out, u32 value) {
   while (true) {
@@ -108,11 +108,11 @@ void inline_export(std::vector<u8>& out,
 // The wasi interfaces' declared instance types, in the encodings the
 // reference toolchain writes for this exact member set. Each names the
 // outer type indices the declaration order below establishes.
-constexpr u8 K_ERROR_INSTANCE_TYPE[] = {
+constexpr u8 ERROR_INSTANCE_TYPE[] = {
     0x01, 0x42, 0x01, 0x04, 0x00, 0x05, 0x65,
     0x72, 0x72, 0x6f, 0x72, 0x03, 0x01,
 };
-constexpr u8 K_STREAMS_INSTANCE_TYPE[] = {
+constexpr u8 STREAMS_INSTANCE_TYPE[] = {
     0x01, 0x42, 0x10, 0x04, 0x00, 0x0d, 0x6f, 0x75, 0x74, 0x70, 0x75, 0x74,
     0x2d, 0x73, 0x74, 0x72, 0x65, 0x61, 0x6d, 0x03, 0x01, 0x02, 0x03, 0x02,
     0x01, 0x01, 0x04, 0x00, 0x05, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x03, 0x00,
@@ -136,27 +136,27 @@ constexpr u8 K_STREAMS_INSTANCE_TYPE[] = {
     0x67, 0x2d, 0x77, 0x72, 0x69, 0x74, 0x65, 0x2d, 0x61, 0x6e, 0x64, 0x2d,
     0x66, 0x6c, 0x75, 0x73, 0x68, 0x01, 0x0d,
 };
-constexpr u8 K_STDIN_INSTANCE_TYPE[] = {
+constexpr u8 STDIN_INSTANCE_TYPE[] = {
     0x01, 0x42, 0x05, 0x02, 0x03, 0x02, 0x01, 0x03, 0x04, 0x00, 0x0c, 0x69,
     0x6e, 0x70, 0x75, 0x74, 0x2d, 0x73, 0x74, 0x72, 0x65, 0x61, 0x6d, 0x03,
     0x00, 0x00, 0x01, 0x69, 0x01, 0x01, 0x40, 0x00, 0x00, 0x02, 0x04, 0x00,
     0x09, 0x67, 0x65, 0x74, 0x2d, 0x73, 0x74, 0x64, 0x69, 0x6e, 0x01, 0x03,
 };
-constexpr u8 K_STDOUT_INSTANCE_TYPE[] = {
+constexpr u8 STDOUT_INSTANCE_TYPE[] = {
     0x01, 0x42, 0x05, 0x02, 0x03, 0x02, 0x01, 0x05, 0x04, 0x00,
     0x0d, 0x6f, 0x75, 0x74, 0x70, 0x75, 0x74, 0x2d, 0x73, 0x74,
     0x72, 0x65, 0x61, 0x6d, 0x03, 0x00, 0x00, 0x01, 0x69, 0x01,
     0x01, 0x40, 0x00, 0x00, 0x02, 0x04, 0x00, 0x0a, 0x67, 0x65,
     0x74, 0x2d, 0x73, 0x74, 0x64, 0x6f, 0x75, 0x74, 0x01, 0x03,
 };
-constexpr u8 K_STDERR_INSTANCE_TYPE[] = {
+constexpr u8 STDERR_INSTANCE_TYPE[] = {
     0x01, 0x42, 0x05, 0x02, 0x03, 0x02, 0x01, 0x07, 0x04, 0x00,
     0x0d, 0x6f, 0x75, 0x74, 0x70, 0x75, 0x74, 0x2d, 0x73, 0x74,
     0x72, 0x65, 0x61, 0x6d, 0x03, 0x00, 0x00, 0x01, 0x69, 0x01,
     0x01, 0x40, 0x00, 0x00, 0x02, 0x04, 0x00, 0x0a, 0x67, 0x65,
     0x74, 0x2d, 0x73, 0x74, 0x64, 0x65, 0x72, 0x72, 0x01, 0x03,
 };
-constexpr u8 K_EXIT_INSTANCE_TYPE[] = {
+constexpr u8 EXIT_INSTANCE_TYPE[] = {
     0x01, 0x42, 0x02, 0x01, 0x40, 0x01, 0x0b, 0x73, 0x74, 0x61,
     0x74, 0x75, 0x73, 0x2d, 0x63, 0x6f, 0x64, 0x65, 0x7d, 0x01,
     0x00, 0x04, 0x00, 0x0e, 0x65, 0x78, 0x69, 0x74, 0x2d, 0x77,
@@ -168,7 +168,7 @@ constexpr u8 K_EXIT_INSTANCE_TYPE[] = {
 // memory, which only exists once it is instantiated, so the imports name
 // these dispatchers and the fixup module below re-points the table at
 // them afterwards.
-constexpr u8 K_SHIM_MODULE[] = {
+constexpr u8 SHIM_MODULE[] = {
     0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x0e, 0x02, 0x60,
     0x04, 0x7f, 0x7f, 0x7f, 0x7f, 0x00, 0x60, 0x03, 0x7f, 0x7e, 0x7f, 0x00,
     0x03, 0x03, 0x02, 0x00, 0x01, 0x04, 0x05, 0x01, 0x70, 0x01, 0x02, 0x02,
@@ -183,7 +183,7 @@ constexpr u8 K_SHIM_MODULE[] = {
 
 // Writes the lowered stream functions into the shim's table: an element
 // segment over the imported table does the whole job at instantiation.
-constexpr u8 K_FIXUP_MODULE[] = {
+constexpr u8 FIXUP_MODULE[] = {
     0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x0e, 0x02,
     0x60, 0x04, 0x7f, 0x7f, 0x7f, 0x7f, 0x00, 0x60, 0x03, 0x7f, 0x7e,
     0x7f, 0x00, 0x02, 0x31, 0x03, 0x06, 0x61, 0x63, 0x74, 0x75, 0x61,
@@ -225,27 +225,27 @@ void with_instance(std::vector<u8>& payload,
 
 std::vector<u8> wrap_component(std::vector<u8> core) {
   const std::string io_error =
-      std::string("wasi:io/error@") + std::string(K_VERSION);
+      std::string("wasi:io/error@") + std::string(VERSION);
   const std::string io_streams =
-      std::string("wasi:io/streams@") + std::string(K_VERSION);
+      std::string("wasi:io/streams@") + std::string(VERSION);
   const std::string cli_stdin =
-      std::string("wasi:cli/stdin@") + std::string(K_VERSION);
+      std::string("wasi:cli/stdin@") + std::string(VERSION);
   const std::string cli_stdout =
-      std::string("wasi:cli/stdout@") + std::string(K_VERSION);
+      std::string("wasi:cli/stdout@") + std::string(VERSION);
   const std::string cli_stderr =
-      std::string("wasi:cli/stderr@") + std::string(K_VERSION);
+      std::string("wasi:cli/stderr@") + std::string(VERSION);
   const std::string cli_exit =
-      std::string("wasi:cli/exit@") + std::string(K_VERSION);
+      std::string("wasi:cli/exit@") + std::string(VERSION);
   const std::string cli_run =
-      std::string("wasi:cli/run@") + std::string(K_VERSION);
+      std::string("wasi:cli/run@") + std::string(VERSION);
 
   std::vector<u8> out;
   out.insert(out.end(), {0x00, 0x61, 0x73, 0x6d, 0x0d, 0x00, 0x01, 0x00});
 
   // The error interface's type, its import, and the resource type its
   // name exposes to the rest of the component (type 1).
-  declare_interface(out, io_error, K_ERROR_INSTANCE_TYPE,
-                    sizeof(K_ERROR_INSTANCE_TYPE), 0);
+  declare_interface(out, io_error, ERROR_INSTANCE_TYPE,
+                    sizeof(ERROR_INSTANCE_TYPE), 0);
   {
     std::vector<u8> payload;
     u32_leb(payload, 1);
@@ -256,8 +256,8 @@ std::vector<u8> wrap_component(std::vector<u8> core) {
   // The stream interface: both resources and the two methods the runtime
   // calls. Its input-stream handle becomes type 3, the index the stdin
   // interface's type names.
-  declare_interface(out, io_streams, K_STREAMS_INSTANCE_TYPE,
-                    sizeof(K_STREAMS_INSTANCE_TYPE), 2);
+  declare_interface(out, io_streams, STREAMS_INSTANCE_TYPE,
+                    sizeof(STREAMS_INSTANCE_TYPE), 2);
   {
     std::vector<u8> payload;
     u32_leb(payload, 1);
@@ -269,26 +269,26 @@ std::vector<u8> wrap_component(std::vector<u8> core) {
   // instance type names the output-stream handle the alias after the
   // previous import introduced, so the aliases interleave with the
   // declarations the reference toolchain writes.
-  declare_interface(out, cli_stdin, K_STDIN_INSTANCE_TYPE,
-                    sizeof(K_STDIN_INSTANCE_TYPE), 4);
+  declare_interface(out, cli_stdin, STDIN_INSTANCE_TYPE,
+                    sizeof(STDIN_INSTANCE_TYPE), 4);
   {
     std::vector<u8> payload;
     u32_leb(payload, 1);
     alias_export_type(payload, 1, "output-stream");
     section(out, 0x06, std::move(payload));
   }
-  declare_interface(out, cli_stdout, K_STDOUT_INSTANCE_TYPE,
-                    sizeof(K_STDOUT_INSTANCE_TYPE), 6);
+  declare_interface(out, cli_stdout, STDOUT_INSTANCE_TYPE,
+                    sizeof(STDOUT_INSTANCE_TYPE), 6);
   {
     std::vector<u8> payload;
     u32_leb(payload, 1);
     alias_export_type(payload, 1, "output-stream");
     section(out, 0x06, std::move(payload));
   }
-  declare_interface(out, cli_stderr, K_STDERR_INSTANCE_TYPE,
-                    sizeof(K_STDERR_INSTANCE_TYPE), 8);
-  declare_interface(out, cli_exit, K_EXIT_INSTANCE_TYPE,
-                    sizeof(K_EXIT_INSTANCE_TYPE), 9);
+  declare_interface(out, cli_stderr, STDERR_INSTANCE_TYPE,
+                    sizeof(STDERR_INSTANCE_TYPE), 8);
+  declare_interface(out, cli_exit, EXIT_INSTANCE_TYPE,
+                    sizeof(EXIT_INSTANCE_TYPE), 9);
 
   // The functions the lowerings read: the four memory-free imports and
   // the two stream methods.
@@ -308,8 +308,8 @@ std::vector<u8> wrap_component(std::vector<u8> core) {
 
   // The modules: the dispatch table, the fixup that points it at the
   // real stream functions once they exist, and the program module.
-  append_module(out, K_SHIM_MODULE, sizeof(K_SHIM_MODULE));
-  append_module(out, K_FIXUP_MODULE, sizeof(K_FIXUP_MODULE));
+  append_module(out, SHIM_MODULE, sizeof(SHIM_MODULE));
+  append_module(out, FIXUP_MODULE, sizeof(FIXUP_MODULE));
   append_module(out, core.data(), core.size());
 
   // The dispatch table module runs with no arguments (core instance 0).

@@ -77,7 +77,7 @@ inline constexpr std::string_view DROP_VALUE_NAME = "value";
 // The local count above which a lookup settles entries on a key of the
 // name: below it a walk reads so few names that a key costs more than the
 // names it saves.
-inline constexpr usize K_LOCAL_KEY_LIMIT = 8;
+inline constexpr usize LOCAL_KEY_LIMIT = 8;
 
 class Lowerer {
  public:
@@ -480,7 +480,7 @@ class Lowerer {
   // frame; the keyed walk over the long table is out of line.
   [[gnu::always_inline]] const Local* lookup_local(
       std::string_view name) const {
-    if (locals.size() > K_LOCAL_KEY_LIMIT) {
+    if (locals.size() > LOCAL_KEY_LIMIT) {
       return lookup_local_indexed(name);
     }
     for (usize i = locals.size(); i > 0; --i) {
