@@ -341,9 +341,11 @@ TEST_CASE("The object key carries the backend axis") {
   CHECK(object_cache_key(inputs) != plain);
   inputs = ObjectCacheInputs{.lowered = base::hash128("lowered"),
                              .backtrace = true,
+                             .optimizations = opt::default_options(true),
                              .backend = "llvm"};
   CHECK(object_cache_key(inputs) != plain);
   inputs = ObjectCacheInputs{.lowered = base::hash128("lowered"),
+                             .optimizations = opt::default_options(true),
                              .backend = "direct"};
   CHECK(object_cache_key(inputs) != plain);
   CHECK(cache_entry_path("dir", plain).find(plain.hex()) != std::string::npos);
