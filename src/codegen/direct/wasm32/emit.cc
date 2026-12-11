@@ -261,7 +261,6 @@ base::Result<std::vector<u8>, codegen::EmitError> Emitter::run() {
 // The type section and the function index space's runtime half. The
 // emitter's index constants are this function's to keep.
 void Emitter::declare_runtime() {
-  u32 next = 0;
   if (p2_) {
     const u32 drop = builder_.add_type(FuncType{{ValType::I32}, {}});
     const u32 get = builder_.add_type(FuncType{{}, {ValType::I32}});
@@ -270,29 +269,17 @@ void Emitter::declare_runtime() {
         FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32}, {}});
     const u32 read_imp = builder_.add_type(
         FuncType{{ValType::I32, ValType::I64, ValType::I32}, {}});
-    DROP_ERROR = next++;
-    DCHECK_EQ(builder_.add_import("wasi:io/error@0.2.12",
-                                  "[resource-drop]error", drop),
-              DROP_ERROR);
-    GET_STDOUT = next++;
-    DCHECK_EQ(builder_.add_import("wasi:cli/stdout@0.2.12", "get-stdout", get),
-              GET_STDOUT);
-    GET_STDERR = next++;
-    DCHECK_EQ(builder_.add_import("wasi:cli/stderr@0.2.12", "get-stderr", get),
-              GET_STDERR);
-    GET_STDIN = next++;
-    DCHECK_EQ(builder_.add_import("wasi:cli/stdin@0.2.12", "get-stdin", get),
-              GET_STDIN);
-    EXIT = next++;
-    DCHECK_EQ(builder_.add_import("wasi:cli/exit@0.2.12", "exit-with-code",
-                                  exit_type),
-              EXIT);
-    SHIM_WRITE = next++;
-    DCHECK_EQ(builder_.add_import("wasi:cli/shim", "write", write_imp),
-              SHIM_WRITE);
-    SHIM_READ = next++;
-    DCHECK_EQ(builder_.add_import("wasi:cli/shim", "read", read_imp),
-              SHIM_READ);
+    DROP_ERROR = builder_.add_import("wasi:io/error@0.2.12",
+                                     "[resource-drop]error", drop);
+    GET_STDOUT =
+        builder_.add_import("wasi:cli/stdout@0.2.12", "get-stdout", get);
+    GET_STDERR =
+        builder_.add_import("wasi:cli/stderr@0.2.12", "get-stderr", get);
+    GET_STDIN = builder_.add_import("wasi:cli/stdin@0.2.12", "get-stdin", get);
+    EXIT = builder_.add_import("wasi:cli/exit@0.2.12", "exit-with-code",
+                               exit_type);
+    SHIM_WRITE = builder_.add_import("wasi:cli/shim", "write", write_imp);
+    SHIM_READ = builder_.add_import("wasi:cli/shim", "read", read_imp);
   } else {
     const u32 fd_write = builder_.add_type(
         FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
@@ -301,17 +288,11 @@ void Emitter::declare_runtime() {
         FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
                  {ValType::I32}});
     const u32 proc_exit = builder_.add_type(FuncType{{ValType::I32}, {}});
-    FD_WRITE = next++;
-    DCHECK_EQ(
-        builder_.add_import("wasi_snapshot_preview1", "fd_write", fd_write),
-        FD_WRITE);
-    FD_READ = next++;
-    DCHECK_EQ(builder_.add_import("wasi_snapshot_preview1", "fd_read", fd_read),
-              FD_READ);
-    PROC_EXIT = next++;
-    DCHECK_EQ(
-        builder_.add_import("wasi_snapshot_preview1", "proc_exit", proc_exit),
-        PROC_EXIT);
+    FD_WRITE =
+        builder_.add_import("wasi_snapshot_preview1", "fd_write", fd_write);
+    FD_READ = builder_.add_import("wasi_snapshot_preview1", "fd_read", fd_read);
+    PROC_EXIT =
+        builder_.add_import("wasi_snapshot_preview1", "proc_exit", proc_exit);
   }
   const u32 text =
       builder_.add_type(FuncType{{ValType::I32, ValType::I32}, {}});
@@ -356,8 +337,7 @@ void Emitter::declare_runtime() {
     const u32 cabi = builder_.add_type(
         FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
                  {ValType::I32}});
-    CABI_REALLOC = ERROR_KIND + 1;
-    DCHECK_EQ(builder_.add_function(cabi), CABI_REALLOC);
+    CABI_REALLOC = builder_.add_function(cabi);
   }
 }
 
