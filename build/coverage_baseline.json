@@ -6,14 +6,14 @@
     "only on purpose."
   ],
   "lines": {
-    "count": 102185,
-    "covered": 81386,
-    "percent": 79.6457405685766
+    "count": 102182,
+    "covered": 83102,
+    "percent": 81.3274353604353
   },
   "modules": {
     "analyzer": {
-      "count": 20790,
-      "covered": 16433
+      "count": 20803,
+      "covered": 16442
     },
     "ast": {
       "count": 868,
@@ -25,15 +25,15 @@
     },
     "borrow": {
       "count": 2174,
-      "covered": 1974
+      "covered": 1976
     },
     "cli": {
-      "count": 4033,
-      "covered": 3457
+      "count": 4775,
+      "covered": 4272
     },
     "codegen": {
-      "count": 19636,
-      "covered": 14830
+      "count": 19529,
+      "covered": 14809
     },
     "comp": {
       "count": 2012,
@@ -69,23 +69,23 @@
     },
     "ir": {
       "count": 6284,
-      "covered": 5164
+      "covered": 5171
     },
     "lexer": {
       "count": 1108,
       "covered": 1029
     },
     "linter": {
-      "count": 2981,
-      "covered": 2242
+      "count": 2985,
+      "covered": 2244
     },
     "lowering": {
-      "count": 13138,
-      "covered": 10791
+      "count": 13140,
+      "covered": 10802
     },
     "lsp": {
       "count": 8219,
-      "covered": 6130
+      "covered": 6948
     },
     "opt": {
       "count": 304,
@@ -93,47 +93,47 @@
     },
     "overlay": {
       "count": 185,
-      "covered": 168
+      "covered": 170
     },
     "parser": {
-      "count": 5481,
-      "covered": 4658
+      "count": 5479,
+      "covered": 4659
     },
     "path": {
       "count": 137,
       "covered": 134
     },
     "pipeline": {
-      "count": 5247,
-      "covered": 4072
+      "count": 4942,
+      "covered": 4021
     },
     "pkg": {
-      "count": 1487,
-      "covered": 1235
+      "count": 1584,
+      "covered": 1283
     },
     "playground": {
       "count": 171,
       "covered": 152
-    },
-    "profile": {
-      "count": 454,
-      "covered": 432
     },
     "source": {
       "count": 83,
       "covered": 79
     },
     "ssg": {
-      "count": 2627,
-      "covered": 1998
+      "count": 2624,
+      "covered": 2349
     },
     "symbol": {
       "count": 478,
       "covered": 385
     },
+    "target": {
+      "count": 8,
+      "covered": 8
+    },
     "tcp": {
-      "count": 249,
-      "covered": 160
+      "count": 251,
+      "covered": 218
     },
     "testgen": {
       "count": 314,
@@ -141,7 +141,7 @@
     },
     "text": {
       "count": 628,
-      "covered": 518
+      "covered": 606
     }
   }
 }
