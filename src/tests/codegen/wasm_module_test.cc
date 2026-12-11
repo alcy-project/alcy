@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -76,6 +77,120 @@ std::vector<Section> read_sections(const std::vector<u8>& module) {
     bytes = bytes.subspan(size);
   }
   return sections;
+}
+
+// The (module, name) pairs a module's import section declares, in order.
+std::vector<std::pair<std::string, std::string>> read_imports(
+    const std::vector<u8>& module) {
+  std::vector<std::pair<std::string, std::string>> imports;
+  for (const Section& section : read_sections(module)) {
+    if (section.id != 2) {
+      continue;
+    }
+    std::span<const u8> payload = section.payload;
+    const u32 count = read_u32(payload);
+    for (u32 i = 0; i < count; ++i) {
+      const std::string_view module_name = read_name(payload);
+      const std::string_view field = read_name(payload);
+      payload = payload.subspan(1);  // the func kind
+      read_u32(payload);             // the type the call uses
+      imports.emplace_back(module_name, field);
+    }
+  }
+  return imports;
+}
+
+// The names a module's export section declares, in order. The core
+// format's export section is id 7; 8 starts a function, and 10 and 11
+// import and export only in the component encoding above.
+std::vector<std::string> read_export_names(const std::vector<u8>& module) {
+  std::vector<std::string> names;
+  for (const Section& section : read_sections(module)) {
+    if (section.id != 7) {
+      continue;
+    }
+    std::span<const u8> payload = section.payload;
+    const u32 count = read_u32(payload);
+    for (u32 i = 0; i < count; ++i) {
+      names.emplace_back(read_name(payload));
+      payload = payload.subspan(1);  // the kind
+      read_u32(payload);             // the item's index
+    }
+  }
+  return names;
+}
+
+// The names a component's import section declares, in order. Every
+// import here is an instance import: a plain name followed by the
+// instance sort and the type it holds.
+std::vector<std::string> read_component_imports(
+    const std::vector<u8>& component) {
+  std::vector<std::string> names;
+  for (const Section& section : read_sections(component)) {
+    if (section.id != 10) {
+      continue;
+    }
+    std::span<const u8> payload = section.payload;
+    const u32 count = read_u32(payload);
+    for (u32 i = 0; i < count; ++i) {
+      payload = payload.subspan(1);  // the plain-name attributes byte
+      names.emplace_back(read_name(payload));
+      payload = payload.subspan(2);  // the instance sort and its type
+    }
+  }
+  return names;
+}
+
+// The names a component's export section declares, in order.
+std::vector<std::string> read_component_exports(
+    const std::vector<u8>& component) {
+  std::vector<std::string> names;
+  for (const Section& section : read_sections(component)) {
+    if (section.id != 11) {
+      continue;
+    }
+    std::span<const u8> payload = section.payload;
+    const u32 count = read_u32(payload);
+    for (u32 i = 0; i < count; ++i) {
+      payload = payload.subspan(1);  // the plain-name attributes byte
+      names.emplace_back(read_name(payload));
+      payload = payload.subspan(3);  // the instance sort, index, and the
+                                     // absent outer type
+    }
+  }
+  return names;
+}
+
+// The count of embedded core modules: one section per module, each
+// opening with the core module's own preamble.
+u32 count_core_modules(const std::vector<u8>& component) {
+  u32 count = 0;
+  for (const Section& section : read_sections(component)) {
+    if (section.id == 1 && section.payload.size() > 4 &&
+        section.payload[0] == 0x00 && section.payload[1] == 0x61 &&
+        section.payload[2] == 0x73 && section.payload[3] == 0x6D) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+// The nth core module the component embeds, in section order: the
+// dispatch table, the fixup, and the program module.
+std::vector<u8> embedded_core_module(const std::vector<u8>& component,
+                                     u32 index) {
+  u32 seen = 0;
+  for (const Section& section : read_sections(component)) {
+    if (section.id == 1 && section.payload.size() > 4 &&
+        section.payload[0] == 0x00 && section.payload[1] == 0x61 &&
+        section.payload[2] == 0x73 && section.payload[3] == 0x6D) {
+      if (seen == index) {
+        return std::vector<u8>(section.payload.begin(), section.payload.end());
+      }
+      ++seen;
+    }
+  }
+  return {};
 }
 
 FuncBody add_one_body() {
@@ -227,20 +342,54 @@ ir::VerifiedStorage chain_storage(ir::SymbolTable& strings, u32 steps) {
   return std::move(builder).build().unwrap();
 }
 
+// One verified free function: `fn main() -> i32 { ret 1 }`, the entry
+// an executable's wasip2 component lifts into `wasi:cli/run`.
+ir::VerifiedStorage main_storage(ir::SymbolTable& strings) {
+  ir::StorageBuilder builder;
+  const ir::TypeIdx i32_type = builder.primitive(ir::TypeTag::I32);
+  const ir::ImmutableIdx one =
+      builder.immutable({.type = i32_type, .data = {.i32_value = 1}});
+  const ir::OperandIdx ret_arg =
+      builder.operand(ir::Operand::from_immutable(one, i32_type));
+  const ir::InstructionIdx ret_instr = builder.instr({
+      .op = ir::Opcode::Ret,
+      .flags = {},
+      .dst = ir::RegisterIdx::invalid(),
+      .measure = ir::TypeIdx::invalid(),
+      .operands = {ret_arg, 1},
+  });
+  builder.reg({.type = i32_type, .def_idx = ret_instr});
+  const ir::BlockIdx block = builder.block({
+      .instrs = ir::InstructionIdxRange{ret_instr, 1},
+      .block_params = {},
+  });
+  builder.function({
+      .meta = {.return_type = i32_type,
+               .param_types = {},
+               .name = strings.intern("main"),
+               .path = str::EMPTY_STRING_ID,
+               .kind = ir::SymbolKind::Free,
+               .generics = {}},
+      .blocks = {block, 1},
+  });
+  return std::move(builder).build().unwrap();
+}
+
 // Runs the whole backend on a wasm target, so a case checks the module
 // the compiler would write rather than one the test assembles.
 base::Result<std::vector<u8>, codegen::EmitError> emit_test_module(
     ir::VerifiedStorage storage,
-    ir::SymbolTable& strings) {
+    ir::SymbolTable& strings,
+    std::string_view triple = "wasm32-unknown-emscripten",
+    bool emit_entry = false) {
   codegen::EmitRequest request{
       .storage = std::move(storage),
       .instr_spans = {},
       .instr_site_names = {},
       .strings = &strings,
       .bag = nullptr,
-      .target =
-          codegen::Target{"wasm32-unknown-emscripten", ir::PointerWidth::W32},
-      .emit_entry = false,
+      .target = codegen::Target{std::string(triple), ir::PointerWidth::W32},
+      .emit_entry = emit_entry,
       .exported_functions = {},
       .kind = codegen::OutputKind::Module,
       .options = codegen::EmitOptions{},
@@ -271,6 +420,90 @@ bool any_body_contains(const std::vector<u8>& module,
 }
 
 }  // namespace
+
+TEST_CASE("A wasip2 module imports the component-model surface") {
+  ir::SymbolTable strings;
+  const std::vector<u8> component =
+      emit_test_module(main_storage(strings), strings, "wasm32-wasip2", true)
+          .unwrap();
+  const std::vector<u8> module = embedded_core_module(component, 2);
+  CHECK(!module.empty());
+
+  // The runtime's imports, in the order the emitter declares them: the
+  // wasi interfaces version-pinned, and the dispatch table the
+  // component re-points after instantiation.
+  const std::vector<std::pair<std::string, std::string>> imports =
+      read_imports(module);
+  CHECK(imports.size() == 7);
+  CHECK(imports[0] ==
+        std::pair("wasi:io/error@0.2.12", "[resource-drop]error"));
+  CHECK(imports[1] == std::pair("wasi:cli/stdout@0.2.12", "get-stdout"));
+  CHECK(imports[2] == std::pair("wasi:cli/stderr@0.2.12", "get-stderr"));
+  CHECK(imports[3] == std::pair("wasi:cli/stdin@0.2.12", "get-stdin"));
+  CHECK(imports[4] == std::pair("wasi:cli/exit@0.2.12", "exit-with-code"));
+  CHECK(imports[5] == std::pair("wasi:cli/shim", "write"));
+  CHECK(imports[6] == std::pair("wasi:cli/shim", "read"));
+
+  // The host reaches the memory, the canonical allocator, and the entry
+  // it starts.
+  const std::vector<std::string> exports = read_export_names(module);
+  CHECK(exports.size() == 3);
+  CHECK(exports[0] == "memory");
+  CHECK(exports[1] == "cabi_realloc");
+  CHECK(exports[2] == "_start");
+
+  // The three stream handles the entry gathers before the program runs.
+  for (const Section& section : read_sections(module)) {
+    if (section.id == 6) {
+      std::span<const u8> payload = section.payload;
+      CHECK(read_u32(payload) == 6);
+    }
+  }
+}
+
+TEST_CASE("A wasip2 module wraps in the component the host starts") {
+  ir::SymbolTable strings;
+  const std::vector<u8> component =
+      emit_test_module(main_storage(strings), strings, "wasm32-wasip2", true)
+          .unwrap();
+
+  // The preamble names the component layer, not a core module's.
+  CHECK(component[0] == 0x00);
+  CHECK(component[1] == 0x61);
+  CHECK(component[2] == 0x73);
+  CHECK(component[3] == 0x6D);
+  CHECK(component[4] == 0x0D);
+  CHECK(component[5] == 0x00);
+  CHECK(component[6] == 0x01);
+  CHECK(component[7] == 0x00);
+
+  // The wasi interfaces the runtime meets, version included.
+  const std::vector<std::string> imports = read_component_imports(component);
+  const std::string_view interfaces[] = {
+      "wasi:io/error@0.2.12",   "wasi:io/streams@0.2.12",
+      "wasi:cli/stdin@0.2.12",  "wasi:cli/stdout@0.2.12",
+      "wasi:cli/stderr@0.2.12", "wasi:cli/exit@0.2.12",
+  };
+  CHECK(imports.size() == std::size(interfaces));
+  for (usize i = 0; i < std::size(interfaces); ++i) {
+    CHECK(imports[i] == interfaces[i]);
+  }
+
+  // The component embeds the dispatch table, the fixup, and the module.
+  CHECK(count_core_modules(component) == 3);
+
+  // The host starts the component through the interface export.
+  const std::vector<std::string> exports = read_component_exports(component);
+  CHECK(exports.size() == 1);
+  CHECK(exports[0] == "wasi:cli/run@0.2.12");
+
+  // The same request wraps into the same bytes: a build is reproducible.
+  ir::SymbolTable again;
+  const std::vector<u8> second =
+      emit_test_module(main_storage(again), again, "wasm32-wasip2", true)
+          .unwrap();
+  CHECK(second == component);
+}
 
 TEST_CASE("A module lays its sections in the format's order") {
   ModuleBuilder builder;
