@@ -11,7 +11,6 @@
 #include "analyzer/resolve.h"
 #include "analyzer/types.h"
 #include "benchmarks/generator.h"
-#include "debug/dcheck.h"
 #include "diag/bag.h"
 #include "i18n/language.h"
 #include "ir/storage.h"
@@ -57,22 +56,12 @@ class CompilerFixture {
   bool ok() const { return ok_; }
 
   // Each is a precondition rather than a lookup: a case asks for a stage
-  // only after preparing the ones before it, and the check is there so
-  // that asking wrongly stops the run instead of reading nothing.
-  const analyzer::ModuleTree& tree() const {
-    // The optional's emptiness is the caller's precondition, which the
-    // debug check names.
-    DCHECK(tree_.has_value());
-    return *tree_;
-  }
-  const analyzer::CheckedPackage& checked() const {
-    DCHECK(checked_.has_value());
-    return *checked_;
-  }
-  const lowering::LoweredPackage& lowered() const {
-    DCHECK(lowered_.has_value());
-    return *lowered_;
-  }
+  // only after preparing the ones before it, and the check in the
+  // definition is there so that asking wrongly stops the run instead
+  // of reading nothing.
+  const analyzer::ModuleTree& tree() const;
+  const analyzer::CheckedPackage& checked() const;
+  const lowering::LoweredPackage& lowered() const;
 
   // The bag the stages wrote to. Borrow checking takes one by reference
   // even though it only reads, so the accessor hands out a mutable
@@ -93,10 +82,7 @@ class CompilerFixture {
   // Hands over the verified storage, consuming the proof: the emitter
   // takes it by value, so one emission consumes it and a second needs a
   // package built again.
-  ir::VerifiedStorage take_storage() {
-    DCHECK(lowered_.has_value());
-    return std::move(*lowered_).storage;
-  }
+  ir::VerifiedStorage take_storage();
 
  private:
   // Records that a stage reported, and says so. Not const: it is the

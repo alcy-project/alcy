@@ -11,8 +11,10 @@
 #include "analyzer/resolve.h"
 #include "analyzer/types.h"
 #include "benchmarks/generator.h"
+#include "debug/check.h"
 #include "diag/bag.h"
 #include "fpag/base/result.h"
+#include "ir/storage.h"
 #include "ir/type.h"
 #include "lowering/lowering.h"
 #include "pipeline/parse.h"
@@ -28,6 +30,31 @@ CompilerFixture::CompilerFixture(std::string source)
     : source_(std::move(source)) {
   root_ = ctx_.sources.add_virtual("bench.al", source_);
   inputs_.push_back(analyzer::ModuleInput{"", root_});
+}
+
+// CHECK rather than DCHECK so the ordering the cases keep is
+// enforced in every build and stays visible to a linter run over a
+// release compile. The definitions live here rather than in the
+// header so the CHECK macro does not collide with doctest's in the
+// tests that include it.
+const analyzer::ModuleTree& CompilerFixture::tree() const {
+  CHECK(tree_.has_value());
+  return *tree_;
+}
+
+const analyzer::CheckedPackage& CompilerFixture::checked() const {
+  CHECK(checked_.has_value());
+  return *checked_;
+}
+
+const lowering::LoweredPackage& CompilerFixture::lowered() const {
+  CHECK(lowered_.has_value());
+  return *lowered_;
+}
+
+ir::VerifiedStorage CompilerFixture::take_storage() {
+  CHECK(lowered_.has_value());
+  return std::move(*lowered_).storage;
 }
 
 bool CompilerFixture::failed() {
