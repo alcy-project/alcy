@@ -11,7 +11,6 @@
 #include <vector>
 
 #include "borrow/diag_code.h"
-#include "debug/dcheck.h"
 #include "diag/bag.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
@@ -255,6 +254,20 @@ class Checker {
         strings(strings),
         profiler(profiler) {}
 
+  // Reports a compiler bug the way the lowering does: a diagnostic in
+  // the bag stops the build, and `failed_` stops the sweeps that would
+  // otherwise keep reading the state the bug left behind. Only the
+  // first failure reports; the rest would only repeat it.
+  void fail_internal(std::string_view what) {
+    if (failed_) {
+      return;
+    }
+    failed_ = true;
+    const u32 index = bag.emit<i18n::Key::BorrowInternalError>(
+        DiagCode::Internal, diag::Span{}, what);
+    (void)index;
+  }
+
   const lowering::LoweredPackage& lowered;
   const ir::Storage& storage;
   diag::DiagBag& bag;
@@ -263,6 +276,10 @@ class Checker {
   // then the check - run function by function on the caller's thread,
   // and each function body gets its own region under "borrow".
   debug::Profiler* profiler = nullptr;
+  // Set by fail_internal when a bounded fixpoint runs out: the sweeps
+  // stop rather than check the rest of the package against state that
+  // never settled.
+  bool failed_ = false;
 
   // Per-function scratch, indexed by global register.
   std::vector<u32> home;
@@ -1450,7 +1467,8 @@ class Checker {
         return;
       }
     }
-    DCHECK(false);
+    fail_internal(
+        "liveness analysis did not converge within the iteration bound");
   }
 
   // True when `inner` names a place strictly inside `outer`: the same
@@ -1806,7 +1824,8 @@ class Checker {
         return;
       }
     }
-    DCHECK(false);
+    fail_internal(
+        "may-move analysis did not converge within the iteration bound");
   }
 
   // Two-phase borrows: which exclusive receiver borrows serve one call.
@@ -1872,7 +1891,13 @@ class Checker {
     // built once here.
     build_preds(fn, block_order_);
     compute_moved(block_order_);
+    if (failed_) {
+      return;
+    }
     compute_liveness(fn, block_order_);
+    if (failed_) {
+      return;
+    }
     for (ir::BlockIdx bidx : block_order_) {
       // The row and the scratch trade buffers instead of copying the state:
       // the block walks in with what the row holds and leaves the moved-on
@@ -2809,7 +2834,9 @@ class Checker {
     }
     // Bounded summary fixed-point over the call graph: one call edge
     // propagates per sweep, so a chain cannot exceed the function count
-    // and the cap only fires on compiler bugs.
+    // and the cap only fires on compiler bugs. Firing reports an
+    // internal error rather than checking against summaries that
+    // never settled.
     const usize cap = storage.functions().size() + 1;
     bool stable = false;
     for (usize sweep = 0; sweep < cap && !stable; ++sweep) {
@@ -2834,10 +2861,14 @@ class Checker {
       }
     }
     if (!stable) {
-      DCHECK(false);
+      fail_internal("summaries did not converge within the sweep bound");
+      return;
     }
     for (ir::FunctionIdx fidx(0); fidx.idx < storage.functions().size();
          ++fidx) {
+      if (failed_) {
+        return;
+      }
       if (parametric[fidx.idx] || (needs_body_check_[fidx.idx] == 0 &&
                                    may_return_loan_[fidx.idx] == 0)) {
         continue;

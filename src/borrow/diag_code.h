@@ -32,6 +32,9 @@ enum class DiagCode : u8 {
   MoveOutOfBorrow = 5,
   // A move consumed a value whose type holds an anchor.
   UnmovableMoved = 6,
+  // A bounded fixpoint ran out of iterations: a compiler bug, reported
+  // so the build stops instead of checking against unsettled state.
+  Internal = 7,
 };
 
 }  // namespace borrow
