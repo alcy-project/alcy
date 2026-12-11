@@ -200,10 +200,17 @@ Notes:
   `src/docs/architecture.md`. Do not introduce dependencies on higher-level
   modules for convenience, and do not create cyclic module dependencies.
 
-- **Naming & Types:** `PascalCase` for classes/structs/enums, `UPPER_SNAKE_CASE`
-  for constants, `snake_case_with_trailing_underscore_` for class fields, and
-  `snake_case` otherwise. Use numeric types from `"fpag/base/numeric.h"` (`i32`,
-  `usize`, `f64`, etc.) instead of primitive C++ types.
+- **Naming & Types:** `PascalCase` for classes/structs/enums and their
+  enumerators, `UPPER_SNAKE_CASE` for constants at every scope - a
+  function-local `constexpr` too. The case of the name is the whole
+  convention, so a case prefix is a misspelling, not a style: `kMagic`,
+  `kTokenLead`, and `K_FIXUP_MODULE` are wrong spellings of `MAGIC`,
+  `TOKEN_LEAD`, and `FIXUP_MODULE`. `snake_case_with_trailing_underscore_`
+  for class fields and `snake_case` otherwise. A proper noun keeps the
+  spelling its spec uses (x86_64, EM_X86_64) and carries a reasoned
+  `NOLINTNEXTLINE(readability-identifier-naming)` at its declaration. Use
+  numeric types from `"fpag/base/numeric.h"` (`i32`, `usize`, `f64`, etc.)
+  instead of primitive C++ types.
 
 - **Noun-form names:** A type or module name names a thing, so its last word is
   a noun. Adjectives and participles are fine in front of it (`CheckedModule`,
