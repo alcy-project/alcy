@@ -411,10 +411,15 @@ ResultCode run_fmt(const CliConfig& config,
                                i18n::format<i18n::Key::CliFmtNotFormatted>(
                                    config.language, STDIN_NAME));
         }
+        envelope.receipt = true;
+        envelope.units_run = 1;
+        envelope.failed_units = {std::string(STDIN_NAME)};
         return ResultCode::FmtNotClean;
       }
       envelope.status = Status::Ok;
-      envelope.outcome = Outcome::Checked;
+      envelope.outcome = Outcome::Formatted;
+      envelope.receipt = true;
+      envelope.units_run = 1;
       return ResultCode::Success;
     }
     io::write(io::STDOUT_FD, formatted.data(), formatted.size());
@@ -510,7 +515,8 @@ ResultCode run_fmt(const CliConfig& config,
   if (files.empty()) {
     envelope.file_count = 0;
     envelope.status = Status::Ok;
-    envelope.outcome = Outcome::Checked;
+    envelope.outcome = Outcome::Formatted;
+    envelope.receipt = true;
     return ResultCode::Success;
   }
 
@@ -527,12 +533,14 @@ ResultCode run_fmt(const CliConfig& config,
   bool failed = false;
   bool piped = false;
   usize unclean = 0;
+  std::vector<std::string> failed_names;
   for (const std::string& named : files) {
     if (!io::is_file(named)) {
       ctx.bag.emit_message(
           diag::Severity::Error,
           i18n::format<i18n::Key::CliFmtReadFailed>(config.language, named));
       failed = true;
+      failed_names.push_back(named);
       continue;
     }
     const std::string source = io::read_file(named);
@@ -549,6 +557,7 @@ ResultCode run_fmt(const CliConfig& config,
                                  config.language, named));
       }
       ++unclean;
+      failed_names.push_back(named);
       continue;
     }
     // A layout that matches its source still leaves through the stream:
@@ -568,21 +577,26 @@ ResultCode run_fmt(const CliConfig& config,
           diag::Severity::Error,
           i18n::format<i18n::Key::CliFmtWriteFailed>(config.language, named));
       failed = true;
+      failed_names.push_back(named);
     }
   }
   envelope.file_count = files.size();
-  if (failed) {
-    return ResultCode::FmtFailed;
-  }
-  if (unclean > 0) {
+  if (failed || unclean > 0) {
+    envelope.receipt = true;
+    envelope.units_run = files.size();
+    envelope.failed_units = std::move(failed_names);
+    if (failed) {
+      return ResultCode::FmtFailed;
+    }
     return ResultCode::FmtNotClean;
   }
   envelope.status = Status::Ok;
   if (piped) {
     envelope.outcome = Outcome::Piped;
   } else {
-    envelope.outcome =
-        check_only || config.fmt_diff ? Outcome::Checked : Outcome::Formatted;
+    envelope.outcome = Outcome::Formatted;
+    envelope.receipt = true;
+    envelope.units_run = files.size();
   }
   return ResultCode::Success;
 }

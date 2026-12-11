@@ -58,19 +58,19 @@ style, no spacing amount. One layout per input.
 
 ```console
 $ alcy fmt
-Formatted 2 files  (3.59 ms, 65.8 MiB peak)
+Summary   2 files formatted  (3.59 ms, 65.8 MiB peak)
 ```
 
 ```console
 $ alcy fmt --check
-Checked   2 files,   (2.29 ms, 65.6 MiB peak)
+Summary   2 files formatted  (2.29 ms, 65.6 MiB peak)
 $ echo $?
 0
 ```
 
 ```console
 $ alcy fmt --check
-main.al needs formatting
+Summary   1 of 2 files failed: main.al  (2.29 ms, 65.6 MiB peak)
 $ echo $?
 8
 ```
