@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "cli/fmt_command.h"
 #include "cli/result_code.h"
 #include "config/build_config.h"
 #include "doctest/doctest.h"
@@ -1494,6 +1495,57 @@ i32 run_fmt_with(io::TempDir& dir,
   return cli_main(static_cast<i32>(argv.size()), argv.data());
 }
 
+// The same, reading the program from standard input instead: the
+// piped file stands in for stdin and the suite's own stdin returns
+// afterwards, as run_compile_stdin does for `compile`.
+i32 run_fmt_stdin(io::TempDir& dir,
+                  std::string_view program,
+                  std::span<const std::string_view> extra) {
+  const std::string source = dir.join("piped.al");
+  const std::string text(program);
+  if (text.empty()) {
+    const i32 empty = static_cast<i32>(open_file(source.c_str(), WRITE_FLAGS));
+    if (empty < 0 || close_descriptor(empty) != 0) {
+      return -1;
+    }
+  } else {
+    const std::span<const u8> bytes(reinterpret_cast<const u8*>(text.data()),
+                                    text.size());
+    if (!io::write_file(bytes, source)) {
+      return -1;
+    }
+  }
+  const i32 saved = static_cast<i32>(dup_descriptor(io::STDIN_FD));
+  if (saved < 0) {
+    return -1;
+  }
+  const i32 piped = static_cast<i32>(open_file(source.c_str(), READ_FLAGS));
+  if (piped < 0 || replace_descriptor(piped, io::STDIN_FD) < 0) {
+    if (piped >= 0) {
+      close_descriptor(piped);
+    }
+    close_descriptor(saved);
+    return -1;
+  }
+  close_descriptor(piped);
+
+  std::vector<std::string> storage{"alcy", "fmt", "--stdin"};
+  for (const std::string_view argument : extra) {
+    storage.emplace_back(argument);
+  }
+  std::vector<char*> argv;
+  argv.reserve(storage.size());
+  for (std::string& argument : storage) {
+    argv.push_back(argument.data());
+  }
+  const i32 code = cli_main(static_cast<i32>(argv.size()), argv.data());
+
+  close_descriptor(io::STDIN_FD);
+  replace_descriptor(saved, io::STDIN_FD);
+  close_descriptor(saved);
+  return code;
+}
+
 // A package whose manifest lists the given modules, so a command that
 // reads the manifest has a list rather than a default.
 bool write_listing_package(io::TempDir& dir,
@@ -1616,6 +1668,273 @@ TEST_CASE("fmt --check reports a source the manifest does not list") {
   }
   // A check names the file and leaves its layout alone.
   CHECK(io::read_file(dir.join("proj/util.al")) == UNALIGNED_PROGRAM);
+}
+
+TEST_CASE("fmt --stdin writes the formatted text and nothing else") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_stdin_");
+  CapturedStdout captured(dir.join("captured.txt"));
+  CHECK(captured.ok());
+  if (!captured.ok()) {
+    return;
+  }
+  const std::span<const std::string_view> none;
+  CHECK(run_fmt_stdin(dir, UNALIGNED_PROGRAM, none) == 0);
+  CHECK(captured.text() == ALIGNED_PROGRAM);
+}
+
+TEST_CASE("fmt --stdin --check answers clean and dirty by exit code") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_stdin_check_");
+  {
+    CapturedStdout captured(dir.join("clean.txt"));
+    CHECK(captured.ok());
+    if (!captured.ok()) {
+      return;
+    }
+    const std::vector<std::string_view> args{"--check"};
+    CHECK(run_fmt_stdin(dir, ALIGNED_PROGRAM,
+                        std::span<const std::string_view>(args)) == 0);
+    CHECK(captured.text().find("Summary   1 file formatted") !=
+          std::string::npos);
+  }
+  {
+    CapturedStdout captured(dir.join("dirty.txt"));
+    CapturedStderr complaints(dir.join("dirty-err.txt"));
+    CHECK(captured.ok());
+    CHECK(complaints.ok());
+    if (!captured.ok() || !complaints.ok()) {
+      return;
+    }
+    const std::vector<std::string_view> args{"--check"};
+    CHECK(run_fmt_stdin(dir, UNALIGNED_PROGRAM,
+                        std::span<const std::string_view>(args)) ==
+          static_cast<i32>(ResultCode::FmtNotClean));
+    CHECK(complaints.text() == "error: '<stdin>' needs formatting\n");
+    CHECK(captured.text().find("1 of 1 files failed: <stdin>") !=
+          std::string::npos);
+  }
+}
+
+TEST_CASE("fmt --stdin --diff shows the diff and still fails dirty") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_stdin_diff_");
+  CapturedStdout captured(dir.join("captured.txt"));
+  CHECK(captured.ok());
+  if (!captured.ok()) {
+    return;
+  }
+  const std::vector<std::string_view> args{"--diff"};
+  CHECK(run_fmt_stdin(dir, UNALIGNED_PROGRAM,
+                      std::span<const std::string_view>(args)) ==
+        static_cast<i32>(ResultCode::FmtNotClean));
+  const std::string shown = captured.text();
+  CHECK(shown.find("--- <stdin>\n") != std::string::npos);
+  CHECK(shown.find("-      ret 0\n") != std::string::npos);
+  CHECK(shown.find("+  ret 0\n") != std::string::npos);
+}
+
+TEST_CASE("fmt --diff on a file shows its diff and writes nothing") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_diff_");
+  const bool setup = write_all(dir, "one.al", UNALIGNED_PROGRAM);
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  CapturedStdout captured(dir.join("captured.txt"));
+  CHECK(captured.ok());
+  if (!captured.ok()) {
+    return;
+  }
+  const std::string file = dir.join("one.al");
+  const std::vector<std::string_view> args{"--diff", "--file", file};
+  CHECK(run_fmt_args(std::span<const std::string_view>(args)) ==
+        static_cast<i32>(ResultCode::FmtNotClean));
+  const std::string shown = captured.text();
+  CHECK(shown.find("--- ") != std::string::npos);
+  CHECK(shown.find("+  ret 0\n") != std::string::npos);
+  CHECK(io::read_file(dir.join("one.al")) == UNALIGNED_PROGRAM);
+}
+
+TEST_CASE("fmt accepts an empty stdin as one clean file") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_stdin_empty_");
+  CapturedStdout captured(dir.join("captured.txt"));
+  CHECK(captured.ok());
+  if (!captured.ok()) {
+    return;
+  }
+  const std::vector<std::string_view> args{"--check"};
+  CHECK(run_fmt_stdin(dir, "", std::span<const std::string_view>(args)) == 0);
+  CHECK(captured.text().find("Summary   1 file formatted") !=
+        std::string::npos);
+}
+
+TEST_CASE("fmt over a package whose every source is excluded still answers") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_empty_pkg_");
+  const bool setup =
+      write_listing_package(dir, "proj", "\"main\"", ALIGNED_PROGRAM);
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  CapturedStdout captured(dir.join("captured.txt"));
+  CHECK(captured.ok());
+  if (!captured.ok()) {
+    return;
+  }
+  const std::vector<std::string_view> args{"--exclude", "main.al"};
+  CHECK(run_fmt_with(dir, "proj", std::span<const std::string_view>(args)) ==
+        0);
+  CHECK(captured.text().find("Summary   0 files formatted") !=
+        std::string::npos);
+}
+
+TEST_CASE("fmt --exclude skips the files whose path ends with the suffix") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_exclude_");
+  const bool setup = write_listing_package(dir, "proj", "\"main\", \"util\"",
+                                           UNALIGNED_PROGRAM) &&
+                     write_all(dir, "proj/util.al", UNALIGNED_PROGRAM);
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  {
+    SilencedOutput silenced;
+    const std::vector<std::string_view> args{"--exclude", "util.al"};
+    CHECK(run_fmt_with(dir, "proj", std::span<const std::string_view>(args)) ==
+          0);
+  }
+  CHECK(io::read_file(dir.join("proj/main.al")) == ALIGNED_PROGRAM);
+  CHECK(io::read_file(dir.join("proj/util.al")) == UNALIGNED_PROGRAM);
+}
+
+TEST_CASE("fmt reports a named file that does not exist") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_missing_");
+  SilencedOutput silenced;
+  const std::string missing = dir.join("missing.al");
+  const std::vector<std::string_view> args{"--file", missing};
+  CHECK(run_fmt_args(std::span<const std::string_view>(args)) ==
+        static_cast<i32>(ResultCode::FmtFailed));
+}
+
+TEST_CASE("fmt formats every member of a suite") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_suite_");
+  const bool setup =
+      write_all(dir, "suite/alcy.toml",
+                "[suite]\nname = \"demo\"\nlicense = \"\"\nowner = "
+                "\"acme\"\npackages = [\"one\", \"two\"]\n") &&
+      write_listing_package(dir, "suite/one", "\"main\"", UNALIGNED_PROGRAM) &&
+      write_listing_package(dir, "suite/two", "\"main\"", UNALIGNED_PROGRAM);
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  {
+    SilencedOutput silenced;
+    const std::span<const std::string_view> none;
+    CHECK(run_fmt_with(dir, "suite", none) == 0);
+  }
+  CHECK(io::read_file(dir.join("suite/one/main.al")) == ALIGNED_PROGRAM);
+  CHECK(io::read_file(dir.join("suite/two/main.al")) == ALIGNED_PROGRAM);
+}
+
+TEST_CASE("fmt over an empty suite answers without work") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_empty_suite_");
+  const bool setup = write_all(
+      dir, "suite/alcy.toml",
+      "[suite]\nname = \"demo\"\nlicense = \"\"\nowner = \"acme\"\npackages "
+      "= []\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  SilencedOutput silenced;
+  const std::span<const std::string_view> none;
+  CHECK(run_fmt_with(dir, "suite", none) == 0);
+}
+
+namespace {
+
+usize count_hunks(const std::string& diff) {
+  usize count = 0;
+  usize at = 0;
+  while ((at = diff.find("@@ -", at)) != std::string::npos) {
+    ++count;
+    at += 4;
+  }
+  return count;
+}
+
+std::string numbered_lines(std::string_view prefix, usize count) {
+  std::string out;
+  for (usize i = 0; i < count; ++i) {
+    out += prefix;
+    out += std::to_string(i);
+    out += '\n';
+  }
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("a diff of equal layouts is empty") {
+  CHECK(render_diff("a.al", "one\ntwo\n", "one\ntwo\n").empty());
+  CHECK(render_diff("a.al", "", "").empty());
+}
+
+TEST_CASE("a diff carries three lines of context around its change") {
+  const std::string diff = render_diff("a.al", "one\ntwo\nthree\nfour\nfive\n",
+                                       "one\ntwo\nTHREE\nfour\nfive\n");
+  CHECK(diff ==
+        "--- a.al\n"
+        "+++ a.al\n"
+        "@@ -1,5 +1,5 @@\n"
+        " one\n"
+        " two\n"
+        "-three\n"
+        "+THREE\n"
+        " four\n"
+        " five\n");
+}
+
+TEST_CASE("changes far apart split into hunks, near ones merge") {
+  const std::string far_old = numbered_lines("v", 20);
+  std::string far_new = far_old;
+  far_new.replace(far_new.find("v1\n"), 3, "x1\n");
+  far_new.replace(far_new.find("v18\n"), 4, "x18\n");
+  CHECK(count_hunks(render_diff("a.al", far_old, far_new)) == 2);
+
+  std::string near_new = far_old;
+  near_new.replace(near_new.find("v5\n"), 3, "x5\n");
+  near_new.replace(near_new.find("v7\n"), 3, "x7\n");
+  CHECK(count_hunks(render_diff("a.al", far_old, near_new)) == 1);
+}
+
+TEST_CASE("a change at either end clips its context") {
+  const std::string diff =
+      render_diff("a.al", "one\ntwo\nthree\n", "ONE\ntwo\nthree\n");
+  CHECK(diff.find("@@ -1,3 +1,3 @@\n-") != std::string::npos);
+  CHECK(diff.find("-one\n+ONE\n") != std::string::npos);
+}
+
+TEST_CASE("a large file's diff walks its diagonals instead of the table") {
+  const std::string before = numbered_lines("v", 1100);
+  std::string after = before;
+  const usize line550 = after.find("v550\n");
+  after.replace(line550, 5, "mid\n");
+  const std::string diff = render_diff("big.al", before, after);
+  CHECK(count_hunks(diff) == 1);
+  CHECK(diff.find("-v550\n+mid\n") != std::string::npos);
+  // The context stays near the change; the whole file is not quoted.
+  CHECK(diff.find("-v0\n") == std::string::npos);
+  CHECK(diff.find("@@ -548,7 +548,7 @@\n") != std::string::npos);
+}
+
+TEST_CASE("a layout rewritten wholesale falls back to one replacement") {
+  const std::string before = numbered_lines("a", 1100);
+  const std::string after = numbered_lines("b", 1100);
+  const std::string diff = render_diff("big.al", before, after);
+  CHECK(count_hunks(diff) == 1);
+  CHECK(diff.find("@@ -1,1100 +1,1100 @@\n") != std::string::npos);
+  CHECK(diff.find("-a0\n") != std::string::npos);
+  CHECK(diff.find("+b1099\n") != std::string::npos);
 }
 
 }  // namespace cli
