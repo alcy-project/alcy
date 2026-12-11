@@ -32,11 +32,6 @@ CompilerFixture::CompilerFixture(std::string source)
   inputs_.push_back(analyzer::ModuleInput{"", root_});
 }
 
-// CHECK rather than DCHECK so the ordering the cases keep is
-// enforced in every build and stays visible to a linter run over a
-// release compile. The definitions live here rather than in the
-// header so the CHECK macro does not collide with doctest's in the
-// tests that include it.
 const analyzer::ModuleTree& CompilerFixture::tree() const {
   CHECK(tree_.has_value());
   return *tree_;
