@@ -9,7 +9,8 @@ The check builds the compiler at the base revision in its own
 worktree, builds the working tree, generates one set of corpora both
 binaries measure, and compares retired instructions per corpus.
 Instruction counts are the number that repeats on a shared machine
-(ADR-0021); wall clock is not consulted.
+(src/docs/performance.md, "The number that decides"); wall clock is not
+consulted.
 
 Two axes are checked:
 
