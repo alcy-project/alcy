@@ -7,4 +7,4 @@
 // the flag and the profile key.
 //
 // name, spelling,     debug, release, help
-ALCY_OPT_FEATURE(inline_plan, "inline-plan", false, true, "IR-side inline decisions")
+ALCY_OPT_FEATURE(InlinePlan, "inline-plan", false, true, "IR-side inline decisions")

@@ -225,7 +225,7 @@ TEST_CASE("Profile applies a declared overflow-checks key") {
 
 TEST_CASE("Profile applies optimizer overrides") {
   Fixture f;
-  constexpr opt::OptOverride OVERRIDES[] = {{opt::Feature::inline_plan, false}};
+  constexpr opt::OptOverride OVERRIDES[] = {{opt::Feature::InlinePlan, false}};
   base::Result<BuildProfile, diag::Reported> result = resolve_profile(
       ProfileRequest{.name = "release", .opt_overrides = OVERRIDES},
       pkg::Profiles{}, f.bag);
@@ -234,7 +234,7 @@ TEST_CASE("Profile applies optimizer overrides") {
     return;
   }
   const BuildProfile profile = std::move(result).unwrap();
-  CHECK_FALSE(profile.optimizations[opt::Feature::inline_plan]);
+  CHECK_FALSE(profile.optimizations[opt::Feature::InlinePlan]);
   CHECK(!f.bag.has_errors());
 }
 

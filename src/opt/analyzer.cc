@@ -16,7 +16,7 @@ OptimizationTable analyze(const ir::Storage& storage,
                           const OptimizationOptions& options,
                           debug::Profiler* profiler) {
   OptimizationTable table;
-  if (options[Feature::inline_plan]) {
+  if (options[Feature::InlinePlan]) {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "inline-plan", "opt");
     analyze_inline_plan(storage, table);
   }

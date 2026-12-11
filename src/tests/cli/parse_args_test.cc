@@ -91,9 +91,9 @@ TEST_CASE("Parse optimizer feature overrides") {
   if (config.opt_overrides.size() != 2) {
     return;
   }
-  CHECK(config.opt_overrides[0].feature == opt::Feature::inline_plan);
+  CHECK(config.opt_overrides[0].feature == opt::Feature::InlinePlan);
   CHECK(!config.opt_overrides[0].on);
-  CHECK(config.opt_overrides[1].feature == opt::Feature::inline_plan);
+  CHECK(config.opt_overrides[1].feature == opt::Feature::InlinePlan);
   CHECK(config.opt_overrides[1].on);
 }
 
