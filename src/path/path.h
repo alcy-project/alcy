@@ -35,6 +35,16 @@ inline bool has_source_extension(std::string_view name) {
                       SOURCE_EXTENSION.size(), SOURCE_EXTENSION) == 0;
 }
 
+// Whether `ch` separates segments in a spelling this host reads: '/'
+// everywhere, '\\' only where the host's own APIs read it as one -
+// elsewhere a backslash is an ordinary filename byte, and splitting on
+// it would invent segments the spelling never named.
+bool is_separator(char ch);
+
+// The index of the last separator in `name` under is_separator, or
+// std::string_view::npos when it holds none.
+usize last_separator(std::string_view name);
+
 enum class PathError : u8 { ContainsNul };
 
 // Canonical path value type. The canonical form is established once at

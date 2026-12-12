@@ -15,7 +15,6 @@
 #include <vector>
 
 #include "base/hash.h"
-#include "config/build_config.h"
 #include "fingerprint/fingerprint.h"
 #include "fpag/base/numeric.h"
 #include "fpag/io/io_util.h"
@@ -23,24 +22,18 @@
 #include "ir/summary.h"
 #include "ir/write_input.h"
 #include "lowering/lowering.h"
+#include "path/path.h"
 #include "pipeline/pipeline_context.h"
 
 namespace {
 
 constexpr usize BITS_PER_BYTE = 8;
 
-// A backslash separates only on Windows. Elsewhere it is an ordinary
-// filename byte, and splitting on it would create directories the
-// caller never named.
-bool is_separator(char ch) {
-  return ch == '/' || (BUILD_FLAG(IS_OS_WIN) && ch == '\\');
-}
-
 // Creates every level of `dir`, best-effort and silent: a cache the
 // build cannot write is a build without a cache, not an error.
 bool create_directories(std::string_view dir) {
   for (usize i = 1; i < dir.size(); ++i) {
-    if (!is_separator(dir[i])) {
+    if (!path::is_separator(dir[i])) {
       continue;
     }
     const std::string_view prefix = dir.substr(0, i);

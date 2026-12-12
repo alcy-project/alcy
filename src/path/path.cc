@@ -14,6 +14,20 @@
 
 namespace path {
 
+bool is_separator(char ch) {
+  return ch == DEFAULT_PATH_SEPARATOR ||
+         (BUILD_FLAG(IS_OS_WIN) && ch == WINDOWS_PATH_SEPARATOR);
+}
+
+usize last_separator(std::string_view name) {
+  for (usize at = name.size(); at > 0; --at) {
+    if (is_separator(name[at - 1])) {
+      return at - 1;
+    }
+  }
+  return std::string_view::npos;
+}
+
 namespace {
 
 // Input is already separator-folded here.

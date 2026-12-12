@@ -18,7 +18,6 @@
 #include "codegen/backend.h"
 #include "codegen/capability.h"
 #include "codegen/target.h"
-#include "config/build_config.h"
 #include "debug/fatal.h"
 #include "diag/bag.h"
 #include "fpag/base/numeric.h"
@@ -127,17 +126,6 @@ base::Result<lowering::LoweredPackage, diag::Reported> compile_tree(
 
 namespace {
 
-// The last separator in `name`, or npos. Both spellings are separators on
-// Windows because the target is what the user typed; on POSIX a backslash
-// is an ordinary character in a name.
-usize last_separator(std::string_view name) {
-#if BUILD_FLAG(IS_OS_WIN)
-  return name.find_last_of("/\\");
-#else
-  return name.find_last_of(path::DEFAULT_PATH_SEPARATOR);
-#endif
-}
-
 // The artifact an unnamed target gets: its own name with the mode's
 // suffix in place of its extension. A dot before the last separator is
 // part of a directory name rather than an extension, and a mode with no
@@ -149,7 +137,7 @@ base::Result<std::string, diag::Reported> default_output_path(
     PipelineContext& ctx,
     std::string_view target,
     EmitMode mode) {
-  const usize separator = last_separator(target);
+  const usize separator = path::last_separator(target);
   const usize dot = target.rfind('.');
   const bool has_extension =
       dot != std::string_view::npos &&
