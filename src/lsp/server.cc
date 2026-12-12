@@ -143,7 +143,7 @@ text::JsonValue make_string(std::string_view value) {
 
 i32 Server::run() {
   std::string payload;
-  while (!exit_ && transport_.read_message(&payload)) {
+  while (phase_ != Phase::Exited && transport_.read_message(&payload)) {
     handle(payload);
   }
   // A watched-file notification can be the last frame; flush it before
@@ -209,11 +209,11 @@ void Server::handle_request(const text::JsonValue& message) {
     initialize(*id, message);
     return;
   }
-  if (!initialized_) {
+  if (phase_ == Phase::Starting) {
     send_error(*id, SERVER_NOT_INITIALIZED, "server not initialized");
     return;
   }
-  if (shutdown_) {
+  if (phase_ == Phase::ShuttingDown) {
     send_error(*id, INVALID_REQUEST, "server is shutting down");
     return;
   }
@@ -507,16 +507,18 @@ void Server::handle_request(const text::JsonValue& message) {
 void Server::handle_notification(const text::JsonValue& message) {
   const std::string_view method = string_field(message, "method");
   if (method == "exit") {
-    exit_ = true;
-    exit_code_ = shutdown_ ? 0 : 1;
+    exit_code_ = phase_ == Phase::ShuttingDown ? 0 : 1;
+    phase_ = Phase::Exited;
     return;
   }
   if (method == "initialized") {
-    initialized_ = true;
+    if (phase_ == Phase::Starting) {
+      phase_ = Phase::Running;
+    }
     register_watchers();
     return;
   }
-  if (!initialized_ || shutdown_) {
+  if (phase_ != Phase::Running) {
     return;
   }
   const text::JsonValue* params = field(message, "params");
@@ -548,7 +550,7 @@ void Server::handle_notification(const text::JsonValue& message) {
 
 void Server::initialize(const text::JsonValue& id,
                         const text::JsonValue& message) {
-  if (initialized_) {
+  if (phase_ != Phase::Starting) {
     send_error(id, INVALID_REQUEST, "server is already initialized");
     return;
   }
@@ -677,13 +679,13 @@ void Server::initialize(const text::JsonValue& id,
   result.set("capabilities", std::move(capabilities));
   result.set("serverInfo", std::move(server_info));
 
-  initialized_ = true;
+  phase_ = Phase::Running;
   log_message(3, "alcy-lsp 0.1.0 initialized");
   send_result(id, std::move(result));
 }
 
 void Server::shutdown(const text::JsonValue& id) {
-  shutdown_ = true;
+  phase_ = Phase::ShuttingDown;
   send_result(id, text::JsonValue{});
 }
 

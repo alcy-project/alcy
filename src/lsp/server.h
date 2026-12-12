@@ -168,9 +168,11 @@ class Server {
   // answers a bounded number of requests, so keeping them is cheaper
   // than answering a live request with a cancellation error.
   std::unordered_set<std::string> answered_;
-  bool initialized_ = false;
-  bool shutdown_ = false;
-  bool exit_ = false;
+  // Where the session stands in the protocol's lifecycle: nothing
+  // is answered before initialize, everything is after it, and the
+  // shutdown answer closes requests without closing the session.
+  enum class Phase : u8 { Starting, Running, ShuttingDown, Exited };
+  Phase phase_ = Phase::Starting;
   i32 exit_code_ = 0;
 };
 
