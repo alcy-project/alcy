@@ -1,5 +1,5 @@
 spec Shown {
-  fn show(self: &Self) -> i32;
+  fn show(self: &Self) -> i32
 }
 
 struct Tag {

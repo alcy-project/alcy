@@ -3,7 +3,7 @@
 // case reaches for a C-ABI symbol the runtime itself defines; the
 // path under test is the declaration and the call, not the copy.
 extern "C" {
-  fn memcpy(dst: *mut u8, src: *u8, len: usize) -> *mut u8;
+  fn memcpy(dst: *mut u8, src: *u8, len: usize) -> *mut u8
 }
 
 fn main() -> i32 {

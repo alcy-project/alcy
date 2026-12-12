@@ -1,5 +1,5 @@
-use core::string::str_len;
-use fmt::display::comp_pieces;
+use core::string::str_len
+use fmt::display::comp_pieces
 
 comp fn check(comp s: str) -> usize {
   mut n := 0usize

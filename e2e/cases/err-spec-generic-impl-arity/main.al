@@ -1,7 +1,7 @@
 // The declaration is the check: an impl method that declares no type
 // parameters cannot implement one that declares some.
 spec Pick {
-  fn pick<T>(self: &Self, x: T) -> T;
+  fn pick<T>(self: &Self, x: T) -> T
 }
 
 struct W {

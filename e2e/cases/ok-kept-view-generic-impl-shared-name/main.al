@@ -3,11 +3,11 @@
 // implementation the dispatch names, not for every same-named method.
 
 spec A {
-  fn put(mut self: &mut Self, s: str);
+  fn put(mut self: &mut Self, s: str)
 }
 
 spec B {
-  fn put(mut self: &mut Self, s: str);
+  fn put(mut self: &mut Self, s: str)
 }
 
 struct KaG<T> {

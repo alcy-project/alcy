@@ -8,7 +8,7 @@ fn takes(p: &i32) -> i32 {
 }
 
 spec Sum {
-  fn plus(self: &Self, other: &Self) -> i32;
+  fn plus(self: &Self, other: &Self) -> i32
 }
 
 struct P {

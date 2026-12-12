@@ -23,7 +23,7 @@ pub fn doubled_capacity(cap: usize) -> usize {
 // call admits one instantiation.
 pub unsafe intrinsic fn alloc<T>(count: usize) -> &mut MaybeUninit<T>;
 
-pub unsafe intrinsic fn dealloc<T>(ptr: &mut MaybeUninit<T>, count: usize);
+pub unsafe intrinsic fn dealloc<T>(ptr: &mut MaybeUninit<T>, count: usize)
 
 // Typed element offset. The result points at element `index` of the
 // buffer `ptr` addresses, and is in bounds exactly when the caller keeps
@@ -38,16 +38,16 @@ pub unsafe intrinsic fn elem_ref<T>(ptr: &MaybeUninit<T>, index: usize) -> &Mayb
 
 // Writes `value` into an uninitialized slot. Moving the value in leaves
 // the slot initialized, so a later `uninit_assume` on it is sound.
-pub intrinsic fn uninit_write<T>(slot: &mut MaybeUninit<T>, value: T);
+pub intrinsic fn uninit_write<T>(slot: &mut MaybeUninit<T>, value: T)
 
 // Releases a slot as a mutable reference to its value. Reading through
 // the result before anything was written yields whatever the allocator
 // returned.
-pub unsafe intrinsic fn uninit_assume<T>(slot: &mut MaybeUninit<T>) -> &mut T;
+pub unsafe intrinsic fn uninit_assume<T>(slot: &mut MaybeUninit<T>) -> &mut T
 
 // Shared counterpart of `uninit_assume`, with the same caveat: reading
 // before anything was written yields whatever was there.
-pub intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T;
+pub intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T
 
 #[when(testing)] {
   #[test] fn doubled_capacity_doubles_nonzero() {

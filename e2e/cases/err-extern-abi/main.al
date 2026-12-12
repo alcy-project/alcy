@@ -6,7 +6,7 @@ struct Pair {
 }
 
 extern "C" {
-  fn takes(p: Pair);
+  fn takes(p: Pair)
 }
 
 fn main() {}

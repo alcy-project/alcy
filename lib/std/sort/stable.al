@@ -7,9 +7,9 @@
 // works on any writable slice and takes the order as a predicate, so
 // it needs no container and no `Ord` bound.
 
-use core::cmp::Ordering;
-use core::mem::read;
-use core::slice::slice_at_mut;
+use core::cmp::Ordering
+use core::mem::read
+use core::slice::slice_at_mut
 
 // Exchanges two elements of a slice. The raw pointer reads are moved
 // through, so a `T` with a destructor is not copied here.

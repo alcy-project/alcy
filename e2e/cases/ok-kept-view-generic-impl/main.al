@@ -2,7 +2,7 @@
 // helper accepts the call.
 
 spec Writer {
-  fn write(mut self: &mut Self, s: str);
+  fn write(mut self: &mut Self, s: str)
 }
 
 struct Noop2<T> {

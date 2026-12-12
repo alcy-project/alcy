@@ -1,4 +1,4 @@
-use self::shapes::twice;
+use self::shapes::twice
 
 fn main() -> i32 {
   const c := twice(21)

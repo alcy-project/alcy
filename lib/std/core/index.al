@@ -8,13 +8,13 @@
 // array indexing behaves. The spec is sealed to the suite,
 // so the standard containers are the implementations that exist.
 pub spec Index<I, O> {
-  fn index(self: &Self, i: I) -> &O;
+  fn index(self: &Self, i: I) -> &O
 }
 
 // The capability behind `a[i] = v`: the receiver is exclusive and so
 // is the result.
 pub spec IndexMut<I, O> {
-  fn index_mut(mut self: &mut Self, i: I) -> &mut O;
+  fn index_mut(mut self: &mut Self, i: I) -> &mut O
 }
 
 // A module's own tests: `#[when(testing)]` keeps them out of a build,

@@ -6,14 +6,14 @@
 // Each print wrapper is an expansion: it formats its arguments into an
 // owned string and writes that string to the named descriptor.
 
-use core::string::str_byte;
-use core::string::str_len;
-use fmt::display::comp_pieces;
-use fmt::display::Display;
-use fmt::display::DisplayPrecision;
-use sys::fd::Fd;
-use sys::raw::write;
-use text::string::String;
+use core::string::str_byte
+use core::string::str_len
+use fmt::display::comp_pieces
+use fmt::display::Display
+use fmt::display::DisplayPrecision
+use sys::fd::Fd
+use sys::raw::write
+use text::string::String
 
 fn emit(fd: Fd, text: str) {
   _ := write(fd, text).or_panic("writing stdout or stderr failed")

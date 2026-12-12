@@ -1,8 +1,8 @@
 // The platform errno maps to a stable portable kind. An unmapped
 // number is Other, not a raw kind that happens to look valid. EAGAIN
 // is deliberately omitted: its number differs between Linux and BSD.
-use sys::error::ErrorKind;
-use sys::error::kind_of;
+use sys::error::ErrorKind
+use sys::error::kind_of
 
 fn name(kind: ErrorKind) -> i32 {
   ret match kind {

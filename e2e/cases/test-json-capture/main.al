@@ -1,4 +1,4 @@
-use io::print::print;
+use io::print::print
 
 fn main() -> i32 {
   ret 0

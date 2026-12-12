@@ -1,4 +1,4 @@
-use acme_limits::limits::Limits;
+use acme_limits::limits::Limits
 
 fn main() -> i32 {
   if Limits::N != 5i32 {

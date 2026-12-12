@@ -45,14 +45,14 @@ impl Ordering {
 // means. A nominal type implements this when some of its values are
 // incomparable; `Ord` is for the ones where every pair compares.
 pub spec PartialOrd {
-  fn partial_cmp(self: &Self, other: &Self) -> Option<Ordering>;
+  fn partial_cmp(self: &Self, other: &Self) -> Option<Ordering>
 }
 
 // A total order: every pair compares, so `partial_cmp` never returns
 // `None` and `cmp` names the single answer. `Ord` requires
 // `PartialOrd` for the same type.
 pub spec Ord: PartialOrd {
-  fn cmp(self: &Self, other: &Self) -> Ordering;
+  fn cmp(self: &Self, other: &Self) -> Ordering
 }
 
 // `==` reaches `eq` and `!=` its negation, so an implementation
@@ -60,7 +60,7 @@ pub spec Ord: PartialOrd {
 // values of one type. Floats implement this and not `Eq`, because IEEE
 // equality is not reflexive.
 pub spec PartialEq {
-  fn eq(self: &Self, other: &Self) -> bool;
+  fn eq(self: &Self, other: &Self) -> bool
 }
 
 // Reflexivity: `a == a` always holds. The spec declares no method of

@@ -2,7 +2,7 @@
 // return type that does not answer the method's own parameter is
 // refused where the impl is written.
 spec Pick {
-  fn pick<T>(self: &Self, x: T) -> T;
+  fn pick<T>(self: &Self, x: T) -> T
 }
 
 struct W {

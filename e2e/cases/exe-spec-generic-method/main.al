@@ -4,7 +4,7 @@
 // call instantiates.
 
 spec Mark {
-  fn mark(self: &Self) -> i32;
+  fn mark(self: &Self) -> i32
 }
 
 struct Point {
@@ -19,9 +19,9 @@ impl Mark for Point {
 }
 
 spec Take {
-  fn take<T>(self: &Self, value: T) -> T;
+  fn take<T>(self: &Self, value: T) -> T
 
-  fn total<T: Mark>(self: &Self, value: T) -> i32;
+  fn total<T: Mark>(self: &Self, value: T) -> i32
 }
 
 impl Take for Point {

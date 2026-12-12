@@ -3,11 +3,11 @@
 // type parameters of its own still answers its call through the same
 // declaration check.
 spec Named {
-  fn name(self: &Self) -> i32;
+  fn name(self: &Self) -> i32
 }
 
 spec Mapper<T: Named> {
-  fn map<U>(self: &Self, other: &T, fill: &U) -> i32;
+  fn map<U>(self: &Self, other: &T, fill: &U) -> i32
 }
 
 struct Source {

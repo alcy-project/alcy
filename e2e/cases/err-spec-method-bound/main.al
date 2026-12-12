@@ -2,7 +2,7 @@
 // spells its own type parameter without one: the declaration is the
 // contract the caller sees, and it is checked where the call is written.
 spec Checkable {
-  fn check<T: PartialEq>(self: &Self, x: T) -> bool;
+  fn check<T: PartialEq>(self: &Self, x: T) -> bool
 }
 
 struct P {

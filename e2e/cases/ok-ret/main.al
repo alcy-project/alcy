@@ -3,7 +3,7 @@
 // all return, a diverging call, and a block-bodied closure, which
 // keeps its tail value.
 fn direct() -> i32 {
-  ret 1;
+  ret 1
 }
 
 fn branches(c: bool) -> i32 {

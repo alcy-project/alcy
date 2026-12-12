@@ -3,11 +3,11 @@
 // compared with are the implementation's, which are the specification's,
 // not the record's, which carries none.
 spec Named {
-  fn name(self: &Self) -> i32;
+  fn name(self: &Self) -> i32
 }
 
 spec Mapper<T: Named> {
-  fn map<U>(self: &Self, other: &T, fill: &U) -> i32;
+  fn map<U>(self: &Self, other: &T, fill: &U) -> i32
 }
 
 struct Source {

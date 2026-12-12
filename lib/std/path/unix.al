@@ -6,7 +6,7 @@
 // that come from elsewhere. A path is what the operating system was
 // handed, but only within the UTF-8 names this type can represent.
 
-use core::string::is_utf8;
+use core::string::is_utf8
 
 #[when(target.os != "windows")]
 pub struct Path {

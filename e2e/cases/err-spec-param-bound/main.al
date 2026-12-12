@@ -3,7 +3,7 @@
 // declaration is what a call owes, and the call is where an argument
 // becomes concrete enough to compare.
 spec Checkable<T: PartialEq> {
-  fn check(self: &Self, other: &T) -> bool;
+  fn check(self: &Self, other: &T) -> bool
 }
 
 struct P {

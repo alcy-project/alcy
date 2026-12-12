@@ -1,8 +1,8 @@
 // Iteration is explicit: a `loop` calling `next` until `None` is the
 // shape the `for` rule will desugar to, and it works on any type that
 // implements core's `Iterator`.
-use self::cursors::Countdown;
-use self::cursors::bytes;
+use self::cursors::Countdown
+use self::cursors::bytes
 
 fn main() -> i32 {
   mut total := 0

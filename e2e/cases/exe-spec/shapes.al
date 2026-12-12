@@ -1,7 +1,7 @@
 pub spec Show {
-  fn show(self: &Self) -> str;
+  fn show(self: &Self) -> str
 
-  fn label(self: &Self) -> str;
+  fn label(self: &Self) -> str
 }
 
 pub struct Point {

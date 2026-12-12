@@ -3,7 +3,7 @@
 // gets its own symbol and call table.
 
 spec Pick {
-  fn pick<T>(self: &Self, x: T) -> T;
+  fn pick<T>(self: &Self, x: T) -> T
 }
 
 struct Wrap<V> {

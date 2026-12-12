@@ -3,5 +3,5 @@
 
 // alcy/std/ffi: the C ABI strings.
 
-pub use package::cstring::CString;
-pub use package::cstr::CStr;
+pub use package::cstring::CString
+pub use package::cstr::CStr

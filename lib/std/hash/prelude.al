@@ -11,7 +11,7 @@
 // the spec through xxh3; integer keys mix through `mix64` and get a
 // cheap, well-spread digest.
 
-pub use package::hash::Hash;
-pub use package::mix::mix2;
-pub use package::mix::mix64;
-pub use package::xxh3::xxh3_64;
+pub use package::hash::Hash
+pub use package::mix::mix2
+pub use package::mix::mix64
+pub use package::xxh3::xxh3_64

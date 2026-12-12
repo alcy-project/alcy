@@ -1,5 +1,5 @@
 spec Display {
-  fn show(self: &Self) -> str;
+  fn show(self: &Self) -> str
 }
 
 struct Point {

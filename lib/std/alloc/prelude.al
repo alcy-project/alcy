@@ -11,18 +11,18 @@
 // the `text` package above this one and the lookup structures in
 // `collections`.
 
-pub use package::box::Box;
-pub use package::collect::collect;
-pub use package::collect::collect_into;
-pub use package::heap::alloc;
-pub use package::heap::dealloc;
-pub use package::heap::doubled_capacity;
-pub use package::heap::elem_ptr;
-pub use package::heap::elem_ref;
-pub use package::heap::uninit_write;
-pub use package::heap::uninit_assume;
-pub use package::heap::uninit_ref;
-pub use package::vec::Vec;
-pub use package::vec::VecIntoIter;
-pub use package::vec::VecIter;
-pub use package::vec::VecIterMut;
+pub use package::box::Box
+pub use package::collect::collect
+pub use package::collect::collect_into
+pub use package::heap::alloc
+pub use package::heap::dealloc
+pub use package::heap::doubled_capacity
+pub use package::heap::elem_ptr
+pub use package::heap::elem_ref
+pub use package::heap::uninit_write
+pub use package::heap::uninit_assume
+pub use package::heap::uninit_ref
+pub use package::vec::Vec
+pub use package::vec::VecIntoIter
+pub use package::vec::VecIter
+pub use package::vec::VecIterMut

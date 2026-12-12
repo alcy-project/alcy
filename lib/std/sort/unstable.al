@@ -6,8 +6,8 @@
 // Heap sort runs in place with no auxiliary storage. Equal elements
 // have no guaranteed order; callers that need one use `stable`.
 
-use core::mem::read;
-use core::slice::slice_at_mut;
+use core::mem::read
+use core::slice::slice_at_mut
 
 // Exchanges two elements of a slice. The raw pointer reads are moved
 // through, so a `T` with a destructor is not copied here.

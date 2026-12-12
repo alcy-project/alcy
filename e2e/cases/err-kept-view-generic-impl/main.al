@@ -3,7 +3,7 @@
 // declaration names.
 
 spec Sink {
-  fn put(mut self: &mut Self, s: str);
+  fn put(mut self: &mut Self, s: str)
 }
 
 struct Box2<T> {

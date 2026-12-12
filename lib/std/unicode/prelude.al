@@ -10,4 +10,4 @@
 // Text as Unicode over `core`'s byte view. Grapheme segmentation, case,
 // and width arrive here as their callers do.
 
-pub use package::utf8::valid;
+pub use package::utf8::valid

@@ -49,11 +49,12 @@ The formatter proper holds the layout side:
   literal read on one line while they fit; function and control-flow
   bodies, declarations, and match bodies take a line each, which is
   how the library's own sources read.
-- A spelled-out semicolon survives wherever the newline that would
-  replace it reads differently: a spec or extern member, a signature
-  the lexer does not end a statement after, and a body's last
-  statement, which keeps its statement status rather than becoming the
-  block's value.
+- A semicolon is written only where the newline that replaces it
+  would not read back as the same boundary: after a run the lexer
+  does not end a statement after (a generic type closing in `>`, a
+  `!`) when another line follows, and before a line that starts with
+  a continuation token. Elsewhere the line break carries the
+  separation, and a spelled-out semicolon drops.
 - Comments keep their line and their attachment: one that ends a line
   rides after the code it follows, one on its own line rides before the
   code it introduces.

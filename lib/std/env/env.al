@@ -6,9 +6,9 @@
 // first. A variable that holds no bytes is still set: `env` says
 // `Some` of an empty vector.
 
-pub unsafe intrinsic fn environ_exists(name: &[u8]) -> i32;
+pub unsafe intrinsic fn environ_exists(name: &[u8]) -> i32
 
-pub unsafe intrinsic fn environ_value(name: &[u8]) -> &[u8];
+pub unsafe intrinsic fn environ_value(name: &[u8]) -> &[u8]
 
 // The bytes of the variable called `name`, or `None` when it is not
 // set. The bytes are the platform's own spelling: on Unix they are

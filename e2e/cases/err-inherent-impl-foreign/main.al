@@ -1,4 +1,4 @@
-use acme_types::thing::Thing;
+use acme_types::thing::Thing
 
 // `Thing` is `types`'s, so an inherent block on it belongs to that
 // package, not this one.

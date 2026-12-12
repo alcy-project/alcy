@@ -40,9 +40,6 @@ class Printer {
     std::vector<const cst::Node*> nodes;
     bool is_comment = false;
     usize newlines_before = 0;
-    // The chunk ended at a semicolon spelled in the source rather than
-    // at the newline the lexer turned into one.
-    bool explicit_semi = false;
     // Where the whitespace before a comment that rode the line a
     // separator finished starts: after the separator itself, whose
     // bytes the terminator already wrote.
@@ -55,20 +52,16 @@ class Printer {
   Doc chunk_line(const Chunk& chunk, Doc terminator);
   static usize trailing_eol_start(const Chunk& chunk);
   static bool ends_in_block(const std::vector<const cst::Node*>& code);
-  static bool keeps_semicolon(const Chunk& chunk,
-                              const std::vector<const cst::Node*>& code,
-                              cst::BraceRole role,
-                              bool last_chunk,
+  static bool keeps_semicolon(const std::vector<const cst::Node*>& code,
+                              bool following_code,
                               bool next_suppresses);
-  static bool chunk_is_semi_terminated_item(const Chunk& chunk);
   static bool chunk_starts_with_suppressor(const Chunk& chunk);
   Doc print_body_lines(const std::vector<Chunk>& chunks,
                        cst::BraceRole role,
                        bool top_level);
-  Doc chunk_terminator(const Chunk& chunk,
-                       const std::vector<const cst::Node*>& code,
+  Doc chunk_terminator(const std::vector<const cst::Node*>& code,
                        cst::BraceRole role,
-                       bool last_chunk,
+                       bool following_code,
                        bool next_suppresses);
   static bool ends_like_statement(const std::vector<const cst::Node*>& nodes);
   Doc print_line(const std::vector<const cst::Node*>& nodes);

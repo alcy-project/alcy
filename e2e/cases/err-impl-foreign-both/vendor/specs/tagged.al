@@ -1,3 +1,3 @@
 pub spec Tagged {
-  fn tag(self: &Self) -> i32;
+  fn tag(self: &Self) -> i32
 }

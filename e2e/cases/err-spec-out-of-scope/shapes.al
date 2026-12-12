@@ -1,5 +1,5 @@
 pub spec Show {
-  fn show(self: &Self) -> str;
+  fn show(self: &Self) -> str
 }
 
 pub struct Point {

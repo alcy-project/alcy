@@ -2,12 +2,12 @@
 // tries inherent methods first, then the in-scope spec impls.
 // A generic spec instantiates per target, and a generic impl
 // specializes per call.
-use self::shapes::Point;
-use self::shapes::Show;
-use self::shapes::Wrap;
+use self::shapes::Point
+use self::shapes::Show
+use self::shapes::Wrap
 
 spec Iterator<T> {
-  fn next(mut self: &mut Self) -> Option<T>;
+  fn next(mut self: &mut Self) -> Option<T>
 }
 
 struct Counter {
@@ -22,7 +22,7 @@ impl Iterator < i32 > for Counter {
 }
 
 spec Build {
-  fn make() -> Self;
+  fn make() -> Self
 }
 
 impl Build for Point {
@@ -42,7 +42,7 @@ impl Local {
 }
 
 spec LocalShow {
-  fn show(self: &Self) -> str;
+  fn show(self: &Self) -> str
 }
 
 impl LocalShow for Local {

@@ -4,7 +4,7 @@
 // states a block it cannot specialize and the declaration is the error.
 
 spec Tagged<T> {
-  fn tag(self: &Self, other: &T) -> i32;
+  fn tag(self: &Self, other: &T) -> i32
 }
 
 struct P {

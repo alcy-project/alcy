@@ -1,5 +1,5 @@
 spec Ident {
-  fn id(self: &Self) -> i32;
+  fn id(self: &Self) -> i32
 }
 
 struct Point {

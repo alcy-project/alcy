@@ -9,53 +9,53 @@
 // anchor, or an exclusive reference takes it away. The compiler owns
 // the spec, so no `impl` may name it.
 pub intrinsic spec Copy {
-};
+}
 
 // A value whose all-zero bytes spell a valid value. The witness is
 // the set of primitives whose representation the compiler knows:
 // bool, the integer and float widths, char and rune. A reference,
 // an enum or a user type cannot be filled with zeros safely.
 pub intrinsic spec Zeroable {
-};
+}
 
-pub unsafe intrinsic fn memcopy<T>(dst: &mut T, src: &T, n: usize);
+pub unsafe intrinsic fn memcopy<T>(dst: &mut T, src: &T, n: usize)
 
 // Fills `count` elements of uninitialized storage with `byte`. The
 // caller must ensure the bytes spell valid T values before reading
 // them through `uninit_assume`, the same contract `alloc` carries.
-pub unsafe intrinsic fn memset<T>(dst: &mut MaybeUninit<T>, byte: u8, count: usize);
+pub unsafe intrinsic fn memset<T>(dst: &mut MaybeUninit<T>, byte: u8, count: usize)
 
 // Raw pointer offset. The count is signed so one spelling moves both
 // ways, and the result is in bounds exactly when the caller keeps it
 // within the buffer the pointer names.
-pub unsafe intrinsic fn ptr_offset<T>(ptr: *T, count: isize) -> *T;
+pub unsafe intrinsic fn ptr_offset<T>(ptr: *T, count: isize) -> *T
 
-pub unsafe intrinsic fn ptr_offset_mut<T>(ptr: *mut T, count: isize) -> *mut T;
+pub unsafe intrinsic fn ptr_offset_mut<T>(ptr: *mut T, count: isize) -> *mut T
 
 pub intrinsic fn panic(msg: str) -> !;
 
-pub intrinsic fn size_of<T>() -> usize;
+pub intrinsic fn size_of<T>() -> usize
 
-pub intrinsic fn align_of<T>() -> usize;
+pub intrinsic fn align_of<T>() -> usize
 
 // Runs the value's destructor in place. The caller guarantees the
 // value behind `p` is initialized and owns what it holds; the value is
 // consumed, so the caller must not read it again.
-pub unsafe intrinsic fn drop_in_place<T>(p: &mut T);
+pub unsafe intrinsic fn drop_in_place<T>(p: &mut T)
 
 // Reads the value at `p` and leaves the place uninitialized. The
 // caller owns the result and must not use or end `p` again.
-pub unsafe intrinsic fn read<T>(p: *T) -> T;
+pub unsafe intrinsic fn read<T>(p: *T) -> T
 
 // The explicitly wrapping forms of `+`, `-`, and `*`: the result is
 // the mathematical one reduced modulo 2^N, whatever the build's
 // overflow policy is. A hash that relies on the wrap says so through
 // these.
-pub intrinsic fn wrapping_add<T>(a: T, b: T) -> T;
+pub intrinsic fn wrapping_add<T>(a: T, b: T) -> T
 
-pub intrinsic fn wrapping_sub<T>(a: T, b: T) -> T;
+pub intrinsic fn wrapping_sub<T>(a: T, b: T) -> T
 
-pub intrinsic fn wrapping_mul<T>(a: T, b: T) -> T;
+pub intrinsic fn wrapping_mul<T>(a: T, b: T) -> T
 
 // A module's own tests: `#[when(testing)]` keeps them out of a build,
 // and `alcy test` gathers the `#[test] fn`s into a driver that runs them.

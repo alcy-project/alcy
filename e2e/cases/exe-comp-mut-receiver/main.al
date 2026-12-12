@@ -5,7 +5,7 @@ enum Maybe<T> {
 }
 
 spec Cur<T> {
-  fn next(mut self: &mut Self) -> Maybe<T>;
+  fn next(mut self: &mut Self) -> Maybe<T>
 }
 
 struct Counter {

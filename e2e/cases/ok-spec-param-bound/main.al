@@ -1,11 +1,11 @@
 // The specification's parameter carries a bound, and the argument the
 // implementation names satisfies it, so the call goes through.
 spec Named {
-  fn name(self: &Self) -> i32;
+  fn name(self: &Self) -> i32
 }
 
 spec Tagged<T: Named> {
-  fn tag(self: &Self, other: &T) -> i32;
+  fn tag(self: &Self, other: &T) -> i32
 }
 
 struct P {

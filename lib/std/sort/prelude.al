@@ -10,5 +10,5 @@
 // The stable sort is the default and is re-exported unqualified. The
 // unstable sort is selected by path: `sort::unstable::sort`.
 
-pub use package::stable::sort;
-pub use package::stable::sort_by;
+pub use package::stable::sort
+pub use package::stable::sort_by

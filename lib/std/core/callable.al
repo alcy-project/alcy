@@ -12,7 +12,7 @@
 // : the compiler owns the implementations, so no user type
 // opts in by writing one.
 pub spec Fn<P, R> {
-  fn call(self: &Self, args: P) -> R;
+  fn call(self: &Self, args: P) -> R
 }
 
 // A module's own tests: `#[when(testing)]` keeps them out of a build,

@@ -12,19 +12,19 @@
 // compile time and none of the declared bodies executes. The `e` forms
 // write stderr.
 
-pub use package::print::print;
-pub use package::print::println;
-pub use package::print::eprint;
-pub use package::print::eprintln;
-pub use package::reader::BufReader;
-pub use package::scanner::ScanError;
-pub use package::scanner::Scanner;
-pub use package::file::read_file_bytes;
-pub use package::file::read_file_str;
-pub use package::file::write_file_bytes;
-pub use package::file::write_file_str;
-pub use package::args::arg_at;
-pub use package::args::arg_at_str;
-pub use package::args::args;
-pub use package::args::args_len;
-pub use package::args::args_str;
+pub use package::print::print
+pub use package::print::println
+pub use package::print::eprint
+pub use package::print::eprintln
+pub use package::reader::BufReader
+pub use package::scanner::ScanError
+pub use package::scanner::Scanner
+pub use package::file::read_file_bytes
+pub use package::file::read_file_str
+pub use package::file::write_file_bytes
+pub use package::file::write_file_str
+pub use package::args::arg_at
+pub use package::args::arg_at_str
+pub use package::args::args
+pub use package::args::args_len
+pub use package::args::args_str

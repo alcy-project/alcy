@@ -8,7 +8,7 @@
 // and the call reads from the type: `i64::parse(text)`,
 // `T::parse(text)`, `text.parse::<i64>()`.
 pub spec Parse {
-  fn parse(text: str) -> Option<Self>;
+  fn parse(text: str) -> Option<Self>
 }
 
 // Parses a decimal integer with an optional leading `+` or `-`.

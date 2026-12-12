@@ -1,3 +1,3 @@
 pub spec Sealed {
-  fn seal(self: &Self) -> i32;
+  fn seal(self: &Self) -> i32
 }

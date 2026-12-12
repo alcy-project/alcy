@@ -1,4 +1,4 @@
-use acme_base::sealed::Sealed;
+use acme_base::sealed::Sealed
 
 struct Crate {
   size: i32,

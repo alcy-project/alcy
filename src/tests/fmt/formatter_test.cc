@@ -114,43 +114,72 @@ TEST_CASE("Generic brackets stay tight and keep their space before a brace") {
         "fn f() {\n  ret Point::<i32> { x: 1 }\n}\n");
 }
 
-TEST_CASE("Spec and extern members keep their terminating semicolons") {
+TEST_CASE("Spec and extern members drop semicolons the newline replaces") {
   const std::string spec =
       once("spec Show {\n  fn show(self: &Self) -> str;\n}\n");
-  CHECK(spec == "spec Show {\n  fn show(self: &Self) -> str;\n}\n");
+  CHECK(spec == "spec Show {\n  fn show(self: &Self) -> str\n}\n");
   CHECK(idempotent_default("spec Show {\n  fn show(self: &Self) -> str;\n}\n"));
 
   const std::string external =
       once("extern \"C\" {\n  fn abs(x: i32) -> i32;\n}\n");
-  CHECK(external == "extern \"C\" {\n  fn abs(x: i32) -> i32;\n}\n");
+  CHECK(external == "extern \"C\" {\n  fn abs(x: i32) -> i32\n}\n");
+
+  // A member closing in a greater-than keeps its semicolon while
+  // another member follows, and drops it as the last member.
+  CHECK(once("spec S {\n"
+             "  fn a(self: &Self) -> Option<i32>;\n"
+             "  fn b(self: &Self) -> Option<i32>;\n"
+             "}\n") ==
+        "spec S {\n"
+        "  fn a(self: &Self) -> Option<i32>;\n"
+        "\n"
+        "  fn b(self: &Self) -> Option<i32>\n"
+        "}\n");
+  CHECK(
+      idempotent_default("spec S {\n"
+                         "  fn a(self: &Self) -> Option<i32>;\n"
+                         "  fn b(self: &Self) -> Option<i32>;\n"
+                         "}\n"));
 }
 
 TEST_CASE("A signature closing in a greater-than keeps its semicolon") {
   const std::string intrinsic = once(
       "pub unsafe intrinsic fn alloc<T>(count: usize) -> "
-      "&mut MaybeUninit<T>;\n");
+      "&mut MaybeUninit<T>;\n"
+      "fn main() {}\n");
   CHECK(intrinsic ==
         "pub unsafe intrinsic fn alloc<T>(count: usize) -> "
-        "&mut MaybeUninit<T>;\n");
+        "&mut MaybeUninit<T>;\n"
+        "\n"
+        "fn main() {}\n");
   CHECK(
       idempotent_default("pub unsafe intrinsic fn alloc<T>(count: usize) -> "
-                         "&mut MaybeUninit<T>;\n"));
+                         "&mut MaybeUninit<T>;\n"
+                         "fn main() {}\n"));
+  // At the end of the file nothing follows for the semicolon to
+  // separate, so it drops like any other.
+  CHECK(once("pub intrinsic fn f(x: i32) -> Option<i32>;\n") ==
+        "pub intrinsic fn f(x: i32) -> Option<i32>\n");
 }
 
-TEST_CASE("The last statement of a body keeps its spelled-out semicolon") {
-  // Without the semicolon the call becomes the block's trailing
-  // expression, so the run it belongs to changes meaning.
-  CHECK(once("fn f() { add(1, 2); }") == "fn f() {\n  add(1, 2);\n}\n");
-  CHECK(once("use a::b;\n") == "use a::b;\n");
-  // A semicolon mid-body reads the same as the break that replaces it;
-  // the last one stays, because the run it ends is the block's last.
-  CHECK(once("fn f() { g(1); g(2); }") == "fn f() {\n  g(1)\n  g(2);\n}\n");
-  // A use carries its terminator whether the source spelled it or
-  // left it to the newline: the grammar writes the semicolon, and a
-  // reader without the insertion rule has to see it.
-  CHECK(once("use a::b\n") == "use a::b;\n");
-  CHECK(once("use a::b;\n") == "use a::b;\n");
-  CHECK(once("pub use a::b;\n") == "pub use a::b;\n");
+TEST_CASE("Spelled-out semicolons drop where the newline separates") {
+  // The last statement of a body reads the same with or without one:
+  // a trailing semicolon is a no-op separator.
+  CHECK(once("fn f() { add(1, 2); }") == "fn f() {\n  add(1, 2)\n}\n");
+  CHECK(once("use a::b;\n") == "use a::b\n");
+  CHECK(once("fn f() { g(1); g(2); }") == "fn f() {\n  g(1)\n  g(2)\n}\n");
+  // A use is ended by the newline whether the source spelled the
+  // semicolon or left it to the break.
+  CHECK(once("use a::b\n") == "use a::b\n");
+  CHECK(once("pub use a::b;\n") == "pub use a::b\n");
+  // A run the lexer does not end a statement after keeps its
+  // semicolon while another line follows; a cast to char ends one,
+  // so its semicolon drops like any other.
+  CHECK(once("fn f() { x := 1 as Option<i32>; y := 2 }\n") ==
+        "fn f() {\n  x := 1 as Option<i32>;\n  y := 2\n}\n");
+  CHECK(once("fn f() { x := 1 as char; y := 2 }\n") ==
+        "fn f() {\n  x := 1 as char\n  y := 2\n}\n");
+  CHECK(idempotent_default("fn f() { x := 1 as Option<i32>; y := 2 }\n"));
 }
 
 TEST_CASE("Doc comments stay attached to the item that follows") {
@@ -206,10 +235,10 @@ TEST_CASE("An unsafe block reads like the value it wraps") {
         "  }\n"
         "}\n");
   CHECK(idempotent_default("fn f() { ret unsafe { alloc::<u8>(0) } }"));
-  // A spelled-out semicolon inside keeps the run a statement rather
-  // than the block's value, flat or broken.
+  // A spelled-out semicolon inside drops like any other: the block
+  // reads the same either way.
   CHECK(once("fn f() { _ := unsafe { g(1); } }") ==
-        "fn f() {\n  _ := unsafe { g(1); }\n}\n");
+        "fn f() {\n  _ := unsafe { g(1) }\n}\n");
   // A comment that ends its line keeps the block off the one-line form.
   const std::string commented = once(
       "fn f() {\n"
@@ -284,6 +313,17 @@ TEST_CASE("Match arms each get their own line") {
       "  match x { 1 => 2, _ => 3 }\n"
       "}\n");
   CHECK(out ==
+        "fn f(x: i32) -> i32 {\n"
+        "  match x {\n"
+        "    1 => 2,\n"
+        "    _ => 3,\n"
+        "  }\n"
+        "}\n");
+  // A semicolon between arms normalizes to the comma every other
+  // arm takes.
+  CHECK(once("fn f(x: i32) -> i32 {\n"
+             "  match x { 1 => 2; _ => 3 }\n"
+             "}\n") ==
         "fn f(x: i32) -> i32 {\n"
         "  match x {\n"
         "    1 => 2,\n"

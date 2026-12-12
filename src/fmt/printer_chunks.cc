@@ -28,9 +28,6 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
   // starting one of its own, or the layout would move it on the pass
   // over this layout's own output.
   bool after_separator = false;
-  // The separator just consumed was a semicolon, so a semicolon spelled
-  // right after it terminates the statement that separator ended.
-  bool after_semicolon = false;
   const auto flush = [&]() {
     if (!current.nodes.empty()) {
       chunks.push_back(std::move(current));
@@ -42,23 +39,9 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
     if (node.kind == cst::NodeKind::Token &&
         node.token == lexer::TokenKind::Semicolon) {
       // A semicolon with no chunk in front of it ends nothing: the
-      // grammar skips a stray one, and its flag must not leak into the
-      // chunk that follows. The one exception is the pair the source
-      // spells on the line after a break the lexer already ended the
-      // statement at: both terminate the same statement, and the chunk
-      // has to learn that the source wrote one, because the layout keeps
-      // a spelled semicolon wherever the line break it would leave
-      // reads differently. The chunk it lands on holds code: a comment
-      // chunk terminates nothing, so the flag stays off one.
-      if (!current.nodes.empty()) {
-        current.explicit_semi = !node.synthetic_semi;
-      } else if (!node.synthetic_semi && after_semicolon && !chunks.empty() &&
-                 !chunks.back().is_comment) {
-        chunks.back().explicit_semi = true;
-      }
+      // grammar skips a stray one.
       flush();
       after_separator = true;
-      after_semicolon = true;
       separator_end = node.offset + node.length;
       continue;
     }
@@ -66,7 +49,6 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
         node.token == lexer::TokenKind::Comma) {
       flush();
       after_separator = true;
-      after_semicolon = false;
       separator_end = node.offset + node.length;
       continue;
     }
@@ -93,7 +75,6 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
         comment.newlines_before = node.newlines_before;
         chunks.push_back(std::move(comment));
       }
-      after_semicolon = false;
       continue;
     }
     if (current.nodes.empty()) {
@@ -101,7 +82,6 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
     }
     current.nodes.push_back(&node);
     after_separator = false;
-    after_semicolon = false;
   }
   flush();
   return chunks;
@@ -286,21 +266,6 @@ bool Printer::ends_in_block(const std::vector<const cst::Node*>& code) {
   return false;
 }
 
-// Whether the chunk is an item the grammar terminates with a
-// semicolon: a use, or an intrinsic signature. The newline a formatter
-// writes reads the same to the compiler, but the grammar spells these
-// terminators, so the layout does too.
-bool Printer::chunk_is_semi_terminated_item(const Chunk& chunk) {
-  for (const cst::Node* node : chunk.nodes) {
-    if (node->kind == cst::NodeKind::Token &&
-        (node->token == lexer::TokenKind::Use ||
-         node->token == lexer::TokenKind::Intrinsic)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // Whether a chunk begins with a token the lexer's semicolon-insertion
 // rule suppresses: a line break in front of one of these does not
 // stand in for a semicolon, so the spelled one ahead of it cannot be
@@ -330,39 +295,17 @@ bool Printer::chunk_starts_with_suppressor(const Chunk& chunk) {
   return false;
 }
 
-// A spelled-out semicolon survives wherever the newline that replaces
-// it would not read the same. A spec or extern member is terminated by
-// one outright. The last chunk of a body keeps its statement status:
-// without the semicolon the run becomes the block's trailing
-// expression instead of a statement whose value nobody takes. A run the
-// lexer does not end a statement after (an intrinsic signature that
-// closes in a greater-than) keeps it too. Everywhere else the line
-// break reads the same to the parser.
-bool Printer::keeps_semicolon(const Chunk& chunk,
-                              const std::vector<const cst::Node*>& code,
-                              cst::BraceRole role,
-                              bool last_chunk,
+// A semicolon is written only where the break that replaces it would
+// not read back as the same boundary: after a run the lexer does not
+// end a statement after (a generic type closing in `>`, a `!`) when
+// another line follows, or before a line that starts with a token
+// the lexer suppresses insertion before. Everywhere else the
+// newline the layout writes is separator enough, and a spelled
+// semicolon drops.
+bool Printer::keeps_semicolon(const std::vector<const cst::Node*>& code,
+                              bool following_code,
                               bool next_suppresses) {
-  // The items the grammar terminates with a semicolon carry it whether
-  // the source spelled it or left it to the newline: a reader without
-  // the insertion rule, the tree-sitter grammar among them, has to see
-  // the terminator the specification writes.
-  if (chunk_is_semi_terminated_item(chunk)) {
-    return true;
-  }
-  if (!chunk.explicit_semi) {
-    return false;
-  }
-  if (role == cst::BraceRole::SpecBody || role == cst::BraceRole::ExternBody) {
-    return true;
-  }
-  if (next_suppresses) {
-    return true;
-  }
-  if (last_chunk) {
-    return true;
-  }
-  return !ends_like_statement(code);
+  return following_code && (next_suppresses || !ends_like_statement(code));
 }
 
 // The line one chunk contributes: its code, the separator that ends it,
@@ -463,30 +406,30 @@ Doc Printer::print_body_lines(const std::vector<Chunk>& chunks,
     std::vector<const cst::Node*> code(
         chunks[k].nodes.begin(),
         chunks[k].nodes.begin() + static_cast<isize>(end));
+    bool following_code = false;
     bool next_suppresses = false;
     for (usize j = k + 1; j < chunks.size(); ++j) {
       if (chunks[j].is_comment) {
         continue;
       }
+      following_code = true;
       next_suppresses = chunk_starts_with_suppressor(chunks[j]);
       break;
     }
     parts.push_back(chunk_line(
-        chunks[k], chunk_terminator(chunks[k], code, role,
-                                    k + 1 == chunks.size(), next_suppresses)));
+        chunks[k],
+        chunk_terminator(code, role, following_code, next_suppresses)));
   }
   return doc_concat(std::move(parts));
 }
 
 // The separator that ends one chunk of a body. A field and a variant
 // are comma-terminated; a match arm takes a comma unless its body is a
-// block, which the line break already separates, and one the source
-// spelled with a semicolon keeps it; everywhere else only a
-// load-bearing semicolon appears.
-Doc Printer::chunk_terminator(const Chunk& chunk,
-                              const std::vector<const cst::Node*>& code,
+// block, which the line break already separates; everywhere else only
+// a load-bearing semicolon appears.
+Doc Printer::chunk_terminator(const std::vector<const cst::Node*>& code,
                               cst::BraceRole role,
-                              bool last_chunk,
+                              bool following_code,
                               bool next_suppresses) {
   for (usize i = code.size(); i > 0; --i) {
     const cst::Node* node = code[i - 1];
@@ -514,17 +457,13 @@ Doc Printer::chunk_terminator(const Chunk& chunk,
     return doc_text(",");
   }
   if (role == cst::BraceRole::MatchBody) {
-    if (chunk.explicit_semi) {
-      return doc_text(";");
-    }
     if (ends_in_block(code)) {
       return doc_empty();
     }
     return doc_text(",");
   }
-  return keeps_semicolon(chunk, code, role, last_chunk, next_suppresses)
-             ? doc_text(";")
-             : doc_empty();
+  return keeps_semicolon(code, following_code, next_suppresses) ? doc_text(";")
+                                                                : doc_empty();
 }
 
 Doc Printer::print_line(const std::vector<const cst::Node*>& nodes) {

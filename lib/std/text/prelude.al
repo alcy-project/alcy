@@ -10,5 +10,5 @@
 // Owned text. The byte view is `core`'s `str`; the buffer is `alloc`'s;
 // the Unicode algorithms above this package are `unicode`'s.
 
-pub use package::string::String;
-pub use package::string::join;
+pub use package::string::String
+pub use package::string::join

@@ -10,7 +10,7 @@
 // placeholder may run the method twice (once to measure, once to
 // write), so it must not have effects beyond `out`.
 pub spec Display {
-  fn display(self: &Self, out: &mut [u8]) -> usize;
+  fn display(self: &Self, out: &mut [u8]) -> usize
 }
 
 // The owned string formats as its bytes, like `str` does, so a
@@ -798,12 +798,12 @@ pub struct Piece {
   pub explicit_float: bool,
 }
 
-pub intrinsic fn comp_pieces(fmt: str) -> [Piece; 0];
+pub intrinsic fn comp_pieces(fmt: str) -> [Piece; 0]
 
 // A float placeholder with an explicit precision takes this path; the
 // plain `Display` rendering keeps its fixed six digits with trimming.
 pub spec DisplayPrecision {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize;
+  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize
 }
 
 impl DisplayPrecision for f32 {

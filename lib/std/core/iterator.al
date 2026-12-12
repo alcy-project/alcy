@@ -8,7 +8,7 @@
 // `None`. The interval types are data, so a range iterates through a
 // cursor of its own rather than by itself.
 pub spec Iterator<T> {
-  fn next(mut self: &mut Self) -> Option<T>;
+  fn next(mut self: &mut Self) -> Option<T>
 }
 
 // An iterator that applies `f` to each value. The function's type is a

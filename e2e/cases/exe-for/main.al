@@ -1,5 +1,5 @@
-use self::cursors::Countdown;
-use self::cursors::Wrapped;
+use self::cursors::Countdown
+use self::cursors::Wrapped
 
 fn main() -> i32 {
   // The loop yields every item, in order, and leaves the Copy head

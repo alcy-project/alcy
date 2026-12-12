@@ -8,8 +8,8 @@
 // digests of its fields with `mix2`. The result is a u64 suitable for
 // indexing a table's slots; it is not a cryptographic digest.
 
-use core::mem::wrapping_add;
-use core::mem::wrapping_mul;
+use core::mem::wrapping_add
+use core::mem::wrapping_mul
 
 // splitmix64's finalizer. Its avalanche spreads consecutive integers
 // across the whole 64-bit range, so a table keyed by an index does not

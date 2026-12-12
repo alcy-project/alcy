@@ -11,11 +11,11 @@
 // The digest is implementation-defined: a future hashing design may
 // change the algorithm without changing this spec.
 
-use package::mix::mix64;
-use package::xxh3::xxh3_64;
+use package::mix::mix64
+use package::xxh3::xxh3_64
 
 pub spec Hash {
-  fn hash(self: &Self) -> u64;
+  fn hash(self: &Self) -> u64
 }
 
 impl Hash for str {

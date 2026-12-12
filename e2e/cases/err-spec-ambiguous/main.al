@@ -1,6 +1,6 @@
-use self::texts::Word;
-use self::texts::Show;
-use self::texts::Loud;
+use self::texts::Word
+use self::texts::Show
+use self::texts::Loud
 
 fn main() -> i32 {
   w := Word { s: "hi" }

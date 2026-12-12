@@ -1,4 +1,4 @@
-use self::shapes::Point;
+use self::shapes::Point
 
 fn main() -> i32 {
   p := Point { x: 1 }

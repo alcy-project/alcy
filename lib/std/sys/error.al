@@ -29,7 +29,7 @@ pub struct OsError {
 //   4 = PermissionDenied, 5 = BrokenPipe, 6 = InvalidInput.
 // The compiler provides it per target, so the table is the target's
 // own.
-intrinsic fn error_kind(code: i32) -> i32;
+intrinsic fn error_kind(code: i32) -> i32
 
 // The kind of a raw error number.
 pub fn kind_of(code: i32) -> ErrorKind {

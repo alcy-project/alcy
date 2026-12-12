@@ -3,7 +3,7 @@
 // refused at the call through the generic helper.
 
 spec Sink {
-  fn put(mut self: &mut Self, s: str);
+  fn put(mut self: &mut Self, s: str)
 }
 
 struct Buf {

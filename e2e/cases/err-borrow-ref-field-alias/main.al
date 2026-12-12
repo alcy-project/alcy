@@ -3,8 +3,8 @@
 // function boundary carries no loan on the holder for the field's
 // referent, so nothing refuses the write.
 
-use reffalias::helper::Holder;
-use reffalias::helper::get;
+use reffalias::helper::Holder
+use reffalias::helper::get
 
 fn main() -> i32 {
   mut n := 1

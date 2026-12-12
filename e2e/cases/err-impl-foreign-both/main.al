@@ -1,5 +1,5 @@
-use acme_specs::tagged::Tagged;
-use acme_types::thing::Thing;
+use acme_specs::tagged::Tagged
+use acme_types::thing::Thing
 
 // Neither `Thing` nor `Tagged` is declared here, so this package may
 // implement neither for the other.

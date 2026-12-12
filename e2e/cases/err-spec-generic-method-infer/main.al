@@ -1,7 +1,7 @@
 // A method type parameter no argument pins has nothing to infer from:
 // the call has to spell it.
 spec Make {
-  fn make<T>(self: &Self) -> T;
+  fn make<T>(self: &Self) -> T
 }
 
 struct W {

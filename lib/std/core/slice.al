@@ -7,17 +7,17 @@
 // no ownership. Slices only occur behind a reference (`&[T]`), the
 // way `str` is a view into bytes; `str` stays its own type rather
 // than spelling as `&[u8]`.
-pub intrinsic fn slice_len<T>(s: &[T]) -> usize;
+pub intrinsic fn slice_len<T>(s: &[T]) -> usize
 
-pub unsafe intrinsic fn slice_from_parts<T>(ptr: &T, len: usize) -> &[T];
+pub unsafe intrinsic fn slice_from_parts<T>(ptr: &T, len: usize) -> &[T]
 
-pub unsafe intrinsic fn slice_from_parts_mut<T>(ptr: &mut T, len: usize) -> &mut [T];
+pub unsafe intrinsic fn slice_from_parts_mut<T>(ptr: &mut T, len: usize) -> &mut [T]
 
 // The element at `i`; in bounds exactly when `i < slice_len(s)`.
-pub unsafe intrinsic fn slice_at<T>(s: &[T], i: usize) -> &T;
+pub unsafe intrinsic fn slice_at<T>(s: &[T], i: usize) -> &T
 
 // The mutable element at `i`; in bounds exactly when `i < slice_len(s)`.
-pub unsafe intrinsic fn slice_at_mut<T>(s: &mut [T], i: usize) -> &mut T;
+pub unsafe intrinsic fn slice_at_mut<T>(s: &mut [T], i: usize) -> &mut T
 
 // Search over the raw bytes, for the cases the generic interface does
 // not answer: a needle and a trim, spelled over `&[u8]` directly.

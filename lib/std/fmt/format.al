@@ -3,12 +3,12 @@
 
 // `alcy/std/fmt`: formatting into an owned string.
 
-use core::string::str_byte;
-use core::string::str_len;
-use fmt::display::comp_pieces;
-use fmt::display::Display;
-use fmt::display::DisplayPrecision;
-use text::string::String;
+use core::string::str_byte
+use core::string::str_len
+use fmt::display::comp_pieces
+use fmt::display::Display
+use fmt::display::DisplayPrecision
+use text::string::String
 
 // The expansion body measures every piece first, then reserves exactly
 // that many bytes and writes into the spare capacity. A rendering must
