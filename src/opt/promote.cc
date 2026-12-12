@@ -36,6 +36,10 @@ using ir::TypeIdx;
 using ir::TypeTag;
 
 constexpr u32 MAX_ROUNDS = 64;
+// The most resolve-chain hops before assuming a cycle: the chain is
+// short in practice, and the cap bounds the walk if a store/load cycle
+// the def/use analysis missed would spin it.
+constexpr u32 MAX_RESOLVE_STEPS = 1000;
 constexpr u32 NO_BLOCK = base::INVALID_IDX;
 
 bool promotable(TypeTag tag) {
@@ -323,7 +327,7 @@ Analysis analyze(const StorageState& state, ir::FunctionIdx fn) {
 
 Operand resolve_all(const Analysis& a, Operand op) {
   u32 guard = 0;
-  while (op.is<RegisterIdx>() && guard++ < 1000) {
+  while (op.is<RegisterIdx>() && guard++ < MAX_RESOLVE_STEPS) {
     const RegisterIdx reg = op.as_register();
     if (reg.idx >= a.valid.size() || !a.valid[reg.idx]) {
       break;
@@ -401,7 +405,7 @@ struct Replacement {
 
   Operand resolve(Operand op) const {
     u32 guard = 0;
-    while (op.is<RegisterIdx>() && guard++ < 1000) {
+    while (op.is<RegisterIdx>() && guard++ < MAX_RESOLVE_STEPS) {
       const auto found = values.find(op.as_register().idx);
       if (found == values.end()) {
         break;

@@ -298,6 +298,8 @@ Encoded encode(const Body& body) {
     u64 at;
     u32 label;
   };
+  // A near jmp/jcc carries a 32-bit displacement.
+  constexpr u32 BRANCH_DISPLACEMENT_BYTES = sizeof(i32);
   std::vector<Branch> branches;
 
   for (const MInst& inst : body.insts) {
@@ -788,11 +790,11 @@ Encoded encode(const Body& body) {
   // The branches close over the offsets their targets landed at.
   for (const Branch& branch : branches) {
     const i64 delta = static_cast<i64>(label_at[branch.label]) -
-                      static_cast<i64>(branch.at + 4);
-    if (branch.at + 4 > out.size()) {
+                      static_cast<i64>(branch.at + BRANCH_DISPLACEMENT_BYTES);
+    if (branch.at + BRANCH_DISPLACEMENT_BYTES > out.size()) {
       // A branch the body ends with has nowhere to fall through to; the
       // bytes past it are never run.
-      out.resize(static_cast<usize>(branch.at + 4), 0);
+      out.resize(static_cast<usize>(branch.at + BRANCH_DISPLACEMENT_BYTES), 0);
     }
     for (u32 at = 0; at < 4; ++at) {
       out[branch.at + at] =

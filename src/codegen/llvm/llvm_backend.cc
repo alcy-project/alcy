@@ -150,7 +150,7 @@ target_machine(const Target& target, ::llvm::CodeGenOptLevel level) {
   // architecture the binary may not run on. A native-feature request
   // chooses the CPU; a portable build never raises the floor itself.
   std::unique_ptr<::llvm::TargetMachine> machine(
-      backend->createTargetMachine(triple, "generic", "", options,
+      backend->createTargetMachine(triple, GENERIC_CPU, "", options,
                                    ::llvm::Reloc::PIC_, std::nullopt, level));
   if (machine == nullptr) {
     return base::make_err(ObjectEmitError::NoTargetMachine);

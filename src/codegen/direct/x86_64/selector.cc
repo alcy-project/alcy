@@ -70,11 +70,14 @@ u8 width_of(const ir::TypeTag tag) {
   }
 }
 
+// The smallest width the integer opcodes carry, in bytes.
+inline constexpr u8 MIN_OP_WIDTH = 4;
+
 // The width arithmetic runs at, which is the value's own width rounded
 // up to the smallest the integer opcodes carry.
 u8 compute_width_of(const ir::TypeTag tag) {
   const u8 width = width_of(tag);
-  return width < 4 ? 4 : width;
+  return width < MIN_OP_WIDTH ? MIN_OP_WIDTH : width;
 }
 
 constexpr bool is_signed(const ir::TypeTag tag) {
@@ -1992,7 +1995,7 @@ bool Selector::emit_enum(const ir::Instruction& instr,
     }
     if (!niche.has) {
       const u8 tag_width = ir::enum_tag_width(storage_.state(), enum_type);
-      if (tag_width < 4) {
+      if (tag_width < MIN_OP_WIDTH) {
         push(make_inst(MOp::Movzx, tag_width, dst_reg_operand(instr), place));
       } else {
         push(make_inst(MOp::Mov, tag_width, dst_reg_operand(instr), place));
