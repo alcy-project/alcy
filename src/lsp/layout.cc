@@ -19,6 +19,7 @@
 #include "ir/type.h"
 #include "ir/type_display.h"
 #include "lsp/analysis.h"
+#include "lsp/ast_query.h"
 #include "lsp/document.h"
 #include "pipeline/pipeline_context.h"
 #include "source/source.h"
@@ -31,19 +32,6 @@ namespace {
 // The source text a type annotation was written as. A generic
 // declaration has no interned type to name, so its fields fall back to
 // what the declaration spelled.
-std::string_view type_text(const ast::AstArena& ast,
-                           std::string_view source,
-                           ast::TypeIdx type) {
-  if (type == ast::TypeIdx::invalid()) {
-    return {};
-  }
-  const diag::Span span = ast.types[type].span;
-  if (span.offset + span.length > source.size()) {
-    return {};
-  }
-  return source.substr(span.offset, span.length);
-}
-
 std::string cell(u64 value, bool known) {
   return known ? std::to_string(value) : std::string("-");
 }

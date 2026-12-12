@@ -4,6 +4,7 @@
 #pragma once
 
 #include <optional>
+#include <string_view>
 
 #include "ast/ast.h"
 #include "diag/span.h"
@@ -32,6 +33,12 @@ struct BindingType {
   diag::Span written = {};
   ast::ExprIdx init = ast::ExprIdx::invalid();
 };
+// The source text a type was written as, sliced from `source`, or
+// empty when it has no written form or falls outside the text.
+std::string_view type_text(const ast::AstArena& ast,
+                           std::string_view source,
+                           ast::TypeIdx type);
+
 std::optional<BindingType> binding_type_at(
     const pipeline::PipelineContext& context,
     usize offset,

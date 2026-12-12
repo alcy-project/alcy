@@ -4,6 +4,7 @@
 #include "lsp/ast_query.h"
 
 #include <optional>
+#include <string_view>
 
 #include "ast/ast.h"
 #include "diag/span.h"
@@ -12,8 +13,6 @@
 #include "source/source.h"
 
 namespace lsp {
-
-namespace {}  // namespace
 
 std::optional<ast::ExprIdx> innermost_expr(
     const pipeline::PipelineContext& context,
@@ -88,6 +87,19 @@ std::optional<BindingType> binding_type_at(
     }
   });
   return found;
+}
+
+std::string_view type_text(const ast::AstArena& ast,
+                           std::string_view source,
+                           ast::TypeIdx type) {
+  if (type == ast::TypeIdx::invalid()) {
+    return {};
+  }
+  const diag::Span span = ast.types[type].span;
+  if (span.offset + span.length > source.size()) {
+    return {};
+  }
+  return source.substr(span.offset, span.length);
 }
 
 }  // namespace lsp

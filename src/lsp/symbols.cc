@@ -16,6 +16,7 @@
 #include "fpag/base/result.h"
 #include "i18n/language.h"
 #include "lsp/analysis.h"
+#include "lsp/ast_query.h"
 #include "lsp/document.h"
 #include "lsp/protocol.h"
 #include "pipeline/parse.h"
@@ -55,19 +56,6 @@ diag::Span type_span(const ast::AstArena& ast, ast::TypeIdx type) {
     return diag::Span{};
   }
   return ast.types[type].span;
-}
-
-std::string_view type_text(const ast::AstArena& ast,
-                           std::string_view source,
-                           ast::TypeIdx type) {
-  if (type == ast::TypeIdx::invalid()) {
-    return {};
-  }
-  const diag::Span span = ast.types[type].span;
-  if (span.offset + span.length > source.size()) {
-    return {};
-  }
-  return source.substr(span.offset, span.length);
 }
 
 // A field or variant has no single span of its own: its name and its
