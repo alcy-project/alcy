@@ -999,3 +999,76 @@ fn main() -> i32 {
             (identifier))))
       (return_expression
         (integer)))))
+
+================================================================================
+Bodyless items ended by newlines
+================================================================================
+
+spec S {
+  fn a(self: &Self) -> Option<i32>
+  fn b(self: &Self) -> char
+}
+extern "C" {
+  fn abs(x: i32) -> !
+}
+pub intrinsic fn copy(dst: &mut u8) -> Option<i32>
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (spec_item
+    (identifier)
+    (spec_method
+      (identifier)
+      (parameters
+        (parameter
+          (identifier_pattern
+            (self))
+          (reference_type
+            (path_type
+              (path
+                (self_type))))))
+      (return_type
+        (path_type
+          (path
+            (identifier)
+            (type_arguments
+              (primitive_type))))))
+    (spec_method
+      (identifier)
+      (parameters
+        (parameter
+          (identifier_pattern
+            (self))
+          (reference_type
+            (path_type
+              (path
+                (self_type))))))
+      (return_type
+        (char_type))))
+  (extern_item
+    (string)
+    (extern_fn_item
+      (identifier)
+      (parameters
+        (parameter
+          (identifier_pattern
+            (identifier))
+          (primitive_type)))
+      (return_type
+        (never_type))))
+  (intrinsic_fn_item
+    (visibility)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier_pattern
+          (identifier))
+        (reference_type
+          (primitive_type))))
+    (return_type
+      (path_type
+        (path
+          (identifier)
+          (type_arguments
+            (primitive_type)))))))

@@ -287,6 +287,24 @@ class Parser {
     report_unexpected(what);
     return false;
   }
+  // Whether what follows is separated from what was just read: a
+  // semicolon the source or the lexer spelled, the closing brace or
+  // end of file that ends the enclosing run, or the newline in front
+  // of the next token. The lexer inserts a semicolon at most
+  // newlines; this covers the endings it cannot prove (`>`, `!`), so
+  // a statement or a bodyless item ends at either separator and a
+  // semicolon carries no meaning beyond separating on one line.
+  [[gnu::always_inline]] bool match_separator() {
+    return match(lexer::TokenKind::Semicolon) || at_end() ||
+           check(lexer::TokenKind::RBrace) || next_token_on_new_line();
+  }
+  [[gnu::always_inline]] bool expect_separator() {
+    if (match_separator()) {
+      return true;
+    }
+    report_unexpected("`;`");
+    return false;
+  }
   // Reports that the cursor is not on `what`, out of line for the sake of the
   // checks above, which inline at every step of the grammar.
   void report_unexpected(std::string_view what);

@@ -616,6 +616,88 @@ TEST_CASE("Parser separates declaration reassignment and comparison") {
   CHECK(cmp.op == ast::BinaryOp::Eq);
 }
 
+TEST_CASE("Parser separates statements after generic char and never casts") {
+  Fixture f;
+  const ParseResult result = parse(
+      "fn f() {\n"
+      "  x := 1 as char\n"
+      "  y := 2 as Option<i32>\n"
+      "  z := 3 as !\n"
+      "  w := 4\n"
+      "}\n",
+      f);
+  CHECK(result.ok);
+  if (!result.ok || result.items.size() != 1) {
+    return;
+  }
+  const ast::ItemFn& fn = as_fn(result.items[0], f);
+  CHECK(f.ast.blocks[fn.body].statements.size() == 4);
+}
+
+TEST_CASE("Parser refuses two statements on one line without a semicolon") {
+  Fixture f;
+  const ParseResult result = parse("fn f() { a := 1 b := 2 }\n", f);
+  CHECK(!result.ok);
+  CHECK(f.bag.error_count() == 1);
+  CHECK(has_message(f.bag, "Expected `;`"));
+  // The diagnostic names the token that starts the unseparated
+  // statement (`b` at offset 16).
+  bool named = false;
+  for (u32 i = 0; i < f.bag.size(); ++i) {
+    const diag::Diagnostic* const diagnostic = f.bag.at(i);
+    if (diagnostic != nullptr && diagnostic->message == "Expected `;`") {
+      named = diagnostic->primary_span.offset == 16 &&
+              diagnostic->primary_span.length == 1;
+    }
+  }
+  CHECK(named);
+
+  Fixture g;
+  const ParseResult separated = parse("fn f() { a := 1; b := 2 }\n", g);
+  CHECK(separated.ok);
+  if (!separated.ok || separated.items.size() != 1) {
+    return;
+  }
+  const ast::ItemFn& fn = as_fn(separated.items[0], g);
+  CHECK(g.ast.blocks[fn.body].statements.size() == 2);
+}
+
+TEST_CASE("Parser reads bodyless items ended by newlines") {
+  Fixture f;
+  const ParseResult result = parse(
+      "use std::mem\n"
+      "spec S {\n"
+      "  fn a(self: &Self) -> Option<i32>\n"
+      "  fn b(self: &Self) -> char\n"
+      "}\n"
+      "extern \"C\" {\n"
+      "  fn abs(x: i32) -> !\n"
+      "}\n"
+      "pub intrinsic fn copy(dst: &mut u8) -> Option<i32>",
+      f);
+  CHECK(result.ok);
+  if (!result.ok || result.items.size() != 4) {
+    return;
+  }
+  CHECK(f.ast.items[result.items[0]].kind == ast::ItemKind::Use);
+  const ast::ItemSpec& spec = as_spec(result.items[1], f);
+  CHECK(spec.methods.size() == 2);
+  const ast::ItemNode& extern_item = f.ast.items[result.items[2]];
+  CHECK(extern_item.kind == ast::ItemKind::Extern);
+  if (extern_item.kind == ast::ItemKind::Extern) {
+    CHECK(extern_item.payload.get<ast::ItemExtern>().fns.size() == 1);
+  }
+  CHECK(f.ast.items[result.items[3]].kind == ast::ItemKind::Intrinsic);
+}
+
+TEST_CASE("Parser refuses bodyless items sharing a line without a semicolon") {
+  Fixture f;
+  const ParseResult result = parse(
+      "spec S { fn a(self: &Self) -> i32 fn b(self: &Self) -> i32; }\n", f);
+  CHECK(!result.ok);
+  CHECK(has_message(f.bag, "Expected `;`, found `fn`"));
+}
+
 TEST_CASE("Parser keeps control heads with pattern conditions") {
   Fixture f;
   const ParseResult result = parse(

@@ -31,10 +31,14 @@ stands; reserved forms are rejected with guidance diagnostics.
   implementation detail, so every stage applies the same number.
 - Newlines are significant: outside brackets, a newline is lexed as
   `;` when the preceding token ends a statement (identifiers,
-  literals, `)`, `]`, `}`, `break`, `continue`, `ret`) unless the
-  next token continues the construct (`else`, `,`, closers, `.`, or
-  end of file). A line therefore continues only in operator-led,
-  bracket-open, or continuation positions.
+  literals, `)`, `]`, `}`, the primitive type keywords, `break`,
+  `continue`, `ret`) unless the next token continues the construct
+  (`else`, `,`, closers, `.`, or end of file). Where the lexer
+  cannot prove a statement ended — a closing `>` of a generic type,
+  or `!` — the parser takes the newline itself as the separator.
+  A line therefore continues only in operator-led, bracket-open, or
+  continuation positions, and several statements on one line are
+  separated by `;`.
 - Block openers stay on their header line: the `{` of a block that
   belongs to a header — `if`, `else`, `while`, `for`, `loop`, `match`,
   `fn`, `impl`, `spec`, `struct`, `enum`, `extern`, `comp`, and
@@ -116,8 +120,8 @@ that must all have type `T`. Only compiler-expanded and `comp` functions declare
 one, and an expanded function's declared body never runs. A typed variadic with
 no collected arguments needs its type argument spelled explicitly.
 
-A `spec` declares a named capability as `;`-terminated method
-signatures, with no bodies. An `intrinsic spec` is compiler-owned:
+A `spec` declares a named capability as method signatures ended by
+a newline or a `;`, with no bodies. An `intrinsic spec` is compiler-owned:
 no `impl` may name it, and the checker synthesizes witnesses from
 the target type's structure. A spec may refine another: `spec Eq:
 PartialEq` says every implementation of `Eq` also needs an
@@ -247,10 +251,12 @@ Declaration left-hand sides use this grammar with `:=`
 
 ## Statements and blocks
 
-- Newlines terminate statements; `;` separates multiple statements on
-  one line only (a trailing `;` is an allowed no-op). Stray `;` are
-  skipped in item, block, and arm lists; `match` arms accept runs of
-  `,` and `;` as separators.
+- A statement ends at a newline or at a `;`, and the two separate
+  alike: `;` is the separator between several statements on one
+  line, and a trailing or stray `;` is an allowed no-op that carries
+  no meaning of its own — discarding a value is spelled `_ := ...`.
+  Stray `;` are skipped in item, block, and arm lists; `match` arms
+  accept runs of `,` and `;` as separators.
 - `x = v` assigns, and so does `x += v` and each of the other compound
   forms the operator set defines. A declaration always spells `:=`.
 - `const x := expr` (or `const x: T := expr`) declares a compile-time

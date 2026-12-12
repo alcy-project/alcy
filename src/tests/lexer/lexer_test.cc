@@ -131,6 +131,13 @@ TEST_CASE("Lexer inserts semicolons at newlines") {
   // Closing braces self-delimit: no insertion, and `else` chains.
   CHECK(check_kinds("}\nelse", f.bag,
                     {TokenKind::RBrace, TokenKind::Else, TokenKind::Eof}));
+  // The char and rune type keywords end a statement like every other
+  // primitive type keyword.
+  CHECK(check_kinds("a as char\nb as rune\nc", f.bag,
+                    {TokenKind::Ident, TokenKind::As, TokenKind::CharType,
+                     TokenKind::Semicolon, TokenKind::Ident, TokenKind::As,
+                     TokenKind::RuneType, TokenKind::Semicolon,
+                     TokenKind::Ident, TokenKind::Eof}));
   CHECK(!f.bag.has_errors());
 }
 

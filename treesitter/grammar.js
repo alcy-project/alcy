@@ -111,6 +111,12 @@ module.exports = grammar({
     // the `(` after the `]` is what tells them apart, and `self` in
     // either position reads as a path segment or a capture until then.
     [$.capture, $._path_segment],
+    // A `;` or newline after a bodyless item can end the item or stand
+    // as the separator between items; both readings survive.
+    [$.use_item],
+    [$.intrinsic_fn_item],
+    [$.extern_fn_item],
+    [$.spec_method],
     // `(A, B)` is a tuple type and the parameter list of `(A, B) -> R`;
     // the `->` after the `)` is what tells them apart.
     [$.tuple_type, $.function_parameters],
@@ -242,8 +248,9 @@ module.exports = grammar({
       field('body', $.block),
     ),
 
-    // A signature without a body, terminated by `;` (items.md, "Intrinsic
-    // declarations"). The precondition-carrying intrinsics say `unsafe`.
+    // A signature without a body, ended by a newline or a `;`
+    // (items.md, "Intrinsic declarations"). The precondition-carrying
+    // intrinsics say `unsafe`.
     intrinsic_fn_item: $ => seq(
       optional(field('visibility', $.visibility)),
       optional('unsafe'),
@@ -253,7 +260,7 @@ module.exports = grammar({
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
       optional(field('return_type', $.return_type)),
-      ';',
+      optional($._terminator),
     ),
 
     // `extern "C" { ... }` declares bodyless functions whose names are
@@ -270,14 +277,14 @@ module.exports = grammar({
     ),
 
     // A declaration, not a definition: no `pub` or `unsafe` marker of
-    // its own, and the signature ends at the `;`.
+    // its own, and the signature ends at a newline or a `;`.
     extern_fn_item: $ => seq(
       'fn',
       field('name', $.identifier),
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
       optional(field('return_type', $.return_type)),
-      ';',
+      optional($._terminator),
     ),
 
     struct_item: $ => seq(
@@ -363,7 +370,7 @@ module.exports = grammar({
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
       optional(field('return_type', $.return_type)),
-      ';',
+      optional($._terminator),
     ),
 
     static_item: $ => seq(
@@ -391,7 +398,7 @@ module.exports = grammar({
       'use',
       field('path', $.path),
       optional(seq('as', field('alias', $.identifier))),
-      ';',
+      optional($._terminator),
     ),
 
     // A `#[when(...)]` gate followed by a brace groups items without

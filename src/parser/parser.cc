@@ -1466,7 +1466,7 @@ ast::ItemIdx Parser::parse_intrinsic_fn(bool is_pub, bool is_unsafe) {
     }
   }
   // Intrinsic declarations carry no body: the signature ends here.
-  if (!expect(lexer::TokenKind::Semicolon, "`;`")) {
+  if (!expect_separator()) {
     return ast::ItemIdx::invalid();
   }
   ast::ItemNode node;
@@ -1518,7 +1518,7 @@ ast::ItemIdx Parser::parse_extern(bool is_pub) {
       continue;
     }
     // A declaration carries no body: the signature ends here.
-    if (!expect(lexer::TokenKind::Semicolon, "`;`")) {
+    if (!expect_separator()) {
       synchronize();
       continue;
     }
@@ -1887,7 +1887,7 @@ bool Parser::parse_spec_method(ast::SpecMethod& method) {
   }
   // No default bodies in v1: a spec declares signatures, and every
   // implementation supplies each one.
-  if (!expect(lexer::TokenKind::Semicolon, "`;`")) {
+  if (!expect_separator()) {
     return false;
   }
   method = ast::SpecMethod{
@@ -2074,7 +2074,7 @@ ast::ItemIdx Parser::parse_use(bool is_pub, bool keyword_consumed) {
         .alias = std::move(alias).unwrap(),
     });
   }
-  if (!expect(lexer::TokenKind::Semicolon, "`;`")) {
+  if (!expect_separator()) {
     return ast::ItemIdx::invalid();
   }
   return ast_.items.push_back(node);
@@ -2247,8 +2247,7 @@ ast::BlockIdx Parser::parse_block() {
       break;
     }
     statements.push_back(stmt);
-    if (!match(lexer::TokenKind::Semicolon) &&
-        !check(lexer::TokenKind::RBrace) && !at_end()) {
+    if (!match_separator()) {
       const u32 index = bag_.emit<i18n::Key::ParserExpectedSemicolon>(
           DiagCode::UnexpectedToken, peek().span);
       (void)index;

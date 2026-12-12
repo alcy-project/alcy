@@ -210,8 +210,9 @@ frames. Direct backends do no optimization and ignore the setting.
 
 ## Intrinsic declarations (Bootstrap)
 
-- `intrinsic fn name(params) (-> ret)?;` declares a compiler-provided
-  function: a signature without a body, terminated by `;`. An
+- `intrinsic fn name(params) (-> ret)?` declares a compiler-provided
+  function: a signature without a body, ended by a newline or an
+  optional `;`. An
   `unsafe` prefix states a precondition the compiler cannot check,
   and the checker verifies it against the set below (`ffi.md`). Only
   free functions may be intrinsic; `intrinsic` methods are rejected.

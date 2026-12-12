@@ -67,14 +67,16 @@ fn_item     = [ "unsafe" ] , [ "comp" ] , "fn" , IDENT , [ type_params ] , "(" ,
                  is written in; their meaning together is not settled
                  yet. See docs/spec/ffi.md and docs/spec/comp.md. *)
 intrinsic_fn_item = [ "unsafe" ] , "intrinsic" , "fn" , IDENT , [ type_params ] ,
-            "(" , [ params ] , ")" , [ "->" , type ] , ";" ;
-              (* A signature with no body, terminated by `;`. The
+            "(" , [ params ] , ")" , [ "->" , type ] , [ ";" ] ;
+              (* A signature with no body, ended by a newline or an
+                 optional `;` (a closing brace or the end of file ends
+                 it too; see docs/spec/grammar.md). The
                  precondition-carrying intrinsics say `unsafe`, which
                  the checker verifies. See docs/spec/items.md,
                  "Intrinsic declarations". *)
 extern_item = "extern" , STRING , "{" , { extern_fn } , "}" ;
 extern_fn   = "fn" , IDENT , [ type_params ] , "(" , [ params ] , ")"
-            , [ "->" , type ] , ";" ;
+            , [ "->" , type ] , [ ";" ] ;
               (* Bodyless declarations whose names are the symbols the
                  linker resolves; only "C" is accepted, and calling
                  one needs the opt-in. See docs/spec/ffi.md. *)
@@ -115,14 +117,14 @@ spec_item   = [ "intrinsic" ] , "spec" , IDENT , [ type_params ] , [ ":" , path_
                  same target, and the chain must not cycle. Generic
                  super-specs are not supported yet. *)
 spec_method = [ "unsafe" ] , "fn" , IDENT , [ type_params ] , "(" , [ params ] , ")"
-            , [ "->" , type ] , ";" ;
+            , [ "->" , type ] , [ ";" ] ;
               (* Signatures only: a body here is an error, and every
                  implementation supplies each declared method. An
                  `unsafe` method marker parses and is refused for
                  now; see docs/spec/ffi.md. *)
 static_item = "static" , IDENT , ":" , type , ":=" , expr ;
 const_item  = "const" , IDENT , ":" , type , ":=" , expr ;
-use_item    = "use" , path , [ "as" , IDENT ] , ";" ;
+use_item    = "use" , path , [ "as" , IDENT ] , [ ";" ] ;
 conditional_group = "{" , { item } , "}" ;
               (* A gate followed by a brace groups any items without
                  making a namespace; the group's items inherit its gate
@@ -322,7 +324,9 @@ DOC_COMMENT   = "///" , { ANY_BUT_NEWLINE } ;
  * Nesting is bounded at 256 levels on expressions, types, blocks,
  * patterns, and items alike; exceeding it reports E3004/E4050/E5005.
  * Newlines are significant outside brackets (lexed as `;` after a
- * statement-ending token, with continuation positions); block openers
+ * statement-ending token, with continuation positions; where the
+  * lexer cannot prove a statement ended, the parser takes the
+  * newline itself as the separator); block openers
  * stay on their header line. `1..<2` lexes as range, never float.
  * `match`/`if`/`while` conditions, `for` heads, and `else` never open
  * a struct literal: `{` after them always opens the body block. A

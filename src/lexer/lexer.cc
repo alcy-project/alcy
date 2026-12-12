@@ -290,7 +290,9 @@ bool inserts_semi(TokenKind kind) {
     case TokenKind::F32:
     case TokenKind::F64:
     case TokenKind::Bool:
-    case TokenKind::Str: return true;
+    case TokenKind::Str:
+    case TokenKind::CharType:
+    case TokenKind::RuneType: return true;
     default: return false;
   }
 }

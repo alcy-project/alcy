@@ -22,7 +22,7 @@
   `<package>` is the `alcy.toml [package] name` with `-` normalized to
   `_`. There is no parent-relative spelling: every upward reference
   names the root.
-- `use a::b;`, `use a::b as c;`, and `pub use` re-exports are part
+- `use a::b`, `use a::b as c`, and `pub use` re-exports are part
   of the language. An import resolves the name through modules, types,
   specs and values in that order, importing a name found in each; two
   explicit imports under one name in one namespace remain ambiguous.
