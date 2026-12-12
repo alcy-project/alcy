@@ -56,6 +56,23 @@ base::Result<void, diag::Reported> verify_trees(ast::AstArena& ast,
 // a copy of that would grow the frame of each walker's per-node step.
 void emit_nesting_too_deep(diag::DiagBag& bag, diag::Span span, u32 limit);
 
+// Reports the exceeded budget once - `reported` is the caller's
+// once-only flag - and returns true when the caller must stop
+// descending. Both walkers hold a guard and a flag and ask here.
+inline bool nesting_exhausted(base::NestingGuard& guard,
+                              bool& reported,
+                              diag::Span span,
+                              diag::DiagBag& bag) {
+  if (!guard.exhausted()) {
+    return false;
+  }
+  if (!reported) {
+    reported = true;
+    emit_nesting_too_deep(bag, span, guard.limit());
+  }
+  return true;
+}
+
 // What the parser asks of a token kind besides its grammar role, one byte
 // per kind. The cursor tests the byte at every step and the statement-lead
 // scan at every token it walks, so a table read and a mask replace a chain
@@ -503,18 +520,6 @@ class Parser {
   // Set once the budget is spent, so the many frames that then fail
   // report one diagnostic rather than one per level.
   bool reported_too_deep_ = false;
-  // Reports the nesting budget once and returns true when the caller
-  // must stop descending.
-  bool nesting_exhausted(diag::Span span) {
-    if (!nesting_.exhausted()) {
-      return false;
-    }
-    report_exhausted_nesting(span);
-    return true;
-  }
-  // Reports the exceeded nesting budget once, at the first descent that
-  // finds it exceeded.
-  void report_exhausted_nesting(diag::Span span);
 };
 
 }  // namespace parser

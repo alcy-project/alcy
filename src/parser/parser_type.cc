@@ -46,7 +46,7 @@ ast::TypeIdx Parser::parse_type() {
   if (ast_.exhausted()) {
     return ast::TypeIdx::invalid();
   }
-  if (nesting_exhausted(peek().span)) {
+  if (nesting_exhausted(nesting_, reported_too_deep_, peek().span, bag_)) {
     return ast::TypeIdx::invalid();
   }
   const base::NestingScope scope(nesting_);
@@ -430,7 +430,7 @@ ast::PatternIdx Parser::parse_or_pattern() {
 }
 
 ast::PatternIdx Parser::parse_primary_pattern() {
-  if (nesting_exhausted(peek().span)) {
+  if (nesting_exhausted(nesting_, reported_too_deep_, peek().span, bag_)) {
     return ast::PatternIdx::invalid();
   }
   const base::NestingScope scope(nesting_);

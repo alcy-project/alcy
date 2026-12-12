@@ -822,7 +822,7 @@ void Parser::parse_conditional_group(Attributes attributes,
   if (ast_.exhausted()) {
     return;
   }
-  if (nesting_exhausted(peek().span)) {
+  if (nesting_exhausted(nesting_, reported_too_deep_, peek().span, bag_)) {
     return;
   }
   const base::NestingScope scope(nesting_);
@@ -2132,13 +2132,6 @@ void emit_nesting_too_deep(diag::DiagBag& bag, diag::Span span, u32 limit) {
   (void)index;
 }
 
-void Parser::report_exhausted_nesting(diag::Span span) {
-  if (!reported_too_deep_) {
-    reported_too_deep_ = true;
-    emit_nesting_too_deep(bag_, span, nesting_.limit());
-  }
-}
-
 ast::BlockIdx Parser::parse_header_block() {
   check_header_brace();
   return parse_block();
@@ -2214,7 +2207,7 @@ ast::BlockIdx Parser::parse_block() {
   if (ast_.exhausted()) {
     return ast::BlockIdx::invalid();
   }
-  if (nesting_exhausted(peek().span)) {
+  if (nesting_exhausted(nesting_, reported_too_deep_, peek().span, bag_)) {
     return ast::BlockIdx::invalid();
   }
   const base::NestingScope scope(nesting_);

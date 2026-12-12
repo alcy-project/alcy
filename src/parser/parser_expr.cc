@@ -121,7 +121,7 @@ constexpr std::array<u16, 256> BINARY_OP_TABLE = binary_op_table();
 }  // namespace
 
 ast::ExprIdx Parser::parse_expr() {
-  if (nesting_exhausted(peek().span)) {
+  if (nesting_exhausted(nesting_, reported_too_deep_, peek().span, bag_)) {
     return ast::ExprIdx::invalid();
   }
   const base::NestingScope scope(nesting_);
@@ -247,7 +247,7 @@ ast::ExprIdx Parser::parse_cast() {
 }
 
 ast::ExprIdx Parser::parse_unary() {
-  if (nesting_exhausted(peek().span)) {
+  if (nesting_exhausted(nesting_, reported_too_deep_, peek().span, bag_)) {
     return ast::ExprIdx::invalid();
   }
   const base::NestingScope scope(nesting_);
@@ -881,7 +881,7 @@ ast::ExprIdx Parser::parse_paren_expr(usize mark) {
 // body is a struct literal wherever one is allowed.
 ast::ExprIdx Parser::parse_closure() {
   const usize mark = pos_;
-  if (nesting_exhausted(peek().span)) {
+  if (nesting_exhausted(nesting_, reported_too_deep_, peek().span, bag_)) {
     return ast::ExprIdx::invalid();
   }
   const base::NestingScope scope(nesting_);

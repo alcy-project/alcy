@@ -86,19 +86,6 @@ class Desugarer {
 
   Desugarer(ast::AstArena& ast, diag::DiagBag& bag) : ast(ast), bag(bag) {}
 
-  // Reports the nesting budget once and returns true when the caller
-  // must stop descending.
-  bool nesting_exhausted(diag::Span span) {
-    if (!nesting_.exhausted()) {
-      return false;
-    }
-    report_exhausted_nesting(span);
-    return true;
-  }
-
-  // Reports it once, at the first descent that finds the budget exceeded.
-  void report_exhausted_nesting(diag::Span span);
-
   void push_scope() {
     scopes.emplace_back();
     scopes.back().serial = ++serial_counter;
@@ -334,7 +321,8 @@ class Desugarer {
     if (!block.is_valid() || ast.exhausted()) {
       return;
     }
-    if (nesting_exhausted(ast.blocks[block].span)) {
+    if (nesting_exhausted(nesting_, reported_too_deep_, ast.blocks[block].span,
+                          bag)) {
       return;
     }
     const base::NestingScope scope(nesting_);
@@ -382,7 +370,8 @@ class Desugarer {
     if (!pattern.is_valid() || ast.exhausted()) {
       return;
     }
-    if (nesting_exhausted(ast.patterns[pattern].span)) {
+    if (nesting_exhausted(nesting_, reported_too_deep_,
+                          ast.patterns[pattern].span, bag)) {
       return;
     }
     const base::NestingScope scope(nesting_);
@@ -628,7 +617,8 @@ class Desugarer {
     if (!expr.is_valid() || ast.exhausted()) {
       return;
     }
-    if (nesting_exhausted(ast.exprs[expr].span)) {
+    if (nesting_exhausted(nesting_, reported_too_deep_, ast.exprs[expr].span,
+                          bag)) {
       return;
     }
     const base::NestingScope scope(nesting_);
@@ -816,13 +806,6 @@ class Desugarer {
     }
   }
 };
-
-void Desugarer::report_exhausted_nesting(diag::Span span) {
-  if (!reported_too_deep_) {
-    reported_too_deep_ = true;
-    emit_nesting_too_deep(bag, span, nesting_.limit());
-  }
-}
 
 }  // namespace
 
