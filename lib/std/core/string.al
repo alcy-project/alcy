@@ -9,6 +9,9 @@ pub intrinsic fn str_byte(s: str, i: usize) -> u8
 
 pub intrinsic fn str_slice(s: str, start: usize, end: usize) -> str
 
+// The bytes of `s` as a view: the same storage, read as bytes.
+pub intrinsic fn str_bytes(s: str) -> &[u8]
+
 pub unsafe intrinsic fn str_from_parts(ptr: &u8, len: usize) -> str
 
 // The byte length of the scalar at `at`, or zero where the bytes do

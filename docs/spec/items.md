@@ -238,7 +238,8 @@ frames. Direct backends do no optimization and ignore the setting.
     2 (Other), since a component error names no number. `sys::OsError`
     classifies through it.
   - `str_len(s: str) -> usize`, `str_byte(s: str, i: usize) -> u8`,
-    and `str_slice(s: str, start: usize, end: usize) -> str` are the
+    `str_slice(s: str, start: usize, end: usize) -> str`, and
+    `str_bytes(s: str) -> &[u8]` are the
     string primitives. `str_byte` panics out of bounds; `str_slice`
     panics out of bounds or at a half code point.
   - `char_from_u8_unchecked(value: u8) -> char` and

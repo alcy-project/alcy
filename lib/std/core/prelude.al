@@ -85,6 +85,7 @@ pub use package::slice::SliceIterMut
 pub use package::string::str_len
 pub use package::string::str_byte
 pub use package::string::str_slice
+pub use package::string::str_bytes
 pub use package::string::str_from_parts
 pub use package::string::LinesIter
 pub use package::string::SplitWhitespace

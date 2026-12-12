@@ -2133,6 +2133,9 @@ Val Lowerer::lower_intrinsic_call(ast::ExprIdx expr,
   if (name == "str_from_parts") {
     return lower_str_from_parts_intrinsic(expr, sig, type_args);
   }
+  if (name == "str_bytes") {
+    return lower_str_bytes_intrinsic(expr, sig, type_args);
+  }
   if (name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked") {
     return lower_scalar_from_parts_intrinsic(expr, sig, type_args);
   }
@@ -2808,6 +2811,29 @@ Val Lowerer::lower_slice_from_parts_intrinsic(
     return stopped_value();
   }
   return build_slice_value(use_value(ptr), use_value(len), sig.ret, node.span);
+}
+
+Val Lowerer::lower_str_bytes_intrinsic(
+    ast::ExprIdx expr,
+    const analyzer::CheckedModule::FnSig& sig,
+    const std::vector<ir::TypeIdx>& /*type_args*/) {
+  const ast::ExprNode& node = ast.exprs[expr];
+  const ast::ExprCall& call = node.payload.get<ast::ExprCall>();
+  if (call.args.size() != 1) {
+    internal(node.span, "intrinsic arity");
+    return Val{size_one, error_type(), false, false};
+  }
+  Val text = lower_expr(call.args[0], &sig.params[0]);
+  if (failed || terminated_cur()) {
+    return stopped_value();
+  }
+  const Val material = materialize(text);
+  ir::OperandIdx bytes = ir::OperandIdx::invalid();
+  ir::OperandIdx len = ir::OperandIdx::invalid();
+  if (!str_parts(material, bytes, len)) {
+    return Val{size_one, error_type(), false, false};
+  }
+  return build_slice_value(bytes, len, sig.ret, node.span);
 }
 
 Val Lowerer::lower_str_from_parts_intrinsic(

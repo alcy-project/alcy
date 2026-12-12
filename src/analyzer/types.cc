@@ -1453,22 +1453,22 @@ ir::TypeIdx Checker::resolve_type(u32 module,
 bool Checker::is_known_intrinsic(std::string_view name) {
   return name == "memcopy_bytes" || name == "memset" || name == "panic" ||
          name == "comp_pieces" || name == "str_len" || name == "str_byte" ||
-         name == "str_slice" || name == "sys_write" || name == "sys_read" ||
-         name == "error_kind" || name == "str_from_parts" ||
-         name == "slice_len" || name == "slice_from_parts" ||
-         name == "slice_from_parts_mut" || name == "alloc" ||
-         name == "dealloc" || name == "elem_ptr" || name == "elem_ref" ||
-         name == "size_of" || name == "align_of" || name == "uninit_write" ||
-         name == "uninit_assume" || name == "uninit_ref" ||
-         name == "ptr_offset" || name == "ptr_offset_mut" ||
-         name == "drop_in_place" || name == "slice_at" ||
-         name == "slice_at_mut" || name == "read" || name == "wrapping_add" ||
-         name == "wrapping_sub" || name == "wrapping_mul" ||
-         name == "file_size" || name == "read_file_into" ||
-         name == "write_file_all" || name == "write_file_all_bytes" ||
-         name == "arg_count" || name == "arg" || name == "environ_exists" ||
-         name == "environ_value" || name == "char_from_u8_unchecked" ||
-         name == "rune_from_u32_unchecked";
+         name == "str_bytes" || name == "str_slice" || name == "sys_write" ||
+         name == "sys_read" || name == "error_kind" ||
+         name == "str_from_parts" || name == "slice_len" ||
+         name == "slice_from_parts" || name == "slice_from_parts_mut" ||
+         name == "alloc" || name == "dealloc" || name == "elem_ptr" ||
+         name == "elem_ref" || name == "size_of" || name == "align_of" ||
+         name == "uninit_write" || name == "uninit_assume" ||
+         name == "uninit_ref" || name == "ptr_offset" ||
+         name == "ptr_offset_mut" || name == "drop_in_place" ||
+         name == "slice_at" || name == "slice_at_mut" || name == "read" ||
+         name == "wrapping_add" || name == "wrapping_sub" ||
+         name == "wrapping_mul" || name == "file_size" ||
+         name == "read_file_into" || name == "write_file_all" ||
+         name == "write_file_all_bytes" || name == "arg_count" ||
+         name == "arg" || name == "environ_exists" || name == "environ_value" ||
+         name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked";
 }
 
 // The intrinsics whose preconditions the compiler cannot check
@@ -1688,6 +1688,18 @@ bool Checker::check_intrinsic_signature(u32 module,
     return or_wrong(params.size() == 1 &&
                     builder.types()[params[0].idx].tag == ir::TypeTag::RawPtr &&
                     same(pointee(params[0]), ret));
+  }
+  if (name == "str_bytes") {
+    // `str_bytes(s: str) -> &[u8]`: the byte view of a text. The
+    // bytes are valid `u8`s by construction, so no opt-in is needed.
+    if (params.size() != 1 ||
+        builder.types()[params[0].idx].tag != ir::TypeTag::Str ||
+        !is_slice_ref(ret)) {
+      return wrong();
+    }
+    const ir::SliceType slice =
+        builder.slice_types()[builder.types()[pointee(ret)].as_slice()];
+    return or_wrong(tag_of(slice.element) == ir::TypeTag::U8);
   }
   if (name == "slice_from_parts" || name == "slice_from_parts_mut") {
     // `slice_from_parts<T>(ptr: &T, len: usize) -> &[T]`, and the
