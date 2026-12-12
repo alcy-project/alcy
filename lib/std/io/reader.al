@@ -165,7 +165,7 @@ impl BufReader {
 
 #[when(testing)] {
   #[test] fn reader_holds_capacity_from_start() {
-    r := BufReader::new(Fd::from_raw(-1), 4)
+    r := BufReader::new(unsafe { Fd::from_raw(-1) }, 4)
     assert(r.buf.len() == 4, "four bytes exist to read into")
     assert(r.buf[0] == 0u8, "the first is zeroed")
     assert(r.buf[3] == 0u8, "the last is zeroed")
@@ -174,7 +174,7 @@ impl BufReader {
   }
 
   #[test] fn zero_capacity_holds_one_byte() {
-    r := BufReader::new(Fd::from_raw(-1), 0)
+    r := BufReader::new(unsafe { Fd::from_raw(-1) }, 0)
     assert(r.buf.len() == 1, "a read always has a byte to land in")
   }
 
@@ -231,7 +231,7 @@ impl BufReader {
       buf.push(str_byte(bytes, i))
       i = i + 1
     }
-    ret BufReader { fd: Fd::from_raw(-1), buf: buf, pos: 0, len: n }
+    ret BufReader { fd: unsafe { Fd::from_raw(-1) }, buf: buf, pos: 0, len: n }
   }
 
   fn next_byte(r: &mut BufReader) -> u8 {

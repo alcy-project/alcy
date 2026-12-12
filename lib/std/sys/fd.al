@@ -29,9 +29,20 @@ impl Fd {
     ret self.number
   }
 
-  // A descriptor from a number the system named.
-  pub fn from_raw(number: i32) -> Fd {
+  // A descriptor from a number the system named. The caller
+  // guarantees the system named it: an open descriptor, not a closed
+  // or invented number.
+  pub unsafe fn from_raw(number: i32) -> Fd {
     ret Fd { number: number }
+  }
+
+  // A descriptor from a number that could name one: `None` where the
+  // number is negative, which no descriptor is.
+  pub fn try_from_raw(number: i32) -> Option<Fd> {
+    if number < 0 {
+      ret Option::None
+    }
+    ret Option::Some(Fd { number: number })
   }
 }
 
@@ -49,11 +60,25 @@ impl Fd {
   }
 
   #[test] fn from_raw_keeps_given_number() {
-    assert(Fd::from_raw(7).raw() == 7, "a descriptor names the number it was built from")
+    assert(unsafe { Fd::from_raw(7) }.raw() == 7, "a descriptor names the number it was built from")
   }
 
   #[test] fn from_raw_round_trips_descriptor_number() {
-    assert(Fd::from_raw(Fd::stdout().raw()).raw() == 1, "the number comes back out unchanged")
+    assert(
+      unsafe { Fd::from_raw(Fd::stdout().raw()) }.raw() == 1,
+      "the number comes back out unchanged",
+    )
+  }
+
+  #[test] fn try_from_raw_rejects_negative_number() {
+    assert(Fd::try_from_raw(-1).is_none(), "no descriptor is numbered below zero")
+  }
+
+  #[test] fn try_from_raw_accepts_number() {
+    assert(
+      Fd::try_from_raw(7).or_panic("seven could name a descriptor").raw() == 7,
+      "a non-negative number names a descriptor",
+    )
   }
 
   fn assert(ok: bool, what: str) {
