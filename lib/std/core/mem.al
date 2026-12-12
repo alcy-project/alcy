@@ -18,7 +18,10 @@ pub intrinsic spec Copy {
 pub intrinsic spec Zeroable {
 }
 
-pub unsafe intrinsic fn memcopy<T>(dst: &mut T, src: &T, n: usize)
+// Copies `n_bytes` bytes from `src` to `dst`. The count is bytes,
+// unlike `memset`'s element count, and both sides are raw bytes, so
+// no element type can blur the unit.
+pub unsafe intrinsic fn memcopy_bytes(dst: *mut u8, src: *u8, n_bytes: usize)
 
 // Fills `count` elements of uninitialized storage with `byte`. The
 // caller must ensure the bytes spell valid T values before reading

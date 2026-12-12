@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["Intrinsic 'memcopy' is unsafe; declare it `unsafe`"]
+contains = ["Intrinsic 'memcopy_bytes' is unsafe; declare it `unsafe`"]

@@ -26,7 +26,7 @@ impl Display for String {
     if count > out.len() {
       count = out.len()
     }
-    unsafe { memcopy(slice_at_mut(out, 0), slice_at(bytes, 0), count) }
+    unsafe { memcopy_bytes(slice_at_mut(out, 0) as *mut u8, slice_at(bytes, 0) as *u8, count) }
     ret n
   }
 }

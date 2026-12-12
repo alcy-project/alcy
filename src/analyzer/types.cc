@@ -1448,10 +1448,10 @@ ir::TypeIdx Checker::resolve_type(u32 module,
 
 // Closed compiler-known intrinsic set (see docs/spec/items.md).
 // `panic` stays callable without a declaration; `print`/`println` are
-// declared by io and expanded by package ; `memcopy`
+// declared by io and expanded by package ; `memcopy_bytes`
 // requires a declaration.
 bool Checker::is_known_intrinsic(std::string_view name) {
-  return name == "memcopy" || name == "memset" || name == "panic" ||
+  return name == "memcopy_bytes" || name == "memset" || name == "panic" ||
          name == "comp_pieces" || name == "str_len" || name == "str_byte" ||
          name == "str_slice" || name == "sys_write" || name == "sys_read" ||
          name == "error_kind" || name == "str_from_parts" ||
@@ -1476,7 +1476,7 @@ bool Checker::is_known_intrinsic(std::string_view name) {
 // the opt-in. Every other intrinsic is safe whatever its arguments.
 static bool intrinsic_is_unsafe(std::string_view name) {
   return name == "alloc" || name == "dealloc" || name == "elem_ptr" ||
-         name == "elem_ref" || name == "memcopy" || name == "memset" ||
+         name == "elem_ref" || name == "memcopy_bytes" || name == "memset" ||
          name == "uninit_assume" || name == "uninit_ref" ||
          name == "str_from_parts" || name == "slice_from_parts" ||
          name == "slice_from_parts_mut" || name == "ptr_offset" ||
@@ -1714,15 +1714,16 @@ bool Checker::check_intrinsic_signature(u32 module,
     return or_wrong(params.size() == 2 && is_usize(params[1]) &&
                     same(slice.element, pointee(params[0])) && kinds_match);
   }
-  if (name == "memcopy") {
-    // `memcopy<T>(dst: &mut T, src: &T, n: usize)`: the pointees are one
-    // storage type, so a buffer of any element or `MaybeUninit` slot
-    // crosses while the copy still reads bytes.
-    return or_wrong(params.size() == 3 && is_usize(params[2]) &&
-                    builder.types()[params[0].idx].tag == ir::TypeTag::MutRef &&
-                    builder.types()[params[1].idx].tag == ir::TypeTag::Ref &&
-                    same(pointee(params[0]), pointee(params[1])) &&
-                    builder.types()[ret.idx].tag == ir::TypeTag::Void);
+  if (name == "memcopy_bytes") {
+    // `memcopy_bytes(dst: *mut u8, src: *u8, n_bytes: usize)`: raw byte
+    // pointers and a byte count, so the signature carries the unit.
+    return or_wrong(
+        params.size() == 3 &&
+        builder.types()[params[0].idx].tag == ir::TypeTag::RawMutPtr &&
+        builder.types()[params[1].idx].tag == ir::TypeTag::RawPtr &&
+        tag_of(pointee(params[0])) == ir::TypeTag::U8 &&
+        tag_of(pointee(params[1])) == ir::TypeTag::U8 && is_usize(params[2]) &&
+        builder.types()[ret.idx].tag == ir::TypeTag::Void);
   }
   if (name == "memset") {
     // `memset<T>(dst: &mut MaybeUninit<T>, byte: u8, count: usize)`:

@@ -841,7 +841,8 @@ VerificationResult verify_storage(const Storage& storage) {
                 storage.operands()[instr.operands.head() + offset];
             const TypeTag tag = storage.types()[ptr.type.idx].tag;
             if (tag != TypeTag::Ref && tag != TypeTag::MutRef &&
-                tag != TypeTag::Ptr) {
+                tag != TypeTag::Ptr && tag != TypeTag::RawPtr &&
+                tag != TypeTag::RawMutPtr) {
               return err(VerificationErrorKind::InvalidMemcopy, iidx.idx);
             }
           }

@@ -2072,8 +2072,8 @@ Val Lowerer::lower_intrinsic_call(ast::ExprIdx expr,
   if (name == "error_kind") {
     return lower_error_kind_intrinsic(expr, sig, type_args);
   }
-  if (name == "memcopy") {
-    return lower_memcopy_intrinsic(expr, sig, type_args);
+  if (name == "memcopy_bytes") {
+    return lower_memcopy_bytes_intrinsic(expr, sig, type_args);
   }
   if (name == "memset") {
     return lower_memset_intrinsic(expr, sig, type_args);
@@ -2248,7 +2248,7 @@ Val Lowerer::lower_error_kind_intrinsic(
   return Val{to_operand(dst, i32_ty), i32_ty, false, false};
 }
 
-Val Lowerer::lower_memcopy_intrinsic(
+Val Lowerer::lower_memcopy_bytes_intrinsic(
     ast::ExprIdx expr,
     const analyzer::CheckedModule::FnSig& /*sig*/,
     const std::vector<ir::TypeIdx>& /*type_args*/) {

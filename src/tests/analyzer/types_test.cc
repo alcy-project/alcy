@@ -2218,18 +2218,18 @@ TEST_CASE("Check rejects print inside comp blocks") {
   CHECK(f.bag.has_errors());
 }
 
-TEST_CASE("Check accepts memcopy intrinsic declarations") {
+TEST_CASE("Check accepts memcopy_bytes intrinsic declarations") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "unsafe intrinsic fn memcopy(dst: &mut u8, "
-                       "src: &u8, n: usize);\n"
-                       "fn main() {\n"
-                       "  mut a := 1u8\n"
-                       "  b := 2u8\n"
-                       "  unsafe { memcopy(&mut a, &b, 1) }\n"
-                       "  _ := a\n"
-                       "}\n"}});
+  const bool setup = write_all(
+      dir, {{"main.al",
+             "unsafe intrinsic fn memcopy_bytes(dst: *mut u8, "
+             "src: *u8, n_bytes: usize);\n"
+             "fn main() {\n"
+             "  mut a := 1u8\n"
+             "  b := 2u8\n"
+             "  unsafe { memcopy_bytes(&mut a as *mut u8, &b as *u8, 1) }\n"
+             "  _ := a\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2329,15 +2329,16 @@ TEST_CASE("Check requires the opt-in for a generic unsafe call") {
 TEST_CASE(
     "Check rejects an intrinsic that needs the opt-in, spelled without it") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "unsafe intrinsic fn memcopy(dst: &mut "
-                                      "u8, src: &u8, n: usize);\n"
-                                      "fn main() {\n"
-                                      "  mut a := 1u8\n"
-                                      "  b := 2u8\n"
-                                      "  memcopy(&mut a, &b, 1)\n"
-                                      "  _ := a\n"
-                                      "}\n"}});
+  const bool setup =
+      write_all(dir, {{"main.al",
+                       "unsafe intrinsic fn memcopy_bytes(dst: *mut "
+                       "u8, src: *u8, n_bytes: usize);\n"
+                       "fn main() {\n"
+                       "  mut a := 1u8\n"
+                       "  b := 2u8\n"
+                       "  memcopy_bytes(&mut a as *mut u8, &b as *u8, 1)\n"
+                       "  _ := a\n"
+                       "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2351,8 +2352,8 @@ TEST_CASE(
 TEST_CASE("Check rejects an intrinsic missing its unsafe marker") {
   VirtualDir dir;
   const bool setup = write_all(dir, {{"main.al",
-                                      "intrinsic fn memcopy(dst: &mut "
-                                      "u8, src: &u8, n: usize);\n"
+                                      "intrinsic fn memcopy_bytes(dst: *mut "
+                                      "u8, src: *u8, n_bytes: usize);\n"
                                       "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
@@ -2615,9 +2616,10 @@ TEST_CASE("Check rejects unknown intrinsics") {
 
 TEST_CASE("Check rejects mistyped intrinsic signatures") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "unsafe intrinsic fn memcopy(x: i32);\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      write_all(dir, {{"main.al",
+                       "unsafe intrinsic fn memcopy_bytes(x: i32);\n"
+                       "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2632,8 +2634,8 @@ TEST_CASE("Check rejects comp parameters on intrinsics") {
   VirtualDir dir;
   const bool setup =
       write_all(dir, {{"main.al",
-                       "unsafe intrinsic fn memcopy(dst: &mut u8, "
-                       "src: &u8, comp n: usize);\n"
+                       "unsafe intrinsic fn memcopy_bytes(dst: *mut u8, "
+                       "src: *u8, comp n_bytes: usize);\n"
                        "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {

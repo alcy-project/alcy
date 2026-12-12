@@ -26,7 +26,7 @@ foreclose the baremetal story.
   call to `ptr_offset`/`ptr_offset_mut` (`items.md`), not a rule of
   `*`, so the opt-in sits on the call.
 - The precondition-carrying intrinsics are declared `unsafe` —
-  `memcopy`, `str_from_parts`, `slice_from_parts`,
+  `memcopy_bytes`, `str_from_parts`, `slice_from_parts`,
   `slice_from_parts_mut`, `alloc`, `dealloc`, `elem_ptr`, `elem_ref`,
   `uninit_assume`, `ptr_offset`, and `ptr_offset_mut` — and the
   checker verifies the marker against the canonical set the way it

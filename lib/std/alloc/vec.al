@@ -78,7 +78,13 @@ impl<T> Vec<T> {
       next = 4
     }
     fresh := unsafe { alloc::<T>(next) }
-    unsafe { memcopy(elem_ptr(fresh, 0), elem_ref(self.buf, 0), self.len * size_of::<T>(),) }
+    unsafe {
+      memcopy_bytes(
+        elem_ptr(fresh, 0) as *mut u8,
+        elem_ref(self.buf, 0) as *u8,
+        self.len * size_of::<T>(),
+      )
+    }
     unsafe { dealloc(self.buf, self.cap) }
     self.buf = fresh
     self.cap = next

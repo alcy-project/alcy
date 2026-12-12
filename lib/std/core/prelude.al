@@ -35,7 +35,7 @@ pub use package::iterator::find
 pub use package::iterator::fold
 pub use package::iterator::last
 pub use package::iterator::position
-pub use package::mem::memcopy
+pub use package::mem::memcopy_bytes
 pub use package::mem::memset
 pub use package::mem::Copy
 pub use package::mem::Zeroable

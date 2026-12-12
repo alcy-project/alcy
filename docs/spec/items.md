@@ -218,8 +218,8 @@ frames. Direct backends do no optimization and ignore the setting.
   free functions may be intrinsic; `intrinsic` methods are rejected.
 - The compiler knows a closed set, enumerated here. Declaring any
   other name is a compile-time error:
-  - `memcopy<T>(dst: &mut T, src: &T, n: usize)` copies `n` bytes
-    between two buffers of one storage type.
+  - `memcopy_bytes(dst: *mut u8, src: *u8, n_bytes: usize)` copies
+    `n_bytes` bytes between two byte buffers.
   - `panic(msg: str)` diverges through the runtime abort.
   - `sys_write(fd: i32, buf: str) -> i64` and
     `sys_read(fd: i32, out: &mut u8, out_len: usize) -> i64` are one
@@ -312,7 +312,7 @@ frames. Direct backends do no optimization and ignore the setting.
   - `&u8` and `&mut u8` are not indexable. Element access through a
     heap pointer arrives with the growable containers, which own the
     bounds check.
-- `memcopy`, `str_from_parts`, `slice_from_parts`,
+- `memcopy_bytes`, `str_from_parts`, `slice_from_parts`,
   `slice_from_parts_mut`, `alloc`, `dealloc`, `elem_ptr`, `elem_ref`,
   `uninit_assume`, `uninit_ref`, `ptr_offset`, `ptr_offset_mut`, `sys_read`,
   `file_size`, `read_file_into`, `write_file_all`,

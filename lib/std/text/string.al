@@ -210,7 +210,7 @@ impl String {
       next = needed
     }
     fresh := unsafe { alloc::<u8>(next) }
-    unsafe { memcopy(elem_ptr(fresh, 0), elem_ref(self.buf, 0), self.len) }
+    unsafe { memcopy_bytes(elem_ptr(fresh, 0) as *mut u8, elem_ref(self.buf, 0) as *u8, self.len) }
     unsafe { dealloc(self.buf, self.cap) }
     self.buf = fresh
     self.cap = next
@@ -224,7 +224,7 @@ impl String {
       next = 4
     }
     fresh := unsafe { alloc::<u8>(next) }
-    unsafe { memcopy(elem_ptr(fresh, 0), elem_ref(self.buf, 0), self.len) }
+    unsafe { memcopy_bytes(elem_ptr(fresh, 0) as *mut u8, elem_ref(self.buf, 0) as *u8, self.len) }
     unsafe { dealloc(self.buf, self.cap) }
     self.buf = fresh
     self.cap = next
