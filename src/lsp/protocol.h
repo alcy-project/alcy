@@ -186,4 +186,8 @@ enum class TokenModifier : u8 { Declaration = 0, ReadOnly = 1, Count };
 // The wire names of the semantic token modifiers, in enum order.
 text::JsonValue semantic_token_modifier_names();
 
+// The `data` object a hierarchy item carries back as its resolve
+// payload, or null when the item holds none.
+const text::JsonValue* item_data(const text::JsonValue& item);
+
 }  // namespace lsp

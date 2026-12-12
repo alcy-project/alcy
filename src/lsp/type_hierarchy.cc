@@ -214,14 +214,6 @@ text::JsonValue item_json(const Document& document,
   return item;
 }
 
-const text::JsonValue* item_data(const text::JsonValue& item) {
-  const text::JsonValue* data = item.find("data");
-  if (data == nullptr || !data->is_object()) {
-    return nullptr;
-  }
-  return data;
-}
-
 bool is_spec(const TypeRef& ref) {
   return ref.kind == TypeKind::Spec;
 }

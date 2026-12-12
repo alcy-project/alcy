@@ -122,4 +122,12 @@ text::JsonValue semantic_token_modifier_names() {
   return out;
 }
 
+const text::JsonValue* item_data(const text::JsonValue& item) {
+  const text::JsonValue* data = item.find("data");
+  if (data == nullptr || !data->is_object()) {
+    return nullptr;
+  }
+  return data;
+}
+
 }  // namespace lsp

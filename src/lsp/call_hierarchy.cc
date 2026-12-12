@@ -214,14 +214,6 @@ bool source_text(const DocumentAnalysis& analysis,
   return true;
 }
 
-const text::JsonValue* item_data(const text::JsonValue& item) {
-  const text::JsonValue* data = item.find("data");
-  if (data == nullptr || !data->is_object()) {
-    return nullptr;
-  }
-  return data;
-}
-
 }  // namespace
 
 text::JsonValue prepare_call_hierarchy(const Document& document,
