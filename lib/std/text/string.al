@@ -14,6 +14,14 @@ pub struct String {
   cap: usize,
 }
 
+// Why a byte edit refused: the position is past the length (the
+// requested position and the length ride along), or it splits a
+// scalar.
+pub enum TextEditError {
+  BeyondEnd(usize, usize),
+  NotCharBoundary(usize),
+}
+
 impl String {
   pub fn new() -> String {
     ret String { buf: unsafe { alloc::<u8>(0) }, len: 0, cap: 0 }
@@ -109,18 +117,18 @@ impl String {
   }
 
   // Keeps the first `n` bytes, dropping the rest. A byte has no
-  // destructor, so the length is the only thing to change. `n` must
-  // land on a scalar boundary; anything else answers `None` and the
-  // string stays as it was.
-  pub fn truncate(mut self: &mut Self, n: usize) -> Option<()> {
+  // destructor, so the length is the only thing to change. `n` is a
+  // byte length and must land on a scalar boundary; anything else is
+  // refused and the string stays as it was.
+  pub fn truncate(mut self: &mut Self, n: usize) -> Result<(), TextEditError> {
     if n > self.len {
-      ret Option::None
+      ret Result::Err(TextEditError::BeyondEnd(n, self.len))
     }
     if n != self.len && !self.as_str().is_char_boundary(n) {
-      ret Option::None
+      ret Result::Err(TextEditError::NotCharBoundary(n))
     }
     self.len = n
-    ret Option::Some(())
+    ret Result::Ok(())
   }
 
   pub fn capacity(self: &Self) -> usize {
@@ -161,18 +169,15 @@ impl String {
   }
 
   // Inserts every byte of `s` at `at`, shifting the bytes after it up
-  // by its length. `at` must not pass the length, and must fall on a
-  // scalar boundary: a spelling that split a scalar would leave the
-  // bytes ill-formed, so it panics instead.
-  // Inserts every byte of `s` at `at`. `at` must fall on a scalar
-  // boundary no past the length; anything else answers `None` and
-  // leaves the string untouched.
-  pub fn insert_str(mut self: &mut Self, at: usize, s: str) -> Option<()> {
+  // by its length. `at` is a byte offset: it must fall no further
+  // than the length and must land on a scalar boundary, or the edit
+  // is refused and the string stays untouched.
+  pub fn insert_str(mut self: &mut Self, at: usize, s: str) -> Result<(), TextEditError> {
     if at > self.len {
-      ret Option::None
+      ret Result::Err(TextEditError::BeyondEnd(at, self.len))
     }
     if !self.as_str().is_char_boundary(at) {
-      ret Option::None
+      ret Result::Err(TextEditError::NotCharBoundary(at))
     }
     n := str_len(s)
     self.reserve(n)
@@ -190,7 +195,7 @@ impl String {
       k = k + 1
     }
     self.len = self.len + n
-    ret Option::Some(())
+    ret Result::Ok(())
   }
 
   // Reserves room for `extra` more bytes.
@@ -707,7 +712,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test] fn truncate_past_length_answers_none() {
     mut s := String::from("abc")
-    assert(s.truncate(99).is_none(), "a longer n is refused")
+    assert(s.truncate(99).is_err(), "a longer n is refused")
     assert_text(s.as_str(), "abc", "a longer n keeps everything")
     assert_count(s.len_bytes(), 3, "the length is unchanged")
   }
