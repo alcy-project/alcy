@@ -314,7 +314,7 @@ frames. Direct backends do no optimization and ignore the setting.
     bounds check.
 - `memcopy`, `str_from_parts`, `slice_from_parts`,
   `slice_from_parts_mut`, `alloc`, `dealloc`, `elem_ptr`, `elem_ref`,
-  `uninit_assume`, `ptr_offset`, `ptr_offset_mut`, `sys_read`,
+  `uninit_assume`, `uninit_ref`, `ptr_offset`, `ptr_offset_mut`, `sys_read`,
   `file_size`, `read_file_into`, `write_file_all`,
   `write_file_all_bytes`, `arg_count`, and `arg` carry a precondition
   the compiler cannot check, so their

@@ -432,7 +432,7 @@ impl Index < usize, u8 > for String {
     if i >= self.len {
       panic("String index out of bounds")
     }
-    ret uninit_ref(unsafe { elem_ref(self.buf, i) })
+    ret unsafe { uninit_ref(elem_ref(self.buf, i)) }
   }
 }
 

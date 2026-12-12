@@ -46,8 +46,9 @@ pub intrinsic fn uninit_write<T>(slot: &mut MaybeUninit<T>, value: T)
 pub unsafe intrinsic fn uninit_assume<T>(slot: &mut MaybeUninit<T>) -> &mut T
 
 // Shared counterpart of `uninit_assume`, with the same caveat: reading
-// before anything was written yields whatever was there.
-pub intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T
+// before anything was written yields whatever was there, now under a
+// shared reference to a value nobody initialized.
+pub unsafe intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T
 
 #[when(testing)] {
   #[test] fn doubled_capacity_doubles_nonzero() {
@@ -96,7 +97,7 @@ pub intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T
   }
 
   fn readback(slot: &MaybeUninit<()>) -> () {
-    ret *uninit_ref(slot)
+    ret *unsafe { uninit_ref(slot) }
   }
 
   fn assert(ok: bool, what: str) {

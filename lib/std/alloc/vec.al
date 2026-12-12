@@ -91,7 +91,7 @@ impl<T> Vec<T> {
     if index >= self.len {
       ret Option::None
     }
-    ret Option::Some(uninit_ref(unsafe { elem_ref(self.buf, index) }))
+    ret Option::Some(unsafe { uninit_ref(elem_ref(self.buf, index)) })
   }
 
   // The whole buffer as a shared view. The slice borrows the
@@ -575,7 +575,7 @@ impl<T> Iterator < &T > for VecIter<T> {
     if self.pos >= self.len {
       ret Option::None
     }
-    v := uninit_ref(unsafe { elem_ref(self.buf, self.pos) })
+    v := unsafe { uninit_ref(elem_ref(self.buf, self.pos)) }
     self.pos = self.pos + 1
     ret Option::Some(v)
   }

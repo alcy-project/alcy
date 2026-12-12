@@ -106,7 +106,7 @@ fn first_slot(bits: u64) -> usize {
 fn write_ctrl(states: &mut MaybeUninit<u64>, slot: usize, byte: u64) {
   group := slot / 8
   shift := ((slot % 8) * 8) as u64
-  mut word := *uninit_ref(unsafe { elem_ref(states, group) })
+  mut word := *unsafe { uninit_ref(elem_ref(states, group)) }
   word = (word & ~(0xffu64 << shift)) | (byte << shift)
   unsafe { uninit_write(elem_ptr(states, group), word) }
 }
@@ -132,7 +132,7 @@ fn fresh_slot(states: &MaybeUninit<u64>, groups: usize, digest: u64) -> usize {
   mut found := false
   mut slot := 0 as usize
   while !found {
-    word := *uninit_ref(unsafe { elem_ref(states, group) })
+    word := *unsafe { uninit_ref(elem_ref(states, group)) }
     empty := match_empty(word)
     if empty != 0u64 {
       slot = group * 8 + first_slot(empty)
@@ -226,7 +226,7 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
       mut bits := match_tail(word, tail)
       while bits != 0u64 {
         slot := group * 8 + first_slot(bits)
-        stored := uninit_ref(unsafe { elem_ref(self.keys, slot) })
+        stored := unsafe { uninit_ref(elem_ref(self.keys, slot)) }
         if *stored == *key {
           ret Probe::Present(slot)
         }
@@ -291,7 +291,7 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     }
     match self.locate(key, key.hash()) {
       Probe::Present(slot) => {
-        ret Option::Some(uninit_ref(unsafe { elem_ref(self.values, slot) }))
+        ret Option::Some(unsafe { uninit_ref(elem_ref(self.values, slot)) })
       }
       Probe::Insert(_) => {
         ret Option::None
@@ -513,7 +513,7 @@ enum Probe {
 
 impl<K, V> HashMap<K, V> {
   fn states_word(self: &Self, group: usize) -> u64 {
-    ret *uninit_ref(unsafe { elem_ref(self.states, group) })
+    ret *unsafe { uninit_ref(elem_ref(self.states, group)) }
   }
 
   fn set_ctrl(mut self: &mut Self, slot: usize, byte: u64) {
@@ -563,7 +563,7 @@ impl<K, V> HashMap<K, V> {
 fn next_live(states: &MaybeUninit<u64>, cap: usize, pos: usize) -> usize {
   mut at := pos
   while at < cap {
-    word := *uninit_ref(unsafe { elem_ref(states, at / 8) })
+    word := *unsafe { uninit_ref(elem_ref(states, at / 8)) }
     mut bits := (~word) & MSB_WORD
     bits = bits & ~((1u64 << (((at % 8) * 8) as u64)) - 1u64)
     if bits != 0u64 {
@@ -596,8 +596,8 @@ impl<K, V> Iterator < (&K, &V) > for HashMapEntryIter<K, V> {
     if self.pos >= self.cap {
       ret Option::None
     }
-    k := uninit_ref(unsafe { elem_ref(self.keys, self.pos) })
-    v := uninit_ref(unsafe { elem_ref(self.values, self.pos) })
+    k := unsafe { uninit_ref(elem_ref(self.keys, self.pos)) }
+    v := unsafe { uninit_ref(elem_ref(self.values, self.pos)) }
     self.pos = self.pos + 1
     ret Option::Some((k, v))
   }
@@ -623,7 +623,7 @@ impl<K, V> Iterator < &K > for HashMapKeys<K, V> {
     if self.pos >= self.cap {
       ret Option::None
     }
-    k := uninit_ref(unsafe { elem_ref(self.keys, self.pos) })
+    k := unsafe { uninit_ref(elem_ref(self.keys, self.pos)) }
     self.pos = self.pos + 1
     ret Option::Some(k)
   }
@@ -649,7 +649,7 @@ impl<K, V> Iterator < &V > for HashMapValues<K, V> {
     if self.pos >= self.cap {
       ret Option::None
     }
-    v := uninit_ref(unsafe { elem_ref(self.values, self.pos) })
+    v := unsafe { uninit_ref(elem_ref(self.values, self.pos)) }
     self.pos = self.pos + 1
     ret Option::Some(v)
   }
@@ -685,7 +685,7 @@ impl<K, V> HashMapIntoIter<K, V> {
   pub fn drop(self: HashMapIntoIter < K, V >) {
     mut at := self.pos
     while at < self.m.cap {
-      word := *uninit_ref(unsafe { elem_ref(self.m.states, at / 8) })
+      word := *unsafe { uninit_ref(elem_ref(self.m.states, at / 8)) }
       mut bits := (~word) & MSB_WORD
       bits = bits & ~((1u64 << (((at % 8) * 8) as u64)) - 1u64)
       while bits != 0u64 {
@@ -725,7 +725,7 @@ impl<K: Hash + Eq, V> Index < K, V > for HashMap<K, V> {
     }
     match self.locate(&i, i.hash()) {
       Probe::Present(slot) => {
-        ret uninit_ref(unsafe { elem_ref(self.values, slot) })
+        ret unsafe { uninit_ref(elem_ref(self.values, slot)) }
       }
       Probe::Insert(_) => {
         panic("HashMap has no entry for the key")
@@ -763,17 +763,17 @@ impl<K: Hash + Eq, V: PartialEq> PartialEq for HashMap<K, V> {
       mut bits := (~self.states_word(g)) & MSB_WORD
       while bits != 0u64 {
         slot := g * 8 + first_slot(bits)
-        key := uninit_ref(unsafe { elem_ref(self.keys, slot) })
-        mine := uninit_ref(unsafe { elem_ref(self.values, slot) })
+        key := unsafe { uninit_ref(elem_ref(self.keys, slot)) }
+        mine := unsafe { uninit_ref(elem_ref(self.values, slot)) }
         mut found := false
         mut h := 0 as usize
         while h < other.cap / 8 && !found {
           mut other_bits := (~other.states_word(h)) & MSB_WORD
           while other_bits != 0u64 && !found {
             other_slot := h * 8 + first_slot(other_bits)
-            other_key := uninit_ref(unsafe { elem_ref(other.keys, other_slot) })
+            other_key := unsafe { uninit_ref(elem_ref(other.keys, other_slot)) }
             if *key == *other_key {
-              other_value := uninit_ref(unsafe { elem_ref(other.values, other_slot) })
+              other_value := unsafe { uninit_ref(elem_ref(other.values, other_slot)) }
               if *other_value != *mine {
                 ret false
               }

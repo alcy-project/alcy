@@ -1477,16 +1477,16 @@ bool Checker::is_known_intrinsic(std::string_view name) {
 static bool intrinsic_is_unsafe(std::string_view name) {
   return name == "alloc" || name == "dealloc" || name == "elem_ptr" ||
          name == "elem_ref" || name == "memcopy" || name == "memset" ||
-         name == "uninit_assume" || name == "str_from_parts" ||
-         name == "slice_from_parts" || name == "slice_from_parts_mut" ||
-         name == "ptr_offset" || name == "ptr_offset_mut" ||
-         name == "drop_in_place" || name == "slice_at" ||
-         name == "slice_at_mut" || name == "read" || name == "sys_read" ||
-         name == "file_size" || name == "read_file_into" ||
-         name == "write_file_all" || name == "write_file_all_bytes" ||
-         name == "arg_count" || name == "arg" || name == "environ_exists" ||
-         name == "environ_value" || name == "char_from_u8_unchecked" ||
-         name == "rune_from_u32_unchecked";
+         name == "uninit_assume" || name == "uninit_ref" ||
+         name == "str_from_parts" || name == "slice_from_parts" ||
+         name == "slice_from_parts_mut" || name == "ptr_offset" ||
+         name == "ptr_offset_mut" || name == "drop_in_place" ||
+         name == "slice_at" || name == "slice_at_mut" || name == "read" ||
+         name == "sys_read" || name == "file_size" ||
+         name == "read_file_into" || name == "write_file_all" ||
+         name == "write_file_all_bytes" || name == "arg_count" ||
+         name == "arg" || name == "environ_exists" || name == "environ_value" ||
+         name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked";
 }
 
 // What may cross a C boundary in the first ABI slice :
