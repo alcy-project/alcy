@@ -2135,21 +2135,23 @@ ir::TypeIdx Checker::check_method_call(u32 module,
   CheckedModule::MethodInfo* slot_method = nullptr;
   const bool slot_receiver = receiver.idx == variadic_slot_type().idx;
   const usize slot_args = node.payload.get<ast::ExprMethodCall>().args.size();
-  const bool plain_display =
-      slot_receiver && name == "display" && slot_args == 1;
-  const bool precision_display =
-      slot_receiver && name == "display_precision" && slot_args == 3;
-  if (plain_display || precision_display) {
+  const bool slot_display =
+      slot_receiver && (name == "display" || name == "display_precision");
+  if (slot_display) {
     const std::string_view spec_name =
-        plain_display ? "Display" : "DisplayPrecision";
+        name == "display" ? "Display" : "DisplayPrecision";
     if (SpecEntry* entry = find_spec_in_scope(module, spec_name)) {
       const u32 spec = static_cast<u32>(entry - specs.data());
       std::vector<ir::TypeIdx> params;
       ir::TypeIdx ret = ir::TypeIdx::invalid();
       CheckedModule::ReceiverKind receiver_kind =
           CheckedModule::ReceiverKind::None;
+      // The declared params include the receiver; the call spells the
+      // rest. Deriving the arity here keeps the checker from knowing
+      // either display spec's signature shape.
       if (spec_method_sig(spec, name, {}, receiver, module, {}, params, ret,
-                          receiver_kind)) {
+                          receiver_kind) &&
+          slot_args + 1 == params.size()) {
         slot_method = &add_method(module, {.self_type = receiver,
                                            .name = name,
                                            .params = std::move(params),
