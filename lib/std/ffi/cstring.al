@@ -8,14 +8,20 @@ pub struct CString {
   bytes: Vec<u8>,
 }
 
+// The refusal a CString construction reports: the offset of the
+// interior terminator byte.
+pub struct NulError {
+  pub position: usize,
+}
+
 impl CString {
-  // The bytes with a terminator, or `None` when they hold one of
-  // their own. The terminator goes at the end.
-  pub fn new(bytes: &[u8]) -> Option<CString> {
+  // The bytes with a terminator, or the offset of the one they hold
+  // themselves. The terminator goes at the end.
+  pub fn new(bytes: &[u8]) -> Result<CString, NulError> {
     mut i := 0 as usize
     while i < bytes.len() {
       if bytes[i] == 0u8 {
-        ret Option::None
+        ret Result::Err(NulError { position: i })
       }
       i = i + 1
     }
@@ -26,11 +32,11 @@ impl CString {
       j = j + 1
     }
     buf.push(0u8)
-    ret Option::Some(CString { bytes: buf })
+    ret Result::Ok(CString { bytes: buf })
   }
 
   // The text with a terminator, the string's own bytes.
-  pub fn from_str(s: str) -> Option<CString> {
+  pub fn from_str(s: str) -> Result<CString, NulError> {
     ret CString::new(String::from(s).as_bytes())
   }
 
@@ -63,18 +69,25 @@ impl CString {
 #[when(testing)] {
   #[test] fn new_refuses_bytes_with_terminator() {
     bad := [0x68u8, 0x00u8, 0x69u8]
-    assert(CString::new(bad.as_slice()).is_none(), "an interior NUL is refused")
+    match CString::new(bad.as_slice()) {
+      Result::Ok(_) => {
+        panic("an interior NUL is refused")
+      }
+      Result::Err(e) => {
+        assert(e.position == 1, "the refusal names the terminator byte")
+      }
+    }
   }
 
   #[test] fn from_str_round_trips_through_as_bytes() {
     match CString::from_str("hello") {
-      Option::Some(owned) => {
+      Result::Ok(owned) => {
         assert(owned.len() == 5, "the bytes, terminator aside")
         assert(owned.as_bytes()[0] == 0x68u8, "the first byte is an h")
         assert(owned.as_bytes_with_nul()[5] == 0x00u8, "the terminator sits at the end")
         assert(!owned.is_empty(), "a string is not empty")
       }
-      Option::None => {
+      Result::Err(_) => {
         panic("a string without a NUL builds a CString")
       }
     }
@@ -82,11 +95,11 @@ impl CString {
 
   #[test] fn empty_string_is_one_terminator() {
     match CString::from_str("") {
-      Option::Some(owned) => {
+      Result::Ok(owned) => {
         assert(owned.is_empty(), "no content, one terminator")
         assert(owned.as_bytes_with_nul().len() == 1, "the terminator is the only byte")
       }
-      Option::None => {
+      Result::Err(_) => {
         panic("an empty string builds a CString")
       }
     }
