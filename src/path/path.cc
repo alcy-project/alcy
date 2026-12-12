@@ -14,6 +14,14 @@
 
 namespace path {
 
+std::string_view executable_suffix() {
+#if BUILD_FLAG(IS_OS_WIN)
+  return ".exe";
+#else
+  return "";
+#endif
+}
+
 bool is_separator(char ch) {
   return ch == DEFAULT_PATH_SEPARATOR ||
          (BUILD_FLAG(IS_OS_WIN) && ch == WINDOWS_PATH_SEPARATOR);

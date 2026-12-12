@@ -152,8 +152,8 @@ TEST_CASE("Pipeline release build produces a working executable") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  const std::string exe_path =
-      std::string(dir.path()) + "/main_exe" + std::string(exe_suffix());
+  const std::string exe_path = std::string(dir.path()) + "/main_exe" +
+                               std::string(path::executable_suffix());
   auto res = pipeline::build_single_file(
       ctx, dir.join("main.al"), exe_path,
       BuildPlan{.profile = BuildProfile{.optimize = true},

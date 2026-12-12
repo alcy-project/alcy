@@ -132,9 +132,6 @@ struct PipelineContext {
   [[nodiscard]] u32 requested_jobs() const;
 };
 
-// Returns ".exe" on Windows or else ""
-std::string_view exe_suffix();
-
 // Creates every missing directory leading to `path`, and `path` itself
 // when it names a directory rather than a file. A path that fails
 // validation is left to the caller's own write to report.

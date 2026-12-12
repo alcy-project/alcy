@@ -21,14 +21,6 @@
 
 namespace pipeline {
 
-std::string_view exe_suffix() {
-#if BUILD_FLAG(IS_OS_WIN)
-  return ".exe";
-#else
-  return "";
-#endif
-}
-
 base::Result<void, diag::Reported> ensure_directories(PipelineContext& ctx,
                                                       std::string_view path) {
   if (path.empty() || path == "." || path == "/") {

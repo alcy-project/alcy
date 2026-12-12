@@ -171,7 +171,8 @@ std::string suffix_for(const codegen::Target& target, EmitMode mode) {
   }
   // A wasm executable is the final module itself; every other target's
   // executable suffix is the platform's.
-  return target.is_wasm() ? std::string(".wasm") : std::string(exe_suffix());
+  return target.is_wasm() ? std::string(".wasm")
+                          : std::string(path::executable_suffix());
 }
 
 // Maps a backend failure to the pipeline's message for it. Anything

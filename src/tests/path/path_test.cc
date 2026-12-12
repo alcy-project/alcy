@@ -77,6 +77,11 @@ TEST_CASE("Path reports parents") {
   CHECK(Path::from_native(".").unwrap().parent().as_view() == ".");
 }
 
+TEST_CASE("An executable suffix is .exe on Windows and empty elsewhere") {
+  CHECK(executable_suffix() == (BUILD_FLAG(IS_OS_WIN) ? std::string_view(".exe")
+                                                      : std::string_view("")));
+}
+
 TEST_CASE("A separator is a slash everywhere and a backslash on Windows") {
   CHECK(is_separator('/'));
   CHECK(!is_separator('.'));

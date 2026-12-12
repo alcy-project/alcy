@@ -189,7 +189,7 @@ TEST_CASE("A source without an extension still gets an output name") {
   // without an extension cannot be named and the build refuses it; where
   // the mode does have one (Windows' `.exe`, a wasm target's `.wasm`),
   // there is nothing to refuse.
-  if (exe_suffix().empty() && !codegen::host_target().is_wasm()) {
+  if (path::executable_suffix().empty() && !codegen::host_target().is_wasm()) {
     PipelineContext ctx{i18n::Language::EnUs};
     ctx.backend = LLVM_BACKEND;
     base::Result<std::string, diag::Reported> refused =
@@ -530,7 +530,8 @@ TEST_CASE("A package build refuses targets sharing one output") {
                       "", BuildPlan{}, EmitMode::Executable);
     CHECK(built.is_ok());
     CHECK(!ctx.bag.has_errors());
-    CHECK(io::is_file(dir.join("proj/out/app" + std::string(exe_suffix()))));
+    CHECK(io::is_file(
+        dir.join("proj/out/app" + std::string(path::executable_suffix()))));
     CHECK(io::is_file(dir.join("proj/out/app.o")));
   }
 #endif  // !BUILD_FLAG(IS_OS_ASMJS

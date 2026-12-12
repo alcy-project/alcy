@@ -1151,7 +1151,7 @@ TEST_CASE("A summary carries a generic body the dependent instantiates") {
     CHECK(built.is_ok());
     CHECK(!ctx.bag.has_errors());
     const std::string exe =
-        dir.join("proj/out/app" + std::string(exe_suffix()));
+        dir.join("proj/out/app" + std::string(path::executable_suffix()));
     CHECK(io::is_file(exe));
     base::Result<SpawnOutcome, SpawnError> ran = run_command({exe});
     CHECK(ran.is_ok());
@@ -1275,7 +1275,7 @@ TEST_CASE("A summary's generic declaration and impl cross whole") {
     CHECK(built.is_ok());
     CHECK(!ctx.bag.has_errors());
     const std::string exe =
-        dir.join("proj/out/app" + std::string(exe_suffix()));
+        dir.join("proj/out/app" + std::string(path::executable_suffix()));
     CHECK(io::is_file(exe));
     base::Result<SpawnOutcome, SpawnError> ran = run_command({exe});
     CHECK(ran.is_ok());
@@ -1388,7 +1388,7 @@ TEST_CASE("Two libraries that reach one std function link into one image") {
     CHECK(built.is_ok());
     CHECK(!ctx.bag.has_errors());
     const std::string exe =
-        dir.join("proj/out/app" + std::string(exe_suffix()));
+        dir.join("proj/out/app" + std::string(path::executable_suffix()));
     CHECK(io::is_file(exe));
     base::Result<SpawnOutcome, SpawnError> ran = run_command({exe});
     CHECK(ran.is_ok());
@@ -1553,7 +1553,7 @@ TEST_CASE("A dependency a summary answers for is not read") {
     CHECK(built.is_ok());
     CHECK(!ctx.bag.has_errors());
     const std::string exe =
-        dir.join("proj/out/app" + std::string(exe_suffix()));
+        dir.join("proj/out/app" + std::string(path::executable_suffix()));
     CHECK(io::is_file(exe));
     // The linked program runs the dependency's code.
     base::Result<SpawnOutcome, SpawnError> ran = run_command({exe});

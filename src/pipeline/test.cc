@@ -180,12 +180,14 @@ base::Result<TestSummary, diag::Reported> run_tests(
     if (ensure_directories(ctx, out_dir.as_view()).is_err()) {
       return base::make_err(diag::Reported{});
     }
-    const path::Path path = out_dir.join(std::string(package.artifact.name) +
-                                         "-test" + std::string(exe_suffix()));
+    const path::Path path =
+        out_dir.join(std::string(package.artifact.name) + "-test" +
+                     std::string(path::executable_suffix()));
     exe_path = std::string(path.as_view());
   } else {
     scratch.emplace(io::TempDir::create_unique("alcy_test_"));
-    exe_path = scratch->join(std::string("driver") + std::string(exe_suffix()));
+    exe_path = scratch->join(std::string("driver") +
+                             std::string(path::executable_suffix()));
   }
   const PlannedArtifact planned{&package.artifact, EmitMode::Executable,
                                 exe_path};

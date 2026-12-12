@@ -25,6 +25,10 @@ constexpr char WINDOWS_PATH_SEPARATOR = '\\';
 constexpr std::string_view SOURCE_EXTENSION = ".al";
 constexpr std::string_view DEFAULT_OUT_DIR = "out";
 
+// The suffix an executable file name carries on this host: ".exe" on
+// Windows, nothing elsewhere.
+std::string_view executable_suffix();
+
 // Whether `name` ends in the source extension. One definition, because
 // "what a source file is called" decides which positional targets are
 // files, which walked entries are sources, and what a module name comes
