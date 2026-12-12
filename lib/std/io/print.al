@@ -40,6 +40,16 @@ fn emit(fd: Fd, text: str) {
   }
 }
 
+// The spare bytes from `off` as a writable view. The expansions
+// reserve one byte past the measured total, so `off` always names a
+// spare slot; the bytes are written before `set_len` records them.
+fn spare_view(out: &mut String, off: usize) -> &mut [u8] {
+  spare := unsafe { out.spare_capacity_mut() }
+  ret unsafe {
+    slice_from_parts_mut(&mut *(slice_at_mut(spare, off) as *mut u8), spare.len() - off)
+  }
+}
+
 pub fn print(comp fmt: str, args: ..) {
   mut total := 0usize
   comp for p in comp_pieces(fmt) {
@@ -61,12 +71,12 @@ pub fn print(comp fmt: str, args: ..) {
       total += str_len(p.literal)
     }
   }
-  mut out := String::with_capacity(total)
+  mut out := String::with_capacity(total + 1)
   mut off := 0usize
   comp for p in comp_pieces(fmt) {
     comp if p.is_arg {
       comp if p.precision == 255 {
-        off += args[p.arg].display(unsafe { out.spare_capacity_mut() } [off..])
+        off += args[p.arg].display(spare_view(&mut out, off))
       } else {
         mut prec := p.precision
         mut trim := false
@@ -74,17 +84,15 @@ pub fn print(comp fmt: str, args: ..) {
           prec = 6
           trim = true
         }
-        off +=
-          args[p.arg]
-          .display_precision(prec, trim, unsafe { out.spare_capacity_mut() } [off..])
+        off += args[p.arg].display_precision(prec, trim, spare_view(&mut out, off))
       }
     } else {
       lit := p.literal
       n := str_len(lit)
       mut i := 0usize
-      spare := unsafe { out.spare_capacity_mut() }
+      spare := spare_view(&mut out, off)
       while i < n {
-        spare[off + i] = str_byte(lit, i)
+        spare[i] = str_byte(lit, i)
         i += 1
       }
       off += n
@@ -115,12 +123,12 @@ pub fn println(comp fmt: str, args: ..) {
       total += str_len(p.literal)
     }
   }
-  mut out := String::with_capacity(total)
+  mut out := String::with_capacity(total + 1)
   mut off := 0usize
   comp for p in comp_pieces(fmt) {
     comp if p.is_arg {
       comp if p.precision == 255 {
-        off += args[p.arg].display(unsafe { out.spare_capacity_mut() } [off..])
+        off += args[p.arg].display(spare_view(&mut out, off))
       } else {
         mut prec := p.precision
         mut trim := false
@@ -128,17 +136,15 @@ pub fn println(comp fmt: str, args: ..) {
           prec = 6
           trim = true
         }
-        off +=
-          args[p.arg]
-          .display_precision(prec, trim, unsafe { out.spare_capacity_mut() } [off..])
+        off += args[p.arg].display_precision(prec, trim, spare_view(&mut out, off))
       }
     } else {
       lit := p.literal
       n := str_len(lit)
       mut i := 0usize
-      spare := unsafe { out.spare_capacity_mut() }
+      spare := spare_view(&mut out, off)
       while i < n {
-        spare[off + i] = str_byte(lit, i)
+        spare[i] = str_byte(lit, i)
         i += 1
       }
       off += n
@@ -170,12 +176,12 @@ pub fn eprint(comp fmt: str, args: ..) {
       total += str_len(p.literal)
     }
   }
-  mut out := String::with_capacity(total)
+  mut out := String::with_capacity(total + 1)
   mut off := 0usize
   comp for p in comp_pieces(fmt) {
     comp if p.is_arg {
       comp if p.precision == 255 {
-        off += args[p.arg].display(unsafe { out.spare_capacity_mut() } [off..])
+        off += args[p.arg].display(spare_view(&mut out, off))
       } else {
         mut prec := p.precision
         mut trim := false
@@ -183,17 +189,15 @@ pub fn eprint(comp fmt: str, args: ..) {
           prec = 6
           trim = true
         }
-        off +=
-          args[p.arg]
-          .display_precision(prec, trim, unsafe { out.spare_capacity_mut() } [off..])
+        off += args[p.arg].display_precision(prec, trim, spare_view(&mut out, off))
       }
     } else {
       lit := p.literal
       n := str_len(lit)
       mut i := 0usize
-      spare := unsafe { out.spare_capacity_mut() }
+      spare := spare_view(&mut out, off)
       while i < n {
-        spare[off + i] = str_byte(lit, i)
+        spare[i] = str_byte(lit, i)
         i += 1
       }
       off += n
@@ -224,12 +228,12 @@ pub fn eprintln(comp fmt: str, args: ..) {
       total += str_len(p.literal)
     }
   }
-  mut out := String::with_capacity(total)
+  mut out := String::with_capacity(total + 1)
   mut off := 0usize
   comp for p in comp_pieces(fmt) {
     comp if p.is_arg {
       comp if p.precision == 255 {
-        off += args[p.arg].display(unsafe { out.spare_capacity_mut() } [off..])
+        off += args[p.arg].display(spare_view(&mut out, off))
       } else {
         mut prec := p.precision
         mut trim := false
@@ -237,17 +241,15 @@ pub fn eprintln(comp fmt: str, args: ..) {
           prec = 6
           trim = true
         }
-        off +=
-          args[p.arg]
-          .display_precision(prec, trim, unsafe { out.spare_capacity_mut() } [off..])
+        off += args[p.arg].display_precision(prec, trim, spare_view(&mut out, off))
       }
     } else {
       lit := p.literal
       n := str_len(lit)
       mut i := 0usize
-      spare := unsafe { out.spare_capacity_mut() }
+      spare := spare_view(&mut out, off)
       while i < n {
-        spare[off + i] = str_byte(lit, i)
+        spare[i] = str_byte(lit, i)
         i += 1
       }
       off += n

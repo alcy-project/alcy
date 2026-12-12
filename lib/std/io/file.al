@@ -40,7 +40,12 @@ pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
   {
     spare := unsafe { buf.spare_capacity_mut() }
     len := spare.len()
-    m := unsafe { read_file_into(bytes.as_slice(), slice_at_mut(spare, 0), len) }
+    mut m := 0i64
+    if len > 0 {
+      m = unsafe {
+        read_file_into(bytes.as_slice(), &mut *(slice_at_mut(spare, 0) as *mut u8), len)
+      }
+    }
     if m < 0 {
       ret Result::Err(error_from(-m as i32))
     }

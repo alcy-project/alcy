@@ -120,12 +120,11 @@ impl<T> Vec<T> {
   }
 
   // The unused elements after the length, for a call that fills them
-  // — a reader over a descriptor, say. The length is not changed;
-  // `set_len` records how many were written.
-  pub unsafe fn spare_capacity_mut(mut self: &mut Self) -> &mut [T] {
-    ret unsafe {
-      slice_from_parts_mut(uninit_assume(elem_ptr(self.buf, self.len)), self.cap - self.len)
-    }
+  // — a reader over a descriptor, say. They are uninitialized: the
+  // view says so, and `set_len` records how many were written before
+  // anything reads them as `T`.
+  pub unsafe fn spare_capacity_mut(mut self: &mut Self) -> &mut [MaybeUninit<T>] {
+    ret unsafe { slice_from_parts_mut(elem_ptr(self.buf, self.len), self.cap - self.len) }
   }
 
   // Records `n` written elements. `n` must not pass the capacity; the

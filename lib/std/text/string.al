@@ -294,16 +294,15 @@ impl String {
   }
 
   // The unused bytes after the length, for a call that fills them — a
-  // reader over a descriptor, say. The caller must keep the bytes in
+  // reader over a descriptor, say. They are uninitialized until
+  // written. The caller must keep the bytes in
   // scalar order: the ones below the length stay the text they were,
   // and the ones past it are undefined until `set_len` records them,
   // so a write that crosses a scalar straddle leaves a binary blob
   // this type must not hold. The length is not changed; `set_len`
   // records how many were written.
-  pub unsafe fn spare_capacity_mut(mut self: &mut Self) -> &mut [u8] {
-    ret unsafe {
-      slice_from_parts_mut(uninit_assume(elem_ptr(self.buf, self.len)), self.cap - self.len,)
-    }
+  pub unsafe fn spare_capacity_mut(mut self: &mut Self) -> &mut [MaybeUninit<u8>] {
+    ret unsafe { slice_from_parts_mut(elem_ptr(self.buf, self.len), self.cap - self.len) }
   }
 
   // Records `n` written bytes. `n` must not pass the capacity; the
