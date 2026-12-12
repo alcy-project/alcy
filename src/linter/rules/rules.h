@@ -18,6 +18,13 @@
 // beside the checks it drives.
 namespace linter::rules {
 
+// Whether moving an expression out of the construct that wraps it
+// cannot change how its neighbours group it. A literal, a place, or a
+// call binds tighter than every operator around it; a binary, an if, a
+// match, or a closure does not, so those keep the wrapping operator and
+// the finding is reported without a repair.
+bool binds_tightly(ast::ExprKind kind);
+
 // Rules over the binding analysis: a name and what its scope does with it.
 struct UnusedVariable {
   static constexpr std::string_view ID = "unused-variable";

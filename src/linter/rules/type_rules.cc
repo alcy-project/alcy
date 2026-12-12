@@ -18,31 +18,6 @@ namespace linter::rules {
 
 namespace {
 
-// Whether moving an expression out of the construct that wraps it
-// cannot change how its neighbours group it. A literal, a place, or a
-// call binds tighter than every operator around it; a binary, an if, a
-// match, or a closure does not, so those keep the wrapping operator and
-// the finding is reported without a repair.
-bool binds_tightly(ast::ExprKind kind) {
-  using K = ast::ExprKind;
-  switch (kind) {
-    case K::Literal:
-    case K::Path:
-    case K::Struct:
-    case K::Tuple:
-    case K::Array:
-    case K::Call:
-    case K::MethodCall:
-    case K::Field:
-    case K::Index:
-    case K::Unary:
-    case K::Borrow:
-    case K::Deref:
-    case K::Question: return true;
-    default: return false;
-  }
-}
-
 // The source bytes one expression covers, or nullopt when the source
 // manager cannot resolve them.
 std::optional<std::string_view> source_of(const LintContext& ctx,

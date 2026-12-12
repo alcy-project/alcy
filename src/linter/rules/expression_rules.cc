@@ -158,28 +158,6 @@ bool only_blank_between(const LintContext& ctx,
   });
 }
 
-// Whether moving an expression out of the construct that wraps it
-// cannot change how its neighbours group it.
-bool binds_tightly(ast::ExprKind kind) {
-  using K = ast::ExprKind;
-  switch (kind) {
-    case K::Literal:
-    case K::Path:
-    case K::Struct:
-    case K::Tuple:
-    case K::Array:
-    case K::Call:
-    case K::MethodCall:
-    case K::Field:
-    case K::Index:
-    case K::Unary:
-    case K::Borrow:
-    case K::Deref:
-    case K::Question: return true;
-    default: return false;
-  }
-}
-
 void check_double_negation(LintContext& ctx, ast::ExprIdx expr) {
   const ast::ExprNode& node = ctx.ast.exprs[expr];
   if (node.kind != ast::ExprKind::Unary) {
@@ -454,4 +432,23 @@ void NeedlessBool::check_expr(LintContext& ctx, ast::ExprIdx expr) {
   check_needless_bool(ctx, expr);
 }
 
+bool binds_tightly(ast::ExprKind kind) {
+  using K = ast::ExprKind;
+  switch (kind) {
+    case K::Literal:
+    case K::Path:
+    case K::Struct:
+    case K::Tuple:
+    case K::Array:
+    case K::Call:
+    case K::MethodCall:
+    case K::Field:
+    case K::Index:
+    case K::Unary:
+    case K::Borrow:
+    case K::Deref:
+    case K::Question: return true;
+    default: return false;
+  }
+}
 }  // namespace linter::rules
