@@ -45,7 +45,7 @@ impl<T> Option<T> {
   }
 
   // Yields the contained value or `default` when absent.
-  pub fn or(self: Self, default: T) -> T {
+  pub fn unwrap_or(self: Self, default: T) -> T {
     ret match self {
       Option::Some(v) => v,
       Option::None => default,
@@ -54,16 +54,24 @@ impl<T> Option<T> {
 
   // The contained value, or what `f` returns when absent. `f` runs
   // only on `None`.
-  pub fn or_else(self: Self, f: () -> T) -> T {
+  pub fn unwrap_or_else(self: Self, f: () -> T) -> T {
     ret match self {
       Option::Some(v) => v,
       Option::None => f(),
     }
   }
 
+  // The option, or `fallback` when absent.
+  pub fn or(self: Self, fallback: Option<T>) -> Option<T> {
+    ret match self {
+      Option::Some(v) => Option::Some(v),
+      Option::None => fallback,
+    }
+  }
+
   // The option, or what `f` returns when absent. `f` runs only on
   // `None`.
-  pub fn or_option(self: Self, f: () -> Option<T>) -> Option<T> {
+  pub fn or_else(self: Self, f: () -> Option<T>) -> Option<T> {
     ret match self {
       Option::Some(v) => Option::Some(v),
       Option::None => f(),
@@ -148,41 +156,57 @@ impl<T: Eq> Eq for Option<T> {
     assert(!absent().is_some(), "a None holds no value")
   }
 
-  #[test] fn or_yields_contained_value() {
-    assert(Option::Some(3).or(9) == 3, "a present value beats the default")
+  #[test] fn unwrap_or_yields_contained_value() {
+    assert(Option::Some(3).unwrap_or(9) == 3, "a present value beats the default")
   }
 
-  #[test] fn or_yields_default_when_absent() {
-    assert(absent().or(9) == 9, "the default stands in for an absence")
+  #[test] fn unwrap_or_yields_default_when_absent() {
+    assert(absent().unwrap_or(9) == 9, "the default stands in for an absence")
   }
 
-  #[test] fn or_else_yields_contained_value() {
-    assert(Option::Some(3).or_else(() -> 9) == 3, "a present value beats the fallback")
+  #[test] fn unwrap_or_else_yields_contained_value() {
+    assert(Option::Some(3).unwrap_or_else(() -> 9) == 3, "a present value beats the fallback")
   }
 
-  #[test] fn or_else_builds_value_when_absent() {
-    assert(absent().or_else(() -> 9) == 9, "the fallback runs for an absence")
+  #[test] fn unwrap_or_else_builds_value_when_absent() {
+    assert(absent().unwrap_or_else(() -> 9) == 9, "the fallback runs for an absence")
   }
 
-  #[test] fn or_option_keeps_present_option() {
-    kept := Option::Some(3).or_option(() -> Option::Some(9))
+  #[test] fn or_keeps_present_option() {
+    kept := Option::Some(3).or(Option::Some(9))
     assert(
       kept.or_panic("a present option stays") == 3,
       "a present option is not replaced",
     )
   }
 
-  #[test] fn or_option_falls_back_to_next() {
-    taken := absent().or_option(() -> Option::Some(9))
+  #[test] fn or_takes_fallback_when_absent() {
+    taken := absent().or(Option::Some(9))
     assert(
       taken.or_panic("the fallback is present") == 9,
       "the fallback supplies the value",
     )
   }
 
-  #[test] fn or_option_stays_absent() {
+  #[test] fn or_else_keeps_present_option() {
+    kept := Option::Some(3).or_else(() -> Option::Some(9))
     assert(
-      absent().or_option(() -> absent()).is_none(),
+      kept.or_panic("a present option stays") == 3,
+      "a present option is not replaced",
+    )
+  }
+
+  #[test] fn or_else_falls_back_to_next() {
+    taken := absent().or_else(() -> Option::Some(9))
+    assert(
+      taken.or_panic("the fallback is present") == 9,
+      "the fallback supplies the value",
+    )
+  }
+
+  #[test] fn or_else_stays_absent() {
+    assert(
+      absent().or_else(() -> absent()).is_none(),
       "an absent fallback leaves the option absent",
     )
   }

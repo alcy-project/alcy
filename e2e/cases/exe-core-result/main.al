@@ -38,7 +38,7 @@ fn main() -> i32 {
   if !bounded(200).is_err() {
     bad = 3
   }
-  if bounded(0).or(7) != 7 {
+  if bounded(0).unwrap_or(7) != 7 {
     bad = 4
   }
   if bounded(21).or_panic("21 is within the bound") != 42 {
@@ -47,7 +47,7 @@ fn main() -> i32 {
   if double(21).or_panic("expected a value") != 42 {
     bad = 6
   }
-  if double(0).or(-1) != -1 {
+  if double(0).unwrap_or(-1) != -1 {
     bad = 7
   }
   if !first_present(-1).is_none() {

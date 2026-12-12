@@ -20,7 +20,7 @@ fn main() -> i32 {
   a: Option<Res> := Option::Some(Res::new())
   d := Res::new()
   print("before\n")
-  b := a.or(d)
+  b := a.unwrap_or(d)
   print("after\n")
   ret 0
 }

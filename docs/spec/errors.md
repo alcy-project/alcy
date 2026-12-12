@@ -9,12 +9,14 @@
 - `Result` has variants `Ok(T)` and `Err(E)`; `Option` has `Some(T)`
   and `None`. Both compose as ordinary algebraic types for region
   purposes (field intersection and projection apply unchanged).
-- Core provides the `or` family (`or`, `or_else`, `or_option`,
-  `or_panic`, `or_panic_with`), the predicates (`is_some`,
-  `is_none`, `is_ok`, `is_err`), and the closure combinators (`map`,
-  `and_then`, `filter`, `ok_or`) as ordinary `impl` methods. No method
-  named `unwrap` or `expect` exists, and none may be added:
-  a name that can abort says so.
+- Core provides the extraction family (`unwrap_or`,
+  `unwrap_or_else`, `or_panic`, `or_panic_with`), the fallback family
+  (`or`, `or_else`), the predicates (`is_some`, `is_none`, `is_ok`,
+  `is_err`), and the closure combinators (`map`, `and_then`,
+  `filter`, `ok_or`) as ordinary `impl` methods. The `unwrap_` names
+  never abort: they always produce a value. A name that can abort
+  says so (`or_panic`, `or_panic_with`), and no bare `unwrap` or
+  `expect` exists.
 
 ## The `?` operator
 

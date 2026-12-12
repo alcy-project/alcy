@@ -71,19 +71,28 @@ impl<T, E> Result<T, E> {
   }
 
   // Yields the contained value or `default` on failure.
-  pub fn or(self: Self, default: T) -> T {
+  pub fn unwrap_or(self: Self, default: T) -> T {
     ret match self {
       Result::Ok(v) => v,
       Result::Err(_) => default,
     }
   }
 
-  // The contained value, or what `f` returns on failure. `f` runs
-  // only on `Err`.
-  pub fn or_else(self: Self, f: () -> T) -> T {
+  // The contained value, or what `f` returns on failure, the error
+  // in hand. `f` runs only on `Err`.
+  pub fn unwrap_or_else(self: Self, f: (E) -> T) -> T {
     ret match self {
       Result::Ok(v) => v,
-      Result::Err(_) => f(),
+      Result::Err(e) => f(e),
+    }
+  }
+
+  // The success, or what `f` makes of the error. `f` runs only on
+  // `Err`, and may change the error type.
+  pub fn or_else<F>(self: Self, f: (E) -> Result < T, F >) -> Result<T, F> {
+    ret match self {
+      Result::Ok(v) => Result::Ok(v),
+      Result::Err(e) => f(e),
     }
   }
 }
@@ -131,24 +140,33 @@ impl<T: Eq, E: Eq> Eq for Result<T, E> {
     assert(!bad.is_ok(), "an Err is not a success")
   }
 
-  #[test] fn or_on_ok_yields_value() {
+  #[test] fn unwrap_or_on_ok_yields_value() {
     ok: Result<i32, str> := Result::Ok(7)
-    assert(ok.or(9) == 7, "a success keeps its value")
+    assert(ok.unwrap_or(9) == 7, "a success keeps its value")
   }
 
-  #[test] fn or_on_err_yields_default() {
+  #[test] fn unwrap_or_on_err_yields_default() {
     bad: Result<i32, str> := Result::Err("bad")
-    assert(bad.or(9) == 9, "the default stands in for a failure")
+    assert(bad.unwrap_or(9) == 9, "the default stands in for a failure")
   }
 
-  #[test] fn or_else_on_ok_yields_value() {
+  #[test] fn unwrap_or_else_on_ok_yields_value() {
     ok: Result<i32, str> := Result::Ok(7)
-    assert(ok.or_else(() -> 9) == 7, "a success keeps its value")
+    assert(ok.unwrap_or_else((_) -> 9) == 7, "a success keeps its value")
   }
 
-  #[test] fn or_else_on_err_builds_default() {
+  #[test] fn unwrap_or_else_on_err_builds_default() {
     bad: Result<i32, str> := Result::Err("bad")
-    assert(bad.or_else(() -> 9) == 9, "the fallback runs for a failure")
+    assert(bad.unwrap_or_else((_) -> 9) == 9, "the fallback runs for a failure")
+  }
+
+  #[test] fn or_else_recovers_from_error() {
+    bad: Result<i32, str> := Result::Err("bad")
+    recovered: Result<i32, str> := bad.or_else::<str>((_e: str) -> Result::Ok(9))
+    assert(recovered.unwrap_or(0) == 9, "the fallback replaces the failure")
+    ok: Result<i32, str> := Result::Ok(7)
+    kept: Result<i32, str> := ok.or_else::<str>((_e: str) -> Result::Ok(9))
+    assert(kept.unwrap_or(0) == 7, "a success is not replaced")
   }
 
   #[test] fn or_panic_yields_ok_value() {

@@ -54,7 +54,7 @@ fn main() -> i32 {
 
   // The value form reads the payload without a match: `or` takes the
   // byte-narrowed bool.
-  if some_true.or(false) != true || none.or(true) != true {
+  if some_true.unwrap_or(false) != true || none.unwrap_or(true) != true {
     ret 9
   }
 
