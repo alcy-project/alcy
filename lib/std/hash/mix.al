@@ -14,18 +14,18 @@ use core::mem::wrapping_mul
 // splitmix64's finalizer. Its avalanche spreads consecutive integers
 // across the whole 64-bit range, so a table keyed by an index does not
 // fill one run of slots.
-pub fn mix64(value: u64) -> u64 {
+pub fn mix64(value: u64) -> HashDigest {
   mut x := wrapping_add(value, 0x9e3779b97f4a7c15u64)
   x = wrapping_mul(x ^ (x >> 30u64), 0xbf58476d1ce4e5b9u64)
   x = wrapping_mul(x ^ (x >> 27u64), 0x94d049bb133111ebu64)
-  ret x ^ (x >> 31u64)
+  ret HashDigest::from_bits(x ^ (x >> 31u64))
 }
 
 // Two digests become one. A composite key hashes each field and
 // combines them left to right; the left digest keeps its place by
 // mixing again, so swapping two equal fields changes the result.
-pub fn mix2(left: u64, right: u64) -> u64 {
-  ret mix64(left ^ wrapping_add(right, 0x9e3779b97f4a7c15u64))
+pub fn mix2(left: HashDigest, right: HashDigest) -> HashDigest {
+  ret mix64(left.bits() ^ wrapping_add(right.bits(), 0x9e3779b97f4a7c15u64))
 }
 
 #[when(testing)] {
@@ -38,7 +38,7 @@ pub fn mix2(left: u64, right: u64) -> u64 {
   }
 
   #[test] fn field_order_matters() {
-    assert(mix2(1, 2) != mix2(2, 1), "a pair is ordered")
+    assert(mix2(mix64(1), mix64(2)) != mix2(mix64(2), mix64(1)), "a pair is ordered")
   }
 
   fn assert(ok: bool, what: str) {

@@ -215,14 +215,15 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
   // The slot holding `key`, or the slot a missing key goes to: the
   // first removed byte on the walk, or the empty slot that ends it.
   // The table always holds an empty slot, so the walk terminates.
-  fn locate(self: &Self, key: &K, digest: u64) -> Probe {
+  fn locate(self: &Self, key: &K, digest: HashDigest) -> Probe {
     groups := self.cap / 8
-    mut group := ((digest >> 7u64) as usize) & (groups - 1)
+    bits := digest.bits()
+    mut group := ((bits >> 7u64) as usize) & (groups - 1)
     mut stride := 0 as usize
     mut removed := self.cap
     loop {
       word := self.states_word(group)
-      tail := digest & 0x7fu64
+      tail := bits & 0x7fu64
       mut bits := match_tail(word, tail)
       while bits != 0u64 {
         slot := group * 8 + first_slot(bits)
@@ -255,7 +256,7 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
   // The slot an insert uses, growing first when a fresh key would
   // spend the last empty slot. A key that is already present keeps its
   // slot either way.
-  fn insert_slot(mut self: &mut Self, key: &K, digest: u64) -> usize {
+  fn insert_slot(mut self: &mut Self, key: &K, digest: HashDigest) -> usize {
     if self.cap == 0 {
       self.grow()
     }
@@ -332,7 +333,7 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
       }
       unsafe { uninit_write(elem_ptr(self.keys, slot), key) }
       unsafe { uninit_write(elem_ptr(self.values, slot), value) }
-      self.set_ctrl(slot, digest & 0x7fu64)
+      self.set_ctrl(slot, digest.bits() & 0x7fu64)
       self.len = self.len + 1
     }
     ret unsafe { uninit_assume(elem_ptr(self.values, slot)) }
@@ -353,7 +354,7 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
       value := make()
       unsafe { uninit_write(elem_ptr(self.keys, slot), key) }
       unsafe { uninit_write(elem_ptr(self.values, slot), value) }
-      self.set_ctrl(slot, digest & 0x7fu64)
+      self.set_ctrl(slot, digest.bits() & 0x7fu64)
       self.len = self.len + 1
     }
     ret unsafe { uninit_assume(elem_ptr(self.values, slot)) }
@@ -407,7 +408,7 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     }
     unsafe { uninit_write(elem_ptr(self.keys, slot), key) }
     unsafe { uninit_write(elem_ptr(self.values, slot), value) }
-    self.set_ctrl(slot, digest & 0x7fu64)
+    self.set_ctrl(slot, digest.bits() & 0x7fu64)
     self.len = self.len + 1
     ret Option::None
   }
@@ -478,10 +479,10 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
         k := unsafe { *uninit_assume(elem_ptr(self.keys, slot)) }
         v := unsafe { *uninit_assume(elem_ptr(self.values, slot)) }
         digest := k.hash()
-        at := fresh_slot(states, groups, digest)
+        at := fresh_slot(states, groups, digest.bits())
         unsafe { uninit_write(elem_ptr(keys, at), k) }
         unsafe { uninit_write(elem_ptr(values, at), v) }
-        write_ctrl(states, at, digest & 0x7fu64)
+        write_ctrl(states, at, digest.bits() & 0x7fu64)
         bits = bits & wrapping_sub(bits, 1u64)
       }
       g = g + 1
@@ -1142,7 +1143,7 @@ impl<K: Hash + Eq, V> Entry<K, V> {
 
   // The group a digest opens in a table of `groups` groups.
   fn group_of(key: i32, groups: usize) -> usize {
-    ret ((key.hash() >> 7u64) as usize) & (groups - 1)
+    ret ((key.hash().bits() >> 7u64) as usize) & (groups - 1)
   }
 
   // A key of the map's full group, to remove.

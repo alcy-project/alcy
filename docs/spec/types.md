@@ -150,7 +150,7 @@
 ## Hashing over specs
 
 - `Hash` is a sealed spec in `alcy/std/hash`: `fn hash(self: &Self) ->
-  u64` returns a digest of the value. It declares no equality: a
+  HashDigest` returns a digest of the value. It declares no equality: a
   digest summarizes bytes, and the promise that equal keys hash equal
   belongs to the consumer that uses digests to identify slots.
 - `HashMap<K, V>` and `HashSet<T>` ask for `K: Hash + Eq`. The table
