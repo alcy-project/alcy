@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 // The environment the process inherited. `env` answers the raw bytes
-// the platform stored for a name, and `env_str` checks them as UTF-8
+// the platform stored for a name, and `var` checks them as UTF-8
 // first. A variable that holds no bytes is still set: `env` says
 // `Some` of an empty vector.
 
-pub unsafe intrinsic fn environ_exists(name: &[u8]) -> i32
+unsafe intrinsic fn environ_exists(name: &[u8]) -> i32
 
-pub unsafe intrinsic fn environ_value(name: &[u8]) -> &[u8]
+unsafe intrinsic fn environ_value(name: &[u8]) -> &[u8]
 
 // The bytes of the variable called `name`, or `None` when it is not
 // set. The bytes are the platform's own spelling: on Unix they are
@@ -22,36 +22,62 @@ pub fn env(name: str) -> Option<Vec<u8>> {
   ret Option::None
 }
 
-// The value of the variable called `name`, checked as UTF-8, or
-// `None` when it is not set or its bytes are not UTF-8.
-pub fn env_str(name: str) -> Option<String> {
+// Why a variable did not arrive as text: it is not set, or its bytes
+// are not UTF-8 (and here they are, so the caller can see them).
+pub enum VarError {
+  NotPresent,
+  NotUnicode(Vec<u8>),
+}
+
+// The value of the variable called `name`, checked as UTF-8, or why
+// it did not arrive as text.
+pub fn var(name: str) -> Result<String, VarError> {
   match env(name) {
     Option::Some(bytes) => {
-      ret String::from_slice(bytes.as_slice())
+      match String::try_from_slice(bytes.as_slice()) {
+        Result::Ok(text) => {
+          ret Result::Ok(text)
+        }
+        Result::Err(_) => {
+          ret Result::Err(VarError::NotUnicode(bytes))
+        }
+      }
     }
     Option::None => {
-      ret Option::None
+      ret Result::Err(VarError::NotPresent)
     }
   }
 }
 
 #[when(testing)] {
   #[test] fn set_variable_is_found() {
-    match env_str("ALCY_STD_TEST_ENV") {
-      Option::Some(value) => {
+    match var("ALCY_STD_TEST_ENV") {
+      Result::Ok(value) => {
         assert(value.as_str() == "alcy-std-test-value", "the value arrives as bytes")
       }
-      Option::None => {
+      Result::Err(_) => {
         panic("the test environment sets ALCY_STD_TEST_ENV")
       }
     }
   }
 
-  #[test] fn unset_variable_is_none() {
-    assert(env_str("ALCY_STD_ENV_NOT_SET").is_none(), "a missing variable is not there")
+  #[test] fn unset_variable_is_missing() {
+    match var("ALCY_STD_ENV_NOT_SET") {
+      Result::Ok(_) => {
+        panic("a missing variable has no value")
+      }
+      Result::Err(e) => {
+        match e {
+          VarError::NotPresent => {}
+          VarError::NotUnicode(_) => {
+            panic("a missing variable is not a unicode failure")
+          }
+        }
+      }
+    }
   }
 
-  #[test] fn env_and_env_str_agree() {
+  #[test] fn env_and_var_agree() {
     match env("ALCY_STD_TEST_ENV") {
       Option::Some(bytes) => {
         assert(bytes.len() == 19, "alcy-std-test-value is 19 bytes")

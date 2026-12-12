@@ -4,4 +4,5 @@
 // alcy/std/env: the environment the process inherited.
 
 pub use package::env::env
-pub use package::env::env_str
+pub use package::env::var
+pub use package::env::VarError
