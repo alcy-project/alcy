@@ -6669,6 +6669,26 @@ void Lowerer::lower_stmt(ast::StmtIdx stmt) {
       // Moving into the binding consumes a non-Copy place.
       record_place_alias(decl.init);
       const usize bound_from = locals.size();
+      if (decl.for_cursor && ast.exprs[decl.init].kind == ast::ExprKind::Path) {
+        const auto& init_path =
+            ast.exprs[decl.init].payload.get<ast::ExprPath>();
+        const auto& segments = ast.paths[init_path.idx].segments;
+        if (segments.size() == 1) {
+          if (const Local* source = lookup_local(segments[0].name)) {
+            const ast::PatternNode& pattern = ast.patterns[decl.pattern];
+            std::string_view name;
+            if (pattern.kind == ast::PatternKind::Ident) {
+              name = pattern.payload.ident.name.name;
+            } else if (pattern.kind == ast::PatternKind::MutIdent) {
+              name = pattern.payload.mut_ident.name.name;
+            }
+            if (!name.empty()) {
+              locals.emplace_back(name, source->addr, source->type);
+              return;
+            }
+          }
+        }
+      }
       const ir::OperandIdx moved = use_value(init);
       bind_pattern(decl.pattern, Val{moved, init.type, false, false});
       note_referents(init.type, bound_from, sources_before);
