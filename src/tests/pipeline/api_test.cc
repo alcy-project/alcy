@@ -271,8 +271,8 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
     CHECK(released_ir.find("ret i32 0") != std::string::npos);
   }
 
-  // Call of "add" at least exists on plain
-  CHECK(plain_ir.find("add") != std::string::npos);
+  CHECK(plain_ir.find("call i32 @\"_A1f0:.3:add\"(") != std::string::npos);
+  CHECK(released_ir.find("_A1f0:.3:add") == std::string::npos);
   CHECK(plain_ir.find("i32 1, i32 2") != std::string::npos);
 
   CHECK(plain_ir != released_ir);
