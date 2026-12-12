@@ -673,11 +673,12 @@ bool write_profile(io::TempDir& dir,
   return write_all(dir, std::string(rel) + "/.alcy/profile.toml", text);
 }
 
-i32 run_build_with(io::TempDir& dir,
-                   std::string_view rel,
-                   std::span<const std::string_view> extra) {
+i32 run_verb_with(std::string_view verb,
+                  io::TempDir& dir,
+                  std::string_view rel,
+                  std::span<const std::string_view> extra) {
   const std::string target = dir.join(rel);
-  std::vector<std::string> storage{"alcy", "build"};
+  std::vector<std::string> storage{"alcy", std::string(verb)};
   for (const std::string_view arg : extra) {
     storage.emplace_back(arg);
   }
@@ -690,6 +691,11 @@ i32 run_build_with(io::TempDir& dir,
   return cli_main(static_cast<i32>(argv.size()), argv.data());
 }
 
+i32 run_build_with(io::TempDir& dir,
+                   std::string_view rel,
+                   std::span<const std::string_view> extra) {
+  return run_verb_with("build", dir, rel, extra);
+}
 i32 run_build_on(io::TempDir& dir, std::string_view rel) {
   return run_build_with(dir, rel, {});
 }
@@ -697,18 +703,7 @@ i32 run_build_on(io::TempDir& dir, std::string_view rel) {
 i32 run_lint_with(io::TempDir& dir,
                   std::string_view rel,
                   std::span<const std::string_view> extra) {
-  const std::string target = dir.join(rel);
-  std::vector<std::string> storage{"alcy", "lint"};
-  for (const std::string_view argument : extra) {
-    storage.emplace_back(argument);
-  }
-  storage.push_back(target);
-  std::vector<char*> argv;
-  argv.reserve(storage.size());
-  for (std::string& argument : storage) {
-    argv.push_back(argument.data());
-  }
-  return cli_main(static_cast<i32>(argv.size()), argv.data());
+  return run_verb_with("lint", dir, rel, extra);
 }
 
 i32 run_lint_on(io::TempDir& dir, std::string_view rel) {
@@ -1481,18 +1476,7 @@ i32 run_fmt_args(std::span<const std::string_view> arguments) {
 i32 run_fmt_with(io::TempDir& dir,
                  std::string_view rel,
                  std::span<const std::string_view> extra) {
-  const std::string target = dir.join(rel);
-  std::vector<std::string> storage{"alcy", "fmt"};
-  for (const std::string_view argument : extra) {
-    storage.emplace_back(argument);
-  }
-  storage.push_back(target);
-  std::vector<char*> argv;
-  argv.reserve(storage.size());
-  for (std::string& argument : storage) {
-    argv.push_back(argument.data());
-  }
-  return cli_main(static_cast<i32>(argv.size()), argv.data());
+  return run_verb_with("fmt", dir, rel, extra);
 }
 
 // The same, reading the program from standard input instead: the
