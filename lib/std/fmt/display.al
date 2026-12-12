@@ -108,34 +108,33 @@ impl Display for String {
 
 // Primitive conversions live here as free functions rather than spec
 // methods: method lookup resolves `Display` on nominal types only.
-// The destination is a raw pointer and a capacity so the expansion
-// never lends an owned temporary: a mutable borrow would make drop
-// elaboration end that temporary early.
-pub fn display_str(value: str, out: *mut u8, cap: usize) -> usize {
+// Each writes the prefix of its rendering that fits and returns the
+// total length, the contract `Display` states.
+pub fn display_str(value: str, out: &mut [u8]) -> usize {
   n := str_len(value)
-  if cap < n {
-    ret n
+  mut count := n
+  if count > out.len() {
+    count = out.len()
   }
   mut i := 0 as usize
-  while i < n {
-    unsafe { *ptr_offset_mut(out, i as isize) = str_byte(value, i) }
+  while i < count {
+    out[i] = str_byte(value, i)
     i += 1
   }
   ret n
 }
 
 // A char is already an ASCII byte, so it writes as one byte.
-pub fn display_char(value: char, out: *mut u8, cap: usize) -> usize {
-  if cap == 0 {
-    ret 1
+pub fn display_char(value: char, out: &mut [u8]) -> usize {
+  if out.len() > 0 {
+    out[0] = value as u8
   }
-  unsafe { *ptr_offset_mut(out, 0 as isize) = value as u8 }
   ret 1
 }
 
 // A rune writes as the UTF-8 bytes of its scalar, the same spelling a
 // `str` holding that scalar would have.
-pub fn display_rune(value: rune, out: *mut u8, cap: usize) -> usize {
+pub fn display_rune(value: rune, out: &mut [u8]) -> usize {
   code := value as u32
   mut buf := [0u8, 0u8, 0u8, 0u8]
   mut n := 0 as usize
@@ -158,17 +157,19 @@ pub fn display_rune(value: rune, out: *mut u8, cap: usize) -> usize {
     buf[3] = (0x80u32 | (code & 0x3Fu32)) as u8
     n = 4
   }
-  if cap >= n {
-    mut i := 0 as usize
-    while i < n {
-      unsafe { *ptr_offset_mut(out, i as isize) = buf[i] }
-      i += 1
-    }
+  mut count := n
+  if count > out.len() {
+    count = out.len()
+  }
+  mut i := 0 as usize
+  while i < count {
+    out[i] = buf[i]
+    i += 1
   }
   ret n
 }
 
-pub fn display_bool(value: bool, out: *mut u8, cap: usize) -> usize {
+pub fn display_bool(value: bool, out: &mut [u8]) -> usize {
   yes := [0x74u8, 0x72u8, 0x75u8, 0x65u8]
   no := [0x66u8, 0x61u8, 0x6cu8, 0x73u8, 0x65u8]
   mut bytes := no.as_slice()
@@ -176,18 +177,19 @@ pub fn display_bool(value: bool, out: *mut u8, cap: usize) -> usize {
     bytes = yes.as_slice()
   }
   n := bytes.len()
-  if cap < n {
-    ret n
+  mut count := n
+  if count > out.len() {
+    count = out.len()
   }
   mut i := 0 as usize
-  while i < n {
-    unsafe { *ptr_offset_mut(out, i as isize) = bytes[i] }
+  while i < count {
+    out[i] = bytes[i]
     i += 1
   }
   ret n
 }
 
-pub fn display_u64(value: u64, out: *mut u8, cap: usize) -> usize {
+pub fn display_u64(value: u64, out: &mut [u8]) -> usize {
   mut scratch := [0u8; 20]
   mut n := value
   mut count := 0 as usize
@@ -200,24 +202,25 @@ pub fn display_u64(value: u64, out: *mut u8, cap: usize) -> usize {
       break
     }
   }
-  if cap < count {
-    ret count
+  mut shown := count
+  if shown > out.len() {
+    shown = out.len()
   }
   mut i := 0 as usize
-  while i < count {
-    unsafe { *ptr_offset_mut(out, i as isize) = scratch[20 - count + i] }
+  while i < shown {
+    out[i] = scratch[20 - count + i]
     i += 1
   }
   ret count
 }
 
-fn put_byte(out: *mut u8, at: usize, b: u8, cap: usize) {
-  if at < cap {
-    unsafe { *ptr_offset_mut(out, at as isize) = b }
+fn put_byte(out: &mut [u8], at: usize, b: u8) {
+  if at < out.len() {
+    out[at] = b
   }
 }
 
-fn digits_u64(value: u64, out: *mut u8, cap: usize) -> usize {
+fn digits_u64(value: u64, out: &mut [u8]) -> usize {
   mut scratch := [0u8; 20]
   mut n := value
   mut count := 0 as usize
@@ -230,9 +233,13 @@ fn digits_u64(value: u64, out: *mut u8, cap: usize) -> usize {
       break
     }
   }
+  mut shown := count
+  if shown > out.len() {
+    shown = out.len()
+  }
   mut i := 0 as usize
-  while i < count && i < cap {
-    unsafe { *ptr_offset_mut(out, i as isize) = scratch[20 - count + i] }
+  while i < shown {
+    out[i] = scratch[20 - count + i]
     i += 1
   }
   ret count
@@ -243,7 +250,7 @@ struct FixedResult {
   carry: bool,
 }
 
-fn float_fixed(v: f64, digits: usize, trim: bool, out: *mut u8, cap: usize, fold: bool) -> FixedResult {
+fn float_fixed(v: f64, digits: usize, trim: bool, out: &mut [u8], fold: bool) -> FixedResult {
   whole := v as u64
   diff := v - (whole as f64)
   integral := v >= 9007199254740992.0f64
@@ -364,7 +371,7 @@ fn float_fixed(v: f64, digits: usize, trim: bool, out: *mut u8, cap: usize, fold
       carry_out = false
     }
   }
-  mut n := digits_u64(printed, out, cap)
+  mut n := digits_u64(printed, out)
   mut length := digits
   if trim {
     while length > 0 && buf[length - 1] == 48u8 {
@@ -372,12 +379,12 @@ fn float_fixed(v: f64, digits: usize, trim: bool, out: *mut u8, cap: usize, fold
     }
   }
   if length > 0 {
-    put_byte(out, n, 46u8, cap)
+    put_byte(out, n, 46u8)
     n += 1
   }
   mut j := 0 as usize
   while j < length {
-    put_byte(out, n, buf[j], cap)
+    put_byte(out, n, buf[j])
     n += 1
     j += 1
   }
@@ -433,7 +440,7 @@ fn decimal_scale(places: i32) -> f64 {
   ret highs[chunk as usize] * lows[rest as usize]
 }
 
-fn exp_digits(magnitude: f64, big: bool, digits: usize, trim: bool, out: *mut u8, cap: usize) -> usize {
+fn exp_digits(magnitude: f64, big: bool, digits: usize, trim: bool, out: &mut [u8]) -> usize {
   mut m := magnitude
   mut e := 0i32
   loop {
@@ -495,101 +502,88 @@ fn exp_digits(magnitude: f64, big: bool, digits: usize, trim: bool, out: *mut u8
   if too_small {
     base_e -= 1
   }
-  written := float_fixed(adjusted_m, digits, trim, out, cap, true)
+  written := float_fixed(adjusted_m, digits, trim, out, true)
   mut exponent := base_e
   if written.carry {
     exponent += 1
   }
-  put_byte(out, written.written, 101u8, cap)
+  put_byte(out, written.written, 101u8)
   mut n := written.written + 1
   negative := exponent < 0i32
   if negative {
-    put_byte(out, n, 45u8, cap)
+    put_byte(out, n, 45u8)
     n += 1
   }
   mut magnitude_e := exponent
   if negative {
     magnitude_e = 0i32 - exponent
   }
-  mut rest := 0 as usize
-  if cap > n {
-    rest = cap - n
+  rest := if n < out.len() {
+    out[n..]
+  } else {
+    out[out.len()..<out.len()]
   }
-  n += digits_u64(magnitude_e as u64, unsafe { ptr_offset_mut(out, n as isize) }, rest)
+  n += digits_u64(magnitude_e as u64, rest)
   ret n
 }
 
-fn write_bytes(text: str, out: *mut u8, cap: usize) -> usize {
+fn write_bytes(text: str, out: &mut [u8]) -> usize {
   n := str_len(text)
   mut i := 0 as usize
-  while i < n && i < cap {
-    unsafe { *ptr_offset_mut(out, i as isize) = str_byte(text, i) }
+  while i < n && i < out.len() {
+    out[i] = str_byte(text, i)
     i += 1
   }
   ret n
 }
 
-pub fn display_f64(value: f64, precision: usize, trim: bool, out: *mut u8, cap: usize) -> usize {
+pub fn display_f64(value: f64, format: FloatFormat, out: &mut [u8]) -> usize {
   if value != value {
-    ret write_bytes("NaN", out, cap)
+    ret write_bytes("NaN", out)
   }
   reciprocal := 1.0f64 / value
   negative := value < 0.0f64 || reciprocal < 0.0f64
   mut n := 0 as usize
   if negative {
-    put_byte(out, 0, 45u8, cap)
+    put_byte(out, 0, 45u8)
     n = 1
   }
-  mut remaining := 0 as usize
-  if cap > n {
-    remaining = cap - n
-  }
   if reciprocal == 0.0f64 {
-    m := write_bytes("inf", unsafe { ptr_offset_mut(out, n as isize) }, remaining)
-    ret n + m
+    rest := if n < out.len() {
+      out[n..]
+    } else {
+      out[out.len()..<out.len()]
+    }
+    ret n + write_bytes("inf", rest)
   }
   mut magnitude := value
   if negative {
     magnitude = value * -1.0f64
   }
-  mut digits := 6 as usize
-  if !trim {
-    digits = precision
+  digits := if format.trim {
+    6 as usize
+  } else {
+    format.digits as usize
   }
   big := magnitude >= 1e16f64
   scientific := big || (magnitude > 0.0f64 && magnitude < 1e-4f64)
-  mut written := 0 as usize
-  if scientific {
-    written =
-      exp_digits(
-        magnitude,
-        big,
-        digits,
-        trim,
-        unsafe { ptr_offset_mut(out, n as isize) },
-        remaining,
-      )
+  rest := if n < out.len() {
+    out[n..]
   } else {
-    written =
-      float_fixed(
-        magnitude,
-        digits,
-        trim,
-        unsafe { ptr_offset_mut(out, n as isize) },
-        remaining,
-        false,
-      )
-      .written
+    out[out.len()..<out.len()]
   }
-  ret n + written
+  if scientific {
+    ret n + exp_digits(magnitude, big, digits, format.trim, rest)
+  }
+  ret n + float_fixed(magnitude, digits, format.trim, rest, false).written
 }
 
-fn write_signed(value: i64, out: *mut u8, cap: usize) -> usize {
+fn write_signed(value: i64, out: &mut [u8]) -> usize {
   negative := value < 0i64
   mut n := 0 as usize
   if negative {
-    if cap > 0 {
-      unsafe { *ptr_offset_mut(out, 0) = 45u8 }
+    if out.len() > 0 {
+      out[0] = 45u8
     }
     n = 1
   }
@@ -597,18 +591,19 @@ fn write_signed(value: i64, out: *mut u8, cap: usize) -> usize {
   if negative {
     magnitude = wrapping_sub(0u64, value as u64)
   }
-  mut rest := 0 as usize
-  if cap > n {
-    rest = cap - n
+  rest := if n < out.len() {
+    out[n..]
+  } else {
+    out[out.len()..<out.len()]
   }
-  written := display_u64(magnitude, unsafe { ptr_offset_mut(out, n as isize) }, rest)
+  written := display_u64(magnitude, rest)
   ret n + written
 }
 
 impl Display for i8 {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := write_signed(*self as i64, &mut scratch[0] as *mut u8, scratch.len())
+    n := write_signed(*self as i64, scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -621,7 +616,7 @@ impl Display for i8 {
 impl Display for i16 {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := write_signed(*self as i64, &mut scratch[0] as *mut u8, scratch.len())
+    n := write_signed(*self as i64, scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -634,7 +629,7 @@ impl Display for i16 {
 impl Display for i32 {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := write_signed(*self as i64, &mut scratch[0] as *mut u8, scratch.len())
+    n := write_signed(*self as i64, scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -647,7 +642,7 @@ impl Display for i32 {
 impl Display for i64 {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := write_signed(*self as i64, &mut scratch[0] as *mut u8, scratch.len())
+    n := write_signed(*self as i64, scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -660,7 +655,7 @@ impl Display for i64 {
 impl Display for isize {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := write_signed(*self as i64, &mut scratch[0] as *mut u8, scratch.len())
+    n := write_signed(*self as i64, scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -673,7 +668,7 @@ impl Display for isize {
 impl Display for u8 {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := display_u64(*self as u64, &mut scratch[0] as *mut u8, scratch.len())
+    n := display_u64(*self as u64, scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -686,7 +681,7 @@ impl Display for u8 {
 impl Display for u16 {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := display_u64(*self as u64, &mut scratch[0] as *mut u8, scratch.len())
+    n := display_u64(*self as u64, scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -699,7 +694,7 @@ impl Display for u16 {
 impl Display for u32 {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := display_u64(*self as u64, &mut scratch[0] as *mut u8, scratch.len())
+    n := display_u64(*self as u64, scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -712,7 +707,7 @@ impl Display for u32 {
 impl Display for u64 {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := display_u64(*self as u64, &mut scratch[0] as *mut u8, scratch.len())
+    n := display_u64(*self as u64, scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -725,7 +720,7 @@ impl Display for u64 {
 impl Display for usize {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := display_u64(*self as u64, &mut scratch[0] as *mut u8, scratch.len())
+    n := display_u64(*self as u64, scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -738,7 +733,7 @@ impl Display for usize {
 impl Display for bool {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := display_bool(*self, &mut scratch[0] as *mut u8, scratch.len())
+    n := display_bool(*self, scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -764,7 +759,7 @@ impl Display for str {
 impl Display for f32 {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := display_f64(*self as f64, 6, true, &mut scratch[0] as *mut u8, scratch.len())
+    n := display_f64(*self as f64, FloatFormat::trimmed(), scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -777,7 +772,7 @@ impl Display for f32 {
 impl Display for f64 {
   fn display(self: &Self, out: &mut [u8]) -> usize {
     mut scratch := [0u8; 64]
-    n := display_f64(*self, 6, true, &mut scratch[0] as *mut u8, scratch.len())
+    n := display_f64(*self, FloatFormat::trimmed(), scratch.as_mut_slice())
     mut i := 0 as usize
     while i < n && i < out.len() {
       out[i] = scratch[i]
@@ -800,138 +795,114 @@ pub struct Piece {
 
 pub intrinsic fn comp_pieces(fmt: str) -> [Piece; 0]
 
+// How a float placeholder renders: a fixed count of fraction
+// digits, or the plain rendering's six digits with trailing zeros
+// trimmed.
+pub struct FloatFormat {
+  digits: u8,
+  trim: bool,
+}
+
+impl FloatFormat {
+  // Exactly `digits` fraction digits, no trimming. Seventeen is
+  // the most the rendering holds, as the format spec states.
+  pub fn fixed(digits: u8) -> FloatFormat {
+    if digits > 17u8 {
+      panic("fraction digits out of range")
+    }
+    ret FloatFormat { digits: digits, trim: false }
+  }
+
+  // The plain rendering: six digits, trailing zeros trimmed.
+  pub fn trimmed() -> FloatFormat {
+    ret FloatFormat { digits: 6, trim: true }
+  }
+}
+
 // A float placeholder with an explicit precision takes this path; the
 // plain `Display` rendering keeps its fixed six digits with trimming.
 pub spec DisplayPrecision {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize
 }
 
 impl DisplayPrecision for f32 {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret display_f64(*self as f64, precision, trim, &mut scratch[0] as *mut u8, 0)
-    }
-    ret display_f64(*self as f64, precision, trim, &mut out[0] as *mut u8, out.len())
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret display_f64(*self as f64, format, out)
   }
 }
 
 impl DisplayPrecision for f64 {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret display_f64(*self as f64, precision, trim, &mut scratch[0] as *mut u8, 0)
-    }
-    ret display_f64(*self, precision, trim, &mut out[0] as *mut u8, out.len())
-  }
-}
-
-impl DisplayPrecision for i8 {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret write_signed(*self as i64, &mut scratch[0] as *mut u8, 0)
-    }
-    ret write_signed(*self as i64, &mut out[0] as *mut u8, out.len())
-  }
-}
-
-impl DisplayPrecision for i16 {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret write_signed(*self as i64, &mut scratch[0] as *mut u8, 0)
-    }
-    ret write_signed(*self as i64, &mut out[0] as *mut u8, out.len())
-  }
-}
-
-impl DisplayPrecision for i32 {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret write_signed(*self as i64, &mut scratch[0] as *mut u8, 0)
-    }
-    ret write_signed(*self as i64, &mut out[0] as *mut u8, out.len())
-  }
-}
-
-impl DisplayPrecision for i64 {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret write_signed(*self as i64, &mut scratch[0] as *mut u8, 0)
-    }
-    ret write_signed(*self as i64, &mut out[0] as *mut u8, out.len())
-  }
-}
-
-impl DisplayPrecision for isize {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret write_signed(*self as i64, &mut scratch[0] as *mut u8, 0)
-    }
-    ret write_signed(*self as i64, &mut out[0] as *mut u8, out.len())
-  }
-}
-
-impl DisplayPrecision for u8 {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret display_u64(*self as u64, &mut scratch[0] as *mut u8, 0)
-    }
-    ret display_u64(*self as u64, &mut out[0] as *mut u8, out.len())
-  }
-}
-
-impl DisplayPrecision for u16 {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret display_u64(*self as u64, &mut scratch[0] as *mut u8, 0)
-    }
-    ret display_u64(*self as u64, &mut out[0] as *mut u8, out.len())
-  }
-}
-
-impl DisplayPrecision for u32 {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret display_u64(*self as u64, &mut scratch[0] as *mut u8, 0)
-    }
-    ret display_u64(*self as u64, &mut out[0] as *mut u8, out.len())
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret display_f64(*self, format, out)
   }
 }
 
 impl DisplayPrecision for u64 {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
     if out.len() == 0 {
       mut scratch := [0u8; 1]
-      ret display_u64(*self as u64, &mut scratch[0] as *mut u8, 0)
+      ret display_u64(*self as u64, scratch.as_mut_slice()[0..<0])
     }
-    ret display_u64(*self as u64, &mut out[0] as *mut u8, out.len())
+    ret display_u64(*self as u64, out)
+  }
+}
+
+impl DisplayPrecision for i8 {
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret write_signed(*self as i64, out)
+  }
+}
+
+impl DisplayPrecision for i16 {
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret write_signed(*self as i64, out)
+  }
+}
+
+impl DisplayPrecision for i32 {
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret write_signed(*self as i64, out)
+  }
+}
+
+impl DisplayPrecision for i64 {
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret write_signed(*self as i64, out)
+  }
+}
+
+impl DisplayPrecision for isize {
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret write_signed(*self as i64, out)
+  }
+}
+
+impl DisplayPrecision for u8 {
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret display_u64(*self as u64, out)
+  }
+}
+
+impl DisplayPrecision for u16 {
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret display_u64(*self as u64, out)
+  }
+}
+
+impl DisplayPrecision for u32 {
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret display_u64(*self as u64, out)
   }
 }
 
 impl DisplayPrecision for usize {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret display_u64(*self as u64, &mut scratch[0] as *mut u8, 0)
-    }
-    ret display_u64(*self as u64, &mut out[0] as *mut u8, out.len())
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret display_u64(*self as u64, out)
   }
 }
 
 impl DisplayPrecision for bool {
-  fn display_precision(self: &Self, precision: usize, trim: bool, out: &mut [u8]) -> usize {
-    if out.len() == 0 {
-      mut scratch := [0u8; 1]
-      ret display_bool(*self, &mut scratch[0] as *mut u8, 0)
-    }
-    ret display_bool(*self, &mut out[0] as *mut u8, out.len())
+  fn display_precision(self: &Self, format: FloatFormat, out: &mut [u8]) -> usize {
+    ret display_bool(*self, out)
   }
 }

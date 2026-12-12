@@ -5,6 +5,8 @@ use core::string::str_byte
 use core::string::str_len
 use fmt::display::comp_pieces
 use fmt::display::Display
+use fmt::display::DisplayPrecision
+use fmt::display::FloatFormat
 
 // `alcy/std/fmt`: formatting into a caller's buffer.
 
@@ -22,13 +24,11 @@ pub fn write(comp fmt: str, buf: &mut [u8], args: ..) -> WriteOutcome {
       comp if p.precision == 255 {
         n = args[p.arg].display(buf[off..])
       } else {
-        mut prec := p.precision
-        mut trim := false
-        if prec == 255 {
-          prec = 6
-          trim = true
+        mut float_fmt := FloatFormat::trimmed()
+        if p.precision != 255 {
+          float_fmt = FloatFormat::fixed(p.precision as u8)
         }
-        n = args[p.arg].display_precision(prec, trim, buf[off..])
+        n = args[p.arg].display_precision(float_fmt, buf[off..])
       }
       total += n
       if off < buf.len() {

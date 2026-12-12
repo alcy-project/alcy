@@ -12,6 +12,7 @@ use core::string::str_slice
 use fmt::display::comp_pieces
 use fmt::display::Display
 use fmt::display::DisplayPrecision
+use fmt::display::FloatFormat
 use sys::error::ErrorKind
 use sys::fd::Fd
 use sys::raw::write_str
@@ -59,13 +60,11 @@ pub fn print(comp fmt: str, args: ..) {
         total += args[p.arg].display(&mut empty[..])
       } else {
         mut empty := [0u8; 0]
-        mut prec := p.precision
-        mut trim := false
-        if prec == 255 {
-          prec = 6
-          trim = true
+        mut float_fmt := FloatFormat::trimmed()
+        if p.precision != 255 {
+          float_fmt = FloatFormat::fixed(p.precision as u8)
         }
-        total += args[p.arg].display_precision(prec, trim, &mut empty[..])
+        total += args[p.arg].display_precision(float_fmt, &mut empty[..])
       }
     } else {
       total += str_len(p.literal)
@@ -78,13 +77,11 @@ pub fn print(comp fmt: str, args: ..) {
       comp if p.precision == 255 {
         off += args[p.arg].display(spare_view(&mut out, off))
       } else {
-        mut prec := p.precision
-        mut trim := false
-        if prec == 255 {
-          prec = 6
-          trim = true
+        mut float_fmt := FloatFormat::trimmed()
+        if p.precision != 255 {
+          float_fmt = FloatFormat::fixed(p.precision as u8)
         }
-        off += args[p.arg].display_precision(prec, trim, spare_view(&mut out, off))
+        off += args[p.arg].display_precision(float_fmt, spare_view(&mut out, off))
       }
     } else {
       lit := p.literal
@@ -111,13 +108,11 @@ pub fn println(comp fmt: str, args: ..) {
         total += args[p.arg].display(&mut empty[..])
       } else {
         mut empty := [0u8; 0]
-        mut prec := p.precision
-        mut trim := false
-        if prec == 255 {
-          prec = 6
-          trim = true
+        mut float_fmt := FloatFormat::trimmed()
+        if p.precision != 255 {
+          float_fmt = FloatFormat::fixed(p.precision as u8)
         }
-        total += args[p.arg].display_precision(prec, trim, &mut empty[..])
+        total += args[p.arg].display_precision(float_fmt, &mut empty[..])
       }
     } else {
       total += str_len(p.literal)
@@ -130,13 +125,11 @@ pub fn println(comp fmt: str, args: ..) {
       comp if p.precision == 255 {
         off += args[p.arg].display(spare_view(&mut out, off))
       } else {
-        mut prec := p.precision
-        mut trim := false
-        if prec == 255 {
-          prec = 6
-          trim = true
+        mut float_fmt := FloatFormat::trimmed()
+        if p.precision != 255 {
+          float_fmt = FloatFormat::fixed(p.precision as u8)
         }
-        off += args[p.arg].display_precision(prec, trim, spare_view(&mut out, off))
+        off += args[p.arg].display_precision(float_fmt, spare_view(&mut out, off))
       }
     } else {
       lit := p.literal
@@ -164,13 +157,11 @@ pub fn eprint(comp fmt: str, args: ..) {
         total += args[p.arg].display(&mut empty[..])
       } else {
         mut empty := [0u8; 0]
-        mut prec := p.precision
-        mut trim := false
-        if prec == 255 {
-          prec = 6
-          trim = true
+        mut float_fmt := FloatFormat::trimmed()
+        if p.precision != 255 {
+          float_fmt = FloatFormat::fixed(p.precision as u8)
         }
-        total += args[p.arg].display_precision(prec, trim, &mut empty[..])
+        total += args[p.arg].display_precision(float_fmt, &mut empty[..])
       }
     } else {
       total += str_len(p.literal)
@@ -183,13 +174,11 @@ pub fn eprint(comp fmt: str, args: ..) {
       comp if p.precision == 255 {
         off += args[p.arg].display(spare_view(&mut out, off))
       } else {
-        mut prec := p.precision
-        mut trim := false
-        if prec == 255 {
-          prec = 6
-          trim = true
+        mut float_fmt := FloatFormat::trimmed()
+        if p.precision != 255 {
+          float_fmt = FloatFormat::fixed(p.precision as u8)
         }
-        off += args[p.arg].display_precision(prec, trim, spare_view(&mut out, off))
+        off += args[p.arg].display_precision(float_fmt, spare_view(&mut out, off))
       }
     } else {
       lit := p.literal
@@ -216,13 +205,11 @@ pub fn eprintln(comp fmt: str, args: ..) {
         total += args[p.arg].display(&mut empty[..])
       } else {
         mut empty := [0u8; 0]
-        mut prec := p.precision
-        mut trim := false
-        if prec == 255 {
-          prec = 6
-          trim = true
+        mut float_fmt := FloatFormat::trimmed()
+        if p.precision != 255 {
+          float_fmt = FloatFormat::fixed(p.precision as u8)
         }
-        total += args[p.arg].display_precision(prec, trim, &mut empty[..])
+        total += args[p.arg].display_precision(float_fmt, &mut empty[..])
       }
     } else {
       total += str_len(p.literal)
@@ -235,13 +222,11 @@ pub fn eprintln(comp fmt: str, args: ..) {
       comp if p.precision == 255 {
         off += args[p.arg].display(spare_view(&mut out, off))
       } else {
-        mut prec := p.precision
-        mut trim := false
-        if prec == 255 {
-          prec = 6
-          trim = true
+        mut float_fmt := FloatFormat::trimmed()
+        if p.precision != 255 {
+          float_fmt = FloatFormat::fixed(p.precision as u8)
         }
-        off += args[p.arg].display_precision(prec, trim, spare_view(&mut out, off))
+        off += args[p.arg].display_precision(float_fmt, spare_view(&mut out, off))
       }
     } else {
       lit := p.literal
