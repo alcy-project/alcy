@@ -3,22 +3,46 @@
 
 // `alcy/std/core`: reading a value out of its text.
 
+// Why a text did not read as a number: it was empty, a byte in it
+// is not a digit (the offset rides along), the magnitude overflows
+// the type, or - floats only - the digits pass what exact parsing
+// needs.
+pub enum ParseError {
+  Empty,
+  InvalidDigit(usize),
+  Overflow,
+  MagnitudeTooLarge,
+}
+
 // A type that can be read from its decimal text. The member is an
 // associated function, so the bound `T: Parse` is nameable
 // and the call reads from the type: `i64::parse(text)`,
 // `T::parse(text)`, `text.parse::<i64>()`.
 pub spec Parse {
-  fn parse(text: str) -> Option<Self>
+  fn parse(text: str) -> Result<Self, ParseError>
+}
+
+// The same read, refusing silently: `None` for every failure above.
+pub fn parse_opt<T: Parse>(text: str) -> Option<T> {
+  match T::parse(text) {
+    Result::Ok(v) => {
+      ret Option::Some(v)
+    }
+    Result::Err(_) => {
+      ret Option::None
+    }
+  }
 }
 
 // Parses a decimal integer with an optional leading `+` or `-`.
-// `None` when the bytes are not a number or the magnitude overflows
-// `i64`, so no wrap is read as a value.
+// `Empty`, `InvalidDigit` or `Overflow` when the bytes are not a
+// number or the magnitude overflows `i64`, so no wrap is read as a
+// value.
 impl Parse for i64 {
-  fn parse(text: str) -> Option<i64> {
+  fn parse(text: str) -> Result<i64, ParseError> {
     n := str_len(text)
     if n == 0 {
-      ret Option::None
+      ret Result::Err(ParseError::Empty)
     }
     mut i := 0 as usize
     mut negative := false
@@ -30,7 +54,7 @@ impl Parse for i64 {
       i = 1
     }
     if i >= n {
-      ret Option::None
+      ret Result::Err(ParseError::InvalidDigit(i))
     }
     mut limit := i64::MAX as u64
     if negative {
@@ -40,87 +64,87 @@ impl Parse for i64 {
     while i < n {
       d := str_byte(text, i)
       if d < 0x30u8 || d > 0x39u8 {
-        ret Option::None
+        ret Result::Err(ParseError::InvalidDigit(i))
       }
       digit := (d - 0x30u8) as u64
       if value > (limit - digit) / 10u64 {
-        ret Option::None
+        ret Result::Err(ParseError::Overflow)
       }
       value = value * 10u64 + digit
       i = i + 1
     }
     if negative {
       if value == i64::MAX as u64 + 1u64 {
-        ret Option::Some(i64::MIN)
+        ret Result::Ok(i64::MIN)
       }
-      ret Option::Some(0i64 - (value as i64))
+      ret Result::Ok(0i64 - (value as i64))
     }
-    ret Option::Some(value as i64)
+    ret Result::Ok(value as i64)
   }
 }
 
 // Parses a decimal integer that must also fit `i32`.
 impl Parse for i32 {
-  fn parse(text: str) -> Option<i32> {
+  fn parse(text: str) -> Result<i32, ParseError> {
     match i64::parse(text) {
-      Option::Some(v) => {
+      Result::Ok(v) => {
         if v < i32::MIN as i64 || v > i32::MAX as i64 {
-          ret Option::None
+          ret Result::Err(ParseError::Overflow)
         }
-        ret Option::Some(v as i32)
+        ret Result::Ok(v as i32)
       }
-      Option::None => {
-        ret Option::None
+      Result::Err(e) => {
+        ret Result::Err(e)
       }
     }
   }
 }
 
 // Parses an unsigned decimal integer, with an optional leading `+`.
-// `None` when the bytes are not a number or the magnitude overflows
-// `u64`.
+// `Empty`, `InvalidDigit` or `Overflow` when the bytes are not a
+// number or the magnitude overflows `u64`.
 impl Parse for u64 {
-  fn parse(text: str) -> Option<u64> {
+  fn parse(text: str) -> Result<u64, ParseError> {
     n := str_len(text)
     if n == 0 {
-      ret Option::None
+      ret Result::Err(ParseError::Empty)
     }
     mut i := 0 as usize
     if str_byte(text, 0) == 0x2bu8 {
       i = 1
     }
     if i >= n {
-      ret Option::None
+      ret Result::Err(ParseError::InvalidDigit(i))
     }
     mut value := 0u64
     while i < n {
       d := str_byte(text, i)
       if d < 0x30u8 || d > 0x39u8 {
-        ret Option::None
+        ret Result::Err(ParseError::InvalidDigit(i))
       }
       digit := (d - 0x30u8) as u64
       if value > (u64::MAX - digit) / 10u64 {
-        ret Option::None
+        ret Result::Err(ParseError::Overflow)
       }
       value = value * 10u64 + digit
       i = i + 1
     }
-    ret Option::Some(value)
+    ret Result::Ok(value)
   }
 }
 
 // Parses a decimal integer that must also fit `u32`.
 impl Parse for u32 {
-  fn parse(text: str) -> Option<u32> {
+  fn parse(text: str) -> Result<u32, ParseError> {
     match u64::parse(text) {
-      Option::Some(v) => {
+      Result::Ok(v) => {
         if v > u32::MAX as u64 {
-          ret Option::None
+          ret Result::Err(ParseError::Overflow)
         }
-        ret Option::Some(v as u32)
+        ret Result::Ok(v as u32)
       }
-      Option::None => {
-        ret Option::None
+      Result::Err(e) => {
+        ret Result::Err(e)
       }
     }
   }
@@ -132,23 +156,23 @@ impl Parse for u32 {
 // the target's fixed width accepts: u32 on a 32-bit target, u64 on a
 // 64-bit one.
 impl Parse for usize {
-  fn parse(text: str) -> Option<usize> {
+  fn parse(text: str) -> Result<usize, ParseError> {
     if size_of::<usize>() == 4 {
       match u32::parse(text) {
-        Option::Some(v) => {
-          ret Option::Some(v as usize)
+        Result::Ok(v) => {
+          ret Result::Ok(v as usize)
         }
-        Option::None => {
-          ret Option::None
+        Result::Err(e) => {
+          ret Result::Err(e)
         }
       }
     }
     match u64::parse(text) {
-      Option::Some(v) => {
-        ret Option::Some(v as usize)
+      Result::Ok(v) => {
+        ret Result::Ok(v as usize)
       }
-      Option::None => {
-        ret Option::None
+      Result::Err(e) => {
+        ret Result::Err(e)
       }
     }
   }
@@ -157,23 +181,23 @@ impl Parse for usize {
 // The pointer-width spelling of the signed integer, handled the same
 // way as its unsigned twin.
 impl Parse for isize {
-  fn parse(text: str) -> Option<isize> {
+  fn parse(text: str) -> Result<isize, ParseError> {
     if size_of::<isize>() == 4 {
       match i32::parse(text) {
-        Option::Some(v) => {
-          ret Option::Some(v as isize)
+        Result::Ok(v) => {
+          ret Result::Ok(v as isize)
         }
-        Option::None => {
-          ret Option::None
+        Result::Err(e) => {
+          ret Result::Err(e)
         }
       }
     }
     match i64::parse(text) {
-      Option::Some(v) => {
-        ret Option::Some(v as isize)
+      Result::Ok(v) => {
+        ret Result::Ok(v as isize)
       }
-      Option::None => {
-        ret Option::None
+      Result::Err(e) => {
+        ret Result::Err(e)
       }
     }
   }
@@ -223,18 +247,19 @@ fn apply_sign(value: f64, negative: bool) -> f64 {
 
 // Parses a decimal floating point number with an optional sign,
 // fractional part and exponent, the spelling a float literal takes, so
-// the exponent form the formatter writes reads back. `None` when the
-// bytes are not a number, when the exponent is empty, or when the digits
-// and the fives the decimal places and the exponent need pass what a
-// `u64` holds; a magnitude past that budget is refused rather than read
+// the exponent form the formatter writes reads back. `Empty`,
+// `InvalidDigit` or `MagnitudeTooLarge` when the bytes are not a
+// number, when the exponent is empty, or when the digits and the
+// fives the decimal places and the exponent need pass what a `u64`
+// holds; a magnitude past that budget is refused rather than read
 // approximately. Otherwise the result is the nearest `f64` to the
 // written decimal, so text and a literal of the same digits agree bit
 // for bit.
 impl Parse for f64 {
-  fn parse(text: str) -> Option<f64> {
+  fn parse(text: str) -> Result<f64, ParseError> {
     n := str_len(text)
     if n == 0 {
-      ret Option::None
+      ret Result::Err(ParseError::Empty)
     }
     mut i := 0 as usize
     mut negative := false
@@ -246,7 +271,7 @@ impl Parse for f64 {
       i = 1
     }
     if i >= n {
-      ret Option::None
+      ret Result::Err(ParseError::InvalidDigit(i))
     }
     mut numerator := 0u64
     mut scale := 1u64
@@ -257,7 +282,7 @@ impl Parse for f64 {
       d := str_byte(text, i)
       if d == 0x2eu8 {
         if point {
-          ret Option::None
+          ret Result::Err(ParseError::InvalidDigit(i))
         }
         point = true
         i = i + 1
@@ -267,11 +292,11 @@ impl Parse for f64 {
         break
       }
       if d < 0x30u8 || d > 0x39u8 {
-        ret Option::None
+        ret Result::Err(ParseError::InvalidDigit(i))
       }
       digit := (d - 0x30u8) as u64
       if numerator > (u64::MAX - digit) / 10u64 {
-        ret Option::None
+        ret Result::Err(ParseError::MagnitudeTooLarge)
       }
       numerator = numerator * 10u64 + digit
       if point {
@@ -280,7 +305,7 @@ impl Parse for f64 {
         // two carries exactly. A `u64` holds five twenty-seven times,
         // against ten nineteen.
         if scale > 3689348814741910323u64 {
-          ret Option::None
+          ret Result::Err(ParseError::MagnitudeTooLarge)
         }
         scale = scale * 5u64
         binary_power = binary_power - 1i32
@@ -289,7 +314,7 @@ impl Parse for f64 {
       i = i + 1
     }
     if !seen {
-      ret Option::None
+      ret Result::Err(ParseError::InvalidDigit(i))
     }
     // An exponent moves the binary point the digits settle, so the
     // quotient below scales the digits once, the same way a fraction
@@ -312,31 +337,31 @@ impl Parse for f64 {
       while i < n {
         d := str_byte(text, i)
         if d < 0x30u8 || d > 0x39u8 {
-          ret Option::None
+          ret Result::Err(ParseError::InvalidDigit(i))
         }
         if power > 4096i32 {
-          ret Option::None
+          ret Result::Err(ParseError::MagnitudeTooLarge)
         }
         power = power * 10i32 + ((d - 0x30u8) as i32)
         digits = digits + 1
         i = i + 1
       }
       if digits == 0 {
-        ret Option::None
+        ret Result::Err(ParseError::InvalidDigit(i))
       }
       if power_negative {
         power = 0i32 - power
       }
     }
     if numerator == 0u64 {
-      ret Option::Some(apply_sign(0.0f64, negative))
+      ret Result::Ok(apply_sign(0.0f64, negative))
     }
     // A power folds into the numerator or the scale as many factors of
     // five as it asks for, which a `u64` holds longer than factors of
     // ten, and the twos ride the binary exponent, where scaling is exact.
     while power > 0i32 {
       if numerator > 3689348814741910323u64 {
-        ret Option::None
+        ret Result::Err(ParseError::MagnitudeTooLarge)
       }
       numerator = numerator * 5u64
       binary_power = binary_power + 1i32
@@ -344,7 +369,7 @@ impl Parse for f64 {
     }
     while power < 0i32 {
       if scale > 3689348814741910323u64 {
-        ret Option::None
+        ret Result::Err(ParseError::MagnitudeTooLarge)
       }
       scale = scale * 5u64
       binary_power = binary_power - 1i32
@@ -355,7 +380,7 @@ impl Parse for f64 {
     // already.
     if numerator <= 9007199254740992u64 && scale <= 9007199254740992u64 {
       quotient := scale_by_power_of_two((numerator as f64) / (scale as f64), binary_power)
-      ret Option::Some(apply_sign(quotient, negative))
+      ret Result::Ok(apply_sign(quotient, negative))
     }
     // A longer numerator needs the quotient's bits: converting the
     // integer part and the fraction apart rounds twice, and
@@ -401,7 +426,7 @@ impl Parse for f64 {
       mantissa = kept
       exponent = exponent + 1i32
     }
-    ret Option::Some(apply_sign(times_power_of_two(mantissa, exponent + binary_power), negative))
+    ret Result::Ok(apply_sign(times_power_of_two(mantissa, exponent + binary_power), negative))
   }
 }
 
@@ -449,22 +474,22 @@ impl Parse for f64 {
   }
 
   #[test] fn empty_text_is_not_number() {
-    assert(i64::parse("").is_none(), "there is no digit to read")
+    assert(i64::parse("").is_err(), "there is no digit to read")
   }
 
   #[test] fn bare_sign_is_not_number() {
-    assert(i64::parse("+").is_none(), "a plus with no digits is not a number")
-    assert(i64::parse("-").is_none(), "and neither is a minus")
+    assert(i64::parse("+").is_err(), "a plus with no digits is not a number")
+    assert(i64::parse("-").is_err(), "and neither is a minus")
   }
 
   #[test] fn letter_among_digits_is_rejected() {
-    assert(i64::parse("4a").is_none(), "the trailing letter is not a digit")
-    assert(i64::parse("a4").is_none(), "and the leading one is not either")
+    assert(i64::parse("4a").is_err(), "the trailing letter is not a digit")
+    assert(i64::parse("a4").is_err(), "and the leading one is not either")
   }
 
   #[test] fn space_among_digits_is_rejected() {
-    assert(i64::parse(" 42").is_none(), "a leading space is not a digit")
-    assert(i64::parse("42 ").is_none(), "and neither is a trailing one")
+    assert(i64::parse(" 42").is_err(), "a leading space is not a digit")
+    assert(i64::parse("42 ").is_err(), "and neither is a trailing one")
   }
 
   #[test] fn largest_i64_reads_back() {
@@ -483,13 +508,13 @@ impl Parse for f64 {
 
   #[test] fn one_past_largest_i64_is_rejected() {
     assert(
-      i64::parse("9223372036854775808").is_none(),
+      i64::parse("9223372036854775808").is_err(),
       "the magnitude overflows, so no value is read",
     )
   }
 
   #[test] fn one_below_smallest_i64_is_rejected() {
-    assert(i64::parse("-9223372036854775809").is_none(), "the magnitude overflows by one")
+    assert(i64::parse("-9223372036854775809").is_err(), "the magnitude overflows by one")
   }
 
   #[test] fn i32_reads_within_bounds() {
@@ -504,12 +529,12 @@ impl Parse for f64 {
   }
 
   #[test] fn i32_rejects_i64_only_values() {
-    assert(i32::parse("2147483648").is_none(), "one past the i32 maximum")
-    assert(i32::parse("-2147483649").is_none(), "one below the i32 minimum")
+    assert(i32::parse("2147483648").is_err(), "one past the i32 maximum")
+    assert(i32::parse("-2147483649").is_err(), "one below the i32 minimum")
   }
 
   #[test] fn u64_rejects_signed_text() {
-    assert(u64::parse("-1").is_none(), "an unsigned reading has no negative half")
+    assert(u64::parse("-1").is_err(), "an unsigned reading has no negative half")
   }
 
   #[test] fn u64_reads_maximum() {
@@ -517,7 +542,7 @@ impl Parse for f64 {
       u64::parse("18446744073709551615").or_panic("the maximum fits") == u64::MAX,
       "every digit of the maximum is read",
     )
-    assert(u64::parse("18446744073709551616").is_none(), "one past it overflows")
+    assert(u64::parse("18446744073709551616").is_err(), "one past it overflows")
   }
 
   #[test] fn u32_rejects_u64_only_values() {
@@ -525,7 +550,7 @@ impl Parse for f64 {
       u32::parse("4294967295").or_panic("the maximum fits") == u32::MAX,
       "the maximum",
     )
-    assert(u32::parse("4294967296").is_none(), "one past it overflows")
+    assert(u32::parse("4294967296").is_err(), "one past it overflows")
   }
 
   #[test] fn fraction_reads_text() {
@@ -557,11 +582,11 @@ impl Parse for f64 {
   }
 
   #[test] fn second_point_is_rejected() {
-    assert(f64::parse("1.2.3").is_none(), "a number carries one point")
+    assert(f64::parse("1.2.3").is_err(), "a number carries one point")
   }
 
   #[test] fn point_alone_is_not_number() {
-    assert(f64::parse(".").is_none(), "there is no digit around the point")
+    assert(f64::parse(".").is_err(), "there is no digit around the point")
   }
 
   #[test] fn float_keeps_zero_sign() {
@@ -597,14 +622,58 @@ impl Parse for f64 {
 
   #[test] fn float_past_numerator_is_rejected() {
     assert(
-      f64::parse("99999999999999999999").is_none(),
+      f64::parse("99999999999999999999").is_err(),
       "twenty digits pass what the numerator holds",
     )
   }
 
   #[test] fn letter_among_float_digits_is_rejected() {
-    assert(f64::parse("1.5x").is_none(), "the trailing letter is not a digit")
-    assert(f64::parse("x1.5").is_none(), "and the leading one is not either")
+    assert(f64::parse("1.5x").is_err(), "the trailing letter is not a digit")
+    assert(f64::parse("x1.5").is_err(), "and the leading one is not either")
+  }
+
+  #[test] fn parse_errors_name_the_failure() {
+    match i64::parse("") {
+      Result::Ok(_) => {
+        panic("empty text is no number")
+      }
+      Result::Err(e) => {
+        match e {
+          ParseError::Empty => {}
+          _ => {
+            panic("empty text is Empty")
+          }
+        }
+      }
+    }
+    match i64::parse("12x") {
+      Result::Ok(_) => {
+        panic("a letter is no digit")
+      }
+      Result::Err(e) => {
+        match e {
+          ParseError::InvalidDigit(at) => {
+            assert(at == 2, "the offset names the letter")
+          }
+          _ => {
+            panic("a letter is InvalidDigit")
+          }
+        }
+      }
+    }
+    match i64::parse("9999999999999999999") {
+      Result::Ok(_) => {
+        panic("past the limit refuses")
+      }
+      Result::Err(e) => {
+        match e {
+          ParseError::Overflow => {}
+          _ => {
+            panic("overflow is Overflow")
+          }
+        }
+      }
+    }
   }
 
   fn assert(ok: bool, what: str) {

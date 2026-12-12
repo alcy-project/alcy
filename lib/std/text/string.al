@@ -370,9 +370,9 @@ impl String {
     ret self.as_str().is_ascii()
   }
 
-  // The value read from the string's text; the capability is the
-  // type's.
-  pub fn parse<T: Parse>(self: &Self) -> Option<T> {
+  // The value read from the string's text, or why it did not read;
+  // the capability is the type's.
+  pub fn parse<T: Parse>(self: &Self) -> Result<T, ParseError> {
     ret T::parse(self.as_str())
   }
 

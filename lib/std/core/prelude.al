@@ -58,6 +58,8 @@ pub use package::ops::Rem
 pub use package::ops::Sub
 pub use package::option::Option
 pub use package::parse::Parse
+pub use package::parse::ParseError
+pub use package::parse::parse_opt
 pub use package::scalar::char_from_u8
 pub use package::scalar::char_from_rune
 pub use package::scalar::rune_from_u32

@@ -73,10 +73,10 @@ impl Scanner {
     match from_utf8(self.token.as_slice()) {
       Result::Ok(text) => {
         match T::parse(text) {
-          Option::Some(v) => {
+          Result::Ok(v) => {
             ret Result::Ok(v)
           }
-          Option::None => {
+          Result::Err(_) => {
             ret Result::Err(ScanError::Parse(String::from(text)))
           }
         }
