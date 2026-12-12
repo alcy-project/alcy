@@ -14,14 +14,14 @@ use fmt::display::Display
 use fmt::display::DisplayPrecision
 use sys::error::ErrorKind
 use sys::fd::Fd
-use sys::raw::write
+use sys::raw::write_str
 use text::string::String
 
 fn emit(fd: Fd, text: str) {
   mut off := 0 as usize
   total := str_len(text)
   while off < total {
-    match write(fd, str_slice(text, off, total)) {
+    match write_str(fd, str_slice(text, off, total)) {
       Result::Ok(n) => {
         if n == 0 {
           panic("writing stdout or stderr failed")

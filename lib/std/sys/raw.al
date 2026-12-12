@@ -14,15 +14,31 @@ intrinsic fn sys_write(fd: i32, buf: str) -> i64
 // `unsafe`.
 unsafe intrinsic fn sys_read(fd: i32, out: &mut u8, out_len: usize) -> i64
 
-// One `write(2)`: the bytes it accepted, or the error it reported. A
-// short write is the caller's to see; nothing is retried here, and
-// the print path retries in its own loop.
-pub fn write(fd: Fd, bytes: str) -> Result<usize, OsError> {
-  n := sys_write(fd.raw(), bytes)
+fn write_text(fd: Fd, text: str) -> Result<usize, OsError> {
+  n := sys_write(fd.raw(), text)
   if n < 0 {
     ret Result::Err(error_from((0 - n) as i32))
   }
   ret Result::Ok(n as usize)
+}
+
+// One `write(2)`: the bytes it accepted, or the error it reported. A
+// short write is the caller's to see; nothing is retried here, and
+// the print path retries in its own loop.
+pub fn write(fd: Fd, bytes: &[u8]) -> Result<usize, OsError> {
+  if bytes.len() == 0 {
+    ret Result::Ok(0)
+  }
+  // The call underneath consumes a pointer and a length and never
+  // reads the bytes as text; the view only has to name them.
+  view := unsafe { str_from_parts(slice_at(bytes, 0), bytes.len()) }
+  ret write_text(fd, view)
+}
+
+// The text form of `write`: the string's bytes, uninterpreted either
+// way.
+pub fn write_str(fd: Fd, text: str) -> Result<usize, OsError> {
+  ret write_text(fd, text)
 }
 
 // One `read(2)`: the bytes it filled, zero at the end of input, or
@@ -41,7 +57,7 @@ pub fn read(fd: Fd, out: &mut [u8]) -> Result<usize, OsError> {
 
 #[when(testing)] {
   #[test] fn closed_descriptor_write_reports_error() {
-    written := write(unsafe { Fd::from_raw(-1) }, "x")
+    written := write_str(unsafe { Fd::from_raw(-1) }, "x")
     assert(written.is_err(), "the call reports the error the system answered")
   }
 
