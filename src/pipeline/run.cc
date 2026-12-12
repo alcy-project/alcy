@@ -33,6 +33,13 @@ namespace pipeline {
 
 namespace {
 
+// The host program a wasm artifact runs under, resolved on PATH before
+// the build starts.
+constexpr std::string_view WASM_HOST_PROGRAM = "wasmtime";
+
+// What a shell adds a signal number to for its exit status.
+constexpr i32 SIGNAL_EXIT_CODE_BASE = 128;
+
 // Executes a linked program with inherited stdio, forwarding args to it.
 // `host` is the resolved program a wasm artifact runs under; a native
 // program is its own host and passes none.
@@ -76,9 +83,10 @@ base::Result<RunOutcome, diag::Reported> execute(
     return base::make_err(diag::Reported{});
   }
   const SpawnOutcome ending = std::move(executed).unwrap();
-  // A program a signal ended has no exit status to hand on, and a run
-  // says so the way a shell does: 128 above the signal.
-  const i32 exit_code = ending.signaled ? 128 + ending.code : ending.code;
+  // A program a signal ended has no exit status to hand on, so its
+  // signal rides on the shell's base instead.
+  const i32 exit_code =
+      ending.signaled ? SIGNAL_EXIT_CODE_BASE + ending.code : ending.code;
   return base::make_ok(RunOutcome{.exit_code = exit_code});
 }
 
@@ -98,7 +106,7 @@ base::Result<RunOutcome, diag::Reported> run_package(
   const auto started = std::chrono::steady_clock::now();
   std::optional<path::Path> host;
   if (ctx.target.is_wasm()) {
-    host = resolve_executable("wasmtime");
+    host = resolve_executable(WASM_HOST_PROGRAM);
     if (!host.has_value()) {
       // Nothing downstream of the build can start the module, so say so
       // before paying for one.
