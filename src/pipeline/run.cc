@@ -27,7 +27,6 @@
 #include "pipeline/emit_mode.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/spawn.h"
-#include "pipeline/wasm_launch.h"
 #include "source/source.h"
 
 namespace pipeline {
@@ -35,9 +34,12 @@ namespace pipeline {
 namespace {
 
 // Executes a linked program with inherited stdio, forwarding args to it.
+// `host` is the resolved program a wasm artifact runs under; a native
+// program is its own host and passes none.
 base::Result<RunOutcome, diag::Reported> execute(
     PipelineContext& ctx,
     const std::string& exe_path,
+    const path::Path* host,
     std::string_view target,
     std::span<const std::string_view> args,
     AnnounceExec announce,
@@ -46,10 +48,10 @@ base::Result<RunOutcome, diag::Reported> execute(
     u64 build_ns) {
   std::vector<std::string> argv;
   argv.reserve(args.size() + 3);
-  if (ctx.target.is_wasm()) {
-    // A wasm artifact has no exec image; wasmtime is the host that runs
-    // it, whether the artifact is a preview1 module or a component.
-    argv.emplace_back("wasmtime");
+  if (host != nullptr) {
+    // A wasm artifact has no exec image; the resolved host runs it,
+    // whether the artifact is a preview1 module or a component.
+    argv.emplace_back(host->as_view());
     argv.emplace_back("run");
   }
   argv.emplace_back(exe_path);
@@ -94,14 +96,18 @@ base::Result<RunOutcome, diag::Reported> run_package(
     const BuildProgressObserver* progress,
     AnnounceBuilt announce_built) {
   const auto started = std::chrono::steady_clock::now();
-  if (ctx.target.is_wasm() && !on_path("wasmtime")) {
-    // Nothing downstream of the build can start the module, so say so
-    // before paying for one.
-    const u32 index =
-        ctx.bag.emit<i18n::Key::PipelineWasmInterpreterUnavailable>(
-            DiagCode::WasmInterpreterUnavailable, diag::Span{});
-    (void)index;
-    return base::make_err(diag::Reported{});
+  std::optional<path::Path> host;
+  if (ctx.target.is_wasm()) {
+    host = resolve_executable("wasmtime");
+    if (!host.has_value()) {
+      // Nothing downstream of the build can start the module, so say so
+      // before paying for one.
+      const u32 index =
+          ctx.bag.emit<i18n::Key::PipelineWasmInterpreterUnavailable>(
+              DiagCode::WasmInterpreterUnavailable, diag::Span{});
+      (void)index;
+      return base::make_err(diag::Reported{});
+    }
   }
   std::string package_name;
   base::Result<std::vector<Artifact>, diag::Reported> targets =
@@ -151,8 +157,8 @@ base::Result<RunOutcome, diag::Reported> run_package(
       static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count());
-  return execute(ctx, exe_path, bin.name, args, announce, announce_ctx,
-                 announce_built, build_ns);
+  return execute(ctx, exe_path, host.has_value() ? &*host : nullptr, bin.name,
+                 args, announce, announce_ctx, announce_built, build_ns);
 }
 
 }  // namespace pipeline

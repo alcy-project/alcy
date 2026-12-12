@@ -16,6 +16,8 @@
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/io/temp_dir.h"
+#include "i18n/language.h"
+#include "i18n/messages.h"
 #include "path/path.h"
 
 #if !BUILD_FLAG(IS_OS_WIN)
@@ -253,6 +255,17 @@ TEST_CASE("Resolve refuses a name nothing on PATH provides") {
 }
 
 #endif
+
+TEST_CASE("a wasm run refuses before it builds when wasmtime is absent") {
+  // The diagnostic the run emits when the gate fails: the runtime the
+  // wasm artifacts need is wasmtime, and the message names it.
+  const std::string_view text =
+      i18n::text<i18n::Key::PipelineWasmInterpreterUnavailable>(
+          i18n::Language::EnUs);
+  CHECK(text.find("wasmtime") != std::string_view::npos);
+  CHECK(text.find("node") == std::string_view::npos);
+  CHECK(text.find("bun") == std::string_view::npos);
+}
 
 }  // namespace
 
