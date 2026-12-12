@@ -26,6 +26,8 @@ impl BufReader {
     ret BufReader::new(Fd::stdin(), DEFAULT_CAPACITY)
   }
 
+  // A reader holding `capacity` bytes; zero still holds one, so a
+  // read always has somewhere to land.
   pub fn new(fd: Fd, capacity: usize) -> BufReader {
     mut cap := capacity
     if cap == 0 {
@@ -45,7 +47,7 @@ impl BufReader {
   // One read(2) into the buffer, answering the bytes gained; zero is
   // the end of input. An interrupted call is retried here, and only
   // here ; the raw layer keeps it visible.
-  pub fn fill(mut self: &mut Self) -> Result<usize, OsError> {
+  fn fill_buf(mut self: &mut Self) -> Result<usize, OsError> {
     self.pos = 0
     self.len = 0
     loop {
@@ -71,7 +73,7 @@ impl BufReader {
   // The next byte, or `None` at the end of input.
   pub fn read_byte(mut self: &mut Self) -> Result<Option<u8>, OsError> {
     if self.pos >= self.len {
-      n := match self.fill() {
+      n := match self.fill_buf() {
         Result::Ok(v) => v,
         Result::Err(e) => {
           ret Result::Err(e)
@@ -89,7 +91,7 @@ impl BufReader {
   // The next byte without consuming it, or `None` at the end.
   pub fn peek_byte(mut self: &mut Self) -> Result<Option<u8>, OsError> {
     if self.pos >= self.len {
-      n := match self.fill() {
+      n := match self.fill_buf() {
         Result::Ok(v) => v,
         Result::Err(e) => {
           ret Result::Err(e)
@@ -110,6 +112,7 @@ impl BufReader {
   pub fn read_line(mut self: &mut Self) -> Result<Option<Vec<u8>>, OsError> {
     mut out := Vec::<u8>::with_capacity(64)
     mut got := false
+    mut lf_ended := false
     loop {
       next_byte := match self.read_byte() {
         Result::Ok(v) => v,
@@ -121,6 +124,7 @@ impl BufReader {
         Option::Some(b) => {
           got = true
           if b == 0x0au8 {
+            lf_ended = true
             break
           }
           out.push(b)
@@ -133,7 +137,7 @@ impl BufReader {
     if !got {
       ret Result::Ok(Option::None)
     }
-    if out.len() > 0 && out[out.len() - 1] == 0x0du8 {
+    if lf_ended && out.len() > 0 && out[out.len() - 1] == 0x0du8 {
       out.truncate(out.len() - 1)
     }
     ret Result::Ok(Option::Some(out))
