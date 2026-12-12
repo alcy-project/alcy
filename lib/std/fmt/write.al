@@ -10,9 +10,29 @@ use fmt::display::FloatFormat
 
 // `alcy/std/fmt`: formatting into a caller's buffer.
 
+// What a `write` produced: the bytes it placed in the buffer and
+// the bytes the rendering needed in full. `written` never exceeds
+// either, and `is_truncated` says the buffer was too small.
 pub struct WriteOutcome {
-  pub written: usize,
-  pub total: usize,
+  written: usize,
+  required: usize,
+}
+
+impl WriteOutcome {
+  // The bytes placed in the buffer.
+  pub fn written(self: &Self) -> usize {
+    ret self.written
+  }
+
+  // The bytes the rendering needed in full.
+  pub fn required(self: &Self) -> usize {
+    ret self.required
+  }
+
+  // Whether the buffer was too small for the whole rendering.
+  pub fn is_truncated(self: &Self) -> bool {
+    ret self.written < self.required
+  }
 }
 
 pub fn write(comp fmt: str, buf: &mut [u8], args: ..) -> WriteOutcome {
@@ -50,5 +70,5 @@ pub fn write(comp fmt: str, buf: &mut [u8], args: ..) -> WriteOutcome {
       }
     }
   }
-  ret WriteOutcome { written: off, total: total }
+  ret WriteOutcome { written: off, required: total }
 }

@@ -22,10 +22,10 @@ fn main() -> i32 {
   println("{}", Shape::Square(4))
   mut buf := [0u8; 4]
   out := write("{}", &mut buf, Shape::Circle(3))
-  if out.written != 4 {
+  if out.written() != 4 {
     ret 1
   }
-  if out.total != 8 {
+  if out.required() != 8 {
     ret 2
   }
   if buf[0] != 99u8 {

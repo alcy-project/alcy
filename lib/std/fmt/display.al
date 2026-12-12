@@ -785,6 +785,14 @@ impl Display for f64 {
 // The compile-time view of a format string. `comp_pieces` decodes the
 // literal into these pieces so an Alcy body can decide what each
 // placeholder emits; the value exists only during compilation.
+// One decoded piece of a format string, handed to expansions at
+// compile time only; these values are never user data. `is_arg`
+// says which fields carry meaning: a literal piece's `literal` is
+// its text, an argument piece's `arg` indexes the call's arguments
+// and its `precision` is 255 when the placeholder spells none
+// (`explicit_float` marks the `{:.Nf}` spelling). The compiler
+// materializes pieces positionally, so this field order is part of
+// the comp format and must not change casually.
 pub struct Piece {
   pub is_arg: bool,
   pub literal: str,

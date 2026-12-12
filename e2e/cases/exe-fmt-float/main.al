@@ -25,10 +25,10 @@ fn main() -> i32 {
   // A narrowed buffer keeps the total honest for the conversion too.
   mut buf := [0u8; 3]
   out := write("{:.2f}", &mut buf, 3.14159)
-  if out.written != 3 {
+  if out.written() != 3 {
     ret 1
   }
-  if out.total != 4 {
+  if out.required() != 4 {
     ret 2
   }
   if buf[0] != 51u8 {

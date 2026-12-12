@@ -28,15 +28,15 @@ fn main() -> i32 {
   // would have taken.
   mut buf := [0u8; 4]
   out := write("{}", &mut buf, p)
-  if out.written != 4 {
+  if out.written() != 4 {
     ret 1
   }
-  if out.total != 6 {
+  if out.required() != 6 {
     ret 2
   }
   if buf[0] != 40u8 {
     ret 3
   }
-  println("{} {}", out.written, out.total)
+  println("{} {}", out.written(), out.required())
   ret 0
 }
