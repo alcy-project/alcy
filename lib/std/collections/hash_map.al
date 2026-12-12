@@ -284,8 +284,10 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     ret slot
   }
 
-  // Borrowed lookup, for callers that hold only `&K`.
-  pub fn get_at(self: &Self, key: &K) -> Option<&V> {
+  // The value under `key`, or `None`. The result borrows the map, so
+  // the entry stays put while it is read; the key is only borrowed,
+  // never consumed by a lookup.
+  pub fn get(self: &Self, key: &K) -> Option<&V> {
     if self.cap == 0 {
       ret Option::None
     }
@@ -299,18 +301,12 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     }
   }
 
-  // The value under `key`, or `None`. The result borrows the map, so
-  // the entry stays put while it is read.
-  pub fn get(self: &Self, key: K) -> Option<&V> {
-    ret self.get_at(&key)
-  }
-
   // The value under `key` as a mutable reference, or `None`.
-  pub fn get_mut(mut self: &mut Self, key: K) -> Option<&mut V> {
+  pub fn get_mut(mut self: &mut Self, key: &K) -> Option<&mut V> {
     if self.cap == 0 {
       ret Option::None
     }
-    match self.locate(&key, key.hash()) {
+    match self.locate(key, key.hash()) {
       Probe::Present(slot) => {
         ret Option::Some(unsafe { uninit_assume(elem_ptr(self.values, slot)) })
       }
@@ -378,8 +374,8 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     ret Entry::Vacant(self, key)
   }
 
-  // Borrowed membership check, for callers that hold only `&K`.
-  pub fn contains_ref(self: &Self, key: &K) -> bool {
+  // Whether the map holds `key`. The key is only borrowed.
+  pub fn contains(self: &Self, key: &K) -> bool {
     if self.cap == 0 {
       ret false
     }
@@ -391,10 +387,6 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
         ret false
       }
     }
-  }
-
-  pub fn contains(self: &Self, key: K) -> bool {
-    ret self.contains_ref(&key)
   }
 
   // Inserts `value` under `key`, replacing and returning the value
@@ -424,11 +416,11 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
   // group that keeps an empty slot takes this one back as empty, so
   // the empty budget grows; a group whose slots were all spoken for
   // leaves a removed byte, because a key may live past it on a walk.
-  pub fn remove(mut self: &mut Self, key: K) -> Option<V> {
+  pub fn remove(mut self: &mut Self, key: &K) -> Option<V> {
     if self.cap == 0 {
       ret Option::None
     }
-    match self.locate(&key, key.hash()) {
+    match self.locate(key, key.hash()) {
       Probe::Present(slot) => {
         old := unsafe { *uninit_assume(elem_ptr(self.values, slot)) }
         dead_key := unsafe { *uninit_assume(elem_ptr(self.keys, slot)) }
@@ -821,7 +813,7 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     m := HashMap::<i32, i32>::new()
     assert(m.is_empty(), "a map that was never inserted into holds nothing")
     assert(m.len() == 0, "a map that was never inserted into is of length zero")
-    assert(m.get(0).is_none(), "an empty table has no key to find")
+    assert(m.get(&0).is_none(), "an empty table has no key to find")
   }
 
   #[test] fn capacity_counts_entries_not_slots() {
@@ -856,7 +848,7 @@ impl<K: Hash + Eq, V> Entry<K, V> {
   #[test] fn get_absent_key_is_none() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
-    assert(m.get(9).is_none(), "the table holds a different key")
+    assert(m.get(&9).is_none(), "the table holds a different key")
     assert(m.len() == 1, "a failed lookup changes nothing")
   }
 
@@ -864,20 +856,20 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     _ := m.insert(1, 2)
-    gone := m.remove(0)
+    gone := m.remove(&0)
     assert(
       gone.or_panic("the key was there") == 1,
       "the removed entry's value comes back",
     )
     assert(m.len() == 1, "the removal shortens the map")
-    assert(m.get(0).is_none(), "the removed key reads as absent")
+    assert(m.get(&0).is_none(), "the removed key reads as absent")
     assert(value_at(&m, 1) == 2, "the other entry is untouched")
   }
 
   #[test] fn remove_absent_key_reports_none() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
-    assert(m.remove(9).is_none(), "a key the map does not hold comes back empty-handed")
+    assert(m.remove(&9).is_none(), "a key the map does not hold comes back empty-handed")
     assert(m.len() == 1, "the failed removal keeps the length")
   }
 
@@ -889,7 +881,7 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     m.clear()
     assert(m.is_empty(), "clearing leaves no entry")
     assert(m.capacity() == reserved, "the room reserved before the clear is kept")
-    assert(m.get(0).is_none(), "a cleared key reads as absent")
+    assert(m.get(&0).is_none(), "a cleared key reads as absent")
     _ := m.insert(2, 3)
     assert(value_at(&m, 2) == 3, "the cleared table takes a new key")
   }
@@ -899,7 +891,7 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     _ := m.insert(String::from("alpha"), 1)
     _ := m.insert(String::from("beta"), 2)
     assert(value_at_str(&m, String::from("alpha")) == 1, "a string key is found by its bytes")
-    assert(m.get(String::from("gamma")).is_none(), "a different string is absent")
+    assert(m.get(&String::from("gamma")).is_none(), "a different string is absent")
     assert(m.len() == 2, "two distinct strings are two entries")
   }
 
@@ -967,7 +959,7 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     _ := m.insert(1, 2)
-    _ := m.remove(0)
+    _ := m.remove(&0)
     _ := m.insert(2, 3)
     assert(value_at(&m, 2) == 3, "the slot a removal freed takes a new key")
     assert(value_at(&m, 1) == 2, "a key past the freed slot is still found")
@@ -991,7 +983,7 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     }
     // The group is full now, so removing one leaves a removed byte
     // rather than an empty slot.
-    _ := m.remove(group_of_zero_key(&m, 2))
+    _ := m.remove(&group_of_zero_key(&m, 2))
     mut probe := k
     while probe < k + 64 {
       if group_of(probe, 2) == group_of(0, 2) {
@@ -1001,7 +993,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     }
     mut check := 0
     while check < probe {
-      if m.contains(check) {
+      key := check
+      if m.contains(&key) {
         assert(value_at(&m, check) == check, "every live key keeps its value")
       }
       check = check + 1
@@ -1017,7 +1010,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     }
     mut gone := 0
     while gone < 30 {
-      _ := m.remove(gone)
+      key := gone
+      _ := m.remove(&key)
       gone = gone + 3
     }
     mut fresh := 0
@@ -1028,8 +1022,9 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(m.len() == 50, "twenty survivors plus thirty new keys")
     mut j := 0
     while j < 30 {
+      key := j
       if j % 3 == 0 {
-        assert(m.get(j).is_none(), "a removed key stays removed")
+        assert(m.get(&key).is_none(), "a removed key stays removed")
       } else {
         assert(value_at(&m, j) == j, "a survivor is still found with its value")
       }
@@ -1045,7 +1040,7 @@ impl<K: Hash + Eq, V> Entry<K, V> {
   #[test] fn get_mut_write_reads_back() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
-    slot := m.get_mut(0).or_panic("the key is there")
+    slot := m.get_mut(&0).or_panic("the key is there")
     *slot = 7
     assert(value_at(&m, 0) == 7, "the write lands in the entry")
   }
@@ -1121,14 +1116,22 @@ impl<K: Hash + Eq, V> Entry<K, V> {
       i = i + 1
     }
     assert(m.len() == 2, "repeated inserts of one key keep one entry")
-    assert(m.get(String::from("a")).is_some(), "the first key survived the growths")
+    assert(unit_key_present(&m), "the first key survived the growths")
     mut seen := 0
     for (_, v) in m.iter() {
       _ := *v
       seen = seen + 1
     }
     assert(seen == 2, "the cursor yields one item per entry")
-    assert(m.remove(String::from("a")).is_some(), "the unit value comes back on removal")
+    assert(unit_key_removed(&mut m), "the unit value comes back on removal")
+  }
+
+  fn unit_key_present(m: &HashMap < String, () >) -> bool {
+    ret m.get(&String::from("a")).is_some()
+  }
+
+  fn unit_key_removed(m: &mut HashMap < String, () >) -> bool {
+    ret m.remove(&String::from("a")).is_some()
   }
 
   fn assert(ok: bool, what: str) {
@@ -1146,7 +1149,7 @@ impl<K: Hash + Eq, V> Entry<K, V> {
   fn group_of_zero_key(m: &HashMap < i32, i32 >, groups: usize) -> i32 {
     mut k := 0
     loop {
-      if m.contains(k) && group_of(k, groups) == group_of(0, groups) {
+      if m.contains(&k) && group_of(k, groups) == group_of(0, groups) {
         ret k
       }
       k = k + 1
@@ -1159,10 +1162,10 @@ impl<K: Hash + Eq, V> Entry<K, V> {
   }
 
   fn value_at(m: &HashMap < i32, i32 >, key: i32) -> i32 {
-    ret *m.get(key).or_panic("no entry for the key")
+    ret *m.get(&key).or_panic("no entry for the key")
   }
 
   fn value_at_str(m: &HashMap < String, i32 >, key: String) -> i32 {
-    ret *m.get(key).or_panic("no entry for the key")
+    ret *m.get(&key).or_panic("no entry for the key")
   }
 }

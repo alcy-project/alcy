@@ -62,7 +62,7 @@ impl<T: Hash + Eq> HashSet<T> {
     loop {
       match cursor.next() {
         Option::Some(key) => {
-          if !other.map.contains_ref(key) {
+          if !other.map.contains(key) {
             ret false
           }
         }
@@ -73,12 +73,12 @@ impl<T: Hash + Eq> HashSet<T> {
     }
   }
 
-  pub fn contains(self: &Self, key: T) -> bool {
+  pub fn contains(self: &Self, key: &T) -> bool {
     ret self.map.contains(key)
   }
 
   // Removes `key`; true when it was a member.
-  pub fn remove(mut self: &mut Self, key: T) -> bool {
+  pub fn remove(mut self: &mut Self, key: &T) -> bool {
     ret self.map.remove(key).is_some()
   }
 
@@ -122,7 +122,7 @@ impl<T: Hash + Eq> HashSet<T> {
     loop {
       match keys.next() {
         Option::Some(key) => {
-          if other.map.contains_ref(&key) {
+          if other.map.contains(&key) {
             _ := out.insert(key)
           }
         }
@@ -189,14 +189,14 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     s := HashSet::<i32>::new()
     assert(s.is_empty(), "a set that was never inserted into holds nothing")
     assert(s.len() == 0, "a set that was never inserted into is of length zero")
-    assert(!s.contains(0), "an empty set has no key to find")
+    assert(!s.contains(&0), "an empty set has no key to find")
   }
 
   #[test] fn insert_new_key_reports_true() {
     mut s := HashSet::<i32>::new()
     assert(s.insert(0), "the key was not a member before")
     assert(s.len() == 1, "the insert added one member")
-    assert(s.contains(0), "the member is there afterwards")
+    assert(s.contains(&0), "the member is there afterwards")
   }
 
   #[test] fn duplicate_insert_reports_false() {
@@ -210,8 +210,8 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     mut s := HashSet::<i32>::new()
     _ := s.insert(0)
     _ := s.insert(1)
-    assert(s.contains(1), "an inserted key is a member")
-    assert(!s.contains(9), "a key never inserted is not a member")
+    assert(s.contains(&1), "an inserted key is a member")
+    assert(!s.contains(&9), "a key never inserted is not a member")
     assert(s.len() == 2, "two inserts are two members")
   }
 
@@ -219,16 +219,16 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     mut s := HashSet::<i32>::new()
     _ := s.insert(0)
     _ := s.insert(1)
-    assert(s.remove(0), "the key was a member")
-    assert(!s.contains(0), "the removed key is gone")
-    assert(s.contains(1), "the other member is untouched")
+    assert(s.remove(&0), "the key was a member")
+    assert(!s.contains(&0), "the removed key is gone")
+    assert(s.contains(&1), "the other member is untouched")
     assert(s.len() == 1, "the removal shortens the set")
   }
 
   #[test] fn remove_absent_key_reports_false() {
     mut s := HashSet::<i32>::new()
     _ := s.insert(0)
-    assert(!s.remove(9), "a key never inserted cannot be removed")
+    assert(!s.remove(&9), "a key never inserted cannot be removed")
     assert(s.len() == 1, "the failed removal keeps the length")
   }
 
@@ -240,26 +240,26 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     s.clear()
     assert(s.is_empty(), "clearing leaves no member")
     assert(s.capacity() == reserved, "the room reserved before the clear is kept")
-    assert(!s.contains(0), "a cleared key is not a member")
+    assert(!s.contains(&0), "a cleared key is not a member")
     _ := s.insert(2)
-    assert(s.contains(2), "the cleared set takes a new key")
+    assert(s.contains(&2), "the cleared set takes a new key")
   }
 
   #[test] fn union_holds_keys_of_both_sets() {
     (a, b) := pair()
     u := a.union_with(b)
     assert(u.len() == 3, "the shared key is one member of the union")
-    assert(u.contains(0), "a key of the left set is in the union")
-    assert(u.contains(2), "a key of the right set is in the union")
-    assert(!u.contains(3), "a key neither set holds is not in the union")
+    assert(u.contains(&0), "a key of the left set is in the union")
+    assert(u.contains(&2), "a key of the right set is in the union")
+    assert(!u.contains(&3), "a key neither set holds is not in the union")
   }
 
   #[test] fn intersection_holds_shared_keys() {
     (a, b) := pair()
     i := a.intersection(b)
     assert(i.len() == 1, "one key is in both sets")
-    assert(i.contains(1), "the shared key is the one in the intersection")
-    assert(!i.contains(0), "a key only the left set holds is not in the intersection")
+    assert(i.contains(&1), "the shared key is the one in the intersection")
+    assert(!i.contains(&0), "a key only the left set holds is not in the intersection")
   }
 
   #[test] fn smaller_set_is_subset_of_larger() {
@@ -301,16 +301,16 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     _ := b.insert(1)
     a.extend(b)
     assert(a.len() == 2, "the shared key is one member")
-    assert(a.contains(1), "a key only the other set held is in this one now")
+    assert(a.contains(&1), "a key only the other set held is in this one now")
   }
 
   #[test] fn string_keys_are_members_too() {
     mut s := HashSet::<String>::new()
     _ := s.insert(String::from("alpha"))
     _ := s.insert(String::from("beta"))
-    assert(s.contains(String::from("alpha")), "a string key is a member by its bytes")
-    assert(!s.contains(String::from("gamma")), "a different string is not")
-    assert(s.remove(String::from("alpha")), "the string key can be removed")
+    assert(alpha_is_member(&s), "a string key is a member by its bytes")
+    assert(!s.contains(&String::from("gamma")), "a different string is not")
+    assert(alpha_removed(&mut s), "the string key can be removed")
     assert(s.len() == 1, "one member remains")
   }
 
@@ -327,9 +327,17 @@ impl<T: Hash + Eq> Eq for HashSet<T> {
     assert(s.len() == 40, "forty inserts are forty members")
     mut j := 0
     while j < 40 {
-      assert(s.contains(j), "a key inserted before a growth is still a member")
+      assert(s.contains(&j), "a key inserted before a growth is still a member")
       j = j + 1
     }
+  }
+
+  fn alpha_is_member(s: &HashSet<String>) -> bool {
+    ret s.contains(&String::from("alpha"))
+  }
+
+  fn alpha_removed(s: &mut HashSet<String>) -> bool {
+    ret s.remove(&String::from("alpha"))
   }
 
   fn assert(ok: bool, what: str) {
