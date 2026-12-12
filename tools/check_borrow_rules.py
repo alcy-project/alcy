@@ -204,6 +204,88 @@ case(
 
 case(
     "overlap",
+    "distinct-fields-mut",
+    "accept",
+    """fn main() -> i32 {
+  mut p := P { a: 1, b: 2 }
+  x := &mut p.a
+  y := &mut p.b
+  *x = 10
+  *y = 20
+  ret *x + *y
+}""",
+    PAIR,
+)
+
+case(
+    "overlap",
+    "nested-distinct-fields-mut",
+    "accept",
+    """fn main() -> i32 {
+  mut o := Outer { inner: Inner { a: 1, b: 2 }, other: 3 }
+  x := &mut o.inner.a
+  y := &mut o.inner.b
+  ret *x + *y
+}""",
+    "struct Inner { a: i32, b: i32 }\nstruct Outer { inner: Inner, other: i32 }\n",
+)
+
+case(
+    "overlap",
+    "two-args-disjoint-fields-mut",
+    "accept",
+    """fn add2(a: &mut i32, b: &mut i32) -> i32 {
+  ret *a + *b
+}
+fn main() -> i32 {
+  mut p := P { a: 1, b: 2 }
+  ret add2(&mut p.a, &mut p.b)
+}""",
+    PAIR,
+)
+
+case(
+    "overlap",
+    "two-args-same-place-mut",
+    "reject",
+    """fn add2(a: &mut i32, b: &mut i32) -> i32 {
+  ret *a + *b
+}
+fn main() -> i32 {
+  mut x := 1i32
+  ret add2(&mut x, &mut x)
+}""",
+    BOX,
+)
+
+case(
+    "overlap",
+    "distinct-elements-mut",
+    "accept",
+    """fn main() -> i32 {
+  mut v := [1i32, 2i32]
+  x := &mut v[0]
+  y := &mut v[1]
+  ret *x + *y
+}""",
+    BOX,
+)
+
+case(
+    "overlap",
+    "same-element-mut",
+    "reject",
+    """fn main() -> i32 {
+  mut v := [1i32, 2i32]
+  x := &mut v[0]
+  y := &mut v[0]
+  ret *x + *y
+}""",
+    BOX,
+)
+
+case(
+    "overlap",
     "whole-mut-then-field-shared",
     "reject",
     """fn main() -> i32 {

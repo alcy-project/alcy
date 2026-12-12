@@ -5,6 +5,17 @@
 - `&T` (shared reference): freely duplicable; any number may coexist.
 - `&mut T` (exclusive reference): at most one live at a time, and no
   `&T` to the same place may be live while it is.
+- An exclusive borrow splits over places that do not overlap: two
+  places overlap when they share a root and one's field path is a
+  prefix of the other's, so `&mut p.a` and `&mut p.b` may be live
+  together, nested disjoint fields likewise, and a call may take both
+  as arguments. A borrow of a whole overlaps every borrow inside it,
+  and two exclusive borrows of the same place overlap, including the
+  same place handed to two parameters of one call. An array element
+  is a step of the path the way a field is, so distinct elements
+  split and the same element does not; through a call the index is
+  not part of the caller's place, so `at_mut` results are loans of
+  the receiver whole whatever indexes they read.
 - Both rules are promises the optimizer may use, not only checking
   rules: the pointee of a shared borrow is unchanged for
   the borrow's life, and the pointee of an exclusive borrow is reached
