@@ -28,6 +28,7 @@ namespace pipeline {
 
 namespace {
 
+#if !BUILD_FLAG(IS_OS_ASMJS)
 // The PATH the test set, restored when the resolution tests end: the
 // walker reads the process environment, so a directory a test leaves
 // behind would leak into every later test.
@@ -113,6 +114,7 @@ std::string write_probe(io::TempDir& dir,
 #endif
   return dir.join(rel);
 }
+#endif  // !BUILD_FLAG(IS_OS_ASMJS)
 
 TEST_CASE("Spawn rejects empty argv") {
   base::Result<SpawnOutcome, SpawnError> result = run_command({});
