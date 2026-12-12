@@ -49,24 +49,14 @@ using text::append_json_string;
 
 namespace {
 
-std::optional<diag::SourceText> fetch_source(source::FileId id,
-                                             const void* ctx) {
-  const auto* sources = static_cast<const source::SourceManager*>(ctx);
-  const std::optional<std::string_view> name = sources->name(id);
-  const std::optional<std::string_view> bytes = sources->bytes(id);
-  if (!name.has_value() || !bytes.has_value()) {
-    return std::nullopt;
-  }
-  return diag::SourceText{*name, *bytes};
-}
-
 void append_diagnostic_text(std::string& out,
                             const diag::Diagnostic& diagnostic,
                             const source::SourceManager& sources,
                             diag::LineIndex& lines,
                             const diag::RenderOptions& options) {
   fmt::memory_buffer rendered;
-  diag::render(diagnostic, rendered, options, fetch_source, &sources, &lines);
+  diag::render(diagnostic, rendered, options, diag::fetch_source, &sources,
+               &lines);
   out.append(rendered.data(), rendered.size());
 }
 

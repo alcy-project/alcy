@@ -60,6 +60,10 @@ class LineCursor {
 using SourceFetch = std::optional<SourceText> (*)(source::FileId file_id,
                                                   const void* ctx);
 
+// The SourceFetch that answers from a source::SourceManager passed as
+// the context: the name and bytes the file was registered under.
+std::optional<SourceText> fetch_source(source::FileId file_id, const void* ctx);
+
 // Presentation choices supplied by the output layer. The renderer does not
 // inspect the terminal or environment.
 struct RenderOptions {

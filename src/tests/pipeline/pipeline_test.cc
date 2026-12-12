@@ -35,17 +35,6 @@ struct Fixture {
   Fixture() { arena.reserve(1u << 20); }
 };
 
-std::optional<diag::SourceText> fetch_source(source::FileId id,
-                                             const void* ctx) {
-  const auto* sources = static_cast<const source::SourceManager*>(ctx);
-  const std::optional<std::string_view> name = sources->name(id);
-  const std::optional<std::string_view> bytes = sources->bytes(id);
-  if (!name.has_value() || !bytes.has_value()) {
-    return std::nullopt;
-  }
-  return diag::SourceText{*name, *bytes};
-}
-
 }  // namespace
 
 TEST_CASE("Discover finds nested sources in sorted order") {
@@ -145,12 +134,13 @@ TEST_CASE("Source fetch feeds the renderer") {
   }
 
   fmt::memory_buffer out;
-  diag::render(*diag, out, {}, fetch_source, &f.sources);
+  diag::render(*diag, out, {}, diag::fetch_source, &f.sources);
   const std::string rendered(out.data(), out.size());
   CHECK(rendered.find(":1:5\n") != std::string::npos);
   CHECK(rendered.find("let y = 2;") != std::string::npos);
 
-  const std::optional<diag::SourceText> unknown = fetch_source(999, &f.sources);
+  const std::optional<diag::SourceText> unknown =
+      diag::fetch_source(999, &f.sources);
   CHECK(!unknown.has_value());
 }
 

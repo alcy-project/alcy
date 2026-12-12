@@ -516,4 +516,15 @@ void render(const Diagnostic& diag,
   }
 }
 
+std::optional<SourceText> fetch_source(source::FileId file_id,
+                                       const void* ctx) {
+  const auto* sources = static_cast<const source::SourceManager*>(ctx);
+  const std::optional<std::string_view> name = sources->name(file_id);
+  const std::optional<std::string_view> bytes = sources->bytes(file_id);
+  if (!name.has_value() || !bytes.has_value()) {
+    return std::nullopt;
+  }
+  return SourceText{*name, *bytes};
+}
+
 }  // namespace diag
