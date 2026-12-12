@@ -35,10 +35,10 @@ impl Path {
     }
   }
 
-  // The bytes the path is made of, as the kernel reads them: UTF-16
-  // little endian, two per unit.
+  // The length of the path's UTF-8 spelling, the same measure on
+  // both platforms. The wide units are `as_wide`'s concern.
   pub fn len_bytes(self: &Self) -> usize {
-    ret self.wide.len() * 2
+    ret self.encoded_bytes().len()
   }
 
   // The wide units the path is made of, borrowed.
@@ -59,17 +59,10 @@ impl Path {
     }
   }
 
-  // The path checked as text, or `None` when its units are not
-  // scalar-shaped.
-  pub fn to_str(self: &Self) -> Option<String> {
-    match decode(self.as_wide()) {
-      Option::Some(bytes) => {
-        ret String::from_slice(bytes.as_slice())
-      }
-      Option::None => {
-        ret Option::None
-      }
-    }
+  // The path as text. Every constructor keeps the units
+  // scalar-shaped, so the text always exists.
+  pub fn to_str(self: &Self) -> String {
+    ret unit_to_string(self.as_wide())
   }
 
   // Whether the path names a root: a drive root, a UNC prefix, or
@@ -133,7 +126,7 @@ impl Path {
     while start > 0 && !is_separator(self.wide[start - 1]) {
       start = start - 1
     }
-    ret unit_to_string(self.wide.as_slice()[start..<end])
+    ret Option::Some(unit_to_string(self.wide.as_slice()[start..<end]))
   }
 
   // The path above the last component, or `None` for the root. A
@@ -191,7 +184,7 @@ impl Path {
     if dot == start {
       ret Option::None
     }
-    ret unit_to_string(self.wide.as_slice()[(dot + 1)..<end])
+    ret Option::Some(unit_to_string(self.wide.as_slice()[(dot + 1)..<end]))
   }
 
   // Whether this path starts with the other, component by component.
@@ -287,13 +280,13 @@ fn unit_eq(a: &[u16], b: &[u16]) -> bool {
 }
 
 #[when(target.os == "windows")]
-fn unit_to_string(units: &[u16]) -> Option<String> {
+fn unit_to_string(units: &[u16]) -> String {
   match decode(units) {
     Option::Some(bytes) => {
-      ret String::from_slice(bytes.as_slice())
+      ret String::from_slice(bytes.as_slice()).or_panic("path units are not scalar-shaped")
     }
     Option::None => {
-      ret Option::None
+      panic("path units are not scalar-shaped")
     }
   }
 }
@@ -383,27 +376,15 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   #[when(target.os == "windows")]
   #[test] fn from_str_round_trips_through_to_str() {
     p := Path::from_str("C:\\Users\\alcy")
-    match p.to_str() {
-      Option::Some(text) => {
-        assert(text.as_str() == "C:\\Users\\alcy", "the text comes back out")
-      }
-      Option::None => {
-        panic("a UTF-8 path hands back its text")
-      }
-    }
+    text := p.to_str()
+    assert(text.as_str() == "C:\\Users\\alcy", "the text comes back out")
   }
 
   #[when(target.os == "windows")]
   #[test] fn astral_scalar_survives_round_trip() {
     p := Path::from_str("a 𝐁 b")
-    match p.to_str() {
-      Option::Some(text) => {
-        assert(text.as_str() == "a 𝐁 b", "astral text round-trips")
-      }
-      Option::None => {
-        panic("an astral scalar is one unit of UTF-16 surrogate pair, and the pair decodes")
-      }
-    }
+    text := p.to_str()
+    assert(text.as_str() == "a 𝐁 b", "astral text round-trips")
   }
 
   #[when(target.os == "windows")]
@@ -422,27 +403,15 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   #[when(target.os == "windows")]
   #[test] fn join_puts_separator_between_components() {
     p := Path::from_str("C:\\Users").join(&Path::from_str("alcy"))
-    match p.to_str() {
-      Option::Some(text) => {
-        assert(text.as_str() == "C:\\Users\\alcy", "one separator between the components")
-      }
-      Option::None => {
-        panic("the joined path is UTF-8")
-      }
-    }
+    text := p.to_str()
+    assert(text.as_str() == "C:\\Users\\alcy", "one separator between the components")
   }
 
   #[when(target.os == "windows")]
   #[test] fn join_prefers_absolute_argument() {
     p := Path::from_str("C:\\Users").join(&Path::from_str("D:\\data"))
-    match p.to_str() {
-      Option::Some(text) => {
-        assert(text.as_str() == "D:\\data", "an absolute component replaces the path")
-      }
-      Option::None => {
-        panic("the argument is UTF-8")
-      }
-    }
+    text := p.to_str()
+    assert(text.as_str() == "D:\\data", "an absolute component replaces the path")
   }
 
   #[when(target.os == "windows")]
@@ -467,14 +436,8 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   #[test] fn parent_climbs_one_component() {
     match Path::from_str("C:\\Users\\alcy").parent() {
       Option::Some(p) => {
-        match p.to_str() {
-          Option::Some(text) => {
-            assert(text.as_str() == "C:\\Users", "one component fell off")
-          }
-          Option::None => {
-            panic("the parent is UTF-8")
-          }
-        }
+        text := p.to_str()
+        assert(text.as_str() == "C:\\Users", "one component fell off")
       }
       Option::None => {
         panic("a component path has a parent")

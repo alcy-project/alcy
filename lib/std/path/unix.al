@@ -44,9 +44,10 @@ impl Path {
     ret Vec::<u8>::from_slice(self.as_bytes())
   }
 
-  // The path checked as text, or `None` when its bytes are not UTF-8.
-  pub fn to_str(self: &Self) -> Option<String> {
-    ret String::from_slice(self.as_bytes())
+  // The path as text. Every constructor keeps the bytes UTF-8, so
+  // the text always exists.
+  pub fn to_str(self: &Self) -> String {
+    ret String::from_slice(self.as_bytes()).or_panic("path bytes are not UTF-8")
   }
 
   // Whether the path names a root: absolute paths start with the
@@ -89,7 +90,9 @@ impl Path {
     while start > 0 && self.bytes[start - 1] != 47u8 {
       start = start - 1
     }
-    ret String::from_slice(self.bytes.as_slice()[start..<end])
+    ret Option::Some(
+      String::from_slice(self.bytes.as_slice()[start..<end]).or_panic("path bytes are not UTF-8")
+    )
   }
 
   // The path above the last component, or `None` for the root. A
@@ -147,7 +150,10 @@ impl Path {
     if dot == start {
       ret Option::None
     }
-    ret String::from_slice(self.bytes.as_slice()[(dot + 1)..<end])
+    ret Option::Some(
+      String::from_slice(self.bytes.as_slice()[(dot + 1)..<end])
+        .or_panic("path bytes are not UTF-8")
+    )
   }
 
   // Whether this path starts with the other, component by component.
@@ -233,14 +239,8 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   #[when(target.os != "windows")]
   #[test] fn from_str_round_trips_through_to_str() {
     p := Path::from_str("/usr/lib")
-    match p.to_str() {
-      Option::Some(text) => {
-        assert(text.as_str() == "/usr/lib", "the text comes back out")
-      }
-      Option::None => {
-        panic("a UTF-8 path hands back its text")
-      }
-    }
+    text := p.to_str()
+    assert(text.as_str() == "/usr/lib", "the text comes back out")
   }
 
   #[when(target.os != "windows")]
@@ -262,27 +262,15 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   #[when(target.os != "windows")]
   #[test] fn join_puts_separator_between_components() {
     p := Path::from_str("/usr").join(&Path::from_str("lib"))
-    match p.to_str() {
-      Option::Some(text) => {
-        assert(text.as_str() == "/usr/lib", "one separator between the components")
-      }
-      Option::None => {
-        panic("the joined path is still UTF-8")
-      }
-    }
+    text := p.to_str()
+    assert(text.as_str() == "/usr/lib", "one separator between the components")
   }
 
   #[when(target.os != "windows")]
   #[test] fn join_prefers_absolute_argument() {
     p := Path::from_str("/usr").join(&Path::from_str("/etc"))
-    match p.to_str() {
-      Option::Some(text) => {
-        assert(text.as_str() == "/etc", "an absolute component replaces the path")
-      }
-      Option::None => {
-        panic("the argument is UTF-8")
-      }
-    }
+    text := p.to_str()
+    assert(text.as_str() == "/etc", "an absolute component replaces the path")
   }
 
   #[when(target.os != "windows")]
@@ -324,14 +312,8 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   #[test] fn parent_climbs_one_component() {
     match Path::from_str("/usr/lib").parent() {
       Option::Some(p) => {
-        match p.to_str() {
-          Option::Some(text) => {
-            assert(text.as_str() == "/usr", "one component fell off")
-          }
-          Option::None => {
-            panic("the parent is UTF-8")
-          }
-        }
+        text := p.to_str()
+        assert(text.as_str() == "/usr", "one component fell off")
       }
       Option::None => {
         panic("a component path has a parent")
