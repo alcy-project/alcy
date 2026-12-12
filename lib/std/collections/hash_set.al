@@ -153,7 +153,13 @@ pub struct HashSetIntoIter<T> {
 }
 
 impl<T> HashSetIntoIter<T> {
-  pub fn next(mut self: &mut Self) -> Option<T> {
+  pub fn into_iter(self: HashSetIntoIter<T>) -> HashSetIntoIter<T> {
+    ret self
+  }
+}
+
+impl<T> Iterator < T > for HashSetIntoIter<T> {
+  fn next(mut self: &mut Self) -> Option<T> {
     match self.set.map.take_key(self.pos) {
       Option::Some((next, key)) => {
         self.pos = next
