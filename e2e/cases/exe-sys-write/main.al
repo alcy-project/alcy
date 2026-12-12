@@ -1,10 +1,10 @@
 // The faithful descriptor write: one write(2) answering
 // the bytes it accepted, and the error a bad descriptor reports.
 
-use sys::raw::write
+use sys::raw::write_str
 
 fn main() -> i32 {
-  match write(Fd::stdout(), "hi\n") {
+  match write_str(Fd::stdout(), "hi\n") {
     Result::Ok(n) => {
       if n != 3 {
         ret 1
@@ -14,7 +14,7 @@ fn main() -> i32 {
       ret 2
     }
   }
-  match write(Fd::from_raw(-1), "x") {
+  match write_str(unsafe { Fd::from_raw(-1) }, "x") {
     Result::Ok(_) => {
       ret 3
     }

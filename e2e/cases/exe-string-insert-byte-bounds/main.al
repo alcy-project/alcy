@@ -1,12 +1,12 @@
-// A byte insert past the length answers `None`, and the string keeps
-// the bytes it held.
+// A byte insert past the length answers an error, and the string
+// keeps the bytes it held.
 fn main() -> i32 {
   mut s := format("ab")
   match s.insert_str(5, "X") {
-    Option::Some(_) => {
+    Result::Ok(_) => {
       ret 1
     }
-    Option::None => {}
+    Result::Err(_) => {}
   }
   if s.as_str() != "ab" {
     ret 2

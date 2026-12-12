@@ -14,8 +14,8 @@ fn main() -> i32 {
   if !s.is_char_boundary(3) {
     ret 4
   }
-  // Past the end is a boundary too.
-  if !s.is_char_boundary(9) {
+  // Past the end is no boundary.
+  if s.is_char_boundary(9) {
     ret 5
   }
   if !"".is_char_boundary(0) {

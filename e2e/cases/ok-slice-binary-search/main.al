@@ -1,12 +1,12 @@
 // `binary_search_by` halves a view the way `Vec` does.
-fn cmp5(x: &i32) -> i32 {
+fn cmp5(x: &i32) -> Ordering {
   if *x < 5 {
-    ret 0i32 - 1
+    ret Ordering::Less
   }
   if *x > 5 {
-    ret 1i32
+    ret Ordering::Greater
   }
-  ret 0i32
+  ret Ordering::Equal
 }
 
 fn main() -> i32 {

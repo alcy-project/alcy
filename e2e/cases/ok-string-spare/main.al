@@ -6,8 +6,8 @@ fn main() -> i32 {
     if b.len() < 8 {
       ret 1
     }
-    b[0] = 0x41u8
-    b[1] = 0x42u8
+    unsafe { uninit_write(slice_at_mut(b, 0), 0x41u8) }
+    unsafe { uninit_write(slice_at_mut(b, 1), 0x42u8) }
   }
   unsafe { s.set_len(2) }
   if s.as_str() != "AB" {
