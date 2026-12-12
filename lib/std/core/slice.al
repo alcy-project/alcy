@@ -84,13 +84,19 @@ pub fn rfind(bytes: &[u8], needle: &[u8]) -> Option<usize> {
   ret Option::Some(0 as usize)
 }
 
+// Whether `b` is one of the ASCII whitespace bytes the trims strip:
+// space, tab, newline, vertical tab, form feed, carriage return.
+pub fn is_ascii_whitespace_byte(b: u8) -> bool {
+  ret b == 0x20u8 || b == 0x09u8 || b == 0x0au8 || b == 0x0bu8 || b == 0x0cu8 || b == 0x0du8
+}
+
 // The bytes with the leading and trailing ASCII whitespace removed.
 pub fn trim_ascii(bytes: &[u8]) -> &[u8] {
   mut lo := 0 as usize
   mut hi := bytes.len()
   while lo < hi {
     b := bytes[lo]
-    if b == 0x20u8 || b == 0x09u8 || b == 0x0au8 || b == 0x0du8 {
+    if is_ascii_whitespace_byte(b) {
       lo = lo + 1
       continue
     }
@@ -98,7 +104,7 @@ pub fn trim_ascii(bytes: &[u8]) -> &[u8] {
   }
   while hi > lo {
     b := bytes[hi - 1]
-    if b == 0x20u8 || b == 0x09u8 || b == 0x0au8 || b == 0x0du8 {
+    if is_ascii_whitespace_byte(b) {
       hi = hi - 1
       continue
     }
@@ -832,5 +838,7 @@ impl<T> Iterator < &mut T > for SliceIterMut<T> {
     assert(trim_ascii(&[0u8; 0]).len() == 0, "an empty slice stays empty")
     tabbed := [0x09u8, 0x20u8, 0x78u8, 0x20u8, 0x0au8]
     assert(trim_ascii(tabbed.as_slice()).len() == 1, "a tab at each end is removed")
+    vert := [0x0bu8, 0x0cu8, 0x78u8, 0x0bu8, 0x0cu8]
+    assert(trim_ascii(vert.as_slice()).len() == 1, "vertical tab and form feed are whitespace too")
   }
 }

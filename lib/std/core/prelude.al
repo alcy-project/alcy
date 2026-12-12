@@ -77,6 +77,7 @@ pub use package::slice::slice_from_parts
 pub use package::slice::slice_from_parts_mut
 pub use package::slice::slice_at
 pub use package::slice::slice_at_mut
+pub use package::slice::is_ascii_whitespace_byte
 pub use package::slice::ArrayIntoIter
 pub use package::slice::SliceIterMut
 pub use package::string::str_len

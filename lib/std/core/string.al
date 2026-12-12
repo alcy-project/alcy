@@ -118,28 +118,9 @@ fn ascii_lower(b: u8) -> u8 {
   ret b
 }
 
-// The ASCII whitespace `trim` strips: space, tab, newline, vertical
-// tab, form feed, and carriage return.
+// The ASCII whitespace `trim` strips, defined once with `trim_ascii`.
 fn is_ascii_space(b: u8) -> bool {
-  if b == 0x20u8 {
-    ret true
-  }
-  if b == 0x09u8 {
-    ret true
-  }
-  if b == 0x0au8 {
-    ret true
-  }
-  if b == 0x0bu8 {
-    ret true
-  }
-  if b == 0x0cu8 {
-    ret true
-  }
-  if b == 0x0du8 {
-    ret true
-  }
-  ret false
+  ret is_ascii_whitespace_byte(b)
 }
 
 impl str {
