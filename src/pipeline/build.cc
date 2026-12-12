@@ -127,25 +127,6 @@ base::Result<lowering::LoweredPackage, diag::Reported> compile_tree(
 
 namespace {
 
-// The extension an unnamed output gets. It follows the mode rather than
-// the file kind, because the mode is what the caller asked for: naming an
-// object `main.bin` and a module `main` are both fine, and the extension
-// is the default rather than the switch.
-std::string suffix_for(const codegen::Target& target, EmitMode mode) {
-  switch (mode) {
-    case EmitMode::Object: return ".o";
-    case EmitMode::Asm: return ".s";
-    case EmitMode::LlvmIr: return ".ll";
-    case EmitMode::LlvmBitcode: return ".bc";
-    case EmitMode::Ir: return ".ir";
-    case EmitMode::IrBinary: return ".irb";
-    case EmitMode::Executable: break;
-  }
-  // A wasm executable is the final module itself; every other target's
-  // executable suffix is the platform's.
-  return target.is_wasm() ? std::string(".wasm") : std::string(exe_suffix());
-}
-
 // The last separator in `name`, or npos. Both spellings are separators on
 // Windows because the target is what the user typed; on POSIX a backslash
 // is an ordinary character in a name.
@@ -189,6 +170,21 @@ base::Result<std::string, diag::Reported> default_output_path(
 }
 
 }  // namespace
+
+std::string suffix_for(const codegen::Target& target, EmitMode mode) {
+  switch (mode) {
+    case EmitMode::Object: return ".o";
+    case EmitMode::Asm: return ".s";
+    case EmitMode::LlvmIr: return ".ll";
+    case EmitMode::LlvmBitcode: return ".bc";
+    case EmitMode::Ir: return ".ir";
+    case EmitMode::IrBinary: return ".irb";
+    case EmitMode::Executable: break;
+  }
+  // A wasm executable is the final module itself; every other target's
+  // executable suffix is the platform's.
+  return target.is_wasm() ? std::string(".wasm") : std::string(exe_suffix());
+}
 
 // Maps a backend failure to the pipeline's message for it. Anything
 // finer is already in the bag; what lands here is the one line the

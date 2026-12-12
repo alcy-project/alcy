@@ -138,8 +138,7 @@ base::Result<RunOutcome, diag::Reported> run_package(
   // one a build runs - cache included, so a run after a build rebuilds
   // nothing.
   io::TempDir scratch = io::TempDir::create_unique("alcy_run_");
-  const std::string suffix =
-      ctx.target.is_wasm() ? std::string(".wasm") : std::string(exe_suffix());
+  const std::string suffix = suffix_for(ctx.target, EmitMode::Executable);
   const std::string exe_path = scratch.join(std::string("main") + suffix);
   const PlannedArtifact planned{&bin, EmitMode::Executable, exe_path};
   std::optional<FrontCache> front_cache;

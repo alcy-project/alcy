@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "analyzer/resolve.h"
+#include "codegen/target.h"
 #include "diag/bag.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -57,6 +58,12 @@ base::Result<void, diag::Reported> link_executable(
 [[nodiscard]] u32 codegen_parts(const lowering::LoweredPackage& package,
                                 bool optimize,
                                 u32 workers);
+
+// The extension an unnamed output gets for `mode`: it follows the mode
+// rather than the file kind, because the mode is what the caller asked
+// for. A wasm executable's suffix is the module's own.
+[[nodiscard]] std::string suffix_for(const codegen::Target& target,
+                                     EmitMode mode);
 
 // Emits the package's code generation as objects under `scratch`, one per
 // part, and answers their paths in order. The part count follows the
