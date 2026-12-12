@@ -1,11 +1,11 @@
 // A compiler reads a source file and writes its output back out.
 fn main() -> i32 {
   path := Path::from_str("alcy-probe-io.txt")
-  if !write_file_str(&path, "hello\nworld") {
+  if write_file_str(&path, "hello\nworld").is_err() {
     ret 1
   }
   match read_file_str(&path) {
-    Option::Some(back) => {
+    Result::Ok(back) => {
       if back.as_str() != "hello\nworld" {
         ret 2
       }
@@ -16,7 +16,7 @@ fn main() -> i32 {
         ret 4
       }
     }
-    Option::None => {
+    Result::Err(_) => {
       ret 5
     }
   }

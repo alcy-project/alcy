@@ -4,11 +4,11 @@
 fn main() -> i32 {
   path := Path::from_str("alcy-probe-bytes.bin")
   data := [0x41u8, 0xffu8, 0x00u8, 0x42u8]
-  if !write_file_bytes(&path, data.as_slice()) {
+  if write_file_bytes(&path, data.as_slice()).is_err() {
     ret 1
   }
   match read_file_bytes(&path) {
-    Option::Some(back) => {
+    Result::Ok(back) => {
       if back.len() != 4 {
         ret 2
       }
@@ -25,11 +25,11 @@ fn main() -> i32 {
         ret 6
       }
     }
-    Option::None => {
+    Result::Err(_) => {
       ret 7
     }
   }
-  if read_file_str(&path).is_some() {
+  if read_file_str(&path).is_ok() {
     ret 8
   }
   ret 0
