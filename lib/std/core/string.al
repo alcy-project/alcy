@@ -19,6 +19,9 @@ pub fn utf8_scalar_length(bytes: &[u8], at: usize) -> usize {
   mut lo := 0x80u8
   mut hi := 0xBFu8
   mut i := at
+  if at >= bytes.len() {
+    ret 0
+  }
   b := bytes[i]
   n := bytes.len()
   if b < 0x80u8 {
@@ -171,14 +174,19 @@ impl str {
     ret str_byte(*self, at)
   }
 
-  // Whether `at` falls on a scalar boundary: a position past the end,
-  // or one whose byte does not continue a scalar that began earlier.
-  // A run of continuation bytes with no lead byte in front of it is not
+  // Whether `at` falls on a scalar boundary: the end position, or one
+  // whose byte does not continue a scalar that began earlier. A
+  // position beyond the end is no boundary at all. A run of
+  // continuation bytes with no lead byte in front of it is not
   // well-formed, so each of its positions answers as a boundary: the
   // predicate reads one byte, and `utf8::valid` is what judges the
   // whole text.
   pub fn is_char_boundary(self: &Self, at: usize) -> bool {
-    if at >= str_len(*self) {
+    len := str_len(*self)
+    if at > len {
+      ret false
+    }
+    if at == len {
       ret true
     }
     b := str_byte(*self, at)
@@ -863,6 +871,20 @@ impl Iterator < str > for SplitIter {
     assert(!"日本".is_char_boundary(1), "the second byte of a scalar continues it")
     assert(!"日本".is_char_boundary(2), "the third byte of a scalar continues it")
     assert("日本".is_char_boundary(3), "the next scalar starts at three")
+  }
+
+  #[test] fn is_char_boundary_rejects_past_end() {
+    assert(!"日本".is_char_boundary(7), "one past the end is no boundary")
+    assert(!"".is_char_boundary(1), "an empty text has only position zero")
+  }
+
+  #[test] fn scalar_length_past_end_is_zero() {
+    assert(
+      utf8_scalar_length([0x61u8].as_slice(), 1) == 0,
+      "one past the last byte forms no scalar",
+    )
+    empty := [0 as u8; 0]
+    assert(utf8_scalar_length(empty.as_slice(), 0) == 0, "empty bytes form no scalar")
   }
 
   #[test] fn starts_with_matching_prefix() {
