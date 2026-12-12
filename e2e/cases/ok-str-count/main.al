@@ -1,4 +1,4 @@
-// Non-overlapping occurrences; an empty needle counts the gaps.
+// Non-overlapping occurrences; an empty needle never advances.
 fn main() -> i32 {
   if "banana".count("an") != 2 {
     ret 1
@@ -12,10 +12,10 @@ fn main() -> i32 {
   if "banana".count("zz") != 0 {
     ret 4
   }
-  if "abc".count("") != 4 {
+  if "abc".count("") != 0 {
     ret 5
   }
-  if "".count("") != 1 {
+  if "".count("") != 0 {
     ret 6
   }
   if "".count("x") != 0 {

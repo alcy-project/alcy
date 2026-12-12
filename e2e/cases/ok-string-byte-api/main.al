@@ -11,7 +11,7 @@ fn main() -> i32 {
     ret 3
   }
   t := format("abab")
-  if t.count_matches("ab") != 2 {
+  if t.count("ab") != 2 {
     ret 4
   }
   ret 0

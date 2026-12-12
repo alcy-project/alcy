@@ -244,12 +244,10 @@ impl str {
   }
 
   // The number of non-overlapping occurrences of `needle`. An empty
-  // needle counts the gaps: one more than the byte length.
+  // needle never advances, so it answers zero.
   pub fn count(self: &Self, needle: str) -> usize {
-    n := str_len(needle)
-    m := str_len(*self)
-    if n == 0 {
-      ret m + 1
+    if str_len(needle) == 0 {
+      ret 0
     }
     mut total := 0 as usize
     mut rest := *self
@@ -257,7 +255,7 @@ impl str {
       match rest.find(needle) {
         Option::Some(i) => {
           total = total + 1
-          rest = str_slice(rest, i + n, str_len(rest))
+          rest = str_slice(rest, i + str_len(needle), str_len(rest))
         }
         Option::None => {
           ret total
@@ -483,27 +481,6 @@ impl str {
       i = i + 1
     }
     ret n
-  }
-
-  // The number of non-overlapping occurrences of `needle`. An empty
-  // needle never advances, so it answers zero.
-  pub fn count_matches(self: &Self, needle: str) -> usize {
-    if str_len(needle) == 0 {
-      ret 0
-    }
-    mut n := 0 as usize
-    mut rest := *self
-    loop {
-      match rest.find(needle) {
-        Option::Some(i) => {
-          n = n + 1
-          rest = str_slice(rest, i + str_len(needle), str_len(rest))
-        }
-        Option::None => {
-          ret n
-        }
-      }
-    }
   }
 
   // The number of scalar values the view holds. A `str` is valid
@@ -1303,11 +1280,12 @@ impl Iterator < str > for SplitIter {
 
   #[test] fn count_disjoint_hits() {
     assert("aaa".count("aa") == 1, "the hit consumes the bytes it matched")
+    assert("aaaa".count("aa") == 2, "the next hit starts after the first")
   }
 
-  #[test] fn count_empty_needle_counts_gaps() {
-    assert("abc".count("") == 4, "an empty needle sits before, between, and after the bytes")
-    assert("".count("") == 1, "the one gap of an empty view is its start")
+  #[test] fn count_empty_needle_is_zero() {
+    assert("abc".count("") == 0, "an empty needle never advances")
+    assert("".count("") == 0, "an empty view holds no occurrence")
   }
 
   #[test] fn count_byte_reports_occurrences() {
@@ -1316,15 +1294,6 @@ impl Iterator < str > for SplitIter {
 
   #[test] fn count_byte_absent_byte_is_zero() {
     assert("banana".count_byte(0x7au8) == 0, "a byte the view lacks counts nothing")
-  }
-
-  #[test] fn count_matches_disjoint_hits() {
-    assert("aaa".count_matches("aa") == 1, "the hit consumes the bytes it matched")
-    assert("aaaa".count_matches("aa") == 2, "the next hit starts after the first")
-  }
-
-  #[test] fn count_matches_empty_needle_is_zero() {
-    assert("abc".count_matches("") == 0, "an empty needle never advances")
   }
 
   #[test] fn count_chars_counts_scalars_not_bytes() {

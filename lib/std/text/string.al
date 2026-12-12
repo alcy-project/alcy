@@ -399,10 +399,6 @@ impl String {
     ret self.as_str().count_byte(b)
   }
 
-  pub fn count_matches(self: &Self, needle: str) -> usize {
-    ret self.as_str().count_matches(needle)
-  }
-
   // The trims answer a `str` view, so they borrow the buffer rather
   // than allocate.
   pub fn trim(self: &Self) -> str {
