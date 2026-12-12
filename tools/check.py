@@ -227,6 +227,11 @@ def main() -> int:
 
     tool("check_borrow_rules.py", f"--build-subdir={debug_subdir}")
 
+    # The standard library is linted as a suite, with every finding a
+    # failure: a rule added later that fires on std is answered by
+    # fixing the source, not by landing over the top of it.
+    tool("check_stdlib_lint.py", f"--build-subdir={debug_subdir}")
+
     # The language server is a process an editor talks to over a pipe, so
     # its check drives the built binary through one session: the framing,
     # the diagnostics, and the formatter edit are one path, not three

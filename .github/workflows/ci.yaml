@@ -415,6 +415,10 @@ jobs:
             command: uv run ./tools/check_borrow_rules.py --build-subdir=build
             wasmtime: false
             qemu: false
+          - name: Lint
+            command: uv run ./tools/check_stdlib_lint.py --build-subdir=build
+            wasmtime: false
+            qemu: false
           - name: Wasm Acceptance
             command: uv run ./tools/check_cases.py --cases-root=e2e/wasm --steps=cli,program --mode=wasm --build-subdir=build
             wasmtime: true
