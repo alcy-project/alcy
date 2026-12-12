@@ -3,12 +3,15 @@
 
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
+#include "path/path.h"
 
 namespace pipeline {
 
@@ -39,6 +42,16 @@ struct CapturedSpawn {
   std::string output;
   u64 output_bytes = 0;
 };
+
+// The executable `name` resolves to on PATH: the first entry holding a
+// file this host can run, spelled as the path that was found. An empty
+// entry is skipped rather than read as the process's own directory, and
+// an entry whose spelling `path::Path` cannot represent is not searched.
+// On Windows a bare name is also probed with the `.exe` and `.com`
+// suffixes, the ones a process start here can run. Nothing when no entry
+// holds such a file.
+[[nodiscard]] std::optional<path::Path> resolve_executable(
+    std::string_view name);
 
 // Runs argv synchronously without a shell. Arguments must not contain NUL
 // bytes.

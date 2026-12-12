@@ -3,14 +3,20 @@
 
 #include "pipeline/spawn.h"
 
+#include <algorithm>
+#include <cstdlib>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "config/build_config.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
+#include "fpag/io/io_util.h"
+#include "path/path.h"
 
 #if BUILD_FLAG(IS_OS_WIN)
 #include <windows.h>
@@ -18,6 +24,7 @@
 #include <errno.h>
 #include <spawn.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -90,6 +97,21 @@ base::Result<SpawnOutcome, SpawnError> finish_wait(HANDLE process) {
   return base::make_ok(SpawnOutcome{.code = static_cast<i32>(code),
                                     .signaled = code >= 0xC0000000u});
 }
+// Whether `file` is a regular file a process start here can run: on
+// Windows the suffix names the kinds a process start runs.
+bool is_executable(const path::Path& file) {
+  if (!io::is_file(std::string(file.as_view()))) {
+    return false;
+  }
+  const std::string_view spelling = file.as_view();
+  const usize dot = spelling.rfind('.');
+  if (dot == std::string_view::npos) {
+    return false;
+  }
+  std::string suffix(spelling.substr(dot));
+  std::transform(suffix.begin(), suffix.end(), suffix.begin(), ::tolower);
+  return suffix == ".exe" || suffix == ".com";
+}
 
 #elif !BUILD_FLAG(IS_OS_ASMJS)
 
@@ -133,9 +155,102 @@ base::Result<SpawnOutcome, SpawnError> finish_wait(pid_t pid) {
       SpawnOutcome{.code = static_cast<i32>(WEXITSTATUS(status))});
 }
 
+// Whether `file` is a regular file this process may execute.
+bool is_executable(const path::Path& file) {
+  struct stat info{};
+  return ::stat(file.c_str(), &info) == 0 && S_ISREG(info.st_mode) &&
+         ::access(file.c_str(), X_OK) == 0;
+}
+
+#endif
+
+#if !BUILD_FLAG(IS_OS_ASMJS)
+
+// Whether `name` already spells a path, so the search does not apply.
+bool path_named(std::string_view name) {
+  if (name.find('/') != std::string_view::npos) {
+    return true;
+  }
+#if BUILD_FLAG(IS_OS_WIN)
+  return name.find('\\') != std::string_view::npos;
+#else
+  return false;
+#endif
+}
+
+// The spellings a bare name is probed under in each PATH entry.
+std::vector<std::string> candidate_names(std::string_view name) {
+  std::vector<std::string> names;
+  names.emplace_back(name);
+#if BUILD_FLAG(IS_OS_WIN)
+  names.emplace_back(std::string(name) + ".exe");
+  names.emplace_back(std::string(name) + ".com");
+#endif
+  return names;
+}
+
 #endif
 
 }  // namespace
+
+std::optional<path::Path> resolve_executable(std::string_view name) {
+#if BUILD_FLAG(IS_OS_ASMJS)
+  // WebAssembly has no process model, so nothing resolves.
+  (void)name;
+  return std::nullopt;
+#else
+  if (path_named(name)) {
+    base::Result<path::Path, path::PathError> direct =
+        path::Path::from_native(name);
+    if (direct.is_ok()) {
+      path::Path spelled = std::move(direct).unwrap();
+      if (is_executable(spelled)) {
+        return spelled;
+      }
+    }
+    return std::nullopt;
+  }
+  const char* const path_env = ::getenv("PATH");
+  if (path_env == nullptr) {
+    return std::nullopt;
+  }
+  const std::vector<std::string> names = candidate_names(name);
+  const char separator =
+#if BUILD_FLAG(IS_OS_WIN)
+      ';';
+#else
+      ':';
+#endif
+  std::string_view remaining(path_env);
+  while (!remaining.empty()) {
+    const usize end = remaining.find(separator);
+    const std::string_view entry = remaining.substr(0, end);
+    if (end == std::string_view::npos) {
+      remaining = std::string_view();
+    } else {
+      remaining.remove_prefix(end + 1);
+    }
+    // An empty entry names the process's own directory; the search
+    // skips it rather than run whatever happens to sit there.
+    if (entry.empty()) {
+      continue;
+    }
+    base::Result<path::Path, path::PathError> dir =
+        path::Path::from_native(entry);
+    if (dir.is_err()) {
+      continue;
+    }
+    const path::Path spelled_dir = std::move(dir).unwrap();
+    for (const std::string& candidate : names) {
+      path::Path found = spelled_dir.join(candidate);
+      if (is_executable(found)) {
+        return found;
+      }
+    }
+  }
+  return std::nullopt;
+#endif
+}
 
 base::Result<SpawnOutcome, SpawnError> run_command(
     const std::vector<std::string>& argv) {
