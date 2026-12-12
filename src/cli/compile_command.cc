@@ -12,6 +12,7 @@
 #include "cli/cli_config.h"
 #include "cli/output.h"
 #include "cli/result_code.h"
+#include "cli/stdin.h"
 #include "cli/trace.h"
 #include "diag/bag.h"
 #include "fpag/base/numeric.h"
@@ -38,27 +39,6 @@ namespace {
 // no file behind it, so this is the honest label rather than a stand-in
 // for a path the user could open.
 constexpr std::string_view STDIN_NAME = "<stdin>";
-
-// Reads standard input to its end. A pipe hands over whatever is ready, so
-// the read count is the loop's condition and only a negative one is an
-// error.
-base::Result<std::string, std::string_view> read_stdin() {
-  std::string text;
-  // Doubling until the end: a program is not known to be small, and one
-  // read cannot say how much is left.
-  constexpr usize CHUNK = static_cast<usize>(64) * 1024;
-  std::vector<char> buffer(CHUNK);
-  while (true) {
-    const isize got = io::read(io::STDIN_FD, buffer.data(), buffer.size());
-    if (got < 0) {
-      return base::make_err(std::string_view("cannot read standard input"));
-    }
-    if (got == 0) {
-      return base::make_ok(std::move(text));
-    }
-    text.append(buffer.data(), static_cast<usize>(got));
-  }
-}
 
 }  // namespace
 
