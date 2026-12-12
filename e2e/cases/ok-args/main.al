@@ -19,7 +19,7 @@ fn main() -> i32 {
   if arg_at(9999).is_some() {
     ret 5
   }
-  if arg_at_str(9999).is_some() {
+  if arg_at_str(9999).is_ok() {
     ret 6
   }
   ret 0

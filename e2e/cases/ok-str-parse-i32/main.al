@@ -9,16 +9,16 @@ fn main() -> i32 {
   if i32::parse("2147483647").or_panic("expected a value") != i32::MAX {
     ret 3
   }
-  if i32::parse("2147483648").is_some() {
+  if i32::parse("2147483648").is_ok() {
     ret 4
   }
   if i32::parse("-2147483648").or_panic("expected a value") != i32::MIN {
     ret 5
   }
-  if i32::parse("-2147483649").is_some() {
+  if i32::parse("-2147483649").is_ok() {
     ret 6
   }
-  if i32::parse("abc").is_some() {
+  if i32::parse("abc").is_ok() {
     ret 7
   }
   s := format("99")

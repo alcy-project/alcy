@@ -30,13 +30,13 @@ fn main() -> i32 {
   if f64::parse("+0.25").or_panic("expected a value") != 0.25 {
     ret 9
   }
-  if f64::parse("x").is_some() {
+  if f64::parse("x").is_ok() {
     ret 10
   }
-  if f64::parse("").is_some() {
+  if f64::parse("").is_ok() {
     ret 11
   }
-  if f64::parse("1.2.3").is_some() {
+  if f64::parse("1.2.3").is_ok() {
     ret 12
   }
   s := format("2.5")
@@ -81,7 +81,7 @@ fn main() -> i32 {
   }
   // The digits pass the numerator a u64 holds, and the read refuses
   // rather than answering an approximation.
-  if f64::parse("18446744073709551616.0").is_some() {
+  if f64::parse("18446744073709551616.0").is_ok() {
     ret 23
   }
   // Twenty decimal places fit the scale as factors of five, which a u64
@@ -120,22 +120,22 @@ fn main() -> i32 {
   }
   // An exponent needs digits, and a power of ten past what the numerator
   // and the scale hold is refused the way a long fraction is.
-  if f64::parse("1e").is_some() {
+  if f64::parse("1e").is_ok() {
     ret 35
   }
-  if f64::parse("1e+").is_some() {
+  if f64::parse("1e+").is_ok() {
     ret 36
   }
-  if f64::parse("e5").is_some() {
+  if f64::parse("e5").is_ok() {
     ret 37
   }
-  if f64::parse("1e1.5").is_some() {
+  if f64::parse("1e1.5").is_ok() {
     ret 38
   }
-  if f64::parse("1e400").is_some() {
+  if f64::parse("1e400").is_ok() {
     ret 39
   }
-  if f64::parse("1e-400").is_some() {
+  if f64::parse("1e-400").is_ok() {
     ret 40
   }
   // A negative power folds fives into the scale the way a positive one
@@ -150,7 +150,7 @@ fn main() -> i32 {
     ret 43
   }
   // The scale's twenty-eighth five passes the word the read works in.
-  if f64::parse("1e-28").is_some() {
+  if f64::parse("1e-28").is_ok() {
     ret 44
   }
   ret 0

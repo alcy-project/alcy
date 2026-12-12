@@ -12,16 +12,16 @@ fn main() -> i32 {
   if u64::parse("18446744073709551615").or_panic("expected a value") != u64::MAX {
     ret 4
   }
-  if u64::parse("18446744073709551616").is_some() {
+  if u64::parse("18446744073709551616").is_ok() {
     ret 5
   }
-  if u64::parse("-1").is_some() {
+  if u64::parse("-1").is_ok() {
     ret 6
   }
-  if u64::parse("").is_some() {
+  if u64::parse("").is_ok() {
     ret 7
   }
-  if u64::parse("abc").is_some() {
+  if u64::parse("abc").is_ok() {
     ret 8
   }
   s := format("99")

@@ -1,4 +1,4 @@
-// A decimal parse answers `None` on a non-number or an overflow.
+// A decimal parse refuses a non-number or an overflow.
 fn main() -> i32 {
   if i64::parse("0").or_panic("expected a value") != 0 {
     ret 1
@@ -18,22 +18,22 @@ fn main() -> i32 {
   if i64::parse("-9223372036854775808").or_panic("expected a value") != i64::MIN {
     ret 6
   }
-  if i64::parse("9223372036854775808").is_some() {
+  if i64::parse("9223372036854775808").is_ok() {
     ret 7
   }
-  if i64::parse("-9223372036854775809").is_some() {
+  if i64::parse("-9223372036854775809").is_ok() {
     ret 8
   }
-  if i64::parse("").is_some() {
+  if i64::parse("").is_ok() {
     ret 9
   }
-  if i64::parse("-").is_some() {
+  if i64::parse("-").is_ok() {
     ret 10
   }
-  if i64::parse("12a").is_some() {
+  if i64::parse("12a").is_ok() {
     ret 11
   }
-  if i64::parse(" 1").is_some() {
+  if i64::parse(" 1").is_ok() {
     ret 12
   }
   s := format("-123")

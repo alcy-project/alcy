@@ -30,13 +30,13 @@ fn main() -> i32 {
   if f64::parse("+0.25").or_panic("expected a value") != 0.25 {
     ret 9
   }
-  if f64::parse("x").is_some() {
+  if f64::parse("x").is_ok() {
     ret 10
   }
-  if f64::parse("").is_some() {
+  if f64::parse("").is_ok() {
     ret 11
   }
-  if f64::parse("1.2.3").is_some() {
+  if f64::parse("1.2.3").is_ok() {
     ret 12
   }
   s := format("2.5")

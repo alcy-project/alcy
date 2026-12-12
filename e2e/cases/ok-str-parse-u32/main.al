@@ -9,13 +9,13 @@ fn main() -> i32 {
   if u32::parse("4294967295").or_panic("expected a value") != u32::MAX {
     ret 3
   }
-  if u32::parse("4294967296").is_some() {
+  if u32::parse("4294967296").is_ok() {
     ret 4
   }
-  if u32::parse("-1").is_some() {
+  if u32::parse("-1").is_ok() {
     ret 5
   }
-  if u32::parse("abc").is_some() {
+  if u32::parse("abc").is_ok() {
     ret 6
   }
   s := format("99")

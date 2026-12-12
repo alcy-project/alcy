@@ -3,13 +3,13 @@ fn main() -> i32 {
   if usize::parse("42").or_panic("expected a value") != 42 as usize {
     ret 1
   }
-  if usize::parse("x").is_some() {
+  if usize::parse("x").is_ok() {
     ret 2
   }
-  if usize::parse("-1").is_some() {
+  if usize::parse("-1").is_ok() {
     ret 3
   }
-  if usize::parse("").is_some() {
+  if usize::parse("").is_ok() {
     ret 4
   }
   mut s := format("7")
