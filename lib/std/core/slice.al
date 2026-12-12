@@ -200,18 +200,20 @@ impl<T>[T] {
     ret true
   }
 
-  // The index `compare` answers zero for, or `None`. The slice must be
-  // ordered the way `compare` orders it.
-  pub fn binary_search_by(self: &Self, compare: (&T) -> i32) -> Option<usize> {
+  // The index `compare` answers `Ordering::Equal` for, or `None`.
+  // `compare` orders an element against the sought value: `Less`
+  // means the element sorts first, so the search moves right. The
+  // slice must be ordered the way `compare` orders it.
+  pub fn binary_search_by(self: &Self, compare: (&T) -> Ordering) -> Option<usize> {
     mut lo := 0 as usize
     mut hi := slice_len(self)
     while lo < hi {
       mid := lo + (hi - lo) / 2
       c := compare(self.at(mid).or_panic("the index is within the slice"))
-      if c == 0 {
+      if c.is_eq() {
         ret Option::Some(mid)
       }
-      if c < 0 {
+      if c.is_lt() {
         lo = mid + 1
       } else {
         hi = mid
@@ -579,11 +581,11 @@ impl<T> Iterator < &mut T > for SliceIterMut<T> {
     a := [1i32, 2i32, 3i32, 4i32, 5i32]
     s := a.as_slice()
     assert(
-      s.binary_search_by((x: &i32) -> *x - 1).or_panic("1 is in the view") == 0,
+      s.binary_search_by((x: &i32) -> (*x).cmp(&1)).or_panic("1 is in the view") == 0,
       "the first element",
     )
     assert(
-      s.binary_search_by((x: &i32) -> *x - 5).or_panic("5 is in the view") == 4,
+      s.binary_search_by((x: &i32) -> (*x).cmp(&5)).or_panic("5 is in the view") == 4,
       "the last element",
     )
   }
@@ -591,7 +593,7 @@ impl<T> Iterator < &mut T > for SliceIterMut<T> {
   #[test] fn binary_search_absent_element_is_none() {
     a := [1i32, 2i32, 3i32]
     assert(
-      a.as_slice().binary_search_by((x: &i32) -> *x - 9).is_none(),
+      a.as_slice().binary_search_by((x: &i32) -> (*x).cmp(&9)).is_none(),
       "a value the view lacks is found nowhere",
     )
   }
@@ -599,7 +601,7 @@ impl<T> Iterator < &mut T > for SliceIterMut<T> {
   #[test] fn binary_search_empty_view_is_none() {
     a := [1i32, 2i32, 3i32]
     assert(
-      a.as_slice().split_at(0).0.binary_search_by((x: &i32) -> *x).is_none(),
+      a.as_slice().split_at(0).0.binary_search_by((x: &i32) -> (*x).cmp(&0)).is_none(),
       "there is no midpoint to compare",
     )
   }

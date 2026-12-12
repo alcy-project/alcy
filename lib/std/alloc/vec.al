@@ -292,19 +292,20 @@ impl<T> Vec<T> {
     self.len = write
   }
 
-  // The index of a value the comparator answers zero for, assuming the
-  // elements are sorted by the sign it returns. `None` when none
-  // matches.
-  pub fn binary_search_by(self: &Self, compare: (&T) -> i32) -> Option<usize> {
+  // The index of a value the comparator answers `Ordering::Equal`
+  // for, assuming the elements are sorted the way it orders them:
+  // `Less` means an element sorts before the sought value, so the
+  // search moves right. `None` when none matches.
+  pub fn binary_search_by(self: &Self, compare: (&T) -> Ordering) -> Option<usize> {
     mut lo := 0 as usize
     mut hi := self.len
     while lo < hi {
       mid := lo + (hi - lo) / 2
       c := compare(self.at(mid).or_panic("the index is within the vec"))
-      if c == 0 {
+      if c.is_eq() {
         ret Option::Some(mid)
       }
-      if c < 0 {
+      if c.is_lt() {
         lo = mid + 1
       } else {
         hi = mid
@@ -978,10 +979,10 @@ impl<T: PartialEq> PartialEq for Vec<T> {
   #[test] fn binary_search_by_answers_match_index() {
     vals := [1i32, 3i32, 5i32]
     v := vec_of(vals.as_slice())
-    found := v.binary_search_by((x: &i32) -> *x - 3).or_panic("three sits in the vec")
+    found := v.binary_search_by((x: &i32) -> (*x).cmp(&3)).or_panic("three sits in the vec")
     assert(found == 1, "the compare that answers zero names the index")
     assert(
-      v.binary_search_by((x: &i32) -> *x - 4).is_none(),
+      v.binary_search_by((x: &i32) -> (*x).cmp(&4)).is_none(),
       "a value the vec does not hold has no index",
     )
   }
