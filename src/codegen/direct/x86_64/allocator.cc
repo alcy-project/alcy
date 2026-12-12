@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -200,73 +201,209 @@ Cond invert(const Cond cond) {
   return Cond::E;
 }
 
-bool reads_reg(const MInst& inst, const Reg reg) {
-  for (u32 k = 0; k < inst.count; ++k) {
-    if (const Reg* named = std::get_if<Reg>(&inst.ops[k]);
-        named != nullptr && *named == reg) {
-      return true;
+// True when `reg` is not read again before an instruction overwrites it.
+// Backward liveness over the body's control-flow graph, for the GPRs
+// the peephole folds reason about. A register is live at a point when
+// some path from there reads it before any redefinition; calls clobber
+// the caller-saved set and preserve the callee-saved one, and the
+// implicit register effects of division, sign extension and the string
+// instructions are part of the transfer. A read-modify-write (Add and
+// friends) reads its destination, so the use wins over the write.
+class BodyLiveness {
+ public:
+  explicit BodyLiveness(const std::vector<MInst>& insts) : insts_(insts) {
+    // Block starts: the first instruction and every labeled one.
+    starts_.push_back(0);
+    for (u32 i = 1; i < insts.size(); ++i) {
+      if (insts[i].label != MInst::NO_LABEL) {
+        starts_.push_back(i);
+      }
     }
-    if (const Mem* mem = std::get_if<Mem>(&inst.ops[k]); mem != nullptr) {
-      for (const auto& part : {mem->base, mem->index}) {
-        if (!part.has_value()) {
+    for (u32 b = 0; b < starts_.size(); ++b) {
+      Block block;
+      block.begin = starts_[b];
+      block.end = b + 1 < starts_.size() ? starts_[b + 1]
+                                         : static_cast<u32>(insts.size());
+      const MInst& first = insts[block.begin];
+      if (first.label != MInst::NO_LABEL) {
+        label_block_[first.label] = b;
+      }
+      blocks_.push_back(block);
+    }
+    for (u32 b = 0; b < blocks_.size(); ++b) {
+      Block& block = blocks_[b];
+      const MInst& last = insts[block.end - 1];
+      bool ends_uncond = last.op == MOp::Ret || last.op == MOp::Ud2;
+      for (u32 j = block.begin; j < block.end; ++j) {
+        if (insts[j].op != MOp::Jmp && insts[j].op != MOp::Jcc) {
           continue;
         }
-        if (const Reg* named = std::get_if<Reg>(&*part);
-            named != nullptr && *named == reg) {
-          return true;
+        for (u32 k = 0; k < insts[j].count; ++k) {
+          if (const Label* target = std::get_if<Label>(&insts[j].ops[k]);
+              target != nullptr) {
+            const auto found = label_block_.find(target->id);
+            if (found != label_block_.end()) {
+              block.succs.push_back(found->second);
+              if (insts[j].op == MOp::Jmp) {
+                ends_uncond = true;
+              }
+            }
+          }
+        }
+      }
+      if (!ends_uncond && b + 1 < blocks_.size()) {
+        block.succs.push_back(b + 1);
+      }
+    }
+    live_out_.assign(blocks_.size(), 0);
+    live_in_.assign(blocks_.size(), 0);
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (u32 b = static_cast<u32>(blocks_.size()); b-- > 0;) {
+        u32 out = 0;
+        for (const u32 s : blocks_[b].succs) {
+          out |= live_in_[s];
+        }
+        u32 live = out;
+        for (u32 j = blocks_[b].end; j-- > blocks_[b].begin;) {
+          u32 use = 0;
+          u32 def = 0;
+          use_def(insts[j], use, def);
+          live = (live & ~def) | use;
+        }
+        if (out != live_out_[b] || live != live_in_[b]) {
+          live_out_[b] = out;
+          live_in_[b] = live;
+          changed = true;
         }
       }
     }
   }
-  return false;
-}
 
-bool writes_reg(const MInst& inst, const Reg reg) {
-  switch (inst.op) {
-    case MOp::Call:
-    case MOp::CallReg:
-    case MOp::Syscall:
-    case MOp::Cqo:
-    case MOp::Idiv:
-    case MOp::Udiv:
-    case MOp::Umul:
-    case MOp::RepMovsb:
-    case MOp::RepStosb: return true;
-    default: break;
-  }
-  return shape_of(inst.op).write0 && inst.count != 0 &&
-         std::holds_alternative<Reg>(inst.ops[0]) &&
-         std::get<Reg>(inst.ops[0]) == reg;
-}
-
-// True when `reg` is not read again before an instruction overwrites it.
-// Instructions that use registers implicitly (calls, divides, string
-// copies) are treated as reads, since they may need the old value.
-bool dead_after(const std::vector<MInst>& out, u32 at, const Reg reg) {
-  for (u32 j = at; j < out.size(); ++j) {
-    const MInst& next = out[j];
-    if (next.label != MInst::NO_LABEL) {
-      return false;
-    }
-    if (writes_reg(next, reg)) {
-      if (!shape_of(next.op).write0 || next.count == 0 ||
-          !std::holds_alternative<Reg>(next.ops[0]) ||
-          std::get<Reg>(next.ops[0]) != reg) {
-        return false;
-      }
+  // Whether the register is dead from instruction `at` onward: not read
+  // along any path before a redefinition that does not also read it.
+  bool dead_after(u32 at, Reg reg) const {
+    if (at >= insts_.size()) {
       return true;
     }
-    if (reads_reg(next, reg)) {
-      return false;
+    const u32 b = block_of(at);
+    const u32 bit = bit_of(reg);
+    for (u32 j = at; j < blocks_[b].end; ++j) {
+      u32 use = 0;
+      u32 def = 0;
+      use_def(insts_[j], use, def);
+      if ((use & bit) != 0) {
+        return false;
+      }
+      if ((def & bit) != 0) {
+        return true;
+      }
+    }
+    return (live_out_[b] & bit) == 0;
+  }
+
+ private:
+  struct Block {
+    u32 begin = 0;
+    u32 end = 0;
+    std::vector<u32> succs;
+  };
+
+  static u32 bit_of(Reg reg) {
+    return is_xmm(reg) ? 0 : 1u << static_cast<u8>(reg);
+  }
+
+  u32 block_of(u32 at) const {
+    for (u32 b = static_cast<u32>(blocks_.size()); b-- > 0;) {
+      if (at >= blocks_[b].begin) {
+        return b;
+      }
+    }
+    return 0;
+  }
+
+  void use_def(const MInst& inst, u32& use, u32& def) const {
+    switch (inst.op) {
+      case MOp::Call:
+      case MOp::CallReg:
+        use |= bit_of(Reg::Rdi) | bit_of(Reg::Rsi) | bit_of(Reg::Rdx) |
+               bit_of(Reg::Rcx) | bit_of(Reg::R8) | bit_of(Reg::R9);
+        def |= bit_of(Reg::Rax) | bit_of(Reg::Rcx) | bit_of(Reg::Rdx) |
+               bit_of(Reg::Rsi) | bit_of(Reg::Rdi) | bit_of(Reg::R8) |
+               bit_of(Reg::R9) | bit_of(Reg::R10) | bit_of(Reg::R11);
+        break;
+      case MOp::Syscall:
+        use |= bit_of(Reg::Rax) | bit_of(Reg::Rdi) | bit_of(Reg::Rsi) |
+               bit_of(Reg::Rdx) | bit_of(Reg::R10) | bit_of(Reg::R8) |
+               bit_of(Reg::R9);
+        def |= bit_of(Reg::Rax) | bit_of(Reg::Rcx) | bit_of(Reg::R11);
+        break;
+      case MOp::Idiv:
+      case MOp::Udiv:
+        use |= bit_of(Reg::Rax) | bit_of(Reg::Rdx);
+        def |= bit_of(Reg::Rax) | bit_of(Reg::Rdx);
+        break;
+      case MOp::Cqo:
+        use |= bit_of(Reg::Rax);
+        def |= bit_of(Reg::Rdx);
+        break;
+      case MOp::Umul:
+        use |= bit_of(Reg::Rax) | bit_of(Reg::Rdx);
+        def |= bit_of(Reg::Rax) | bit_of(Reg::Rdx);
+        break;
+      case MOp::RepMovsb:
+        use |= bit_of(Reg::Rsi) | bit_of(Reg::Rdi) | bit_of(Reg::Rcx);
+        def |= bit_of(Reg::Rsi) | bit_of(Reg::Rdi) | bit_of(Reg::Rcx);
+        break;
+      case MOp::RepStosb:
+        use |= bit_of(Reg::Rax) | bit_of(Reg::Rdi) | bit_of(Reg::Rcx);
+        def |= bit_of(Reg::Rdi) | bit_of(Reg::Rcx);
+        break;
+      default: break;
+    }
+    const Shape shape = shape_of(inst.op);
+    for (u32 k = 0; k < inst.count; ++k) {
+      if (const Reg* r = std::get_if<Reg>(&inst.ops[k]);
+          r != nullptr && !is_xmm(*r)) {
+        const u32 bit = bit_of(*r);
+        if ((k == 0 && shape.read0) || (k == 1 && shape.read1)) {
+          use |= bit;
+        }
+        if (k == 0 && shape.write0) {
+          def |= bit;
+        }
+      } else if (const Mem* m = std::get_if<Mem>(&inst.ops[k]); m != nullptr) {
+        for (const auto& part : {m->base, m->index}) {
+          if (part && std::holds_alternative<Reg>(*part) &&
+              !is_xmm(std::get<Reg>(*part))) {
+            use |= bit_of(std::get<Reg>(*part));
+          }
+        }
+      }
+    }
+    if (inst.op == MOp::CallReg) {
+      for (u32 k = 0; k < inst.count; ++k) {
+        if (const Reg* r = std::get_if<Reg>(&inst.ops[k]);
+            r != nullptr && !is_xmm(*r)) {
+          use |= bit_of(*r);
+        }
+      }
     }
   }
-  return true;
-}
+
+  const std::vector<MInst>& insts_;
+  std::vector<u32> starts_;
+  std::vector<Block> blocks_;
+  std::unordered_map<u32, u32> label_block_;
+  std::vector<u32> live_in_;
+  std::vector<u32> live_out_;
+};
 
 // A copy whose only use is the store right after it is dead: the store can
 // name the source register itself. The copy is kept while the intermediate
 // register is still live further down the same block.
-void fold_copy_store(std::vector<MInst>& out) {
+void fold_copy_store(std::vector<MInst>& out, const BodyLiveness& liveness) {
   for (u32 at = 0; at + 1 < out.size(); ++at) {
     const MInst& copy = out[at];
     if (copy.op != MOp::Mov || copy.count != 2) {
@@ -284,7 +421,7 @@ void fold_copy_store(std::vector<MInst>& out) {
         std::get<Reg>(store.ops[1]) != *through) {
       continue;
     }
-    if (!dead_after(out, at + 2, *through)) {
+    if (!liveness.dead_after(at + 2, *through)) {
       continue;
     }
     // The copy may open a block. Keep that label on the surviving store;
@@ -296,7 +433,9 @@ void fold_copy_store(std::vector<MInst>& out) {
       store.label = copy.label;
     }
     store.ops[1] = Operand{*value};
-    out.erase(out.begin() + at);
+    // Mark, do not erase: the liveness is computed for the pre-fold body,
+    // and erasing would shift the indices later folds query.
+    out[at] = make_inst(MOp::Nop, 8);
   }
 }
 
@@ -430,7 +569,7 @@ void lower_parallel_copies(std::vector<MInst>& out) {
 // A value loaded into a scratch register and immediately copied again can
 // be copied directly when the scratch has no other use before it is
 // overwritten.
-void fold_copy_chain(std::vector<MInst>& out) {
+void fold_copy_chain(std::vector<MInst>& out, const BodyLiveness& liveness) {
   for (u32 at = 0; at + 1 < out.size(); ++at) {
     const MInst& first = out[at];
     if ((first.op != MOp::Mov && first.op != MOp::Lea) || first.count != 2 ||
@@ -465,14 +604,14 @@ void fold_copy_chain(std::vector<MInst>& out) {
         std::get<Reg>(second.ops[1]) != *through) {
       continue;
     }
-    if (!dead_after(out, at + 2, *through)) {
+    if (!liveness.dead_after(at + 2, *through)) {
       continue;
     }
     if (address != nullptr) {
       second.op = MOp::Lea;
     }
     second.ops[1] = first.ops[1];
-    out.erase(out.begin() + at);
+    out[at] = make_inst(MOp::Nop, 8);
   }
 }
 
@@ -1417,8 +1556,9 @@ void allocate(Body& body, const Frame& frame) {
 
   lower_parallel_copies(out);
   fold_addressed_memory(out);
-  fold_copy_store(out);
-  fold_copy_chain(out);
+  const BodyLiveness liveness(out);
+  fold_copy_store(out, liveness);
+  fold_copy_chain(out, liveness);
   fold_store_load(out, addressed);
   fold_store_copy(out);
   fold_bool_branch(out);
