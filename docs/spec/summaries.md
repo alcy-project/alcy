@@ -31,6 +31,20 @@ R ::= ri                    # identity
   search and no backtracking: instantiation is decidable and fast.
 - Struct arguments expand invisible region parameters automatically.
 
+## Summaries are the public borrow contract
+
+- A summary is inferred from the body, not declared, so it is part of
+  a function's observable contract even though no signature spells
+  it. A body change that changes the summary - which inputs may
+  flow out, and through which fields - changes what callers may
+  borrow and for how long, and is a breaking change for dependent
+  packages even when the signature is untouched.
+- No stability is promised: nothing pins a summary, and a body-only
+  change is not automatically a non-breaking one. Whoever changes a
+  body rechecks the dependents by rebuilding them; a summary change
+  they cannot accept surfaces there as a borrow error rather than
+  being absorbed silently.
+
 ## Generic bodies cross checked
 
 A generic item's body is checked once, at its declaration, against its
