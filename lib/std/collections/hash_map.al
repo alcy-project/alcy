@@ -522,15 +522,17 @@ impl<K, V> HashMap<K, V> {
 
   // Iteration primitive for `HashSetIntoIter`: takes the first live
   // key at or after `pos` out of the table and returns it with the
-  // next position to scan. The slot is marked empty so the map's
-  // destructor will not end the key again, but `len` is left stale;
-  // callers must be consuming the map, not reading `len` afterwards.
+  // next position to scan. The slot goes back to empty, so the length
+  // and the empty budget stay true as it is taken; the map is left
+  // holding exactly the keys nobody took.
   pub fn take_key(mut self: &mut Self, pos: usize) -> Option<(usize, K)> {
     mut at := pos
     while at < self.cap {
       if self.ctrl_byte(at) < 0x80u64 {
         k := unsafe { *uninit_assume(elem_ptr(self.keys, at)) }
         self.set_ctrl(at, EMPTY_BYTE)
+        self.len = self.len - 1
+        self.growth_left = self.growth_left + 1
         ret Option::Some((at + 1, k))
       }
       at = at + 1
