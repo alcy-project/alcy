@@ -245,13 +245,27 @@ impl String {
     ret s
   }
 
-  // A new string holding a copy of the bytes in `bytes`, or `None`
-  // when they spell no scalars — the bytes are checked like any bytes
-  // that cross into the type.
-  pub fn from_slice(bytes: &[u8]) -> Option<String> {
+  // A new string holding a copy of the bytes in `bytes`, or the
+  // first offset that did not decode. The bytes are checked like any
+  // bytes that cross into the type.
+  pub fn try_from_slice(bytes: &[u8]) -> Result<String, Utf8Error> {
     match from_utf8(bytes) {
       Result::Ok(text) => {
-        ret Option::Some(String::from(text))
+        ret Result::Ok(String::from(text))
+      }
+      Result::Err(e) => {
+        ret Result::Err(e)
+      }
+    }
+  }
+
+  // A new string holding a copy of the bytes in `bytes`, or `None`
+  // when they spell no scalars. The failure's offset is dropped;
+  // `try_from_slice` keeps it.
+  pub fn from_slice(bytes: &[u8]) -> Option<String> {
+    match String::try_from_slice(bytes) {
+      Result::Ok(text) => {
+        ret Option::Some(text)
       }
       Result::Err(_) => {
         ret Option::None

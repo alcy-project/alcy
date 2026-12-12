@@ -48,15 +48,44 @@ pub fn rune_from_u32(value: u32) -> Option<rune> {
   ret Option::Some(unsafe { rune_from_u32_unchecked(value) })
 }
 
+// The broken-sequence length at `at`, mirroring `error_len_at` in
+// `string.al`: one byte, or `None` when the bytes run out mid-scalar.
+fn error_len_at(bytes: &[u8], at: usize) -> Option<usize> {
+  b := bytes[at]
+  mut want := 0 as usize
+  if b >= 0xC2u8 && b <= 0xDFu8 {
+    want = 2
+  } else if b >= 0xE0u8 && b <= 0xEFu8 {
+    want = 3
+  } else if b >= 0xF0u8 && b <= 0xF4u8 {
+    want = 4
+  }
+  if want == 0 {
+    ret Option::Some(1)
+  }
+  if at + want > bytes.len() {
+    mut i := at + 1
+    while i < bytes.len() {
+      c := bytes[i]
+      if c < 0x80u8 || c > 0xBFu8 {
+        ret Option::Some(1)
+      }
+      i = i + 1
+    }
+    ret Option::None
+  }
+  ret Option::Some(1)
+}
+
 // The first scalar the bytes spell and the bytes it took, or the
 // offset that did not decode. The caller keeps the rest of the view.
 pub fn rune_from_utf8(bytes: &[u8]) -> Result<(rune, usize), Utf8Error> {
   if bytes.len() == 0 {
-    ret Result::Err(Utf8Error { valid_up_to: 0 })
+    ret Result::Err(Utf8Error { valid_up_to: 0, error_len: Option::None })
   }
   n := utf8_scalar_length(bytes, 0)
   if n == 0 {
-    ret Result::Err(Utf8Error { valid_up_to: 0 })
+    ret Result::Err(Utf8Error { valid_up_to: 0, error_len: error_len_at(bytes, 0) })
   }
   mut code := 0u32
   if n == 1 {
@@ -136,16 +165,17 @@ fn str_scalar_length(s: str, at: usize) -> usize {
   ret want
 }
 
-// The first scalar of a str and the bytes it took. A `str` is valid
-// UTF-8, so the error arm only stands in for a broken view.
-pub fn rune_from_str(s: str) -> Result<(rune, usize), Utf8Error> {
+// The first scalar of a str and the bytes it took, or `None` when
+// the view is empty. A `str` is valid UTF-8 by invariant, so there is
+// no failure to report.
+pub fn rune_from_str(s: str) -> Option<(rune, usize)> {
   total := str_len(s)
   if total == 0 {
-    ret Result::Err(Utf8Error { valid_up_to: 0 })
+    ret Option::None
   }
   n := str_scalar_length(s, 0)
   if n == 0 {
-    ret Result::Err(Utf8Error { valid_up_to: 0 })
+    ret Option::None
   }
   mut code := 0u32
   if n == 1 {
@@ -165,5 +195,5 @@ pub fn rune_from_str(s: str) -> Result<(rune, usize), Utf8Error> {
       i = i + 1
     }
   }
-  ret Result::Ok((unsafe { rune_from_u32_unchecked(code) }, n))
+  ret Option::Some((unsafe { rune_from_u32_unchecked(code) }, n))
 }

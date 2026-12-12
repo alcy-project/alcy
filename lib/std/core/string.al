@@ -76,7 +76,7 @@ fn utf8_scan(bytes: &[u8]) -> Option<Utf8Error> {
   while i < bytes.len() {
     seq := utf8_scalar_length(bytes, i)
     if seq == 0 {
-      ret Option::Some(Utf8Error { valid_up_to: i })
+      ret Option::Some(Utf8Error { valid_up_to: i, error_len: error_len_at(bytes, i) })
     }
     i = i + seq
   }
@@ -84,9 +84,43 @@ fn utf8_scan(bytes: &[u8]) -> Option<Utf8Error> {
 }
 
 // The failure a UTF-8 check reports: the offset of the first byte
-// that did not decode.
+// that did not decode, and the length of the broken sequence there.
+// `None` for the length means the bytes ran out mid-scalar: the input
+// is incomplete rather than wrong, and a repair loop stops instead of
+// skipping a byte.
 pub struct Utf8Error {
   pub valid_up_to: usize,
+  pub error_len: Option<usize>,
+}
+
+// The broken-sequence length at `at`: one byte for a lead the alphabet
+// does not grant or a continuation that does not fit, `None` when the
+// bytes present could still complete the scalar `at` opens.
+fn error_len_at(bytes: &[u8], at: usize) -> Option<usize> {
+  b := bytes[at]
+  mut want := 0 as usize
+  if b >= 0xC2u8 && b <= 0xDFu8 {
+    want = 2
+  } else if b >= 0xE0u8 && b <= 0xEFu8 {
+    want = 3
+  } else if b >= 0xF0u8 && b <= 0xF4u8 {
+    want = 4
+  }
+  if want == 0 {
+    ret Option::Some(1)
+  }
+  if at + want > bytes.len() {
+    mut i := at + 1
+    while i < bytes.len() {
+      c := bytes[i]
+      if c < 0x80u8 || c > 0xBFu8 {
+        ret Option::Some(1)
+      }
+      i = i + 1
+    }
+    ret Option::None
+  }
+  ret Option::Some(1)
 }
 
 // Whether the bytes are well-formed UTF-8: every slot decodes, no
@@ -633,10 +667,10 @@ impl RuneIter {
 impl Iterator < rune > for RuneIter {
   fn next(mut self: &mut Self) -> Option<rune> {
     match rune_from_str(self.rest) {
-      Result::Err(e) => {
+      Option::None => {
         ret Option::None
       }
-      Result::Ok(decoded) => {
+      Option::Some(decoded) => {
         scalar := decoded.0
         width := decoded.1
         self.rest = str_slice(self.rest, width, str_len(self.rest))
@@ -811,6 +845,23 @@ impl Iterator < str > for SplitIter {
       }
       Result::Err(e) => {
         assert(e.valid_up_to == 2, "the offset names the byte that broke")
+        assert(
+          e.error_len.or_panic("an invalid lead has a length") == 1,
+          "one bad byte is the broken sequence",
+        )
+      }
+    }
+  }
+
+  #[test] fn truncated_scalar_reports_no_length() {
+    bytes := &[0x68u8, 0xe2u8, 0x82u8]
+    match from_utf8(bytes) {
+      Result::Ok(_) => {
+        panic("half a scalar cannot decode")
+      }
+      Result::Err(e) => {
+        assert(e.valid_up_to == 1, "the offset names the unfinished scalar")
+        assert(e.error_len.is_none(), "a truncated scalar is incomplete, not wrong")
       }
     }
   }
