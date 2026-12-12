@@ -358,6 +358,9 @@ Write `=0.5.0` in place of `0.5.x` to pin the version exactly.
 - [The principles](../../principles.md) describe where the language is
   going and what decides design questions.
 - [The specification](../../spec/overview.md) is the normative description.
+- [FFI and unsafe](../../spec/ffi.md#unsafe-bootstrap) covers raw
+  pointers, `extern "C"`, and what the `unsafe` opt-in leaves to the
+  caller.
 - [The architecture](../../../src/docs/architecture.md) describes the
   compiler's design.
 

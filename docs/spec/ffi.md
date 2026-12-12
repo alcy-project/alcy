@@ -45,6 +45,14 @@ foreclose the baremetal story.
 - Unsafe receiver and spec methods are not implemented yet: the
   marker parses and is refused where it appears.
 
+In one place, what the opt-in covers and what it leaves intact:
+
+| | |
+| --- | --- |
+| Allows, only inside the opt-in | dereferencing a raw pointer, for a read and for a write; offsetting one, as a `ptr_offset`/`ptr_offset_mut` call; calling an `unsafe fn`; calling an `extern "C"` function; calling a precondition-carrying intrinsic |
+| Leaves unchanged | everything else is checked as it was outside: inference, borrowing (exclusivity, the shared read-only promise), the move rules, and regions. An `unsafe fn` body is not an unsafe block implicitly |
+| The caller must keep | a dereference names a live, aligned, initialized object; `&mut` exclusivity holds through raw pointers as through references, and a reference built from one accepts the reference's promise; an `extern "C"` call satisfies the callee's C contract; `uninit_assume` reads storage that was written |
+
 ## Raw pointers (Bootstrap)
 
 - `*T` and `*mut T` are thin, Copy, and outside the region system: a
