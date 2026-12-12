@@ -90,7 +90,7 @@ struct Fixture {
   }
 };
 
-bool has_message(const diag::DiagBag& bag, std::string_view needle) {
+bool has_message_containing(const diag::DiagBag& bag, std::string_view needle) {
   for (u32 i = 0; i < bag.size(); ++i) {
     const diag::Diagnostic* diagnostic = bag.at(i);
     if (diagnostic != nullptr &&
@@ -109,7 +109,7 @@ TEST_CASE("An import of a sibling module resolves from a package buffer") {
   auto analysis = build_analysis(buffers, f.main_uri, i18n::Language::EnUs);
 
   CHECK(analysis->ok);
-  CHECK(!has_message(analysis->context.bag, "Unresolved import"));
+  CHECK(!has_message_containing(analysis->context.bag, "Unresolved import"));
   CHECK(analysis->checked.size() == 1);
   if (!analysis->ok || analysis->checked.empty()) {
     return;
@@ -148,7 +148,8 @@ TEST_CASE("Editing a sibling buffer invalidates the package analysis") {
   if (main == nullptr) {
     return;
   }
-  CHECK(!has_message(cache.owner_of(*main).context.bag, "Unresolved import"));
+  CHECK(!has_message_containing(cache.owner_of(*main).context.bag,
+                                "Unresolved import"));
 
   documents.open(f.helper_uri, "alcy", 2,
                  "pub struct Renamed {\n  pub x: i32,\n}\n");
@@ -156,7 +157,8 @@ TEST_CASE("Editing a sibling buffer invalidates the package analysis") {
   if (main == nullptr) {
     return;
   }
-  CHECK(has_message(cache.owner_of(*main).context.bag, "Unresolved import"));
+  CHECK(has_message_containing(cache.owner_of(*main).context.bag,
+                               "Unresolved import"));
 }
 
 TEST_CASE("Workspace URIs round-trip through paths with escapes") {

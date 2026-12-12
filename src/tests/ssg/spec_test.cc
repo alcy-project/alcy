@@ -17,6 +17,7 @@
 #include "ssg/documents.h"
 #include "ssg/markdown.h"
 #include "tests/ssg/cases.h"
+#include "tests/util/test_util.h"
 using ssg::Blocks;
 using ssg::BlockType;
 using ssg::discover_spec;
@@ -31,11 +32,6 @@ namespace {
 // the cases here cannot leak state into one another.
 using TempDir = io::TempDir;
 
-void write_file(io::TempDir& dir,
-                std::string_view rel,
-                std::string_view content) {
-  CHECK(dir.write_file(rel, content));
-}
 }  // namespace
 
 TEST_CASE("a spec file a page links to becomes reachable") {
@@ -77,9 +73,9 @@ TEST_CASE("a fence's text is left alone") {
 }
 TEST_CASE("the reference keeps its editorial order") {
   io::TempDir dir("spec");
-  write_file(dir, "deferred.md", "# Deferred\n\nbody\n");
-  write_file(dir, "overview.md", "# Overview\n\nbody\n");
-  write_file(dir, "zam.md", "# Zed\n\nbody\n");
+  tests::write_file(dir, "deferred.md", "# Deferred\n\nbody\n");
+  tests::write_file(dir, "overview.md", "# Overview\n\nbody\n");
+  tests::write_file(dir, "zam.md", "# Zed\n\nbody\n");
   auto pages = discover_spec(dir.path());
   CHECK(pages.is_ok());
   const std::vector<DocSource> list = std::move(pages).unwrap();
@@ -94,9 +90,9 @@ TEST_CASE("the reference keeps its editorial order") {
 
 TEST_CASE("the spec assets are the normative files") {
   io::TempDir dir("assets");
-  write_file(dir, "grammar.ebnf", "grammar\n");
-  write_file(dir, "notes.txt", "notes\n");
-  write_file(dir, "overview.md", "# Overview\n\nbody\n");
+  tests::write_file(dir, "grammar.ebnf", "grammar\n");
+  tests::write_file(dir, "notes.txt", "notes\n");
+  tests::write_file(dir, "overview.md", "# Overview\n\nbody\n");
   auto assets = discover_spec_assets(dir.path());
   CHECK(assets.is_ok());
   const std::vector<SpecAsset> list = std::move(assets).unwrap();
@@ -107,8 +103,8 @@ TEST_CASE("the spec assets are the normative files") {
 
 TEST_CASE("the spec discovery rewrites a sibling reference") {
   io::TempDir dir("spec-link");
-  write_file(dir, "types.md", "# Types\n\nsee `modules.md`\n");
-  write_file(dir, "modules.md", "# Modules\n\nbody\n");
+  tests::write_file(dir, "types.md", "# Types\n\nsee `modules.md`\n");
+  tests::write_file(dir, "modules.md", "# Modules\n\nbody\n");
   auto pages = discover_spec(dir.path());
   CHECK(pages.is_ok());
   const std::vector<DocSource> list = std::move(pages).unwrap();

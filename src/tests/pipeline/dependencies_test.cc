@@ -40,6 +40,7 @@
 #include "pipeline/spawn.h"
 #include "pkg/manifest.h"
 #include "source/source.h"
+#include "tests/util/test_util.h"
 
 namespace pipeline {
 
@@ -67,31 +68,6 @@ bool write_package(
     }
   }
   return true;
-}
-
-base::Result<CheckOutcome, diag::Reported> check_proj(PipelineContext& ctx,
-                                                      const io::TempDir& dir) {
-  base::Result<path::Path, path::PathError> root =
-      path::Path::from_native(dir.join("proj"));
-  if (root.is_err()) {
-    return base::make_err(diag::Reported{});
-  }
-  const path::Path root_path = std::move(root).unwrap();
-  base::Result<source::FileId, source::SourceError> manifest =
-      ctx.sources.load(root_path.join("alcy.toml").as_view());
-  if (manifest.is_err()) {
-    return base::make_err(diag::Reported{});
-  }
-  return check_package(ctx, root_path, std::move(manifest).unwrap(),
-                       "alcy.toml");
-}
-
-bool reports(const diag::DiagBag& bag, std::string_view message) {
-  bool found = false;
-  bag.for_each([&](const diag::Diagnostic& diagnostic) {
-    found = found || diagnostic.message == message;
-  });
-  return found;
 }
 
 constexpr std::string_view HASH_MANIFEST =
@@ -130,7 +106,8 @@ TEST_CASE("Dependencies load a path dependency from source") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  base::Result<CheckOutcome, diag::Reported> outcome = check_proj(ctx, dir);
+  base::Result<CheckOutcome, diag::Reported> outcome =
+      tests::check_project(ctx, dir);
   CHECK(outcome.is_ok());
   CHECK(!ctx.bag.has_errors());
   if (outcome.is_err()) {
@@ -241,7 +218,8 @@ TEST_CASE("Dependencies resolve a dependency of a dependency") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  base::Result<CheckOutcome, diag::Reported> outcome = check_proj(ctx, dir);
+  base::Result<CheckOutcome, diag::Reported> outcome =
+      tests::check_project(ctx, dir);
   CHECK(outcome.is_ok());
   CHECK(!ctx.bag.has_errors());
   if (outcome.is_err()) {
@@ -298,7 +276,8 @@ TEST_CASE("Dependencies share a package two edges name") {
   // edges reach: loading it twice would name two roots
   // 'acme_base', which the identity checks refuse.
   PipelineContext ctx{i18n::Language::EnUs};
-  base::Result<CheckOutcome, diag::Reported> outcome = check_proj(ctx, dir);
+  base::Result<CheckOutcome, diag::Reported> outcome =
+      tests::check_project(ctx, dir);
   CHECK(outcome.is_ok());
   CHECK(!ctx.bag.has_errors());
   if (outcome.is_err()) {
@@ -336,7 +315,8 @@ TEST_CASE("Dependencies extend the selection through the closure") {
   // dependency's manifest does, and the closure's selection
   // stages it, so the dependency's `size_of` is in scope.
   PipelineContext ctx{i18n::Language::EnUs};
-  base::Result<CheckOutcome, diag::Reported> outcome = check_proj(ctx, dir);
+  base::Result<CheckOutcome, diag::Reported> outcome =
+      tests::check_project(ctx, dir);
   CHECK(outcome.is_ok());
   CHECK(!ctx.bag.has_errors());
 }
@@ -362,10 +342,10 @@ TEST_CASE("Dependencies read the export list from the manifest") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(
-      reports(ctx.bag, "Package 'acme_hash' does not export module 'detail'"));
+  CHECK(tests::has_message(
+      ctx.bag, "Package 'acme_hash' does not export module 'detail'"));
 }
 
 TEST_CASE("Dependencies reject a cycle") {
@@ -398,9 +378,9 @@ TEST_CASE("Dependencies reject a cycle") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(
+  CHECK(tests::has_message(
       ctx.bag, "Dependency cycle through '" + dir.join("proj/vendor/a") + "'"));
 }
 
@@ -431,11 +411,11 @@ TEST_CASE("Dependencies reject two packages behind one identity") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag,
-                "Two dependencies are named 'acme_hash'; rename "
-                "one of them"));
+  CHECK(tests::has_message(ctx.bag,
+                           "Two dependencies are named 'acme_hash'; rename "
+                           "one of them"));
 }
 
 TEST_CASE("Dependencies reject a package named like its dependent") {
@@ -459,11 +439,11 @@ TEST_CASE("Dependencies reject a package named like its dependent") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag,
-                "Dependency 'app' is named like the package that "
-                "depends on it; rename one of them"));
+  CHECK(tests::has_message(ctx.bag,
+                           "Dependency 'app' is named like the package that "
+                           "depends on it; rename one of them"));
 }
 
 TEST_CASE("Dependencies reject a package named like a staged member") {
@@ -488,12 +468,12 @@ TEST_CASE("Dependencies reject a package named like a staged member") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag,
-                "Dependency 'core' is named like the standard "
-                "library package alcy/std/core; rename one of "
-                "them"));
+  CHECK(tests::has_message(ctx.bag,
+                           "Dependency 'core' is named like the standard "
+                           "library package alcy/std/core; rename one of "
+                           "them"));
 }
 
 TEST_CASE("Dependencies require a target of their own") {
@@ -516,11 +496,11 @@ TEST_CASE("Dependencies require a target of their own") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag,
-                "Manifest 'no-target' declares no [[bin]] or "
-                "[lib] targets"));
+  CHECK(tests::has_message(ctx.bag,
+                           "Manifest 'no-target' declares no [[bin]] or "
+                           "[lib] targets"));
 }
 
 TEST_CASE("Dependencies reject a name that is not one module path") {
@@ -544,11 +524,11 @@ TEST_CASE("Dependencies reject a name that is not one module path") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag,
-                "Dependency 'acme/bad' is named 'bad/name', which "
-                "is not one module path"));
+  CHECK(tests::has_message(ctx.bag,
+                           "Dependency 'acme/bad' is named 'bad/name', which "
+                           "is not one module path"));
 }
 
 TEST_CASE("Dependencies report a directory without a manifest") {
@@ -565,11 +545,11 @@ TEST_CASE("Dependencies report a directory without a manifest") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag, "No manifest found at '" +
-                             dir.join("proj/vendor/nope") +
-                             "'; add alcy.toml"));
+  CHECK(tests::has_message(ctx.bag, "No manifest found at '" +
+                                        dir.join("proj/vendor/nope") +
+                                        "'; add alcy.toml"));
 }
 
 constexpr std::string_view TOOLS_SUITE_MANIFEST =
@@ -615,7 +595,8 @@ TEST_CASE("Suites load every member a glob selects") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  base::Result<CheckOutcome, diag::Reported> outcome = check_proj(ctx, dir);
+  base::Result<CheckOutcome, diag::Reported> outcome =
+      tests::check_project(ctx, dir);
   CHECK(outcome.is_ok());
   CHECK(!ctx.bag.has_errors());
   if (outcome.is_err()) {
@@ -642,7 +623,8 @@ TEST_CASE("Suites load one member a specifier names") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  base::Result<CheckOutcome, diag::Reported> outcome = check_proj(ctx, dir);
+  base::Result<CheckOutcome, diag::Reported> outcome =
+      tests::check_project(ctx, dir);
   CHECK(outcome.is_ok());
   CHECK(!ctx.bag.has_errors());
   if (outcome.is_err()) {
@@ -674,7 +656,8 @@ TEST_CASE("Suites share members two specifiers name") {
   // `cli` beside the glob is not two packages behind one identity, and
   // is not two reads of the same file either.
   PipelineContext ctx{i18n::Language::EnUs};
-  base::Result<CheckOutcome, diag::Reported> outcome = check_proj(ctx, dir);
+  base::Result<CheckOutcome, diag::Reported> outcome =
+      tests::check_project(ctx, dir);
   CHECK(outcome.is_ok());
   CHECK(!ctx.bag.has_errors());
   if (outcome.is_err()) {
@@ -700,11 +683,11 @@ TEST_CASE("Suites reject a member the suite does not list") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag,
-                "Dependency 'acme/tools/nope' is not a member of "
-                "suite 'acme/tools'"));
+  CHECK(tests::has_message(ctx.bag,
+                           "Dependency 'acme/tools/nope' is not a member of "
+                           "suite 'acme/tools'"));
 }
 
 TEST_CASE("Suites reject a specifier the manifest does not name") {
@@ -723,13 +706,13 @@ TEST_CASE("Suites reject a specifier the manifest does not name") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag,
-                "Dependency 'other/stuff/cli' names suite "
-                "'other/stuff', but '" +
-                    dir.join("proj/vendor/tools") +
-                    "' holds suite 'acme/tools'"));
+  CHECK(tests::has_message(ctx.bag,
+                           "Dependency 'other/stuff/cli' names suite "
+                           "'other/stuff', but '" +
+                               dir.join("proj/vendor/tools") +
+                               "' holds suite 'acme/tools'"));
 }
 
 TEST_CASE("A suite member delivered by path takes its inherited keys") {
@@ -762,7 +745,8 @@ TEST_CASE("A suite member delivered by path takes its inherited keys") {
   // The verifier sees the member only after its suite resolved the
   // markers it spelled.
   PipelineContext ctx{i18n::Language::EnUs};
-  base::Result<CheckOutcome, diag::Reported> outcome = check_proj(ctx, dir);
+  base::Result<CheckOutcome, diag::Reported> outcome =
+      tests::check_project(ctx, dir);
   CHECK(outcome.is_ok());
   CHECK(!ctx.bag.has_errors());
 }
@@ -791,7 +775,8 @@ TEST_CASE("A suite member is addressed by the last path segment") {
 
   // The address names the package; the suite keeps the path.
   PipelineContext ctx{i18n::Language::EnUs};
-  base::Result<CheckOutcome, diag::Reported> outcome = check_proj(ctx, dir);
+  base::Result<CheckOutcome, diag::Reported> outcome =
+      tests::check_project(ctx, dir);
   CHECK(outcome.is_ok());
   CHECK(!ctx.bag.has_errors());
 }
@@ -822,11 +807,12 @@ TEST_CASE("A member's manifest must carry the name it is listed by") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag,
-                "Dependency 'acme/tools/cli' declares package 'other', "
-                "but its suite lists it as 'cli'"));
+  CHECK(tests::has_message(
+      ctx.bag,
+      "Dependency 'acme/tools/cli' declares package 'other', "
+      "but its suite lists it as 'cli'"));
 }
 
 TEST_CASE("Suites read a package manifest as the wrong kind") {
@@ -850,11 +836,12 @@ TEST_CASE("Suites read a package manifest as the wrong kind") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag, "Manifest '" + dir.join("proj/vendor/solo/alcy.toml") +
-                             "': is a package manifest, not a suite "
-                             "manifest"));
+  CHECK(tests::has_message(ctx.bag, "Manifest '" +
+                                        dir.join("proj/vendor/solo/alcy.toml") +
+                                        "': is a package manifest, not a suite "
+                                        "manifest"));
 }
 
 TEST_CASE("Suites read a suite manifest as the wrong kind") {
@@ -875,12 +862,12 @@ TEST_CASE("Suites read a suite manifest as the wrong kind") {
   // A two-segment specifier names a package, so a suite
   // directory is the wrong kind rather than a member lookup.
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag, "Manifest '" +
-                             dir.join("proj/vendor/tools/alcy.toml") +
-                             "': is a suite manifest, not a package "
-                             "manifest"));
+  CHECK(tests::has_message(
+      ctx.bag, "Manifest '" + dir.join("proj/vendor/tools/alcy.toml") +
+                   "': is a suite manifest, not a package "
+                   "manifest"));
 }
 
 TEST_CASE("Suites resolve a member's own dependencies") {
@@ -920,7 +907,8 @@ TEST_CASE("Suites resolve a member's own dependencies") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  base::Result<CheckOutcome, diag::Reported> outcome = check_proj(ctx, dir);
+  base::Result<CheckOutcome, diag::Reported> outcome =
+      tests::check_project(ctx, dir);
   CHECK(outcome.is_ok());
   CHECK(!ctx.bag.has_errors());
   if (outcome.is_err()) {
@@ -957,10 +945,10 @@ TEST_CASE("Suites reject a member resolving back into its suite") {
   }
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_proj(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(reports(ctx.bag, "Dependency cycle through '" +
-                             dir.join("proj/vendor/tools") + "'"));
+  CHECK(tests::has_message(ctx.bag, "Dependency cycle through '" +
+                                        dir.join("proj/vendor/tools") + "'"));
 }
 
 TEST_CASE("A generic item a summary cannot spell is named for what it is") {
@@ -1016,11 +1004,12 @@ TEST_CASE("A generic item a summary cannot spell is named for what it is") {
   {
     PipelineContext ctx{i18n::Language::EnUs};
     const base::Result<CheckOutcome, diag::Reported> checked =
-        check_proj(ctx, dir);
+        tests::check_project(ctx, dir);
     CHECK(checked.is_err());
-    CHECK(reports(ctx.bag,
-                  "Item 'Holder' is generic; a summary does not carry a "
-                  "generic item's body yet"));
+    CHECK(tests::has_message(
+        ctx.bag,
+        "Item 'Holder' is generic; a summary does not carry a "
+        "generic item's body yet"));
   }
 }
 
@@ -1504,7 +1493,7 @@ TEST_CASE("A dependency a summary answers for is not read") {
   {
     PipelineContext ctx{i18n::Language::EnUs};
     const base::Result<CheckOutcome, diag::Reported> checked =
-        check_proj(ctx, dir);
+        tests::check_project(ctx, dir);
     CHECK(checked.is_ok());
     CHECK_FALSE(ctx.bag.has_errors());
   }
@@ -1515,7 +1504,7 @@ TEST_CASE("A dependency a summary answers for is not read") {
   {
     PipelineContext ctx{i18n::Language::EnUs};
     const base::Result<CheckOutcome, diag::Reported> checked =
-        check_proj(ctx, dir);
+        tests::check_project(ctx, dir);
     const bool refused = checked.is_err() || ctx.bag.has_errors();
     CHECK(refused);
   }

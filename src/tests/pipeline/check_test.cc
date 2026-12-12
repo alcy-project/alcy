@@ -22,6 +22,7 @@
 #include "pipeline/std_select.h"
 #include "pipeline/std_stage.h"
 #include "source/source.h"
+#include "tests/util/test_util.h"
 
 namespace pipeline {
 
@@ -47,23 +48,6 @@ base::Result<io::TempDir, diag::Reported> make_package(std::string_view main,
     return base::make_err(diag::Reported{});
   }
   return base::make_ok(std::move(dir));
-}
-
-base::Result<CheckOutcome, diag::Reported> check_dir(PipelineContext& ctx,
-                                                     const io::TempDir& dir) {
-  base::Result<path::Path, path::PathError> root =
-      path::Path::from_native(dir.join("proj"));
-  if (root.is_err()) {
-    return base::make_err(diag::Reported{});
-  }
-  const path::Path root_path = std::move(root).unwrap();
-  base::Result<source::FileId, source::SourceError> manifest =
-      ctx.sources.load(root_path.join("alcy.toml").as_view());
-  if (manifest.is_err()) {
-    return base::make_err(diag::Reported{});
-  }
-  return check_package(ctx, root_path, std::move(manifest).unwrap(),
-                       "alcy.toml");
 }
 
 // A suite with one member whose identity it inherits: the member
@@ -191,7 +175,7 @@ TEST_CASE("Check sees an error only the library's tree carries") {
   const io::TempDir dir = std::move(made).unwrap();
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_dir(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   bool named = false;
   ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
@@ -214,7 +198,8 @@ TEST_CASE("Check reports one warning for a problem both trees share") {
   const io::TempDir dir = std::move(made).unwrap();
 
   PipelineContext ctx{i18n::Language::EnUs};
-  base::Result<CheckOutcome, diag::Reported> outcome = check_dir(ctx, dir);
+  base::Result<CheckOutcome, diag::Reported> outcome =
+      tests::check_project(ctx, dir);
   CHECK(outcome.is_ok());
   CHECK(!ctx.bag.has_errors());
   CHECK(ctx.bag.warning_count() == 1);
@@ -233,7 +218,7 @@ TEST_CASE("Check reports an uncaptured use") {
   const io::TempDir dir = std::move(made).unwrap();
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_dir(ctx, dir).is_err());
+  CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   bool named = false;
   ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
@@ -256,7 +241,7 @@ TEST_CASE("Check runs a closure that captures") {
   const io::TempDir dir = std::move(made).unwrap();
 
   PipelineContext ctx{i18n::Language::EnUs};
-  CHECK(check_dir(ctx, dir).is_ok());
+  CHECK(tests::check_project(ctx, dir).is_ok());
   CHECK(!ctx.bag.has_errors());
 }
 

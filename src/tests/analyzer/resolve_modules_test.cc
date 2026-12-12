@@ -28,6 +28,7 @@
 #include "pipeline/parse.h"
 #include "pipeline/pipeline_context.h"
 #include "source/source.h"
+#include "tests/util/test_util.h"
 #include "tests/util/virtual_source.h"
 
 namespace analyzer {
@@ -48,19 +49,6 @@ struct Fixture {
 // scratch directory and keeps the `dir` name so the cases below read the
 // way they were written.
 using VirtualDir = tests::DeclaredSources;
-
-// Records the sources rather than writing them, so a case cannot fail for
-// a reason other than what it asserts. Always succeeds, which keeps the
-// call sites' guard meaningful to read.
-bool write_all(
-    VirtualDir& dir,
-    std::initializer_list<std::pair<std::string_view, std::string_view>>
-        files) {
-  for (const auto& [name, bytes] : files) {
-    dir.add(name, bytes);
-  }
-  return true;
-}
 
 // Loads rels in order; root_rel names the entry, which rels also lists.
 struct ResolveCase {
@@ -106,17 +94,6 @@ const ModuleNode* find_module(const ModuleTree& tree, std::string_view path) {
     }
   }
   return nullptr;
-}
-
-// Whether the bag holds a diagnostic with exactly this text.
-bool has_message(const diag::DiagBag& bag, std::string_view message) {
-  for (u32 i = 0; i < bag.size(); ++i) {
-    const diag::Diagnostic* const diagnostic = bag.at(i);
-    if (diagnostic != nullptr && diagnostic->message == message) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // What a reader can see of a resolve: the modules it produced and the
@@ -176,12 +153,13 @@ ResolveOutcome resolve_with(VirtualDir& dir, u32 jobs) {
 
 TEST_CASE("Resolve builds nested module trees") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {
-                                        {"main.al", "fn main() {}\n"},
-                                        {"a.al", "struct Point { x: i32 }\n"},
-                                        {"a/b.al", "fn deep() {}\n"},
-                                        {"util.al", "fn help() {}\n"},
-                                    });
+  const bool setup =
+      tests::write_all(dir, {
+                                {"main.al", "fn main() {}\n"},
+                                {"a.al", "struct Point { x: i32 }\n"},
+                                {"a/b.al", "fn deep() {}\n"},
+                                {"util.al", "fn help() {}\n"},
+                            });
   CHECK(setup);
   if (!setup) {
     return;
@@ -213,10 +191,10 @@ TEST_CASE("Resolve builds nested module trees") {
 
 TEST_CASE("Resolve attaches deeply nested modules") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {
-                                        {"main.al", "fn main() {}\n"},
-                                        {"x/y/z.al", "fn deep() {}\n"},
-                                    });
+  const bool setup = tests::write_all(dir, {
+                                               {"main.al", "fn main() {}\n"},
+                                               {"x/y/z.al", "fn deep() {}\n"},
+                                           });
   CHECK(setup);
   if (!setup) {
     return;
@@ -234,11 +212,11 @@ TEST_CASE("Resolve attaches deeply nested modules") {
 
 TEST_CASE("Resolve reports duplicate module declarations") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {
-                                        {"main.al", "fn main() {}\n"},
-                                        {"a.al", "fn x() {}\n"},
-                                        {"sub/a.al", "fn y() {}\n"},
-                                    });
+  const bool setup = tests::write_all(dir, {
+                                               {"main.al", "fn main() {}\n"},
+                                               {"a.al", "fn x() {}\n"},
+                                               {"sub/a.al", "fn y() {}\n"},
+                                           });
   CHECK(setup);
   if (!setup) {
     return;
@@ -269,10 +247,10 @@ TEST_CASE("Resolve reports duplicate module declarations") {
 
 TEST_CASE("Resolve attaches unreferenced files as modules") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {
-                                        {"main.al", "fn main() {}\n"},
-                                        {"stray.al", "fn stray() {}\n"},
-                                    });
+  const bool setup = tests::write_all(dir, {
+                                               {"main.al", "fn main() {}\n"},
+                                               {"stray.al", "fn stray() {}\n"},
+                                           });
   CHECK(setup);
   if (!setup) {
     return;
@@ -287,7 +265,7 @@ TEST_CASE("Resolve attaches unreferenced files as modules") {
 
 TEST_CASE("Resolve resolves imports across modules") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {
                {"main.al",
                 "use a::Point;\nuse util::help as h;\nfn "
@@ -357,12 +335,12 @@ TEST_CASE("Resolve resolves imports across modules") {
 
 TEST_CASE("Resolve handles root imports from nested modules") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {
-                         {"main.al", "fn main() {}\n"},
-                         {"a.al", "pub struct Thing { x: i32 }\n"},
-                         {"a/b.al", "use package::a::Thing;\nfn deep() {}\n"},
-                     });
+  const bool setup = tests::write_all(
+      dir, {
+               {"main.al", "fn main() {}\n"},
+               {"a.al", "pub struct Thing { x: i32 }\n"},
+               {"a/b.al", "use package::a::Thing;\nfn deep() {}\n"},
+           });
   CHECK(setup);
   if (!setup) {
     return;
@@ -385,10 +363,11 @@ TEST_CASE("Resolve handles root imports from nested modules") {
 
 TEST_CASE("Resolve reports bad imports") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {
-                                        {"main.al", "fn main() {}\n"},
-                                        {"a.al", "struct Point { x: i32 }\n"},
-                                    });
+  const bool setup =
+      tests::write_all(dir, {
+                                {"main.al", "fn main() {}\n"},
+                                {"a.al", "struct Point { x: i32 }\n"},
+                            });
   CHECK(setup);
   if (!setup) {
     return;
@@ -398,8 +377,8 @@ TEST_CASE("Resolve reports bad imports") {
   {
     VirtualDir dir2;
     const bool setup2 =
-        write_all(dir2, {{"main.al", "use a::Nope;\nfn main() {}\n"},
-                         {"a.al", "struct Point { x: i32 }\n"}});
+        tests::write_all(dir2, {{"main.al", "use a::Nope;\nfn main() {}\n"},
+                                {"a.al", "struct Point { x: i32 }\n"}});
     CHECK(setup2);
     if (!setup2) {
       return;
@@ -414,7 +393,7 @@ TEST_CASE("Resolve reports bad imports") {
   {
     VirtualDir dir3;
     const bool setup3 =
-        write_all(dir3, {{"main.al", "use foo;\nfn main() {}\n"}});
+        tests::write_all(dir3, {{"main.al", "use foo;\nfn main() {}\n"}});
     CHECK(setup3);
     if (!setup3) {
       return;
@@ -427,8 +406,8 @@ TEST_CASE("Resolve reports bad imports") {
   Fixture f4;
   {
     VirtualDir dir4;
-    const bool setup4 =
-        write_all(dir4, {{"main.al", "use package::Nope;\nfn main() {}\n"}});
+    const bool setup4 = tests::write_all(
+        dir4, {{"main.al", "use package::Nope;\nfn main() {}\n"}});
     CHECK(setup4);
     if (!setup4) {
       return;
@@ -441,7 +420,7 @@ TEST_CASE("Resolve reports bad imports") {
 
 TEST_CASE("Resolve reports conflicting imports") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {
                {"main.al", "use a::Thing;\nuse b::Thing;\nfn main() {}\n"},
                {"a.al", "struct Thing { x: i32 }\n"},
@@ -462,11 +441,11 @@ TEST_CASE("Resolve reports conflicting imports") {
 TEST_CASE("Resolve follows public re-exports") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {
-                         {"main.al", "use a::Thing;\nfn main() {}\n"},
-                         {"a.al", "pub use b::Thing;\n"},
-                         {"a/b.al", "pub struct Thing { x: i32 }\n"},
-                     });
+      tests::write_all(dir, {
+                                {"main.al", "use a::Thing;\nfn main() {}\n"},
+                                {"a.al", "pub use b::Thing;\n"},
+                                {"a/b.al", "pub struct Thing { x: i32 }\n"},
+                            });
   CHECK(setup);
   if (!setup) {
     return;
@@ -510,11 +489,11 @@ TEST_CASE("Resolve follows public re-exports") {
 
 TEST_CASE("Resolve reports re-export cycles") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {
-                                        {"main.al", "fn main() {}\n"},
-                                        {"a.al", "pub use b::Thing;\n"},
-                                        {"b.al", "pub use a::Thing;\n"},
-                                    });
+  const bool setup = tests::write_all(dir, {
+                                               {"main.al", "fn main() {}\n"},
+                                               {"a.al", "pub use b::Thing;\n"},
+                                               {"b.al", "pub use a::Thing;\n"},
+                                           });
   CHECK(setup);
   if (!setup) {
     return;
@@ -530,10 +509,10 @@ TEST_CASE("Resolve reports re-export cycles") {
 TEST_CASE("Resolve refuses importing a private item") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {
-                         {"main.al", "use a::hidden;\nfn main() {}\n"},
-                         {"a.al", "fn hidden() {}\n"},
-                     });
+      tests::write_all(dir, {
+                                {"main.al", "use a::hidden;\nfn main() {}\n"},
+                                {"a.al", "fn hidden() {}\n"},
+                            });
   CHECK(setup);
   if (!setup) {
     return;
@@ -543,7 +522,7 @@ TEST_CASE("Resolve refuses importing a private item") {
   const ResolveCase result =
       resolve_case(dir, "main.al", {"main.al", "a.al"}, f);
   CHECK(!result.ok);
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag,
       "Item 'hidden' is private; the module that declares it can open it "
       "with `pub`"));
@@ -552,11 +531,11 @@ TEST_CASE("Resolve refuses importing a private item") {
 TEST_CASE("Resolve refuses re-exporting a private item") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {
-                         {"main.al", "fn main() {}\n"},
-                         {"a.al", "pub use package::b::Thing;\n"},
-                         {"b.al", "struct Thing {}\n"},
-                     });
+      tests::write_all(dir, {
+                                {"main.al", "fn main() {}\n"},
+                                {"a.al", "pub use package::b::Thing;\n"},
+                                {"b.al", "struct Thing {}\n"},
+                            });
   CHECK(setup);
   if (!setup) {
     return;
@@ -566,7 +545,7 @@ TEST_CASE("Resolve refuses re-exporting a private item") {
   const ResolveCase result =
       resolve_case(dir, "main.al", {"main.al", "a.al", "b.al"}, f);
   CHECK(!result.ok);
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag,
       "Item 'Thing' is private; the module that declares it can open it "
       "with `pub`"));
@@ -696,12 +675,12 @@ base::Result<ModuleTree, diag::Reported> resolve_dep_case(
 
 TEST_CASE("Resolve nests a facade beside its sibling modules") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {
-                         {"main.al", "fn main() {}\n"},
-                         {"core/prelude.al", "pub use package::mem::help;\n"},
-                         {"core/mem.al", "pub fn help() {}\n"},
-                     });
+  const bool setup = tests::write_all(
+      dir, {
+               {"main.al", "fn main() {}\n"},
+               {"core/prelude.al", "pub use package::mem::help;\n"},
+               {"core/mem.al", "pub fn help() {}\n"},
+           });
   CHECK(setup);
   if (!setup) {
     return;
@@ -794,13 +773,13 @@ bool stage_dep(Fixture& f, VirtualDir& dir, StagedCase& staged) {
 
 TEST_CASE("An explicit use shadows a facade's import") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {
-                         {"main.al", "use dep::mem::write;\nfn main() {}\n"},
-                         {"dep/prelude.al", "pub use package::other::write;\n"},
-                         {"dep/mem.al", "pub fn write() {}\n"},
-                         {"dep/other.al", "pub fn write() {}\n"},
-                     });
+  const bool setup = tests::write_all(
+      dir, {
+               {"main.al", "use dep::mem::write;\nfn main() {}\n"},
+               {"dep/prelude.al", "pub use package::other::write;\n"},
+               {"dep/mem.al", "pub fn write() {}\n"},
+               {"dep/other.al", "pub fn write() {}\n"},
+           });
   CHECK(setup);
   if (!setup) {
     return;
@@ -852,15 +831,15 @@ TEST_CASE("An explicit use shadows a facade's import") {
 
 TEST_CASE("Two explicit imports under one name stay ambiguous") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {
-                         {"main.al",
-                          "use dep::mem::write;\nuse dep::other::write;\n"
-                          "fn main() {}\n"},
-                         {"dep/prelude.al", "pub use package::other::write;\n"},
-                         {"dep/mem.al", "pub fn write() {}\n"},
-                         {"dep/other.al", "pub fn write() {}\n"},
-                     });
+  const bool setup = tests::write_all(
+      dir, {
+               {"main.al",
+                "use dep::mem::write;\nuse dep::other::write;\n"
+                "fn main() {}\n"},
+               {"dep/prelude.al", "pub use package::other::write;\n"},
+               {"dep/mem.al", "pub fn write() {}\n"},
+               {"dep/other.al", "pub fn write() {}\n"},
+           });
   CHECK(setup);
   if (!setup) {
     return;
@@ -887,10 +866,11 @@ TEST_CASE("Two explicit imports under one name stay ambiguous") {
 
 TEST_CASE("Resolve injects prelude imports") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {
-                                        {"main.al", "fn main() {}\n"},
-                                        {"core.al", "pub fn help() {}\n"},
-                                    });
+  const bool setup =
+      tests::write_all(dir, {
+                                {"main.al", "fn main() {}\n"},
+                                {"core.al", "pub fn help() {}\n"},
+                            });
   CHECK(setup);
   if (!setup) {
     return;
@@ -923,10 +903,10 @@ TEST_CASE("Resolve injects prelude imports") {
 TEST_CASE("Resolve prefers locals over prelude imports") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {
-                         {"main.al", "fn help() {}\nfn main() {}\n"},
-                         {"core.al", "pub fn help() {}\n"},
-                     });
+      tests::write_all(dir, {
+                                {"main.al", "fn help() {}\nfn main() {}\n"},
+                                {"core.al", "pub fn help() {}\n"},
+                            });
   CHECK(setup);
   if (!setup) {
     return;
@@ -952,17 +932,18 @@ TEST_CASE("Resolve prefers locals over prelude imports") {
 TEST_CASE("Resolve stages a dependency behind its fileless root") {
   VirtualDir dir;
   VirtualDir dep_dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al", "use acme_hash::sha2::digest;\nfn main() {}\n"}});
   CHECK(setup);
-  const bool dep_setup = write_all(dep_dir, {
-                                                {"sha2.al",
-                                                 "pub fn digest(x: i32) -> "
-                                                 "i32 {\n  ret x + 1\n}\n"},
-                                                {"detail.al",
-                                                 "pub fn helper() -> i32 {\n "
-                                                 " ret 0\n}\n"},
-                                            });
+  const bool dep_setup =
+      tests::write_all(dep_dir, {
+                                    {"sha2.al",
+                                     "pub fn digest(x: i32) -> "
+                                     "i32 {\n  ret x + 1\n}\n"},
+                                    {"detail.al",
+                                     "pub fn helper() -> i32 {\n "
+                                     " ret 0\n}\n"},
+                                });
   CHECK(dep_setup);
   if (!setup || !dep_setup) {
     return;
@@ -1022,17 +1003,18 @@ TEST_CASE("Resolve stages a dependency behind its fileless root") {
 TEST_CASE("Resolve trims a dependency to its export list") {
   VirtualDir dir;
   VirtualDir dep_dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al", "use acme_hash::detail::helper;\nfn main() {}\n"}});
   CHECK(setup);
-  const bool dep_setup = write_all(dep_dir, {
-                                                {"sha2.al",
-                                                 "pub fn digest(x: i32) -> "
-                                                 "i32 {\n  ret x + 1\n}\n"},
-                                                {"detail.al",
-                                                 "pub fn helper() -> i32 {\n "
-                                                 " ret 0\n}\n"},
-                                            });
+  const bool dep_setup =
+      tests::write_all(dep_dir, {
+                                    {"sha2.al",
+                                     "pub fn digest(x: i32) -> "
+                                     "i32 {\n  ret x + 1\n}\n"},
+                                    {"detail.al",
+                                     "pub fn helper() -> i32 {\n "
+                                     " ret 0\n}\n"},
+                                });
   CHECK(dep_setup);
   if (!setup || !dep_setup) {
     return;
@@ -1058,10 +1040,10 @@ TEST_CASE("Resolve trims a dependency to its export list") {
 TEST_CASE("Resolve keeps a dependency's own uses untrimmed") {
   VirtualDir dir;
   VirtualDir dep_dir;
-  const bool setup =
-      write_all(dir, {{"main.al", "use acme_hash::api::go;\nfn main() {}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al", "use acme_hash::api::go;\nfn main() {}\n"}});
   CHECK(setup);
-  const bool dep_setup = write_all(
+  const bool dep_setup = tests::write_all(
       dep_dir, {{"api.al",
                  "use acme_hash::detail::helper;\npub fn go() -> i32 {\n  ret "
                  "helper()\n}\n"},
@@ -1084,11 +1066,11 @@ TEST_CASE("Resolve keeps a dependency's own uses untrimmed") {
 TEST_CASE("Resolve prefers a package root over a same-named module") {
   VirtualDir dir;
   VirtualDir dep_dir;
-  const bool setup =
-      write_all(dir, {{"main.al", "use hash::sha2::digest;\nfn main() {}\n"},
-                      {"hash.al", "pub fn local() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al", "use hash::sha2::digest;\nfn main() {}\n"},
+            {"hash.al", "pub fn local() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
-  const bool dep_setup = write_all(
+  const bool dep_setup = tests::write_all(
       dep_dir,
       {{"sha2.al", "pub fn digest(x: i32) -> i32 {\n  ret x + 1\n}\n"}});
   CHECK(dep_setup);

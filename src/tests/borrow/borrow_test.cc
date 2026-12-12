@@ -24,6 +24,7 @@
 #include "pipeline/parse.h"
 #include "pipeline/pipeline_context.h"
 #include "source/source.h"
+#include "tests/util/test_util.h"
 #include "tests/util/virtual_source.h"
 
 namespace borrow {
@@ -45,19 +46,6 @@ struct Fixture {
 // scratch directory and keeps the `dir` name so the cases below read the
 // way they were written.
 using VirtualDir = tests::DeclaredSources;
-
-// Records the sources rather than writing them, so a case cannot fail for
-// a reason other than what it asserts. Always succeeds, which keeps the
-// call sites' guard meaningful to read.
-bool write_all(
-    VirtualDir& dir,
-    std::initializer_list<std::pair<std::string_view, std::string_view>>
-        files) {
-  for (const auto& [name, bytes] : files) {
-    dir.add(name, bytes);
-  }
-  return true;
-}
 
 bool check_case(
     VirtualDir& dir,
@@ -123,17 +111,17 @@ bool check_case(
 
 TEST_CASE("Borrow accepts shared borrows") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Point { x: i32 }\n"
-                                      "fn get(p: &Point) -> i32 {\n"
-                                      "  ret p.x\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  pt := Point { x: 1 }\n"
-                                      "  a := &pt\n"
-                                      "  b := &pt\n"
-                                      "  _ := get(a) + get(b)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct Point { x: i32 }\n"
+                                             "fn get(p: &Point) -> i32 {\n"
+                                             "  ret p.x\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  pt := Point { x: 1 }\n"
+                                             "  a := &pt\n"
+                                             "  b := &pt\n"
+                                             "  _ := get(a) + get(b)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -145,14 +133,14 @@ TEST_CASE("Borrow accepts shared borrows") {
 
 TEST_CASE("Borrow rejects exclusive conflicts") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  x := 1\n"
-                                      "  m := &mut x\n"
-                                      "  n := &mut x\n"
-                                      "  _ := m\n"
-                                      "  _ := n\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  x := 1\n"
+                                             "  m := &mut x\n"
+                                             "  n := &mut x\n"
+                                             "  _ := m\n"
+                                             "  _ := n\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -165,14 +153,14 @@ TEST_CASE("Borrow rejects exclusive conflicts") {
 
 TEST_CASE("Borrow rejects mixed conflicts") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  x := 1\n"
-                                      "  r := &x\n"
-                                      "  m := &mut x\n"
-                                      "  _ := r\n"
-                                      "  _ := m\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  x := 1\n"
+                                             "  r := &x\n"
+                                             "  m := &mut x\n"
+                                             "  _ := r\n"
+                                             "  _ := m\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -185,14 +173,14 @@ TEST_CASE("Borrow rejects mixed conflicts") {
 
 TEST_CASE("Borrow expires at last use") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  x := 1\n"
-                                      "  m := &mut x\n"
-                                      "  _ := m\n"
-                                      "  n := &mut x\n"
-                                      "  _ := n\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  x := 1\n"
+                                             "  m := &mut x\n"
+                                             "  _ := m\n"
+                                             "  n := &mut x\n"
+                                             "  _ := n\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -204,15 +192,15 @@ TEST_CASE("Borrow expires at last use") {
 
 TEST_CASE("Borrow rejects use after move") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct H { r: &mut i32 }\n"
-                                      "fn main() {\n"
-                                      "  x := 1\n"
-                                      "  h := H { r: &mut x }\n"
-                                      "  y := h\n"
-                                      "  _ := y\n"
-                                      "  _ := h\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct H { r: &mut i32 }\n"
+                                             "fn main() {\n"
+                                             "  x := 1\n"
+                                             "  h := H { r: &mut x }\n"
+                                             "  y := h\n"
+                                             "  _ := y\n"
+                                             "  _ := h\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -225,18 +213,18 @@ TEST_CASE("Borrow rejects use after move") {
 
 TEST_CASE("Borrow rejects a read after a by-value call move") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct H { r: &mut i32 }\n"
-                                      "fn consume(h: H) -> i32 {\n"
-                                      "  ret *h.r\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  x := 1\n"
-                                      "  h := H { r: &mut x }\n"
-                                      "  n := consume(h)\n"
-                                      "  _ := n\n"
-                                      "  _ := h.r\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct H { r: &mut i32 }\n"
+                                             "fn consume(h: H) -> i32 {\n"
+                                             "  ret *h.r\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  x := 1\n"
+                                             "  h := H { r: &mut x }\n"
+                                             "  n := consume(h)\n"
+                                             "  _ := n\n"
+                                             "  _ := h.r\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -249,19 +237,19 @@ TEST_CASE("Borrow rejects a read after a by-value call move") {
 
 TEST_CASE("Borrow reads a moved value into the call that moved it") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct H { n: i32 }\n"
-                       "fn consume(h: H) -> i32 {\n"
-                       "  ret h.n\n"
-                       "}\n"
-                       "fn main() {\n"
-                       "  h := H { n: 1 }\n"
-                       "  if consume(h) != 1 {\n"
-                       "    panic(\"bad\")\n"
-                       "  }\n"
-                       "}\n"},
-                      {"core.al", "pub intrinsic fn panic(msg: str) -> !;\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct H { n: i32 }\n"
+             "fn consume(h: H) -> i32 {\n"
+             "  ret h.n\n"
+             "}\n"
+             "fn main() {\n"
+             "  h := H { n: 1 }\n"
+             "  if consume(h) != 1 {\n"
+             "    panic(\"bad\")\n"
+             "  }\n"
+             "}\n"},
+            {"core.al", "pub intrinsic fn panic(msg: str) -> !;\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -274,16 +262,16 @@ TEST_CASE("Borrow reads a moved value into the call that moved it") {
 
 TEST_CASE("Borrow rejects a write through a reborrow") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn g(mut b: &mut i32) -> i32 {\n"
-                                      "  x := &*b\n"
-                                      "  *b = 1\n"
-                                      "  ret *x\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  mut n := 0\n"
-                                      "  _ := g(&mut n)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn g(mut b: &mut i32) -> i32 {\n"
+                                             "  x := &*b\n"
+                                             "  *b = 1\n"
+                                             "  ret *x\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  mut n := 0\n"
+                                             "  _ := g(&mut n)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -296,29 +284,30 @@ TEST_CASE("Borrow rejects a write through a reborrow") {
 
 TEST_CASE("Borrow accepts a read through a shared receiver") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct S { n: i32 }\n"
-                                      "impl S {\n"
-                                      "  fn get(self: &Self) -> &i32 {\n"
-                                      "    ret &self.n\n"
-                                      "  }\n"
-                                      "  fn bump(mut self: &mut Self) {\n"
-                                      "    self.n = self.n + 1\n"
-                                      "  }\n"
-                                      "}\n"
-                                      "fn read_only(s: &S) -> i32 {\n"
-                                      "  r := s.get()\n"
-                                      "  ret *r\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  x := S { n: 1 }\n"
-                                      "  mut y := S { n: 1 }\n"
-                                      "  _ := x.get()\n"
-                                      "  _ := read_only(&x)\n"
-                                      "  y.bump()\n"
-                                      "  r := y.get()\n"
-                                      "  _ := *r\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct S { n: i32 }\n"
+                              "impl S {\n"
+                              "  fn get(self: &Self) -> &i32 {\n"
+                              "    ret &self.n\n"
+                              "  }\n"
+                              "  fn bump(mut self: &mut Self) {\n"
+                              "    self.n = self.n + 1\n"
+                              "  }\n"
+                              "}\n"
+                              "fn read_only(s: &S) -> i32 {\n"
+                              "  r := s.get()\n"
+                              "  ret *r\n"
+                              "}\n"
+                              "fn main() {\n"
+                              "  x := S { n: 1 }\n"
+                              "  mut y := S { n: 1 }\n"
+                              "  _ := x.get()\n"
+                              "  _ := read_only(&x)\n"
+                              "  y.bump()\n"
+                              "  r := y.get()\n"
+                              "  _ := *r\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -331,19 +320,19 @@ TEST_CASE("Borrow accepts a read through a shared receiver") {
 
 TEST_CASE("Borrow joins maybe-moves across branches") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct H { r: &mut i32 }\n"
-                                      "fn main() {\n"
-                                      "  mut x := 0\n"
-                                      "  h := H { r: &mut x }\n"
-                                      "  mut c := true\n"
-                                      "  if c {\n"
-                                      "    g := h\n"
-                                      "    c = false\n"
-                                      "    _ := g\n"
-                                      "  }\n"
-                                      "  _ := h\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct H { r: &mut i32 }\n"
+                                             "fn main() {\n"
+                                             "  mut x := 0\n"
+                                             "  h := H { r: &mut x }\n"
+                                             "  mut c := true\n"
+                                             "  if c {\n"
+                                             "    g := h\n"
+                                             "    c = false\n"
+                                             "    _ := g\n"
+                                             "  }\n"
+                                             "  _ := h\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -356,19 +345,19 @@ TEST_CASE("Borrow joins maybe-moves across branches") {
 
 TEST_CASE("Borrow keeps sibling branches independent") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct H { r: &mut i32 }\n"
-                                      "fn main() {\n"
-                                      "  mut x := 0\n"
-                                      "  h := H { r: &mut x }\n"
-                                      "  mut c := true\n"
-                                      "  if c {\n"
-                                      "    g := h\n"
-                                      "    _ := g\n"
-                                      "  } else {\n"
-                                      "    _ := h\n"
-                                      "  }\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct H { r: &mut i32 }\n"
+                                             "fn main() {\n"
+                                             "  mut x := 0\n"
+                                             "  h := H { r: &mut x }\n"
+                                             "  mut c := true\n"
+                                             "  if c {\n"
+                                             "    g := h\n"
+                                             "    _ := g\n"
+                                             "  } else {\n"
+                                             "    _ := h\n"
+                                             "  }\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -380,18 +369,18 @@ TEST_CASE("Borrow keeps sibling branches independent") {
 
 TEST_CASE("Borrow catches loop-carried moves") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct H { r: &mut i32 }\n"
-                                      "fn main() {\n"
-                                      "  mut x := 0\n"
-                                      "  h := H { r: &mut x }\n"
-                                      "  mut i := 0\n"
-                                      "  while i < 3 {\n"
-                                      "    g := h\n"
-                                      "    _ := g\n"
-                                      "    i = i + 1\n"
-                                      "  }\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct H { r: &mut i32 }\n"
+                                             "fn main() {\n"
+                                             "  mut x := 0\n"
+                                             "  h := H { r: &mut x }\n"
+                                             "  mut i := 0\n"
+                                             "  while i < 3 {\n"
+                                             "    g := h\n"
+                                             "    _ := g\n"
+                                             "    i = i + 1\n"
+                                             "  }\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -404,15 +393,15 @@ TEST_CASE("Borrow catches loop-carried moves") {
 
 TEST_CASE("Borrow expires loans across loop iterations") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  mut x := 1\n"
-                                      "  while x < 10 {\n"
-                                      "    r := &mut x\n"
-                                      "    _ := r\n"
-                                      "    x = x + 1\n"
-                                      "  }\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  mut x := 1\n"
+                                             "  while x < 10 {\n"
+                                             "    r := &mut x\n"
+                                             "    _ := r\n"
+                                             "    x = x + 1\n"
+                                             "  }\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -424,20 +413,20 @@ TEST_CASE("Borrow expires loans across loop iterations") {
 
 TEST_CASE("Borrow rejects conflicting loop borrows") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  mut x := 1\n"
-                                      "  m := &mut x\n"
-                                      "  mut i := 0\n"
-                                      "  while i < 3 {\n"
-                                      "    i = i + 1\n"
-                                      "    if i == 2 {\n"
-                                      "      n := &mut x\n"
-                                      "      _ := n\n"
-                                      "    }\n"
-                                      "  }\n"
-                                      "  _ := m\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  mut x := 1\n"
+                                             "  m := &mut x\n"
+                                             "  mut i := 0\n"
+                                             "  while i < 3 {\n"
+                                             "    i = i + 1\n"
+                                             "    if i == 2 {\n"
+                                             "      n := &mut x\n"
+                                             "      _ := n\n"
+                                             "    }\n"
+                                             "  }\n"
+                                             "  _ := m\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -450,18 +439,18 @@ TEST_CASE("Borrow rejects conflicting loop borrows") {
 
 TEST_CASE("Borrow rejects use after by-value match") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "enum E { A(&mut i32), B }\n"
-                                      "fn main() {\n"
-                                      "  mut x := 1\n"
-                                      "  v := E::A(&mut x)\n"
-                                      "  r := match v {\n"
-                                      "    E::A(y) => 1,\n"
-                                      "    E::B => 0,\n"
-                                      "  }\n"
-                                      "  _ := v\n"
-                                      "  _ := r\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "enum E { A(&mut i32), B }\n"
+                                             "fn main() {\n"
+                                             "  mut x := 1\n"
+                                             "  v := E::A(&mut x)\n"
+                                             "  r := match v {\n"
+                                             "    E::A(y) => 1,\n"
+                                             "    E::B => 0,\n"
+                                             "  }\n"
+                                             "  _ := v\n"
+                                             "  _ := r\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -474,16 +463,16 @@ TEST_CASE("Borrow rejects use after by-value match") {
 
 TEST_CASE("Borrow tracks loans spilled into aggregates") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct H { r: &mut i32 }\n"
-                                      "fn main() {\n"
-                                      "  mut x := 1\n"
-                                      "  r := &mut x\n"
-                                      "  h := H { r: r }\n"
-                                      "  m := &mut x\n"
-                                      "  _ := m\n"
-                                      "  _ := h\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct H { r: &mut i32 }\n"
+                                             "fn main() {\n"
+                                             "  mut x := 1\n"
+                                             "  r := &mut x\n"
+                                             "  h := H { r: r }\n"
+                                             "  m := &mut x\n"
+                                             "  _ := m\n"
+                                             "  _ := h\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -496,18 +485,19 @@ TEST_CASE("Borrow tracks loans spilled into aggregates") {
 
 TEST_CASE("Borrow reifies only returned parameters") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn fst(a: &i32, b: &i32) -> &i32 {\n"
-                                      "  ret a\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  p := 1\n"
-                                      "  q := 2\n"
-                                      "  x := fst(&p, &q)\n"
-                                      "  m := &mut q\n"
-                                      "  _ := x\n"
-                                      "  _ := m\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn fst(a: &i32, b: &i32) -> &i32 {\n"
+                              "  ret a\n"
+                              "}\n"
+                              "fn main() {\n"
+                              "  p := 1\n"
+                              "  q := 2\n"
+                              "  x := fst(&p, &q)\n"
+                              "  m := &mut q\n"
+                              "  _ := x\n"
+                              "  _ := m\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -519,19 +509,20 @@ TEST_CASE("Borrow reifies only returned parameters") {
 
 TEST_CASE("Borrow summarizes struct returns") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct H { r: &mut i32 }\n"
-                                      "fn wrap(r: &mut i32, s: &i32) -> H {\n"
-                                      "  ret H { r: r }\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  mut x := 1\n"
-                                      "  y := 2\n"
-                                      "  h := wrap(&mut x, &y)\n"
-                                      "  m := &mut y\n"
-                                      "  _ := h\n"
-                                      "  _ := m\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct H { r: &mut i32 }\n"
+                              "fn wrap(r: &mut i32, s: &i32) -> H {\n"
+                              "  ret H { r: r }\n"
+                              "}\n"
+                              "fn main() {\n"
+                              "  mut x := 1\n"
+                              "  y := 2\n"
+                              "  h := wrap(&mut x, &y)\n"
+                              "  m := &mut y\n"
+                              "  _ := h\n"
+                              "  _ := m\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -543,19 +534,19 @@ TEST_CASE("Borrow summarizes struct returns") {
 
 TEST_CASE("Borrow rejects conflicts through summaries") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct H { r: &mut i32 }\n"
-                                      "fn proj(h: H) -> &mut i32 {\n"
-                                      "  ret h.r\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  mut x := 1\n"
-                                      "  h := H { r: &mut x }\n"
-                                      "  r := proj(h)\n"
-                                      "  n := &mut x\n"
-                                      "  _ := n\n"
-                                      "  _ := r\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct H { r: &mut i32 }\n"
+                                             "fn proj(h: H) -> &mut i32 {\n"
+                                             "  ret h.r\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  mut x := 1\n"
+                                             "  h := H { r: &mut x }\n"
+                                             "  r := proj(h)\n"
+                                             "  n := &mut x\n"
+                                             "  _ := n\n"
+                                             "  _ := r\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -568,18 +559,18 @@ TEST_CASE("Borrow rejects conflicts through summaries") {
 
 TEST_CASE("Borrow summarizes recursive functions") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn f(n: i32, x: &i32) -> &i32 {\n"
-                                      "  if n <= 0 {\n"
-                                      "    ret x\n"
-                                      "  }\n"
-                                      "  ret f(n - 1, x)\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  a := 1\n"
-                                      "  r := f(3, &a)\n"
-                                      "  _ := r\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn f(n: i32, x: &i32) -> &i32 {\n"
+                                             "  if n <= 0 {\n"
+                                             "    ret x\n"
+                                             "  }\n"
+                                             "  ret f(n - 1, x)\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  a := 1\n"
+                                             "  r := f(3, &a)\n"
+                                             "  _ := r\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -591,23 +582,23 @@ TEST_CASE("Borrow summarizes recursive functions") {
 
 TEST_CASE("Borrow iterates summaries to a fixed point") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn a(n: i32, x: &i32) -> &i32 {\n"
-                                      "  ret b(n, x)\n"
-                                      "}\n"
-                                      "fn b(n: i32, x: &i32) -> &i32 {\n"
-                                      "  if n <= 0 {\n"
-                                      "    ret x\n"
-                                      "  }\n"
-                                      "  ret a(n - 1, x)\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  p := 1\n"
-                                      "  r := a(2, &p)\n"
-                                      "  m := &mut p\n"
-                                      "  _ := r\n"
-                                      "  _ := m\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn a(n: i32, x: &i32) -> &i32 {\n"
+                                             "  ret b(n, x)\n"
+                                             "}\n"
+                                             "fn b(n: i32, x: &i32) -> &i32 {\n"
+                                             "  if n <= 0 {\n"
+                                             "    ret x\n"
+                                             "  }\n"
+                                             "  ret a(n - 1, x)\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  p := 1\n"
+                                             "  r := a(2, &p)\n"
+                                             "  m := &mut p\n"
+                                             "  _ := r\n"
+                                             "  _ := m\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -620,13 +611,13 @@ TEST_CASE("Borrow iterates summaries to a fixed point") {
 
 TEST_CASE("Borrow rejects assignment while borrowed") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  mut a := 1\n"
-                                      "  r := &mut a\n"
-                                      "  a = 10\n"
-                                      "  _ := r\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  mut a := 1\n"
+                                             "  r := &mut a\n"
+                                             "  a = 10\n"
+                                             "  _ := r\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -639,16 +630,16 @@ TEST_CASE("Borrow rejects assignment while borrowed") {
 
 TEST_CASE("Borrow rejects moves under live loans") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct H { r: &mut i32 }\n"
-                                      "fn main() {\n"
-                                      "  x := 1\n"
-                                      "  h := H { r: &mut x }\n"
-                                      "  r := &h\n"
-                                      "  y := h\n"
-                                      "  _ := y\n"
-                                      "  _ := r\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct H { r: &mut i32 }\n"
+                                             "fn main() {\n"
+                                             "  x := 1\n"
+                                             "  h := H { r: &mut x }\n"
+                                             "  r := &h\n"
+                                             "  y := h\n"
+                                             "  _ := y\n"
+                                             "  _ := r\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -661,11 +652,11 @@ TEST_CASE("Borrow rejects moves under live loans") {
 
 TEST_CASE("Borrow rejects escaping references") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn f() -> &i32 {\n"
-                                      "  x := 1\n"
-                                      "  ret &x\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn f() -> &i32 {\n"
+                                             "  x := 1\n"
+                                             "  ret &x\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -678,13 +669,13 @@ TEST_CASE("Borrow rejects escaping references") {
 
 TEST_CASE("Borrow accepts a read through a borrowed capture") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct M { v: i32 }\n"
-                                      "fn main() {\n"
-                                      "  m := M { v: 1 }\n"
-                                      "  g := [&m] (k: i32) -> m.v + k\n"
-                                      "  _ := g(0)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct M { v: i32 }\n"
+                                             "fn main() {\n"
+                                             "  m := M { v: 1 }\n"
+                                             "  g := [&m] (k: i32) -> m.v + k\n"
+                                             "  _ := g(0)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -696,17 +687,18 @@ TEST_CASE("Borrow accepts a read through a borrowed capture") {
 
 TEST_CASE("Borrow rejects a move through a borrowed capture") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct M { s: &mut i32 }\n"
-                                      "fn take(x: M) -> i32 {\n"
-                                      "  ret 0\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  x := 1\n"
-                                      "  m := M { s: &mut x }\n"
-                                      "  g := [&m] (k: i32) -> take(m) + k\n"
-                                      "  _ := g(0)\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct M { s: &mut i32 }\n"
+                              "fn take(x: M) -> i32 {\n"
+                              "  ret 0\n"
+                              "}\n"
+                              "fn main() {\n"
+                              "  x := 1\n"
+                              "  m := M { s: &mut x }\n"
+                              "  g := [&m] (k: i32) -> take(m) + k\n"
+                              "  _ := g(0)\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -719,14 +711,14 @@ TEST_CASE("Borrow rejects a move through a borrowed capture") {
 
 TEST_CASE("Borrow accepts parameter returns") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn id(p: &i32) -> &i32 {\n"
-                                      "  ret p\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  x := 1\n"
-                                      "  _ := id(&x)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn id(p: &i32) -> &i32 {\n"
+                                             "  ret p\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  x := 1\n"
+                                             "  _ := id(&x)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;

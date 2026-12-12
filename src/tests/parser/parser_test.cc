@@ -19,6 +19,7 @@
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 #include "source/source.h"
+#include "tests/util/test_util.h"
 
 namespace parser {
 
@@ -50,16 +51,6 @@ ParseResult parse(std::string_view bytes, Fixture& f) {
   }
   auto items = std::move(parsed).unwrap();
   return {items, !f.bag.has_errors()};
-}
-
-bool has_message(const diag::DiagBag& bag, std::string_view message) {
-  for (u32 i = 0; i < bag.size(); ++i) {
-    const diag::Diagnostic* const diagnostic = bag.at(i);
-    if (diagnostic != nullptr && diagnostic->message == message) {
-      return true;
-    }
-  }
-  return false;
 }
 
 const ast::ItemFn as_fn(const ast::ItemIdx item_idx, Fixture& f) {
@@ -322,7 +313,7 @@ TEST_CASE("An unsafe associated constant is refused") {
       "}\n",
       f);
   CHECK(!result.ok);
-  CHECK(has_message(f.bag, "`unsafe` applies to functions"));
+  CHECK(tests::has_message(f.bag, "`unsafe` applies to functions"));
 }
 
 TEST_CASE("Parser builds public struct fields") {
@@ -639,7 +630,7 @@ TEST_CASE("Parser refuses two statements on one line without a semicolon") {
   const ParseResult result = parse("fn f() { a := 1 b := 2 }\n", f);
   CHECK(!result.ok);
   CHECK(f.bag.error_count() == 1);
-  CHECK(has_message(f.bag, "Expected `;`"));
+  CHECK(tests::has_message(f.bag, "Expected `;`"));
   // The diagnostic names the token that starts the unseparated
   // statement (`b` at offset 16).
   bool named = false;
@@ -695,7 +686,7 @@ TEST_CASE("Parser refuses bodyless items sharing a line without a semicolon") {
   const ParseResult result = parse(
       "spec S { fn a(self: &Self) -> i32 fn b(self: &Self) -> i32; }\n", f);
   CHECK(!result.ok);
-  CHECK(has_message(f.bag, "Expected `;`, found `fn`"));
+  CHECK(tests::has_message(f.bag, "Expected `;`, found `fn`"));
 }
 
 TEST_CASE("Parser keeps control heads with pattern conditions") {
@@ -2047,7 +2038,7 @@ TEST_CASE("A spelled declaration reports the Alcy form once") {
     Fixture f;
     const ParseResult result = parse(c.source, f);
     CHECK(!result.ok);
-    CHECK(has_message(f.bag, c.message));
+    CHECK(tests::has_message(f.bag, c.message));
     CHECK(f.bag.error_count() == 1);
   }
 }
@@ -2056,7 +2047,7 @@ TEST_CASE("A spelled return reports ret once") {
   Fixture f;
   const ParseResult result = parse("fn f() -> i32 {\n  return 1\n}\n", f);
   CHECK(!result.ok);
-  CHECK(has_message(f.bag, "`ret` returns; write `ret ...`"));
+  CHECK(tests::has_message(f.bag, "`ret` returns; write `ret ...`"));
   CHECK(f.bag.error_count() == 1);
 }
 
@@ -2086,8 +2077,8 @@ TEST_CASE("A spelled condition reports the Alcy form once") {
     Fixture f;
     const ParseResult result = parse(source, f);
     CHECK(!result.ok);
-    CHECK(has_message(f.bag,
-                      "a condition binds with `:=`: write `if PAT := EXPR`"));
+    CHECK(tests::has_message(
+        f.bag, "a condition binds with `:=`: write `if PAT := EXPR`"));
     CHECK(f.bag.error_count() == 1);
   }
 }
@@ -2096,7 +2087,7 @@ TEST_CASE("A macro call reports once") {
   Fixture f;
   const ParseResult result = parse("fn main() {\n  println!(\"x\")\n}\n", f);
   CHECK(!result.ok);
-  CHECK(has_message(f.bag, "Alcy has no macros; call `name(...)`"));
+  CHECK(tests::has_message(f.bag, "Alcy has no macros; call `name(...)`"));
   CHECK(f.bag.error_count() == 1);
 }
 
@@ -2117,9 +2108,9 @@ TEST_CASE("An increment or decrement reports the Alcy spelling") {
     Fixture f;
     const ParseResult result = parse(c.source, f);
     CHECK(!result.ok);
-    CHECK(has_message(f.bag,
-                      "Alcy has no `++` or `--`; write `x += 1` or "
-                      "`x -= 1` instead"));
+    CHECK(tests::has_message(f.bag,
+                             "Alcy has no `++` or `--`; write `x += 1` or "
+                             "`x -= 1` instead"));
   }
 }
 
@@ -2137,9 +2128,10 @@ TEST_CASE("A static or const item declared with = reports the Alcy spelling") {
     Fixture f;
     const ParseResult result = parse(c.source, f);
     CHECK(!result.ok);
-    CHECK(has_message(f.bag,
-                      "`static` and `const` items are declared with `:=`, "
-                      "not `=`"));
+    CHECK(
+        tests::has_message(f.bag,
+                           "`static` and `const` items are declared with `:=`, "
+                           "not `=`"));
   }
 }
 
@@ -2150,9 +2142,9 @@ TEST_CASE("Subtraction of a negation is not an increment") {
       "  _ := j\n}\n",
       f);
   CHECK(result.ok);
-  CHECK(!has_message(f.bag,
-                     "Alcy has no `++` or `--`; write `x += 1` or "
-                     "`x -= 1` instead"));
+  CHECK(!tests::has_message(f.bag,
+                            "Alcy has no `++` or `--`; write `x += 1` or "
+                            "`x -= 1` instead"));
 }
 
 TEST_CASE("A spelled item reports the Alcy form once") {
@@ -2171,7 +2163,7 @@ TEST_CASE("A spelled item reports the Alcy form once") {
     Fixture f;
     const ParseResult result = parse(c.source, f);
     CHECK(!result.ok);
-    CHECK(has_message(f.bag, c.message));
+    CHECK(tests::has_message(f.bag, c.message));
     CHECK(f.bag.error_count() == 1);
   }
 }
@@ -2187,7 +2179,8 @@ TEST_CASE("The test marker only leads a function") {
     Fixture f;
     const ParseResult result = parse(source, f);
     CHECK(!result.ok);
-    CHECK(has_message(f.bag, "`#[test]` marks a function; put it on `fn`"));
+    CHECK(tests::has_message(f.bag,
+                             "`#[test]` marks a function; put it on `fn`"));
     CHECK(f.bag.error_count() == 1);
   }
 }
@@ -2207,7 +2200,8 @@ TEST_CASE("A group needs an attribute and bounds its nesting") {
   Fixture deep;
   const ParseResult result = parse(nested, deep);
   CHECK(!result.ok);
-  CHECK(has_message(deep.bag, "Nesting is deeper than the limit of 256"));
+  CHECK(
+      tests::has_message(deep.bag, "Nesting is deeper than the limit of 256"));
 }
 
 TEST_CASE("A doc comment above a group does not reach its first item") {
@@ -2229,9 +2223,10 @@ TEST_CASE("The test marker is refused on a method") {
   Fixture f;
   const ParseResult result = parse(source, f);
   CHECK(!result.ok);
-  CHECK(has_message(f.bag,
-                    "`#[test]` marks a module function; a method cannot be a "
-                    "test"));
+  CHECK(tests::has_message(
+      f.bag,
+      "`#[test]` marks a module function; a method cannot be a "
+      "test"));
 }
 
 TEST_CASE("A test marker is refused on a group") {
@@ -2243,7 +2238,8 @@ TEST_CASE("A test marker is refused on a group") {
   Fixture f;
   const ParseResult result = parse(source, f);
   CHECK(!result.ok);
-  CHECK(has_message(f.bag, "`#[test]` marks a function; put it on `fn`"));
+  CHECK(
+      tests::has_message(f.bag, "`#[test]` marks a function; put it on `fn`"));
 }
 
 TEST_CASE("A layout marker is refused on a group") {
@@ -2252,7 +2248,7 @@ TEST_CASE("A layout marker is refused on a group") {
   Fixture f;
   const ParseResult result = parse(source, f);
   CHECK(!result.ok);
-  CHECK(has_message(f.bag, "`repr(C)` applies to structs"));
+  CHECK(tests::has_message(f.bag, "`repr(C)` applies to structs"));
 }
 
 TEST_CASE("A test is neither unsafe nor comp") {
@@ -2271,7 +2267,7 @@ TEST_CASE("A test is neither unsafe nor comp") {
     Fixture f;
     const ParseResult result = parse(c.source, f);
     CHECK(!result.ok);
-    CHECK(has_message(f.bag, c.message));
+    CHECK(tests::has_message(f.bag, c.message));
     CHECK(f.bag.error_count() == 1);
   }
 }
@@ -2281,7 +2277,7 @@ TEST_CASE("A test declares no type parameters") {
   Fixture f;
   const ParseResult result = parse(source, f);
   CHECK(!result.ok);
-  CHECK(has_message(f.bag, "a test declares no type parameters"));
+  CHECK(tests::has_message(f.bag, "a test declares no type parameters"));
 }
 
 TEST_CASE("A test marker refuses the shapes a test cannot take") {
@@ -2299,7 +2295,7 @@ TEST_CASE("A test marker refuses the shapes a test cannot take") {
     Fixture f;
     const ParseResult result = parse(c.source, f);
     CHECK(!result.ok);
-    CHECK(has_message(f.bag, c.message));
+    CHECK(tests::has_message(f.bag, c.message));
   }
 
   // A conditional group and a test's header still have punctuation of
@@ -2328,7 +2324,7 @@ TEST_CASE("A spelled receiver reports once") {
     Fixture f;
     const ParseResult result = parse(source, f);
     CHECK(!result.ok);
-    CHECK(has_message(
+    CHECK(tests::has_message(
         f.bag,
         "a receiver is `self: &Self` (`mut self: &mut Self` when exclusive)"));
     CHECK(f.bag.error_count() == 1);

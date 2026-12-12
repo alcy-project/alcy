@@ -3,9 +3,37 @@
 
 #pragma once
 
+#include <initializer_list>
+#include <span>
 #include <string_view>
+#include <utility>
+
+#include "fpag/base/numeric.h"
+#include "fpag/base/result.h"
+
+namespace diag {
+
+class DiagBag;
+struct Reported;
+
+}  // namespace diag
+
+namespace io {
+
+class TempDir;
+
+}  // namespace io
+
+namespace pipeline {
+
+struct PipelineContext;
+struct CheckOutcome;
+
+}  // namespace pipeline
 
 namespace tests {
+
+class DeclaredSources;
 
 // Wires up fpag's debug logger, which is what reports a failed internal
 // check. Test output goes through doctest and the cli, so the test
@@ -22,5 +50,27 @@ bool is_object_bytes(std::string_view bytes);
 // the two bytes that keep it from being any file that opens with those
 // letters.
 bool is_bitcode_bytes(std::string_view bytes);
+
+// Whether the bag holds a diagnostic with exactly this text.
+bool has_message(const diag::DiagBag& bag, std::string_view message);
+
+// Declares every (name, bytes) pair into the virtual directory.
+bool write_all(
+    DeclaredSources& dir,
+    std::initializer_list<std::pair<std::string_view, std::string_view>> files);
+
+// Whether two byte runs are the same bytes.
+bool equals(std::span<const u8> got, std::initializer_list<u8> want);
+
+// Writes one file into a scratch directory, failing the case when the
+// write does not land.
+void write_file(io::TempDir& dir,
+                std::string_view rel,
+                std::string_view content);
+
+// Checks the package under the scratch directory's `proj` entry.
+base::Result<pipeline::CheckOutcome, diag::Reported> check_project(
+    pipeline::PipelineContext& ctx,
+    const io::TempDir& dir);
 
 }  // namespace tests

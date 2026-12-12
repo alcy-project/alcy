@@ -11,13 +11,13 @@
 #include <vector>
 
 #include "diag/bag.h"
-#include "diag/diagnostic.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
 #include "i18n/language.h"
 #include "pipeline/profile.h"
 #include "pkg/profile.h"
+#include "tests/util/test_util.h"
 
 namespace pipeline {
 
@@ -29,17 +29,6 @@ struct Fixture {
 
   Fixture() { arena.reserve(1u << 20); }
 };
-
-// Whether the bag holds a diagnostic with exactly this text.
-bool has_message(const diag::DiagBag& bag, std::string_view message) {
-  for (u32 i = 0; i < bag.size(); ++i) {
-    const diag::Diagnostic* const diagnostic = bag.at(i);
-    if (diagnostic != nullptr && diagnostic->message == message) {
-      return true;
-    }
-  }
-  return false;
-}
 
 }  // namespace
 
@@ -130,9 +119,10 @@ TEST_CASE("Profile refuses a name nothing declares") {
   Fixture f;
   CHECK(resolve_profile(ProfileRequest{.name = "nope"}, pkg::Profiles{}, f.bag)
             .is_err());
-  CHECK(has_message(f.bag,
-                    "Unknown profile 'nope'; the built-in profiles are debug "
-                    "and release, and .alcy/profile.toml defines the rest"));
+  CHECK(tests::has_message(
+      f.bag,
+      "Unknown profile 'nope'; the built-in profiles are debug "
+      "and release, and .alcy/profile.toml defines the rest"));
 }
 
 TEST_CASE("Profile aborts a panic unless told otherwise") {

@@ -12,7 +12,6 @@
 
 #include "ast/ast.h"
 #include "diag/bag.h"
-#include "diag/diagnostic.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -22,6 +21,7 @@
 #include "lexer/token.h"
 #include "parser/parser.h"
 #include "source/source.h"
+#include "tests/util/test_util.h"
 
 namespace {
 
@@ -71,16 +71,6 @@ ParseResult parse_with(std::string_view bytes,
   }
   auto items = std::move(parsed).unwrap();
   return {items, !f.bag.has_errors()};
-}
-
-bool has_message(const diag::DiagBag& bag, std::string_view message) {
-  for (u32 i = 0; i < bag.size(); ++i) {
-    const diag::Diagnostic* const diagnostic = bag.at(i);
-    if (diagnostic != nullptr && diagnostic->message == message) {
-      return true;
-    }
-  }
-  return false;
 }
 
 }  // namespace
@@ -138,10 +128,11 @@ TEST_CASE("An unknown environment value is refused with the known set") {
       "#[when(target.env == \"illumos\")]\nfn x() -> i32 { ret 1 }\n",
       LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(f.bag,
-                    "Unknown value `illumos` for `target.env`; the known "
-                    "values are gnu, musl, msvc, gnullvm, android, gnueabihf, "
-                    "musleabihf, p1, p2, sim, none, unknown"));
+  CHECK(tests::has_message(
+      f.bag,
+      "Unknown value `illumos` for `target.env`; the known "
+      "values are gnu, musl, msvc, gnullvm, android, gnueabihf, "
+      "musleabihf, p1, p2, sim, none, unknown"));
 }
 
 TEST_CASE("The width axis selects on the target's address width") {
@@ -168,9 +159,10 @@ TEST_CASE("An unknown address width is refused with the known set") {
       parse_with("#[when(target.width == 16)]\nfn x() -> i32 { ret 1 }\n",
                  LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(f.bag,
-                    "Unknown value `16` for `target.width`; the known values "
-                    "are 32, 64"));
+  CHECK(tests::has_message(
+      f.bag,
+      "Unknown value `16` for `target.width`; the known values "
+      "are 32, 64"));
 }
 
 TEST_CASE("A string compared to the address width is refused") {
@@ -179,9 +171,10 @@ TEST_CASE("A string compared to the address width is refused") {
       parse_with("#[when(target.width == \"64\")]\nfn x() -> i32 { ret 1 }\n",
                  LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(f.bag,
-                    "`target.width` is an integer; compare it to one of the "
-                    "known values"));
+  CHECK(tests::has_message(
+      f.bag,
+      "`target.width` is an integer; compare it to one of the "
+      "known values"));
 }
 
 TEST_CASE("The freestanding axis selects on the build flag") {
@@ -254,9 +247,10 @@ TEST_CASE("An unknown attribute is refused with guidance") {
       parse_with("#[blorch(target.os == \"linux\")]\nfn x() -> i32 { ret 1 }\n",
                  LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(f.bag,
-                    "Unknown attribute `blorch`; the known attributes are "
-                    "`when`, `repr`, `layout`, `inline`, and `test`"));
+  CHECK(
+      tests::has_message(f.bag,
+                         "Unknown attribute `blorch`; the known attributes are "
+                         "`when`, `repr`, `layout`, `inline`, and `test`"));
 }
 
 TEST_CASE("An unknown value for a known key is refused with the known set") {
@@ -265,9 +259,10 @@ TEST_CASE("An unknown value for a known key is refused with the known set") {
       parse_with("#[when(target.os == \"amigaos\")]\nfn x() -> i32 { ret 1 }\n",
                  LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(f.bag,
-                    "Unknown value `amigaos` for `target.os`; the known values "
-                    "are linux, darwin, windows, wasi, unknown"));
+  CHECK(tests::has_message(
+      f.bag,
+      "Unknown value `amigaos` for `target.os`; the known values "
+      "are linux, darwin, windows, wasi, unknown"));
 }
 
 TEST_CASE("An unknown target key is refused with the known keys") {
@@ -276,9 +271,10 @@ TEST_CASE("An unknown target key is refused with the known keys") {
       parse_with("#[when(target.moon == \"linux\")]\nfn x() -> i32 { ret 1 }\n",
                  LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(f.bag,
-                    "Unknown `target` argument `moon`; the known arguments are "
-                    "`os`, `arch`, `env`, `width`, and `freestanding`"));
+  CHECK(tests::has_message(
+      f.bag,
+      "Unknown `target` argument `moon`; the known arguments are "
+      "`os`, `arch`, `env`, `width`, and `freestanding`"));
 }
 
 TEST_CASE("A non-boolean condition is refused") {
@@ -286,7 +282,7 @@ TEST_CASE("A non-boolean condition is refused") {
   ParseResult r = parse_with("#[when(\"linux\")]\nfn x() -> i32 { ret 1 }\n",
                              LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(f.bag, "`when` expects a boolean expression"));
+  CHECK(tests::has_message(f.bag, "`when` expects a boolean expression"));
 }
 
 TEST_CASE("An empty when() is refused") {
@@ -342,7 +338,7 @@ TEST_CASE("An unknown repr is refused with the known repr named") {
       "#[repr(D)]\nstruct Pair { a: i32 }\nfn main() -> i32 { ret 0 }\n",
       LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(f.bag, "Unknown repr `D`; the known repr is `C`"));
+  CHECK(tests::has_message(f.bag, "Unknown repr `D`; the known repr is `C`"));
 }
 
 TEST_CASE("repr(C) on a function is refused") {
@@ -350,7 +346,7 @@ TEST_CASE("repr(C) on a function is refused") {
   ParseResult r =
       parse_with("#[repr(C)]\nfn main() -> i32 { ret 0 }\n", LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(f.bag, "`repr(C)` applies to structs"));
+  CHECK(tests::has_message(f.bag, "`repr(C)` applies to structs"));
 }
 
 TEST_CASE("repr(C) on a struct with no fields is refused") {
@@ -359,8 +355,8 @@ TEST_CASE("repr(C) on a struct with no fields is refused") {
       parse_with("#[repr(C)]\nstruct Empty {}\nfn main() -> i32 { ret 0 }\n",
                  LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(f.bag,
-                    "`repr(C)` does not apply to a struct with no fields"));
+  CHECK(tests::has_message(
+      f.bag, "`repr(C)` does not apply to a struct with no fields"));
 }
 
 TEST_CASE("repr(C) and a measuring gate conjunct on one item") {
@@ -402,7 +398,7 @@ TEST_CASE("A boolean target compared to a string literal is named as boolean") {
       "#[when(target.freestanding == \"true\")]\nfn x() -> i32 { ret 1 }\n",
       LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag,
       "`target.freestanding` is a boolean; compare it to `true` or `false`"));
 }
@@ -413,8 +409,8 @@ TEST_CASE("The testing fact compared to a string literal is named as testing") {
       parse_with("#[when(testing == \"yes\")]\nfn x() -> i32 { ret 1 }\n",
                  LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(f.bag,
-                    "`testing` is a boolean; compare it to `true` or `false`"));
+  CHECK(tests::has_message(
+      f.bag, "`testing` is a boolean; compare it to `true` or `false`"));
 }
 
 TEST_CASE("A string target compared to a boolean literal is named as string") {
@@ -422,7 +418,7 @@ TEST_CASE("A string target compared to a boolean literal is named as string") {
   ParseResult r = parse_with(
       "#[when(target.os == true)]\nfn x() -> i32 { ret 1 }\n", LINUX_X86_64, f);
   (void)r;
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag, "`target.os` is a string; compare it to one of the known values"));
 }
 TEST_CASE("The wasi os value is a recognized arm") {
@@ -498,7 +494,7 @@ TEST_CASE("Layout settings are validated") {
         parse_with(std::string(c.source) + "fn main() -> i32 { ret 0 }\n",
                    LINUX_X86_64, f);
     (void)r;
-    CHECK(has_message(f.bag, c.message));
+    CHECK(tests::has_message(f.bag, c.message));
   }
 }
 
@@ -530,7 +526,7 @@ TEST_CASE("Layout values and targets are validated") {
       CHECK(!f.bag.has_errors());
     } else {
       (void)r;
-      CHECK(has_message(f.bag, c.message));
+      CHECK(tests::has_message(f.bag, c.message));
     }
   }
 }
@@ -580,6 +576,6 @@ TEST_CASE("An inline attribute is refused where it cannot apply") {
         parse_with(std::string(c.source) + "fn main() -> i32 { ret 0 }\n",
                    LINUX_X86_64, f);
     (void)r;
-    CHECK(has_message(f.bag, c.message));
+    CHECK(tests::has_message(f.bag, c.message));
   }
 }

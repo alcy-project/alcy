@@ -29,6 +29,7 @@
 #include "pipeline/parse.h"
 #include "pipeline/pipeline_context.h"
 #include "source/source.h"
+#include "tests/util/test_util.h"
 #include "tests/util/virtual_source.h"
 
 namespace analyzer {
@@ -55,19 +56,6 @@ struct Fixture {
 // scratch directory and keeps the `dir` name so the cases below read the
 // way they were written.
 using VirtualDir = tests::DeclaredSources;
-
-// Records the sources rather than writing them, so a case cannot fail for
-// a reason other than what it asserts. Always succeeds, which keeps the
-// call sites' guard meaningful to read.
-bool write_all(
-    VirtualDir& dir,
-    std::initializer_list<std::pair<std::string_view, std::string_view>>
-        files) {
-  for (const auto& [name, bytes] : files) {
-    dir.add(name, bytes);
-  }
-  return true;
-}
 
 struct CheckOutcome {
   std::optional<CheckedPackage> package;
@@ -204,17 +192,6 @@ const CheckedModule::FnSig* find_fn(const CheckedModule& module,
   return nullptr;
 }
 
-// Whether the bag holds a diagnostic with exactly this text.
-bool has_message(const diag::DiagBag& bag, std::string_view message) {
-  for (u32 i = 0; i < bag.size(); ++i) {
-    const diag::Diagnostic* const diagnostic = bag.at(i);
-    if (diagnostic != nullptr && diagnostic->message == message) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // How many diagnostics carry exactly this text.
 usize count_messages(const diag::DiagBag& bag, std::string_view message) {
   usize count = 0;
@@ -253,9 +230,9 @@ core_prelude() {
 
 TEST_CASE("Check interns structs with named fields") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Point { x: i32, y: i32 }\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct Point { x: i32, y: i32 }\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -291,9 +268,9 @@ TEST_CASE("Check interns structs with named fields") {
 
 TEST_CASE("Check interns enums with payloads") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "enum Choice { Yes, No(i32) }\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "enum Choice { Yes, No(i32) }\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -319,15 +296,15 @@ TEST_CASE("Check interns enums with payloads") {
 TEST_CASE("Check instantiates generic structs") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct Pair<A, B> { a: A, b: B }\n"
-                       "fn f(x: Pair<i32, str>) -> Pair<i32, str> {\n"
-                       "  ret x\n"
-                       "}\n"
-                       "fn g(x: Pair<str, i32>) -> i32 {\n"
-                       "  ret 0\n"
-                       "}\n"
-                       "fn main() {}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "struct Pair<A, B> { a: A, b: B }\n"
+                              "fn f(x: Pair<i32, str>) -> Pair<i32, str> {\n"
+                              "  ret x\n"
+                              "}\n"
+                              "fn g(x: Pair<str, i32>) -> i32 {\n"
+                              "  ret 0\n"
+                              "}\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -354,14 +331,14 @@ TEST_CASE("Check instantiates generic structs") {
 
 TEST_CASE("Check keeps generic struct field copies contiguous") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct Leaf<T> { slot: T }\n"
-                       "struct Pair<S, T> { first: Leaf<S>, second: Leaf<T> }\n"
-                       "fn f(x: Pair<i32, u8>) -> i32 {\n"
-                       "  ret 0\n"
-                       "}\n"
-                       "fn main() {}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct Leaf<T> { slot: T }\n"
+             "struct Pair<S, T> { first: Leaf<S>, second: Leaf<T> }\n"
+             "fn f(x: Pair<i32, u8>) -> i32 {\n"
+             "  ret 0\n"
+             "}\n"
+             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -400,13 +377,14 @@ TEST_CASE("Check keeps generic struct field copies contiguous") {
 
 TEST_CASE("Check publishes a generic instance nested in a field") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Leaf<T> { slot: T }\n"
-                                      "struct Wrap<T> { only: Leaf<T> }\n"
-                                      "fn f(x: Wrap<i32>) -> i32 {\n"
-                                      "  ret 0\n"
-                                      "}\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct Leaf<T> { slot: T }\n"
+                              "struct Wrap<T> { only: Leaf<T> }\n"
+                              "fn f(x: Wrap<i32>) -> i32 {\n"
+                              "  ret 0\n"
+                              "}\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -443,18 +421,18 @@ TEST_CASE("Check publishes a generic instance nested in a field") {
 
 TEST_CASE("Check keeps outer type parameters across nested instantiation") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn id<A>(x: A) -> A {\n"
-                                      "  ret x\n"
-                                      "}\n"
-                                      "fn keep<T>(x: T) -> T {\n"
-                                      "  _ := id::<u8>(7 as u8)\n"
-                                      "  z: T := x\n"
-                                      "  ret z\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret keep(42i32) - 42\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn id<A>(x: A) -> A {\n"
+                                             "  ret x\n"
+                                             "}\n"
+                                             "fn keep<T>(x: T) -> T {\n"
+                                             "  _ := id::<u8>(7 as u8)\n"
+                                             "  z: T := x\n"
+                                             "  ret z\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  ret keep(42i32) - 42\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -470,17 +448,18 @@ TEST_CASE("Check keeps outer type parameters across nested instantiation") {
 
 TEST_CASE("Check instantiates generic struct methods") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Pair<A, B> { a: A, b: B }\n"
-                                      "impl<A, B> Pair<A, B> {\n"
-                                      "  fn first(self: Self) -> A {\n"
-                                      "    ret self.a\n"
-                                      "  }\n"
-                                      "}\n"
-                                      "fn f(p: Pair<i32, bool>) -> i32 {\n"
-                                      "  ret p.first()\n"
-                                      "}\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct Pair<A, B> { a: A, b: B }\n"
+                              "impl<A, B> Pair<A, B> {\n"
+                              "  fn first(self: Self) -> A {\n"
+                              "    ret self.a\n"
+                              "  }\n"
+                              "}\n"
+                              "fn f(p: Pair<i32, bool>) -> i32 {\n"
+                              "  ret p.first()\n"
+                              "}\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -492,12 +471,13 @@ TEST_CASE("Check instantiates generic struct methods") {
 
 TEST_CASE("Check rejects arity mismatch on generic structs") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Pair<A, B> { a: A, b: B }\n"
-                                      "fn f(x: Pair<i32>) -> i32 {\n"
-                                      "  ret 0\n"
-                                      "}\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct Pair<A, B> { a: A, b: B }\n"
+                              "fn f(x: Pair<i32>) -> i32 {\n"
+                              "  ret 0\n"
+                              "}\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -510,12 +490,12 @@ TEST_CASE("Check rejects arity mismatch on generic structs") {
 
 TEST_CASE("Check resolves annotations and signatures") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn f(a: i32, b: &i32, c: (i32, bool), d: !) -> str {\n"
-                       "  ret \"x\"\n"
-                       "}\n"
-                       "static count: u64 := 0\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "fn f(a: i32, b: &i32, c: (i32, bool), d: !) -> str {\n"
+             "  ret \"x\"\n"
+             "}\n"
+             "static count: u64 := 0\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -551,15 +531,16 @@ TEST_CASE("Check resolves annotations and signatures") {
 
 TEST_CASE("Check instantiates generic enums") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "enum Box<T> { Filled(T), Empty }\n"
-                                      "fn f(x: Box<i32>) -> Box<i32> {\n"
-                                      "  ret x\n"
-                                      "}\n"
-                                      "fn g(x: Box<Box<i32>>) -> i32 {\n"
-                                      "  ret 0\n"
-                                      "}\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "enum Box<T> { Filled(T), Empty }\n"
+                              "fn f(x: Box<i32>) -> Box<i32> {\n"
+                              "  ret x\n"
+                              "}\n"
+                              "fn g(x: Box<Box<i32>>) -> i32 {\n"
+                              "  ret 0\n"
+                              "}\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -593,11 +574,12 @@ TEST_CASE("Check instantiates generic enums") {
 TEST_CASE("Check rejects generic arity mismatches") {
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "enum Box<T> { Filled(T), Empty }\n"
-                                        "fn f(x: Box) -> i32 {\n"
-                                        "  ret 0\n"
-                                        "}\n"}});
+    const bool setup =
+        tests::write_all(dir, {{"main.al",
+                                "enum Box<T> { Filled(T), Empty }\n"
+                                "fn f(x: Box) -> i32 {\n"
+                                "  ret 0\n"
+                                "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -609,11 +591,12 @@ TEST_CASE("Check rejects generic arity mismatches") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "enum Box<T> { Filled(T), Empty }\n"
-                                        "fn f(x: Box<i32, u8>) -> i32 {\n"
-                                        "  ret 0\n"
-                                        "}\n"}});
+    const bool setup =
+        tests::write_all(dir, {{"main.al",
+                                "enum Box<T> { Filled(T), Empty }\n"
+                                "fn f(x: Box<i32, u8>) -> i32 {\n"
+                                "  ret 0\n"
+                                "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -625,10 +608,10 @@ TEST_CASE("Check rejects generic arity mismatches") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn f(x: T) -> i32 {\n"
-                                        "  ret 0\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn f(x: T) -> i32 {\n"
+                                               "  ret 0\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -642,18 +625,19 @@ TEST_CASE("Check rejects generic arity mismatches") {
 
 TEST_CASE("Check constructs generic enums from annotations") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "enum Box<T> { Filled(T), Empty }\n"
-                                      "fn f(x: Box<i32>) -> i32 {\n"
-                                      "  ret match x {\n"
-                                      "    Box::Filled(v) => v,\n"
-                                      "    Box::Empty => 0,\n"
-                                      "  }\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  b: Box<i32> := Box::Filled(41i32)\n"
-                                      "  ret f(b) - 41\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "enum Box<T> { Filled(T), Empty }\n"
+                              "fn f(x: Box<i32>) -> i32 {\n"
+                              "  ret match x {\n"
+                              "    Box::Filled(v) => v,\n"
+                              "    Box::Empty => 0,\n"
+                              "  }\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  b: Box<i32> := Box::Filled(41i32)\n"
+                              "  ret f(b) - 41\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -669,13 +653,14 @@ TEST_CASE("Check constructs generic enums from annotations") {
 
 TEST_CASE("Check unifies tuples holding generic instances") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "enum Maybe<T> { Yes(T), No }\n"
-                                      "struct Holder<T> { v: T }\n"
-                                      "fn f() -> Holder<(Maybe<i32>, i32)> {\n"
-                                      "  ret Holder { v: (Maybe::Yes(1), 2) }\n"
-                                      "}\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "enum Maybe<T> { Yes(T), No }\n"
+                              "struct Holder<T> { v: T }\n"
+                              "fn f() -> Holder<(Maybe<i32>, i32)> {\n"
+                              "  ret Holder { v: (Maybe::Yes(1), 2) }\n"
+                              "}\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -689,15 +674,16 @@ TEST_CASE("Check unifies tuples holding generic instances") {
 
 TEST_CASE("Check infers generic constructors from payload arguments") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "enum Box<T> { Filled(T), Empty }\n"
-                                      "fn main() -> i32 {\n"
-                                      "  b := Box::Filled(41i32)\n"
-                                      "  ret match b {\n"
-                                      "    Box::Filled(v) => v - 41,\n"
-                                      "    Box::Empty => 1,\n"
-                                      "  }\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "enum Box<T> { Filled(T), Empty }\n"
+                              "fn main() -> i32 {\n"
+                              "  b := Box::Filled(41i32)\n"
+                              "  ret match b {\n"
+                              "    Box::Filled(v) => v - 41,\n"
+                              "    Box::Empty => 1,\n"
+                              "  }\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -709,12 +695,13 @@ TEST_CASE("Check infers generic constructors from payload arguments") {
 
 TEST_CASE("Check rejects generic constructors with no binding argument") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "enum Box<T> { Filled(T), Empty }\n"
-                                      "fn main() -> i32 {\n"
-                                      "  b := Box::Empty\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "enum Box<T> { Filled(T), Empty }\n"
+                              "fn main() -> i32 {\n"
+                              "  b := Box::Empty\n"
+                              "  ret 0\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -727,14 +714,15 @@ TEST_CASE("Check rejects generic constructors with no binding argument") {
 
 TEST_CASE("Check enforces generic match exhaustiveness") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "enum Box<T> { Filled(T), Empty }\n"
-                                      "fn f(x: Box<i32>) -> i32 {\n"
-                                      "  ret match x {\n"
-                                      "    Box::Filled(v) => v,\n"
-                                      "  }\n"
-                                      "}\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "enum Box<T> { Filled(T), Empty }\n"
+                              "fn f(x: Box<i32>) -> i32 {\n"
+                              "  ret match x {\n"
+                              "    Box::Filled(v) => v,\n"
+                              "  }\n"
+                              "}\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -747,23 +735,24 @@ TEST_CASE("Check enforces generic match exhaustiveness") {
 
 TEST_CASE("Check instantiates generic methods") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "enum Box<T> { Filled(T), Empty }\n"
-                                      "impl<T> Box<T> {\n"
-                                      "  fn is_filled(self: Self) -> bool {\n"
-                                      "    ret match self {\n"
-                                      "      Box::Filled(_) => true,\n"
-                                      "      Box::Empty => false,\n"
-                                      "    }\n"
-                                      "  }\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  b: Box<i32> := Box::Filled(1i32)\n"
-                                      "  if b.is_filled() {\n"
-                                      "    ret 0\n"
-                                      "  }\n"
-                                      "  ret 1\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "enum Box<T> { Filled(T), Empty }\n"
+                              "impl<T> Box<T> {\n"
+                              "  fn is_filled(self: Self) -> bool {\n"
+                              "    ret match self {\n"
+                              "      Box::Filled(_) => true,\n"
+                              "      Box::Empty => false,\n"
+                              "    }\n"
+                              "  }\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  b: Box<i32> := Box::Filled(1i32)\n"
+                              "  if b.is_filled() {\n"
+                              "    ret 0\n"
+                              "  }\n"
+                              "  ret 1\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -780,33 +769,33 @@ TEST_CASE("Check instantiates generic methods") {
 TEST_CASE("Check instantiates generic methods recursively") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "enum Box<T> { Filled(T), Empty }\n"
-                       "impl<T> Box<T> {\n"
-                       "  fn or(self: Self, d: T) -> T {\n"
-                       "    ret match self {\n"
-                       "      Box::Filled(v) => v,\n"
-                       "      Box::Empty => d,\n"
-                       "    }\n"
-                       "  }\n"
-                       "  fn rec(self: Self, n: i32, d: T) -> T {\n"
-                       "    if n <= 0 {\n"
-                       "      ret self.or(d)\n"
-                       "    }\n"
-                       "    ret self.rec(n - 1, d)\n"
-                       "  }\n"
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  a: Box<i32> := Box::Filled(1i32)\n"
-                       "  b: Box<bool> := Box::Filled(true)\n"
-                       "  if a.rec(2, 0i32) != 1 {\n"
-                       "    ret 1\n"
-                       "  }\n"
-                       "  if b.rec(2, false) != true {\n"
-                       "    ret 2\n"
-                       "  }\n"
-                       "  ret 0\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "enum Box<T> { Filled(T), Empty }\n"
+                              "impl<T> Box<T> {\n"
+                              "  fn or(self: Self, d: T) -> T {\n"
+                              "    ret match self {\n"
+                              "      Box::Filled(v) => v,\n"
+                              "      Box::Empty => d,\n"
+                              "    }\n"
+                              "  }\n"
+                              "  fn rec(self: Self, n: i32, d: T) -> T {\n"
+                              "    if n <= 0 {\n"
+                              "      ret self.or(d)\n"
+                              "    }\n"
+                              "    ret self.rec(n - 1, d)\n"
+                              "  }\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  a: Box<i32> := Box::Filled(1i32)\n"
+                              "  b: Box<bool> := Box::Filled(true)\n"
+                              "  if a.rec(2, 0i32) != 1 {\n"
+                              "    ret 1\n"
+                              "  }\n"
+                              "  if b.rec(2, false) != true {\n"
+                              "    ret 2\n"
+                              "  }\n"
+                              "  ret 0\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -822,17 +811,18 @@ TEST_CASE("Check instantiates generic methods recursively") {
 
 TEST_CASE("Check rejects unknown generic methods") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "enum Box<T> { Filled(T), Empty }\n"
-                                      "impl<T> Box<T> {\n"
-                                      "  fn is_filled(self: Self) -> bool {\n"
-                                      "    ret true\n"
-                                      "  }\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  b: Box<i32> := Box::Filled(1i32)\n"
-                                      "  ret b.missing()\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "enum Box<T> { Filled(T), Empty }\n"
+                              "impl<T> Box<T> {\n"
+                              "  fn is_filled(self: Self) -> bool {\n"
+                              "    ret true\n"
+                              "  }\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  b: Box<i32> := Box::Filled(1i32)\n"
+                              "  ret b.missing()\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -845,7 +835,7 @@ TEST_CASE("Check rejects unknown generic methods") {
 
 TEST_CASE("Check resolves cross-module types") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {
                {"main.al",
                 "use a::Point;\nstruct Holder { p: Point, q: a::Other }\nfn "
@@ -881,14 +871,14 @@ TEST_CASE("Check resolves cross-module types") {
 TEST_CASE("Check instantiates core generic types with dedup") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn f(a: Result<i32, bool>) -> Option<i32> {\n"
-                       "  ret Option::None\n"
-                       "}\n"
-                       "fn g(b: Result<i32, bool>) -> i32 {\n"
-                       "  ret 0\n"
-                       "}\n"},
-                      {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+      tests::write_all(dir, {{"main.al",
+                              "fn f(a: Result<i32, bool>) -> Option<i32> {\n"
+                              "  ret Option::None\n"
+                              "}\n"
+                              "fn g(b: Result<i32, bool>) -> i32 {\n"
+                              "  ret 0\n"
+                              "}\n"},
+                             {CORE_PRELUDE_FILE, CORE_PRELUDE}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -917,17 +907,17 @@ TEST_CASE("Check instantiates core generic types with dedup") {
 TEST_CASE("Check lets user code define Result and Option") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "pub enum Option<T> { Only(T), Never }\n"
-                       "pub enum Result<T, E> { Yes(T), No(E) }\n"
-                       "fn main() -> i32 {\n"
-                       "  o: Option<i32> := Option::Only(1i32)\n"
-                       "  ret match o {\n"
-                       "    Option::Only(v) => v - 1,\n"
-                       "    Option::Never => 1,\n"
-                       "  }\n"
-                       "}\n"},
-                      {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+      tests::write_all(dir, {{"main.al",
+                              "pub enum Option<T> { Only(T), Never }\n"
+                              "pub enum Result<T, E> { Yes(T), No(E) }\n"
+                              "fn main() -> i32 {\n"
+                              "  o: Option<i32> := Option::Only(1i32)\n"
+                              "  ret match o {\n"
+                              "    Option::Only(v) => v - 1,\n"
+                              "    Option::Never => 1,\n"
+                              "  }\n"
+                              "}\n"},
+                             {CORE_PRELUDE_FILE, CORE_PRELUDE}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -940,16 +930,17 @@ TEST_CASE("Check lets user code define Result and Option") {
 
 TEST_CASE("Check accepts an inherent impl on a scalar in the staged suite") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  ret 7i64.twice() as i32\n"
-                                      "}\n"},
-                                     {"grit.al",
-                                      "impl i64 {\n"
-                                      "  pub fn twice(self: i64) -> i64 {\n"
-                                      "    ret self * 2\n"
-                                      "  }\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn main() -> i32 {\n"
+                              "  ret 7i64.twice() as i32\n"
+                              "}\n"},
+                             {"grit.al",
+                              "impl i64 {\n"
+                              "  pub fn twice(self: i64) -> i64 {\n"
+                              "    ret self * 2\n"
+                              "  }\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -965,15 +956,16 @@ TEST_CASE("Check accepts an inherent impl on a scalar in the staged suite") {
 TEST_CASE(
     "Check refuses an inherent impl on a scalar outside the staged suite") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "impl i64 {\n"
-                                      "  pub fn twice(self: i64) -> i64 {\n"
-                                      "    ret self * 2\n"
-                                      "  }\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "impl i64 {\n"
+                              "  pub fn twice(self: i64) -> i64 {\n"
+                              "    ret self * 2\n"
+                              "  }\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  ret 0\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -988,9 +980,9 @@ TEST_CASE(
 
 TEST_CASE("Check maps pointer widths for sized integers") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct W { a: isize, b: usize }\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct W { a: isize, b: usize }\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1041,9 +1033,9 @@ TEST_CASE("Check maps pointer widths for sized integers") {
 TEST_CASE("Check bounds a type's size by the target's isize") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct Big {\n  a: [[u8; 65536]; 65536],\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "struct Big {\n  a: [[u8; 65536]; 65536],\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1072,9 +1064,9 @@ TEST_CASE("Check bounds a type's size by the target's isize") {
 
 TEST_CASE("Check rejects unknown types") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Holder { p: Nope }\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct Holder { p: Nope }\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1088,10 +1080,10 @@ TEST_CASE("Check rejects unknown types") {
 
 TEST_CASE("Check rejects value-recursive types") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct A { b: B }\n"
-                                      "struct B { a: A }\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct A { b: B }\n"
+                                             "struct B { a: A }\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1104,11 +1096,11 @@ TEST_CASE("Check rejects value-recursive types") {
 }
 TEST_CASE("Check rejects a value-recursive type a parameter names") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct A { b: B }\n"
-                                      "struct B { a: A }\n"
-                                      "fn take(a: A) {}\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct A { b: B }\n"
+                                             "struct B { a: A }\n"
+                                             "fn take(a: A) {}\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1125,10 +1117,10 @@ TEST_CASE("Check rejects a value-recursive type a parameter names") {
 
 TEST_CASE("Check accepts reference cycles") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct A { r: &B }\n"
-                                      "struct B { r: &A }\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct A { r: &B }\n"
+                                             "struct B { r: &A }\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1142,17 +1134,17 @@ TEST_CASE("Check accepts reference cycles") {
 TEST_CASE("A spec and a struct may share a name") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "spec Box { fn get(self: &Self) -> i32; }\n"
-                       "struct Box { n: i32 }\n"
-                       "impl Box for Box {\n"
-                       "  fn get(self: &Self) -> i32 { ret self.n }\n"
-                       "}\n"
-                       "fn read<M: Box>(m: &M) -> i32 { ret m.get() }\n"
-                       "fn main() -> i32 {\n"
-                       "  b := Box { n: 7 }\n"
-                       "  ret read(&b)\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "spec Box { fn get(self: &Self) -> i32; }\n"
+                              "struct Box { n: i32 }\n"
+                              "impl Box for Box {\n"
+                              "  fn get(self: &Self) -> i32 { ret self.n }\n"
+                              "}\n"
+                              "fn read<M: Box>(m: &M) -> i32 { ret m.get() }\n"
+                              "fn main() -> i32 {\n"
+                              "  b := Box { n: 7 }\n"
+                              "  ret read(&b)\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1165,10 +1157,10 @@ TEST_CASE("A spec and a struct may share a name") {
 
 TEST_CASE("Check rejects duplicate definitions") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Foo { x: i32 }\n"
-                                      "struct Foo { y: bool }\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct Foo { x: i32 }\n"
+                                             "struct Foo { y: bool }\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1181,10 +1173,11 @@ TEST_CASE("Check rejects duplicate definitions") {
 
 TEST_CASE("Check rejects a duplicate free function") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn foo() -> i32 { ret 1 }\n"
-                                      "fn foo() -> i32 { ret 2 }\n"
-                                      "fn main() -> i32 { ret foo() }\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn foo() -> i32 { ret 1 }\n"
+                              "fn foo() -> i32 { ret 2 }\n"
+                              "fn main() -> i32 { ret foo() }\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1198,15 +1191,15 @@ TEST_CASE("Check rejects a duplicate free function") {
 TEST_CASE("Check rejects a duplicate method across impl blocks") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct S { n: i32 }\n"
-                       "impl S {\n"
-                       "  fn get(self: &Self) -> i32 { ret self.n }\n"
-                       "}\n"
-                       "impl S {\n"
-                       "  fn get(self: &Self) -> i32 { ret self.n }\n"
-                       "}\n"
-                       "fn main() -> i32 { ret S { n: 1 }.get() }\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "struct S { n: i32 }\n"
+                              "impl S {\n"
+                              "  fn get(self: &Self) -> i32 { ret self.n }\n"
+                              "}\n"
+                              "impl S {\n"
+                              "  fn get(self: &Self) -> i32 { ret self.n }\n"
+                              "}\n"
+                              "fn main() -> i32 { ret S { n: 1 }.get() }\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1219,14 +1212,14 @@ TEST_CASE("Check rejects a duplicate method across impl blocks") {
 
 TEST_CASE("Check keeps a free function beside a method of the same name") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct S { n: i32 }\n"
-                       "impl S {\n"
-                       "  fn get(self: &Self) -> i32 { ret self.n }\n"
-                       "}\n"
-                       "fn get() -> i32 { ret 7 }\n"
-                       "fn main() -> i32 { ret get() + S { n: 1 }.get() }\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct S { n: i32 }\n"
+             "impl S {\n"
+             "  fn get(self: &Self) -> i32 { ret self.n }\n"
+             "}\n"
+             "fn get() -> i32 { ret 7 }\n"
+             "fn main() -> i32 { ret get() + S { n: 1 }.get() }\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1240,11 +1233,12 @@ TEST_CASE("Check keeps a free function beside a method of the same name") {
 TEST_CASE("Check rejects malformed generics") {
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn f(x: Result<i32>) -> i32 {\n"
-                                        "  ret 0\n"
-                                        "}\n"},
-                                       {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+    const bool setup =
+        tests::write_all(dir, {{"main.al",
+                                "fn f(x: Result<i32>) -> i32 {\n"
+                                "  ret 0\n"
+                                "}\n"},
+                               {CORE_PRELUDE_FILE, CORE_PRELUDE}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1257,11 +1251,11 @@ TEST_CASE("Check rejects malformed generics") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "struct Box { x: i32 }\n"
-                                        "fn f(x: Box<i32>) -> i32 {\n"
-                                        "  ret 0\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "struct Box { x: i32 }\n"
+                                               "fn f(x: Box<i32>) -> i32 {\n"
+                                               "  ret 0\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1275,9 +1269,10 @@ TEST_CASE("Check rejects malformed generics") {
 
 TEST_CASE("Check accepts mutable reference fields as move-only") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Holder { r: &mut i32, s: &i32 }\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct Holder { r: &mut i32, s: &i32 }\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1301,14 +1296,14 @@ TEST_CASE("Check accepts mutable reference fields as move-only") {
 
 TEST_CASE("Check resolves a slice behind a reference") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn first(v: &[i32]) -> i32 {\n"
-                                      "  ret v[0]\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  mut a := [1i32, 2i32]\n"
-                                      "  ret first(&a) - 1\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn first(v: &[i32]) -> i32 {\n"
+                                             "  ret v[0]\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  mut a := [1i32, 2i32]\n"
+                                             "  ret first(&a) - 1\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1348,9 +1343,9 @@ TEST_CASE("Check resolves a slice behind a reference") {
 
 TEST_CASE("Check rejects a bare slice type") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn f(v: [i32]) {}\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn f(v: [i32]) {}\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1365,11 +1360,11 @@ TEST_CASE("Check rejects a bare slice type") {
 TEST_CASE("Check exposes core generic shapes through the IR") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn f(a: Result<i32, bool>) -> Option<i32> {\n"
-                       "  ret Option::None\n"
-                       "}\n"},
-                      {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+      tests::write_all(dir, {{"main.al",
+                              "fn f(a: Result<i32, bool>) -> Option<i32> {\n"
+                              "  ret Option::None\n"
+                              "}\n"},
+                             {CORE_PRELUDE_FILE, CORE_PRELUDE}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1417,12 +1412,12 @@ TEST_CASE("Check exposes core generic shapes through the IR") {
 
 TEST_CASE("Check judges Copy structurally") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct AllCopy { a: i32, b: &i32, c: (bool, str) }\n"
-                       "struct HasMut { r: &mut i32 }\n"
-                       "enum Mixed { A(i32), B(&mut bool) }\n"
-                       "fn main() {}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct AllCopy { a: i32, b: &i32, c: (bool, str) }\n"
+             "struct HasMut { r: &mut i32 }\n"
+             "enum Mixed { A(i32), B(&mut bool) }\n"
+             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1455,26 +1450,26 @@ TEST_CASE("Check judges Copy structurally") {
 
 TEST_CASE("Check expressions accept well-typed programs") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Point { x: i32, y: i32 }\n"
-                                      "fn add(a: i32, b: i32) -> i32 {\n"
-                                      "  ret a + b\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  x: u8 := 42u8\n"
-                                      "  y := x + 1\n"
-                                      "  p := Point { x: 1, y: 2 }\n"
-                                      "  t := (1, true)\n"
-                                      "  c := 1 as u64\n"
-                                      "  d := 1.5 + 2.0\n"
-                                      "  print(\"hi\")\n"
-                                      "  _ := y\n"
-                                      "  _ := p\n"
-                                      "  _ := t\n"
-                                      "  _ := c\n"
-                                      "  _ := d\n"
-                                      "}\n"},
-                                     {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct Point { x: i32, y: i32 }\n"
+                                             "fn add(a: i32, b: i32) -> i32 {\n"
+                                             "  ret a + b\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  x: u8 := 42u8\n"
+                                             "  y := x + 1\n"
+                                             "  p := Point { x: 1, y: 2 }\n"
+                                             "  t := (1, true)\n"
+                                             "  c := 1 as u64\n"
+                                             "  d := 1.5 + 2.0\n"
+                                             "  print(\"hi\")\n"
+                                             "  _ := y\n"
+                                             "  _ := p\n"
+                                             "  _ := t\n"
+                                             "  _ := c\n"
+                                             "  _ := d\n"
+                                             "}\n"},
+                                            {CORE_PRELUDE_FILE, CORE_PRELUDE}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1489,10 +1484,10 @@ TEST_CASE("Check expressions accept well-typed programs") {
 TEST_CASE("Check expressions reject mismatches") {
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn main() {\n"
-                                        "  x: u8 := 42i32\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn main() {\n"
+                                               "  x: u8 := 42i32\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1503,10 +1498,10 @@ TEST_CASE("Check expressions reject mismatches") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn main() {\n"
-                                        "  x := 1 + true\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn main() {\n"
+                                               "  x := 1 + true\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1517,10 +1512,10 @@ TEST_CASE("Check expressions reject mismatches") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn f() -> i32 {\n"
-                                        "  ret true\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn f() -> i32 {\n"
+                                               "  ret true\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1531,13 +1526,14 @@ TEST_CASE("Check expressions reject mismatches") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn add(a: i32, b: i32) -> i32 {\n"
-                                        "  ret a + b\n"
-                                        "}\n"
-                                        "fn main() {\n"
-                                        "  _ := add(1)\n"
-                                        "}\n"}});
+    const bool setup =
+        tests::write_all(dir, {{"main.al",
+                                "fn add(a: i32, b: i32) -> i32 {\n"
+                                "  ret a + b\n"
+                                "}\n"
+                                "fn main() {\n"
+                                "  _ := add(1)\n"
+                                "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1548,12 +1544,12 @@ TEST_CASE("Check expressions reject mismatches") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "struct Point { x: i32 }\n"
-                                        "fn main() {\n"
-                                        "  p := Point { x: 1 }\n"
-                                        "  _ := p.y\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "struct Point { x: i32 }\n"
+                                               "fn main() {\n"
+                                               "  p := Point { x: 1 }\n"
+                                               "  _ := p.y\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1567,15 +1563,16 @@ TEST_CASE("Check expressions reject mismatches") {
 TEST_CASE("Check question-mark propagation") {
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn get() -> Result<i32, bool> {\n"
-                                        "  ret Result::Ok(1i32)\n"
-                                        "}\n"
-                                        "fn caller() -> Result<i32, bool> {\n"
-                                        "  x := get()?\n"
-                                        "  ret Result::Ok(x + 1i32)\n"
-                                        "}\n"},
-                                       {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+    const bool setup =
+        tests::write_all(dir, {{"main.al",
+                                "fn get() -> Result<i32, bool> {\n"
+                                "  ret Result::Ok(1i32)\n"
+                                "}\n"
+                                "fn caller() -> Result<i32, bool> {\n"
+                                "  x := get()?\n"
+                                "  ret Result::Ok(x + 1i32)\n"
+                                "}\n"},
+                               {CORE_PRELUDE_FILE, CORE_PRELUDE}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1587,15 +1584,16 @@ TEST_CASE("Check question-mark propagation") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn get() -> Result<i32, bool> {\n"
-                                        "  ret Result::Ok(1i32)\n"
-                                        "}\n"
-                                        "fn caller() -> Result<i32, str> {\n"
-                                        "  x := get()?\n"
-                                        "  ret Result::Ok(x + 1i32)\n"
-                                        "}\n"},
-                                       {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+    const bool setup =
+        tests::write_all(dir, {{"main.al",
+                                "fn get() -> Result<i32, bool> {\n"
+                                "  ret Result::Ok(1i32)\n"
+                                "}\n"
+                                "fn caller() -> Result<i32, str> {\n"
+                                "  x := get()?\n"
+                                "  ret Result::Ok(x + 1i32)\n"
+                                "}\n"},
+                               {CORE_PRELUDE_FILE, CORE_PRELUDE}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1607,14 +1605,15 @@ TEST_CASE("Check question-mark propagation") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn get() -> Result<i32, bool> {\n"
-                                        "  ret Result::Ok(1i32)\n"
-                                        "}\n"
-                                        "fn caller() -> i32 {\n"
-                                        "  ret get()?\n"
-                                        "}\n"},
-                                       {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+    const bool setup =
+        tests::write_all(dir, {{"main.al",
+                                "fn get() -> Result<i32, bool> {\n"
+                                "  ret Result::Ok(1i32)\n"
+                                "}\n"
+                                "fn caller() -> i32 {\n"
+                                "  ret get()?\n"
+                                "}\n"},
+                               {CORE_PRELUDE_FILE, CORE_PRELUDE}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1628,24 +1627,25 @@ TEST_CASE("Check question-mark propagation") {
 
 TEST_CASE("Check question-mark works on any enum") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "enum Early<T> { Value(T), Stop }\n"
-                                      "fn lookup(x: i32) -> Early<i32> {\n"
-                                      "  if x > 0 {\n"
-                                      "    ret Early::Value(x)\n"
-                                      "  }\n"
-                                      "  ret Early::Stop\n"
-                                      "}\n"
-                                      "fn caller(x: i32) -> Early<i32> {\n"
-                                      "  v := lookup(x)?\n"
-                                      "  ret Early::Value(v + 1i32)\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret match caller(1i32) {\n"
-                                      "    Early::Value(v) => v - 2i32,\n"
-                                      "    Early::Stop => 1i32,\n"
-                                      "  }\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "enum Early<T> { Value(T), Stop }\n"
+                              "fn lookup(x: i32) -> Early<i32> {\n"
+                              "  if x > 0 {\n"
+                              "    ret Early::Value(x)\n"
+                              "  }\n"
+                              "  ret Early::Stop\n"
+                              "}\n"
+                              "fn caller(x: i32) -> Early<i32> {\n"
+                              "  v := lookup(x)?\n"
+                              "  ret Early::Value(v + 1i32)\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  ret match caller(1i32) {\n"
+                              "    Early::Value(v) => v - 2i32,\n"
+                              "    Early::Stop => 1i32,\n"
+                              "  }\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1658,13 +1658,13 @@ TEST_CASE("Check question-mark works on any enum") {
 TEST_CASE("Check match exhaustiveness") {
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn f(b: bool) -> i32 {\n"
-                                        "  ret match b {\n"
-                                        "    true => 1,\n"
-                                        "    false => 0,\n"
-                                        "  }\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn f(b: bool) -> i32 {\n"
+                                               "  ret match b {\n"
+                                               "    true => 1,\n"
+                                               "    false => 0,\n"
+                                               "  }\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1675,11 +1675,11 @@ TEST_CASE("Check match exhaustiveness") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn f(b: bool) -> i32 {\n"
-                                        "  ret match b {\n"
-                                        "    true => 1,\n"
-                                        "  }\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn f(b: bool) -> i32 {\n"
+                                               "  ret match b {\n"
+                                               "    true => 1,\n"
+                                               "  }\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1690,14 +1690,14 @@ TEST_CASE("Check match exhaustiveness") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "enum Choice { Yes, No(i32) }\n"
-                                        "fn f(c: Choice) -> i32 {\n"
-                                        "  ret match c {\n"
-                                        "    Yes => 1,\n"
-                                        "    No(x) => x,\n"
-                                        "  }\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "enum Choice { Yes, No(i32) }\n"
+                                               "fn f(c: Choice) -> i32 {\n"
+                                               "  ret match c {\n"
+                                               "    Yes => 1,\n"
+                                               "    No(x) => x,\n"
+                                               "  }\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1708,12 +1708,12 @@ TEST_CASE("Check match exhaustiveness") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "enum Choice { Yes, No(i32) }\n"
-                                        "fn f(c: Choice) -> i32 {\n"
-                                        "  ret match c {\n"
-                                        "    Yes => 1,\n"
-                                        "  }\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "enum Choice { Yes, No(i32) }\n"
+                                               "fn f(c: Choice) -> i32 {\n"
+                                               "  ret match c {\n"
+                                               "    Yes => 1,\n"
+                                               "  }\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1724,13 +1724,13 @@ TEST_CASE("Check match exhaustiveness") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn f(x: i32) -> i32 {\n"
-                                        "  ret match x {\n"
-                                        "    0 => 1,\n"
-                                        "    _ => 0,\n"
-                                        "  }\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn f(x: i32) -> i32 {\n"
+                                               "  ret match x {\n"
+                                               "    0 => 1,\n"
+                                               "    _ => 0,\n"
+                                               "  }\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1741,14 +1741,15 @@ TEST_CASE("Check match exhaustiveness") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn f(o: Option<i32>) -> i32 {\n"
-                                        "  ret match o {\n"
-                                        "    Option::Some(x) => x,\n"
-                                        "    Option::None => 0,\n"
-                                        "  }\n"
-                                        "}\n"},
-                                       {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+    const bool setup =
+        tests::write_all(dir, {{"main.al",
+                                "fn f(o: Option<i32>) -> i32 {\n"
+                                "  ret match o {\n"
+                                "    Option::Some(x) => x,\n"
+                                "    Option::None => 0,\n"
+                                "  }\n"
+                                "}\n"},
+                               {CORE_PRELUDE_FILE, CORE_PRELUDE}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1760,13 +1761,14 @@ TEST_CASE("Check match exhaustiveness") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn f(o: Option<i32>) -> i32 {\n"
-                                        "  ret match o {\n"
-                                        "    Option::Some(x) => x,\n"
-                                        "  }\n"
-                                        "}\n"},
-                                       {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+    const bool setup =
+        tests::write_all(dir, {{"main.al",
+                                "fn f(o: Option<i32>) -> i32 {\n"
+                                "  ret match o {\n"
+                                "    Option::Some(x) => x,\n"
+                                "  }\n"
+                                "}\n"},
+                               {CORE_PRELUDE_FILE, CORE_PRELUDE}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1778,11 +1780,11 @@ TEST_CASE("Check match exhaustiveness") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn f(x: i32) -> i32 {\n"
-                                        "  ret match x {\n"
-                                        "    0 => 1,\n"
-                                        "  }\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn f(x: i32) -> i32 {\n"
+                                               "  ret match x {\n"
+                                               "    0 => 1,\n"
+                                               "  }\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1796,15 +1798,15 @@ TEST_CASE("Check match exhaustiveness") {
 TEST_CASE("Check or-patterns bind shared names") {
   {
     VirtualDir dir;
-    const bool setup =
-        write_all(dir, {{"main.al",
-                         "enum Shape { Circle(i32), Square(i32), Rect }\n"
-                         "fn f(s: Shape) -> i32 {\n"
-                         "  ret match s {\n"
-                         "    Shape::Circle(x) | Shape::Square(x) => x,\n"
-                         "    Shape::Rect => 0,\n"
-                         "  }\n"
-                         "}\n"}});
+    const bool setup = tests::write_all(
+        dir, {{"main.al",
+               "enum Shape { Circle(i32), Square(i32), Rect }\n"
+               "fn f(s: Shape) -> i32 {\n"
+               "  ret match s {\n"
+               "    Shape::Circle(x) | Shape::Square(x) => x,\n"
+               "    Shape::Rect => 0,\n"
+               "  }\n"
+               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1815,15 +1817,15 @@ TEST_CASE("Check or-patterns bind shared names") {
   }
   {
     VirtualDir dir;
-    const bool setup =
-        write_all(dir, {{"main.al",
-                         "enum Shape { Circle(i32), Square(i32), Rect }\n"
-                         "fn f(s: Shape) -> i32 {\n"
-                         "  ret match s {\n"
-                         "    Shape::Circle(x) | Shape::Rect => x,\n"
-                         "    Shape::Square(y) => y,\n"
-                         "  }\n"
-                         "}\n"}});
+    const bool setup = tests::write_all(
+        dir, {{"main.al",
+               "enum Shape { Circle(i32), Square(i32), Rect }\n"
+               "fn f(s: Shape) -> i32 {\n"
+               "  ret match s {\n"
+               "    Shape::Circle(x) | Shape::Rect => x,\n"
+               "    Shape::Square(y) => y,\n"
+               "  }\n"
+               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1838,22 +1840,22 @@ TEST_CASE("Check inherent and core generic methods") {
   {
     VirtualDir dir;
     const bool setup =
-        write_all(dir, {{"main.al",
-                         "struct Point { x: i32 }\n"
-                         "impl Point {\n"
-                         "  fn get(self: &Self) -> i32 {\n"
-                         "    ret self.x\n"
-                         "  }\n"
-                         "}\n"
-                         "fn f(r: Result<i32, bool>) -> i32 {\n"
-                         "  p := Point { x: 1 }\n"
-                         "  v := r.unwrap()\n"
-                         "  ok := r.is_ok()\n"
-                         "  _ := ok\n"
-                         "  ret p.get() + v\n"
-                         "}\n"},
-                        {CORE_PRELUDE_FILE,
-                         R"(pub intrinsic fn panic(msg: str) -> !;
+        tests::write_all(dir, {{"main.al",
+                                "struct Point { x: i32 }\n"
+                                "impl Point {\n"
+                                "  fn get(self: &Self) -> i32 {\n"
+                                "    ret self.x\n"
+                                "  }\n"
+                                "}\n"
+                                "fn f(r: Result<i32, bool>) -> i32 {\n"
+                                "  p := Point { x: 1 }\n"
+                                "  v := r.unwrap()\n"
+                                "  ok := r.is_ok()\n"
+                                "  _ := ok\n"
+                                "  ret p.get() + v\n"
+                                "}\n"},
+                               {CORE_PRELUDE_FILE,
+                                R"(pub intrinsic fn panic(msg: str) -> !;
 pub enum Option<T> { Some(T), None }
 pub enum Result<T, E> { Ok(T), Err(E) }
 impl<T, E> Result<T, E> {
@@ -1874,11 +1876,12 @@ impl<T, E> Result<T, E> {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn f(r: Result<i32, bool>) -> i32 {\n"
-                                        "  ret r.no_such_method()\n"
-                                        "}\n"},
-                                       {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+    const bool setup =
+        tests::write_all(dir, {{"main.al",
+                                "fn f(r: Result<i32, bool>) -> i32 {\n"
+                                "  ret r.no_such_method()\n"
+                                "}\n"},
+                               {CORE_PRELUDE_FILE, CORE_PRELUDE}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1891,12 +1894,12 @@ impl<T, E> Result<T, E> {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "struct Point { x: i32 }\n"
-                                        "fn f() {\n"
-                                        "  p := Point { x: 1 }\n"
-                                        "  _ := p.missing()\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "struct Point { x: i32 }\n"
+                                               "fn f() {\n"
+                                               "  p := Point { x: 1 }\n"
+                                               "  _ := p.missing()\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1909,22 +1912,22 @@ impl<T, E> Result<T, E> {
 
 TEST_CASE("Check unused-value warnings") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn get() -> Result<i32, bool> {\n"
-                                      "  ret Result::Ok(1i32)\n"
-                                      "}\n"
-                                      "fn plain() -> i32 {\n"
-                                      "  ret 1\n"
-                                      "}\n"
-                                      "fn side() {\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  _ := get()\n"
-                                      "  _ := plain()\n"
-                                      "  get()\n"
-                                      "  side()\n"
-                                      "}\n"},
-                                     {CORE_PRELUDE_FILE, CORE_PRELUDE}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn get() -> Result<i32, bool> {\n"
+                                             "  ret Result::Ok(1i32)\n"
+                                             "}\n"
+                                             "fn plain() -> i32 {\n"
+                                             "  ret 1\n"
+                                             "}\n"
+                                             "fn side() {\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  _ := get()\n"
+                                             "  _ := plain()\n"
+                                             "  get()\n"
+                                             "  side()\n"
+                                             "}\n"},
+                                            {CORE_PRELUDE_FILE, CORE_PRELUDE}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -1940,10 +1943,10 @@ TEST_CASE("Check unused-value warnings") {
 TEST_CASE("Check items enforce entry and initializer rules") {
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn main() -> bool {\n"
-                                        "  ret true\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn main() -> bool {\n"
+                                               "  ret true\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1955,7 +1958,7 @@ TEST_CASE("Check items enforce entry and initializer rules") {
   {
     VirtualDir dir;
     const bool setup =
-        write_all(dir, {{"main.al", "static r: &mut i32 := 0\n"}});
+        tests::write_all(dir, {{"main.al", "static r: &mut i32 := 0\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1968,11 +1971,11 @@ TEST_CASE("Check items enforce entry and initializer rules") {
     // A const initializer is a compile-time value, not a literal: a
     // pure call evaluates during compilation.
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn one() -> i32 {\n"
-                                        "  ret 1\n"
-                                        "}\n"
-                                        "const k: i32 := one()\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn one() -> i32 {\n"
+                                               "  ret 1\n"
+                                               "}\n"
+                                               "const k: i32 := one()\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1984,7 +1987,8 @@ TEST_CASE("Check items enforce entry and initializer rules") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al", "const k: i32 := \"x\"\n"}});
+    const bool setup =
+        tests::write_all(dir, {{"main.al", "const k: i32 := \"x\"\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -1995,10 +1999,10 @@ TEST_CASE("Check items enforce entry and initializer rules") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn main() {\n"
-                                        "  0 := 1\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn main() {\n"
+                                               "  0 := 1\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -2009,10 +2013,10 @@ TEST_CASE("Check items enforce entry and initializer rules") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn main() {\n"
-                                        "  _ := 1..<10\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn main() {\n"
+                                               "  _ := 1..<10\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -2023,10 +2027,10 @@ TEST_CASE("Check items enforce entry and initializer rules") {
   }
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn main() {\n"
-                                        "  break\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn main() {\n"
+                                               "  break\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -2040,14 +2044,14 @@ TEST_CASE("Check items enforce entry and initializer rules") {
 TEST_CASE("Check borrow expressions") {
   {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn main() {\n"
-                                        "  x := 1\n"
-                                        "  r: &i32 := &x\n"
-                                        "  m: &mut i32 := &mut x\n"
-                                        "  _ := r\n"
-                                        "  _ := m\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn main() {\n"
+                                               "  x := 1\n"
+                                               "  r: &i32 := &x\n"
+                                               "  m: &mut i32 := &mut x\n"
+                                               "  _ := r\n"
+                                               "  _ := m\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -2061,14 +2065,14 @@ TEST_CASE("Check borrow expressions") {
     // binds rather than mismatching: a `&mut T` coerces to `&T` as a
     // shared reborrow.
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al",
-                                        "fn main() {\n"
-                                        "  mut x := 1\n"
-                                        "  r: &i32 := &mut x\n"
-                                        "  _ := *r\n"
-                                        "  x = 2\n"
-                                        "  _ := x\n"
-                                        "}\n"}});
+    const bool setup = tests::write_all(dir, {{"main.al",
+                                               "fn main() {\n"
+                                               "  mut x := 1\n"
+                                               "  r: &i32 := &mut x\n"
+                                               "  _ := *r\n"
+                                               "  x = 2\n"
+                                               "  _ := x\n"
+                                               "}\n"}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -2081,15 +2085,15 @@ TEST_CASE("Check borrow expressions") {
 
 TEST_CASE("Check accepts const declarations and comp blocks") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn double(comp n: i32) -> i32 {\n"
-                                      "  ret n * 2\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  const k := 21\n"
-                                      "  _ := double(k)\n"
-                                      "  _ := comp { 1 + 2 }\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn double(comp n: i32) -> i32 {\n"
+                                             "  ret n * 2\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  const k := 21\n"
+                                             "  _ := double(k)\n"
+                                             "  _ := comp { 1 + 2 }\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2101,14 +2105,14 @@ TEST_CASE("Check accepts const declarations and comp blocks") {
 
 TEST_CASE("Check rejects runtime arguments for comp parameters") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn double(comp n: i32) -> i32 {\n"
-                                      "  ret n * 2\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  x := 21\n"
-                                      "  _ := double(x)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn double(comp n: i32) -> i32 {\n"
+                                             "  ret n * 2\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  x := 21\n"
+                                             "  _ := double(x)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2121,12 +2125,12 @@ TEST_CASE("Check rejects runtime arguments for comp parameters") {
 
 TEST_CASE("Check rejects non-comp-known const initializers") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  x := 1\n"
-                                      "  const k := x\n"
-                                      "  _ := k\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  x := 1\n"
+                                             "  const k := x\n"
+                                             "  _ := k\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2139,14 +2143,14 @@ TEST_CASE("Check rejects non-comp-known const initializers") {
 
 TEST_CASE("Check rejects a comp fn call outside comp evaluation") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "comp fn twice(x: i32) -> i32 {\n"
-                                      "  ret x * 2\n"
-                                      "}\n"
-                                      "\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret twice(21)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "comp fn twice(x: i32) -> i32 {\n"
+                                             "  ret x * 2\n"
+                                             "}\n"
+                                             "\n"
+                                             "fn main() -> i32 {\n"
+                                             "  ret twice(21)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2166,16 +2170,16 @@ TEST_CASE("Check rejects a comp fn call outside comp evaluation") {
 
 TEST_CASE("Check accepts comp fn calls during compilation") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "comp fn twice(x: i32) -> i32 {\n"
-                                      "  ret x * 2\n"
-                                      "}\n"
-                                      "\n"
-                                      "const N: i32 := twice(21)\n"
-                                      "\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret comp { twice(1) } + N\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "comp fn twice(x: i32) -> i32 {\n"
+                                             "  ret x * 2\n"
+                                             "}\n"
+                                             "\n"
+                                             "const N: i32 := twice(21)\n"
+                                             "\n"
+                                             "fn main() -> i32 {\n"
+                                             "  ret comp { twice(1) } + N\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2188,10 +2192,10 @@ TEST_CASE("Check accepts comp fn calls during compilation") {
 
 TEST_CASE("Check rejects ret inside comp blocks") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  ret comp { ret 1 }\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  ret comp { ret 1 }\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2204,10 +2208,10 @@ TEST_CASE("Check rejects ret inside comp blocks") {
 
 TEST_CASE("Check rejects print inside comp blocks") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  _ := comp { print(\"hi\") }\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  _ := comp { print(\"hi\") }\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2220,7 +2224,7 @@ TEST_CASE("Check rejects print inside comp blocks") {
 
 TEST_CASE("Check accepts memcopy_bytes intrinsic declarations") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "unsafe intrinsic fn memcopy_bytes(dst: *mut u8, "
              "src: *u8, n_bytes: usize);\n"
@@ -2241,11 +2245,11 @@ TEST_CASE("Check accepts memcopy_bytes intrinsic declarations") {
 
 TEST_CASE("Check rejects an unsafe call in safe code") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "unsafe fn danger() {}\n"
-                                      "fn main() {\n"
-                                      "  danger()\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "unsafe fn danger() {}\n"
+                                             "fn main() {\n"
+                                             "  danger()\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2258,11 +2262,11 @@ TEST_CASE("Check rejects an unsafe call in safe code") {
 
 TEST_CASE("Check accepts an unsafe call inside an unsafe block") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "unsafe fn danger() {}\n"
-                                      "fn main() {\n"
-                                      "  unsafe { danger() }\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "unsafe fn danger() {}\n"
+                                             "fn main() {\n"
+                                             "  unsafe { danger() }\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2274,12 +2278,12 @@ TEST_CASE("Check accepts an unsafe call inside an unsafe block") {
 
 TEST_CASE("Check requires the opt-in in an unsafe function body") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "unsafe fn danger() {}\n"
-                                      "unsafe fn wrap() {\n"
-                                      "  danger()\n"
-                                      "}\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "unsafe fn danger() {}\n"
+                                             "unsafe fn wrap() {\n"
+                                             "  danger()\n"
+                                             "}\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2292,12 +2296,12 @@ TEST_CASE("Check requires the opt-in in an unsafe function body") {
 
 TEST_CASE("Check accepts the opt-in in an unsafe function body") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "unsafe fn danger() {}\n"
-                                      "unsafe fn wrap() {\n"
-                                      "  unsafe { danger() }\n"
-                                      "}\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "unsafe fn danger() {}\n"
+                                             "unsafe fn wrap() {\n"
+                                             "  unsafe { danger() }\n"
+                                             "}\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2309,13 +2313,13 @@ TEST_CASE("Check accepts the opt-in in an unsafe function body") {
 
 TEST_CASE("Check requires the opt-in for a generic unsafe call") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "unsafe fn pick<T>(x: T) -> T {\n"
-                                      "  ret x\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret pick::<i32>(1i32)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "unsafe fn pick<T>(x: T) -> T {\n"
+                                             "  ret x\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  ret pick::<i32>(1i32)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2329,16 +2333,16 @@ TEST_CASE("Check requires the opt-in for a generic unsafe call") {
 TEST_CASE(
     "Check rejects an intrinsic that needs the opt-in, spelled without it") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "unsafe intrinsic fn memcopy_bytes(dst: *mut "
-                       "u8, src: *u8, n_bytes: usize);\n"
-                       "fn main() {\n"
-                       "  mut a := 1u8\n"
-                       "  b := 2u8\n"
-                       "  memcopy_bytes(&mut a as *mut u8, &b as *u8, 1)\n"
-                       "  _ := a\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "unsafe intrinsic fn memcopy_bytes(dst: *mut "
+             "u8, src: *u8, n_bytes: usize);\n"
+             "fn main() {\n"
+             "  mut a := 1u8\n"
+             "  b := 2u8\n"
+             "  memcopy_bytes(&mut a as *mut u8, &b as *u8, 1)\n"
+             "  _ := a\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2351,10 +2355,11 @@ TEST_CASE(
 
 TEST_CASE("Check rejects an intrinsic missing its unsafe marker") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "intrinsic fn memcopy_bytes(dst: *mut "
-                                      "u8, src: *u8, n_bytes: usize);\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "intrinsic fn memcopy_bytes(dst: *mut "
+                              "u8, src: *u8, n_bytes: usize);\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2367,10 +2372,11 @@ TEST_CASE("Check rejects an intrinsic missing its unsafe marker") {
 
 TEST_CASE("Check rejects an unsafe marker on a safe intrinsic") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "unsafe intrinsic fn size_of<T>() -> "
-                                      "usize;\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "unsafe intrinsic fn size_of<T>() -> "
+                              "usize;\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2383,14 +2389,14 @@ TEST_CASE("Check rejects an unsafe marker on a safe intrinsic") {
 
 TEST_CASE("Check accepts raw pointer reads and writes behind the opt-in") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  mut x := 1\n"
-                                      "  p := &x as *i32\n"
-                                      "  mut q := &mut x as *mut i32\n"
-                                      "  unsafe { *q = 5 }\n"
-                                      "  ret unsafe { *p }\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  mut x := 1\n"
+                                             "  p := &x as *i32\n"
+                                             "  mut q := &mut x as *mut i32\n"
+                                             "  unsafe { *q = 5 }\n"
+                                             "  ret unsafe { *p }\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2402,11 +2408,11 @@ TEST_CASE("Check accepts raw pointer reads and writes behind the opt-in") {
 
 TEST_CASE("Check rejects a raw dereference outside the opt-in") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  p := 0 as *i32\n"
-                                      "  _ := *p\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  p := 0 as *i32\n"
+                                             "  _ := *p\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2419,11 +2425,11 @@ TEST_CASE("Check rejects a raw dereference outside the opt-in") {
 
 TEST_CASE("Check rejects a raw write through a shared pointer") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  mut p := 0 as *i32\n"
-                                      "  *p = 1\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  mut p := 0 as *i32\n"
+                                             "  *p = 1\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2436,11 +2442,11 @@ TEST_CASE("Check rejects a raw write through a shared pointer") {
 
 TEST_CASE("Check rejects casts that forge access") {
   VirtualDir shared;
-  const bool setup_shared = write_all(shared, {{"main.al",
-                                                "fn main() {\n"
-                                                "  mut x := 1\n"
-                                                "  _ := &x as *mut i32\n"
-                                                "}\n"}});
+  const bool setup_shared = tests::write_all(shared, {{"main.al",
+                                                       "fn main() {\n"
+                                                       "  mut x := 1\n"
+                                                       "  _ := &x as *mut i32\n"
+                                                       "}\n"}});
   CHECK(setup_shared);
   if (!setup_shared) {
     return;
@@ -2451,11 +2457,12 @@ TEST_CASE("Check rejects casts that forge access") {
   CHECK(a.bag.has_errors());
 
   VirtualDir to_reference;
-  const bool setup_reference = write_all(to_reference, {{"main.al",
-                                                         "fn main() {\n"
-                                                         "  p := 0 as *i32\n"
-                                                         "  _ := p as &i32\n"
-                                                         "}\n"}});
+  const bool setup_reference =
+      tests::write_all(to_reference, {{"main.al",
+                                       "fn main() {\n"
+                                       "  p := 0 as *i32\n"
+                                       "  _ := p as &i32\n"
+                                       "}\n"}});
   CHECK(setup_reference);
   if (!setup_reference) {
     return;
@@ -2470,15 +2477,15 @@ TEST_CASE("Check rejects casts that forge access") {
 TEST_CASE("Check infers a raw offset's element type") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "unsafe intrinsic fn ptr_offset<T>(ptr: *T, "
-                       "count: isize) -> *T;\n"
-                       "fn main() -> i32 {\n"
-                       "  mut a := [1, 2]\n"
-                       "  p := &mut a[0] as *mut i32\n"
-                       "  q := unsafe { ptr_offset(p, 1) }\n"
-                       "  ret unsafe { *q }\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "unsafe intrinsic fn ptr_offset<T>(ptr: *T, "
+                              "count: isize) -> *T;\n"
+                              "fn main() -> i32 {\n"
+                              "  mut a := [1, 2]\n"
+                              "  p := &mut a[0] as *mut i32\n"
+                              "  q := unsafe { ptr_offset(p, 1) }\n"
+                              "  ret unsafe { *q }\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2490,13 +2497,13 @@ TEST_CASE("Check infers a raw offset's element type") {
 
 TEST_CASE("Check requires the opt-in for an extern C call") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "extern \"C\" {\n"
-                                      "  fn abs(x: i32) -> i32;\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret abs(-42)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "extern \"C\" {\n"
+                                             "  fn abs(x: i32) -> i32;\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  ret abs(-42)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2509,14 +2516,14 @@ TEST_CASE("Check requires the opt-in for an extern C call") {
 
 TEST_CASE("Check accepts an extern C call behind the opt-in") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "extern \"C\" {\n"
-                                      "  fn abs(x: i32) -> i32;\n"
-                                      "  fn exit(code: i32);\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret unsafe { abs(-42) }\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "extern \"C\" {\n"
+                                             "  fn abs(x: i32) -> i32;\n"
+                                             "  fn exit(code: i32);\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  ret unsafe { abs(-42) }\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2528,12 +2535,12 @@ TEST_CASE("Check accepts an extern C call behind the opt-in") {
 
 TEST_CASE("Check rejects a type that cannot cross a C boundary") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Pair { a: i32, b: i32 }\n"
-                                      "extern \"C\" {\n"
-                                      "  fn takes(p: Pair);\n"
-                                      "}\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct Pair { a: i32, b: i32 }\n"
+                                             "extern \"C\" {\n"
+                                             "  fn takes(p: Pair);\n"
+                                             "}\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2546,11 +2553,11 @@ TEST_CASE("Check rejects a type that cannot cross a C boundary") {
 
 TEST_CASE("Check rejects a generic extern function") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "extern \"C\" {\n"
-                                      "  fn pick<T>(x: T) -> T;\n"
-                                      "}\n"
-                                      "fn main() {}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "extern \"C\" {\n"
+                                             "  fn pick<T>(x: T) -> T;\n"
+                                             "}\n"
+                                             "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2563,11 +2570,11 @@ TEST_CASE("Check rejects a generic extern function") {
 
 TEST_CASE("Check rejects an unsafe function as a value") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "unsafe fn danger() {}\n"
-                                      "fn main() {\n"
-                                      "  _ := danger\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "unsafe fn danger() {}\n"
+                                             "fn main() {\n"
+                                             "  _ := danger\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2580,15 +2587,16 @@ TEST_CASE("Check rejects an unsafe function as a value") {
 
 TEST_CASE("Check requires the opt-in for unsafe method calls") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct S { n: i32 }\n"
-                                      "impl S {\n"
-                                      "  unsafe fn poke(self: &Self) {}\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  s := S { n: 1 }\n"
-                                      "  s.poke()\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct S { n: i32 }\n"
+                              "impl S {\n"
+                              "  unsafe fn poke(self: &Self) {}\n"
+                              "}\n"
+                              "fn main() {\n"
+                              "  s := S { n: 1 }\n"
+                              "  s.poke()\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2601,9 +2609,10 @@ TEST_CASE("Check requires the opt-in for unsafe method calls") {
 
 TEST_CASE("Check rejects unknown intrinsics") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "intrinsic fn frobnicate(x: i32);\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "intrinsic fn frobnicate(x: i32);\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2617,9 +2626,9 @@ TEST_CASE("Check rejects unknown intrinsics") {
 TEST_CASE("Check rejects mistyped intrinsic signatures") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "unsafe intrinsic fn memcopy_bytes(x: i32);\n"
-                       "fn main() {}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "unsafe intrinsic fn memcopy_bytes(x: i32);\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2633,10 +2642,10 @@ TEST_CASE("Check rejects mistyped intrinsic signatures") {
 TEST_CASE("Check rejects comp parameters on intrinsics") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "unsafe intrinsic fn memcopy_bytes(dst: *mut u8, "
-                       "src: *u8, comp n_bytes: usize);\n"
-                       "fn main() {}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "unsafe intrinsic fn memcopy_bytes(dst: *mut u8, "
+                              "src: *u8, comp n_bytes: usize);\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2649,14 +2658,14 @@ TEST_CASE("Check rejects comp parameters on intrinsics") {
 
 TEST_CASE("Check resolves prelude calls without imports") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  _ := help()\n"
-                                      "}\n"},
-                                     {"core.al",
-                                      "pub fn help() -> i32 {\n"
-                                      "  ret 1\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  _ := help()\n"
+                                             "}\n"},
+                                            {"core.al",
+                                             "pub fn help() -> i32 {\n"
+                                             "  ret 1\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2670,7 +2679,7 @@ TEST_CASE("Check resolves prelude calls without imports") {
 
 TEST_CASE("Check accepts string intrinsic declarations") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"main.al",
         "intrinsic fn str_len(s: str) -> usize;\n"
@@ -2693,9 +2702,10 @@ TEST_CASE("Check accepts string intrinsic declarations") {
 
 TEST_CASE("Check rejects mistyped string intrinsic signatures") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "intrinsic fn str_len(s: str) -> i32;\n"
-                                      "fn main() {}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "intrinsic fn str_len(s: str) -> i32;\n"
+                              "fn main() {}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2708,13 +2718,13 @@ TEST_CASE("Check rejects mistyped string intrinsic signatures") {
 
 TEST_CASE("Check accepts array construction and indexing") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  mut buf := [0u8; 4]\n"
-                                      "  buf[0] = 1u8\n"
-                                      "  _ := buf[0]\n"
-                                      "  _ := [1i32, 2i32]\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  mut buf := [0u8; 4]\n"
+                                             "  buf[0] = 1u8\n"
+                                             "  _ := buf[0]\n"
+                                             "  _ := [1i32, 2i32]\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2726,10 +2736,10 @@ TEST_CASE("Check accepts array construction and indexing") {
 
 TEST_CASE("Check rejects heterogeneous array literals") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  _ := [1i32, true]\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  _ := [1i32, true]\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2742,10 +2752,11 @@ TEST_CASE("Check rejects heterogeneous array literals") {
 
 TEST_CASE("Check rejects oversized array repeats") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  _ := [0u8; 9999999999999999999]\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn main() {\n"
+                              "  _ := [0u8; 9999999999999999999]\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2758,7 +2769,7 @@ TEST_CASE("Check rejects oversized array repeats") {
 
 TEST_CASE("Check rejects fmt arity mismatches") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "fn main() {\n"
              "  mut buf := [0u8; 8]\n"
@@ -2784,7 +2795,7 @@ TEST_CASE("Check rejects fmt arity mismatches") {
 
 TEST_CASE("Check rejects non-tuple fmt arguments") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "fn main() {\n"
              "  mut buf := [0u8; 8]\n"
@@ -2810,11 +2821,11 @@ TEST_CASE("Check rejects non-tuple fmt arguments") {
 
 TEST_CASE("Check refuses a user-declared variadic parameter") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn log(args: ..) {\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn log(args: ..) {\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -2823,14 +2834,14 @@ TEST_CASE("Check refuses a user-declared variadic parameter") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag,
-                    "A variadic parameter may only appear on a "
-                    "compiler-expanded or comp function"));
+  CHECK(tests::has_message(f.bag,
+                           "A variadic parameter may only appear on a "
+                           "compiler-expanded or comp function"));
 }
 
 TEST_CASE("Check reads the fmt package's variadic call") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "fn main() {\n"
              "  mut buf := [0u8; 8]\n"
@@ -2856,7 +2867,7 @@ TEST_CASE("Check reads the fmt package's variadic call") {
 
 TEST_CASE("Check reads a float format with a precision") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "fn main() {\n"
              "  mut buf := [0u8; 8]\n"
@@ -2882,7 +2893,7 @@ TEST_CASE("Check reads a float format with a precision") {
 
 TEST_CASE("Check rejects a format precision on a non-float") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "fn main() {\n"
              "  mut buf := [0u8; 8]\n"
@@ -2904,12 +2915,12 @@ TEST_CASE("Check rejects a format precision on a non-float") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"fmt", "fmt.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(f.bag, "A format precision applies to floats only"));
+  CHECK(tests::has_message(f.bag, "A format precision applies to floats only"));
 }
 
 TEST_CASE("Check rejects a malformed format precision") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "fn main() {\n"
              "  mut buf := [0u8; 8]\n"
@@ -2931,14 +2942,14 @@ TEST_CASE("Check rejects a malformed format precision") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"fmt", "fmt.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(f.bag, "Invalid format string"));
+  CHECK(tests::has_message(f.bag, "Invalid format string"));
 }
 
 // A nominal argument formats through `fmt`'s `Display` spec; the spec
 // and the implementation are what the expansion reads by identity.
 TEST_CASE("Check reads a Display implementation for a nominal") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "struct Tag {\n  n: i32,\n}\n"
              "impl Display for Tag {\n"
@@ -2974,7 +2985,7 @@ TEST_CASE("Check reads a Display implementation for a nominal") {
 
 TEST_CASE("Check rejects a nominal format argument without Display") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "struct Tag {\n  n: i32,\n}\n"
              "fn main() {\n"
@@ -3001,12 +3012,12 @@ TEST_CASE("Check rejects a nominal format argument without Display") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"fmt", "fmt.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(f.bag, "Argument is not formattable"));
+  CHECK(tests::has_message(f.bag, "Argument is not formattable"));
 }
 
 TEST_CASE("Check rejects a non-canonical display spec") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al", "fn main() {\n}\n"},
             {"fmt.al",
              "pub spec Display {\n  fn show(self: &Self) -> usize;\n}\n"}});
@@ -3019,7 +3030,7 @@ TEST_CASE("Check rejects a non-canonical display spec") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"fmt", "fmt.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag, "Spec 'Display' must keep the shape the compiler requires"));
 }
 
@@ -3027,7 +3038,7 @@ TEST_CASE("Check rejects a non-canonical display spec") {
 // when the argument's type implements each bound.
 TEST_CASE("Check reads a bounded generic call") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"main.al",
         "struct Tag {\n  n: i32,\n}\n"
@@ -3055,7 +3066,7 @@ TEST_CASE("Check reads a bounded generic call") {
 
 TEST_CASE("Check rejects a call whose type misses a bound") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"main.al",
         "struct Tag {\n  n: i32,\n}\n"
@@ -3076,7 +3087,7 @@ TEST_CASE("Check rejects a call whose type misses a bound") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"core", "core.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag,
       "Type 'Tag' does not implement 'Shown', which the bound requires"));
 }
@@ -3086,7 +3097,7 @@ TEST_CASE("Check rejects a call whose type misses a bound") {
 // checked once, against its parameters.
 TEST_CASE("Check refuses a call on an unbounded type parameter") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "struct Counter {\n  n: i32,\n}\n"
              "impl Counter {\n"
@@ -3104,7 +3115,7 @@ TEST_CASE("Check refuses a call on an unbounded type parameter") {
   Fixture f;
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
-  CHECK(has_message(f.bag, "The bounds on 'T' do not provide 'bump'"));
+  CHECK(tests::has_message(f.bag, "The bounds on 'T' do not provide 'bump'"));
 }
 
 // The definition-site check is a body's only check: a call
@@ -3113,16 +3124,16 @@ TEST_CASE("Check refuses a call on an unbounded type parameter") {
 // caller's instantiation.
 TEST_CASE("A generic body is checked once, not at each call") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn broken<T>(x: T) -> i32 {\n"
-                                      "  mut b: bool := x\n"
-                                      "  ret 0\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  _ := broken(1)\n"
-                                      "  _ := broken(2u8)\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn broken<T>(x: T) -> i32 {\n"
+                                             "  mut b: bool := x\n"
+                                             "  ret 0\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  _ := broken(1)\n"
+                                             "  _ := broken(2u8)\n"
+                                             "  ret 0\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3144,7 +3155,7 @@ TEST_CASE("A generic body is checked once, not at each call") {
 // definition-site check resolves the call through it.
 TEST_CASE("Check reads a call on a bounded type parameter") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"core.al", "pub spec Shown {\n  fn show(self: &Self) -> i32;\n}\n"},
        {"main.al",
@@ -3175,7 +3186,7 @@ TEST_CASE("Check reads a call on a bounded type parameter") {
 // literal, and the body's calls reach the witness.
 TEST_CASE("Check reads a call through a spelled Fn bound") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"main.al",
         "fn apply<F: Fn<(i32,), i32>>(f: F, x: i32) -> i32 {\n"
@@ -3203,7 +3214,7 @@ TEST_CASE("Check reads a call through a spelled Fn bound") {
 
 TEST_CASE("Check rejects a non-callable argument for an Fn bound") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"main.al",
         "fn apply<F: Fn<(i32,), i32>>(f: F, x: i32) -> i32 {\n"
@@ -3223,7 +3234,7 @@ TEST_CASE("Check rejects a non-callable argument for an Fn bound") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"core", "core.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag, "Type 'i32' does not implement 'Fn', which the bound requires"));
 }
 
@@ -3232,7 +3243,7 @@ TEST_CASE("Check rejects a non-callable argument for an Fn bound") {
 // the desugared spelling keeps answering core's.
 TEST_CASE("Check binds the fn spelling to core's Fn by identity") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"main.al",
         "spec Fn<P, R> {\n"
@@ -3266,24 +3277,24 @@ TEST_CASE("Check binds the fn spelling to core's Fn by identity") {
 // from `I: Stepper<T>`.
 TEST_CASE("Check infers a bound's argument at a call") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct Counter {\n  n: i32,\n}\n"
-                       "impl Stepper<i32> for Counter {\n"
-                       "  fn step(self: &mut Self) -> Option<i32> {\n"
-                       "    ret Option::Some(self.n)\n"
-                       "  }\n}\n"
-                       "fn drain<I: Stepper<T>, T>(iter: I) -> i32 {\n"
-                       "  ret 0\n"
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  c := Counter { n: 1 }\n"
-                       "  ret drain(c)\n"
-                       "}\n"},
-                      {"core.al",
-                       "pub enum Option<T> {\n  Some(T),\n  None,\n}\n"
-                       "pub spec Stepper<T> {\n"
-                       "  fn step(self: &mut Self) -> Option<T>;\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct Counter {\n  n: i32,\n}\n"
+             "impl Stepper<i32> for Counter {\n"
+             "  fn step(self: &mut Self) -> Option<i32> {\n"
+             "    ret Option::Some(self.n)\n"
+             "  }\n}\n"
+             "fn drain<I: Stepper<T>, T>(iter: I) -> i32 {\n"
+             "  ret 0\n"
+             "}\n"
+             "fn main() -> i32 {\n"
+             "  c := Counter { n: 1 }\n"
+             "  ret drain(c)\n"
+             "}\n"},
+            {"core.al",
+             "pub enum Option<T> {\n  Some(T),\n  None,\n}\n"
+             "pub spec Stepper<T> {\n"
+             "  fn step(self: &mut Self) -> Option<T>;\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3298,7 +3309,7 @@ TEST_CASE("Check infers a bound's argument at a call") {
 
 TEST_CASE("Check rejects a bound that names no spec") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"main.al",
         "fn dump<T: Nope>(x: T) -> i32 {\n"
@@ -3317,12 +3328,12 @@ TEST_CASE("Check rejects a bound that names no spec") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"core", "core.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(f.bag, "Bound 'Nope' names no spec"));
+  CHECK(tests::has_message(f.bag, "Bound 'Nope' names no spec"));
 }
 
 TEST_CASE("Check reads a bounded method call") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"main.al",
         "struct Tag {\n  n: i32,\n}\n"
@@ -3353,7 +3364,7 @@ TEST_CASE("Check reads a bounded method call") {
 
 TEST_CASE("Check rejects a bounded method call whose type misses the bound") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"main.al",
         "struct Tag {\n  n: i32,\n}\n"
@@ -3377,14 +3388,14 @@ TEST_CASE("Check rejects a bounded method call whose type misses the bound") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"core", "core.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag,
       "Type 'Tag' does not implement 'Shown', which the bound requires"));
 }
 
 TEST_CASE("Check rejects a fmt call without its buffer") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "fn main() {\n"
              "  _ := write(\"a={}\")\n"
@@ -3410,7 +3421,7 @@ TEST_CASE("Check rejects a fmt call without its buffer") {
 
 TEST_CASE("Check instantiates a method's own type parameters") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "struct W { }\n"
              "impl W {\n"
@@ -3437,7 +3448,7 @@ TEST_CASE("Check instantiates a method's own type parameters") {
 
 TEST_CASE("Check refuses an unspelled method type argument") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "struct W { }\n"
              "impl W {\n"
@@ -3460,7 +3471,7 @@ TEST_CASE("Check refuses an unspelled method type argument") {
                  {{"core", "core.al"}});
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag,
       "Cannot infer the type arguments of method 'width'; spell them as "
       "'x.width::<T>(...)'"));
@@ -3468,7 +3479,7 @@ TEST_CASE("Check refuses an unspelled method type argument") {
 
 TEST_CASE("Check refuses a method type argument arity mismatch") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "struct W { }\n"
              "impl W {\n"
@@ -3491,25 +3502,25 @@ TEST_CASE("Check refuses a method type argument arity mismatch") {
                  {{"core", "core.al"}});
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Type 'width' expects 1 type argument"));
+  CHECK(tests::has_message(f.bag, "Type 'width' expects 1 type argument"));
 }
 
 TEST_CASE("Check accepts generic free functions and turbofish arguments") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn id<T>(x: T) -> T {\n"
-                                      "  ret x\n"
-                                      "}\n"
-                                      "fn pair<T>(a: T, b: T) -> T {\n"
-                                      "  ret a\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  a := id(1i32)\n"
-                                      "  b := id::<i32>(2i32)\n"
-                                      "  c := pair(3i32, 4i32)\n"
-                                      "  _ := id(true)\n"
-                                      "  ret a + b + c - 10\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn id<T>(x: T) -> T {\n"
+                                             "  ret x\n"
+                                             "}\n"
+                                             "fn pair<T>(a: T, b: T) -> T {\n"
+                                             "  ret a\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  a := id(1i32)\n"
+                                             "  b := id::<i32>(2i32)\n"
+                                             "  c := pair(3i32, 4i32)\n"
+                                             "  _ := id(true)\n"
+                                             "  ret a + b + c - 10\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3521,13 +3532,13 @@ TEST_CASE("Check accepts generic free functions and turbofish arguments") {
 
 TEST_CASE("Check rejects uninferable generic call arguments") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn make<T>() -> T {\n"
-                                      "  panic(\"x\")\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  _ := make()\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn make<T>() -> T {\n"
+                                             "  panic(\"x\")\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  _ := make()\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3540,31 +3551,31 @@ TEST_CASE("Check rejects uninferable generic call arguments") {
 
 TEST_CASE("Check accepts typed heap intrinsics") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "pub unsafe intrinsic fn alloc<T>(count: "
-                       "usize) -> &mut MaybeUninit<T>;\n"
-                       "pub unsafe intrinsic fn dealloc<T>(ptr: &mut "
-                       "MaybeUninit<T>, count: usize);\n"
-                       "pub intrinsic fn size_of<T>() -> "
-                       "usize;\n"
-                       "pub intrinsic fn align_of<T>() -> "
-                       "usize;\n"
-                       "pub unsafe intrinsic fn elem_ptr<T>(ptr: &mut "
-                       "MaybeUninit<T>, index: usize) -> &mut "
-                       "MaybeUninit<T>;\n"
-                       "pub intrinsic fn uninit_write<T>(slot: "
-                       "&mut MaybeUninit<T>, value: T);\n"
-                       "pub unsafe intrinsic fn uninit_assume<T>(slot: "
-                       "&mut MaybeUninit<T>) -> &mut T;\n"
-                       "fn main() {\n"
-                       "  data := unsafe { alloc::<i32>(4) }\n"
-                       "  unsafe { uninit_write(elem_ptr(data, 0), 1i32) }\n"
-                       "  _ := unsafe { *uninit_assume(elem_ptr(data, 0)) }\n"
-                       "  _ := size_of::<i32>()\n"
-                       "  _ := align_of::<i32>()\n"
-                       "  unsafe { dealloc(data, 4) }\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "pub unsafe intrinsic fn alloc<T>(count: "
+             "usize) -> &mut MaybeUninit<T>;\n"
+             "pub unsafe intrinsic fn dealloc<T>(ptr: &mut "
+             "MaybeUninit<T>, count: usize);\n"
+             "pub intrinsic fn size_of<T>() -> "
+             "usize;\n"
+             "pub intrinsic fn align_of<T>() -> "
+             "usize;\n"
+             "pub unsafe intrinsic fn elem_ptr<T>(ptr: &mut "
+             "MaybeUninit<T>, index: usize) -> &mut "
+             "MaybeUninit<T>;\n"
+             "pub intrinsic fn uninit_write<T>(slot: "
+             "&mut MaybeUninit<T>, value: T);\n"
+             "pub unsafe intrinsic fn uninit_assume<T>(slot: "
+             "&mut MaybeUninit<T>) -> &mut T;\n"
+             "fn main() {\n"
+             "  data := unsafe { alloc::<i32>(4) }\n"
+             "  unsafe { uninit_write(elem_ptr(data, 0), 1i32) }\n"
+             "  _ := unsafe { *uninit_assume(elem_ptr(data, 0)) }\n"
+             "  _ := size_of::<i32>()\n"
+             "  _ := align_of::<i32>()\n"
+             "  unsafe { dealloc(data, 4) }\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3577,16 +3588,16 @@ TEST_CASE("Check accepts typed heap intrinsics") {
 TEST_CASE("Check rejects reading an uninitialized slot") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "pub unsafe intrinsic fn alloc<T>(count: "
-                       "usize) -> &mut MaybeUninit<T>;\n"
-                       "pub unsafe intrinsic fn elem_ptr<T>(ptr: &mut "
-                       "MaybeUninit<T>, index: usize) -> &mut "
-                       "MaybeUninit<T>;\n"
-                       "fn main() -> i32 {\n"
-                       "  data := unsafe { alloc::<i32>(1) }\n"
-                       "  ret unsafe { *elem_ptr(data, 0) }\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "pub unsafe intrinsic fn alloc<T>(count: "
+                              "usize) -> &mut MaybeUninit<T>;\n"
+                              "pub unsafe intrinsic fn elem_ptr<T>(ptr: &mut "
+                              "MaybeUninit<T>, index: usize) -> &mut "
+                              "MaybeUninit<T>;\n"
+                              "fn main() -> i32 {\n"
+                              "  data := unsafe { alloc::<i32>(1) }\n"
+                              "  ret unsafe { *elem_ptr(data, 0) }\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3599,11 +3610,12 @@ TEST_CASE("Check rejects reading an uninitialized slot") {
 
 TEST_CASE("Check rejects declaring MaybeUninit") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct MaybeUninit<T> { value: T }\n"
-                                      "fn main() {\n"
-                                      "  _ := MaybeUninit { value: 1i32 }\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct MaybeUninit<T> { value: T }\n"
+                              "fn main() {\n"
+                              "  _ := MaybeUninit { value: 1i32 }\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3617,12 +3629,12 @@ TEST_CASE("Check rejects declaring MaybeUninit") {
 TEST_CASE("Check rejects an intrinsic declared with the wrong shape") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "pub unsafe intrinsic fn elem_ptr<T>(ptr: "
-                       "&MaybeUninit<T>, index: usize) -> "
-                       "&MaybeUninit<T>;\n"
-                       "fn main() {\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "pub unsafe intrinsic fn elem_ptr<T>(ptr: "
+                              "&MaybeUninit<T>, index: usize) -> "
+                              "&MaybeUninit<T>;\n"
+                              "fn main() {\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3635,11 +3647,11 @@ TEST_CASE("Check rejects an intrinsic declared with the wrong shape") {
 
 TEST_CASE("Check rejects dereferencing a non-reference") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() {\n"
-                                      "  x := 1i32\n"
-                                      "  _ := *x\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  x := 1i32\n"
+                                             "  _ := *x\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3652,12 +3664,12 @@ TEST_CASE("Check rejects dereferencing a non-reference") {
 
 TEST_CASE("Check rejects assignment through a shared reference") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn bump(p: &i32) {\n"
-                                      "  *p = 1\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn bump(p: &i32) {\n"
+                                             "  *p = 1\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3670,17 +3682,17 @@ TEST_CASE("Check rejects assignment through a shared reference") {
 
 TEST_CASE("Check resolves an associated function of a generic type") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Box<T> { item: T }\n"
-                                      "impl<T> Box<T> {\n"
-                                      "  fn wrap(item: T) -> Box<T> {\n"
-                                      "    ret Box { item: item }\n"
-                                      "  }\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  b := Box::<i32>::wrap(5)\n"
-                                      "  ret b.item\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct Box<T> { item: T }\n"
+                                             "impl<T> Box<T> {\n"
+                                             "  fn wrap(item: T) -> Box<T> {\n"
+                                             "    ret Box { item: item }\n"
+                                             "  }\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  b := Box::<i32>::wrap(5)\n"
+                                             "  ret b.item\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3694,17 +3706,17 @@ TEST_CASE(
     "Check rejects an associated function of a generic type without "
     "type arguments") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Box<T> { item: T }\n"
-                                      "impl<T> Box<T> {\n"
-                                      "  fn wrap(item: T) -> Box<T> {\n"
-                                      "    ret Box { item: item }\n"
-                                      "  }\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  b := Box::wrap(5)\n"
-                                      "  ret b.item\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct Box<T> { item: T }\n"
+                                             "impl<T> Box<T> {\n"
+                                             "  fn wrap(item: T) -> Box<T> {\n"
+                                             "    ret Box { item: item }\n"
+                                             "  }\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  b := Box::wrap(5)\n"
+                                             "  ret b.item\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3736,25 +3748,25 @@ ir::TypeIdx struct_with_field(const CheckedPackage& package,
 
 TEST_CASE("Analyze marks a type with a destructor as needing one") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "pub unsafe intrinsic fn alloc<T>(count: usize) -> &mut "
-                       "MaybeUninit<T>;\n"
-                       "pub unsafe intrinsic fn dealloc<T>(ptr: &mut "
-                       "MaybeUninit<T>, count: usize);\n"
-                       "struct R { buf: &mut MaybeUninit<u8> }\n"
-                       "impl R {\n"
-                       "  fn drop(self: R) {\n"
-                       "    unsafe { dealloc(self.buf, 1 as usize) }\n"
-                       "  }\n"
-                       "}\n"
-                       "struct P { n: i32 }\n"
-                       "fn main() {\n"
-                       "  r := R { buf: unsafe { alloc::<u8>(4) } }\n"
-                       "  p := P { n: 1 }\n"
-                       "  _ := r.buf\n"
-                       "  _ := p.n\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "pub unsafe intrinsic fn alloc<T>(count: usize) -> &mut "
+             "MaybeUninit<T>;\n"
+             "pub unsafe intrinsic fn dealloc<T>(ptr: &mut "
+             "MaybeUninit<T>, count: usize);\n"
+             "struct R { buf: &mut MaybeUninit<u8> }\n"
+             "impl R {\n"
+             "  fn drop(self: R) {\n"
+             "    unsafe { dealloc(self.buf, 1 as usize) }\n"
+             "  }\n"
+             "}\n"
+             "struct P { n: i32 }\n"
+             "fn main() {\n"
+             "  r := R { buf: unsafe { alloc::<u8>(4) } }\n"
+             "  p := P { n: 1 }\n"
+             "  _ := r.buf\n"
+             "  _ := p.n\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3780,24 +3792,24 @@ TEST_CASE("Analyze marks a type with a destructor as needing one") {
 
 TEST_CASE("Analyze propagates a destructor through a containing struct") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "pub unsafe intrinsic fn alloc<T>(count: usize) -> &mut "
-                       "MaybeUninit<T>;\n"
-                       "pub unsafe intrinsic fn dealloc<T>(ptr: &mut "
-                       "MaybeUninit<T>, count: usize);\n"
-                       "struct R { buf: &mut MaybeUninit<u8> }\n"
-                       "impl R {\n"
-                       "  fn drop(self: R) {\n"
-                       "    unsafe { dealloc(self.buf, 1 as usize) }\n"
-                       "  }\n"
-                       "}\n"
-                       "struct H { inner: R, tag: i32 }\n"
-                       "fn main() {\n"
-                       "  h := H { inner: R { buf: unsafe { alloc::<u8>(4) } },"
-                       " tag: 1 }\n"
-                       "  _ := h.tag\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "pub unsafe intrinsic fn alloc<T>(count: usize) -> &mut "
+             "MaybeUninit<T>;\n"
+             "pub unsafe intrinsic fn dealloc<T>(ptr: &mut "
+             "MaybeUninit<T>, count: usize);\n"
+             "struct R { buf: &mut MaybeUninit<u8> }\n"
+             "impl R {\n"
+             "  fn drop(self: R) {\n"
+             "    unsafe { dealloc(self.buf, 1 as usize) }\n"
+             "  }\n"
+             "}\n"
+             "struct H { inner: R, tag: i32 }\n"
+             "fn main() {\n"
+             "  h := H { inner: R { buf: unsafe { alloc::<u8>(4) } },"
+             " tag: 1 }\n"
+             "  _ := h.tag\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3820,7 +3832,7 @@ TEST_CASE("Analyze propagates a destructor through a containing struct") {
 
 TEST_CASE("Analyze resolves a generic type's destructor") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "pub unsafe intrinsic fn alloc<T>(count: usize) -> &mut "
              "MaybeUninit<T>;\n"
@@ -3869,16 +3881,16 @@ TEST_CASE("Analyze resolves a generic type's destructor") {
 
 TEST_CASE("Check reads a base prefix as digits, not a suffix") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  _ := 0xFF\n"
-                                      "  _ := 0x1A\n"
-                                      "  _ := 0xdeadbeefu32\n"
-                                      "  _ := 0b1010\n"
-                                      "  _ := 0o17\n"
-                                      "  _ := 0xFFu8\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  _ := 0xFF\n"
+                                             "  _ := 0x1A\n"
+                                             "  _ := 0xdeadbeefu32\n"
+                                             "  _ := 0b1010\n"
+                                             "  _ := 0o17\n"
+                                             "  _ := 0xFFu8\n"
+                                             "  ret 0\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3891,12 +3903,12 @@ TEST_CASE("Check reads a base prefix as digits, not a suffix") {
 
 TEST_CASE("Check rejects an unknown suffix after a base prefix") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  _ := 0xFFi\n"
-                                      "  _ := 42i128\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  _ := 0xFFi\n"
+                                             "  _ := 42i128\n"
+                                             "  ret 0\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3909,10 +3921,10 @@ TEST_CASE("Check rejects an unknown suffix after a base prefix") {
 
 TEST_CASE("Check rejects a remainder or bitwise operator on a float") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> f64 {\n"
-                                      "  ret 5.0 % 2.0\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> f64 {\n"
+                                             "  ret 5.0 % 2.0\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3925,7 +3937,7 @@ TEST_CASE("Check rejects a remainder or bitwise operator on a float") {
 
 TEST_CASE("Check calls closures and coerced functions") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "fn inc(x: i32) -> i32 {\n"
              "  ret x + 1\n"
@@ -3951,13 +3963,13 @@ TEST_CASE("Check calls closures and coerced functions") {
 TEST_CASE("Check infers closure parameters from the expected type") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn apply(f: (i32) -> i32, x: i32) -> i32 {\n"
-                       "  ret f(x)\n"
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  ret apply((a) -> a + 1, 1)\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "fn apply(f: (i32) -> i32, x: i32) -> i32 {\n"
+                              "  ret f(x)\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  ret apply((a) -> a + 1, 1)\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3971,13 +3983,13 @@ TEST_CASE("Check infers closure parameters from the expected type") {
 TEST_CASE("Check rejects a closure arity mismatch") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn apply(f: (i32) -> i32, x: i32) -> i32 {\n"
-                       "  ret f(x)\n"
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  ret apply((a: i32, b: i32) -> a, 1)\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "fn apply(f: (i32) -> i32, x: i32) -> i32 {\n"
+                              "  ret f(x)\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  ret apply((a: i32, b: i32) -> a, 1)\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -3990,11 +4002,11 @@ TEST_CASE("Check rejects a closure arity mismatch") {
 
 TEST_CASE("Check rejects an unannotated parameter without context") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  g := (a) -> a + 1\n"
-                                      "  ret g(1)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  g := (a) -> a + 1\n"
+                                             "  ret g(1)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4007,7 +4019,7 @@ TEST_CASE("Check rejects an unannotated parameter without context") {
 
 TEST_CASE("Check accepts declared captures") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "fn main() -> i32 {\n"
              "  mut t := 5\n"
@@ -4028,12 +4040,12 @@ TEST_CASE("Check accepts declared captures") {
 
 TEST_CASE("Check reports a capture the body does not use") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  t := 5\n"
-                                      "  f := [&t] (a: i32) -> a\n"
-                                      "  ret f(1)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  t := 5\n"
+                                             "  f := [&t] (a: i32) -> a\n"
+                                             "  ret f(1)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4046,12 +4058,12 @@ TEST_CASE("Check reports a capture the body does not use") {
 
 TEST_CASE("Check reports a name the body uses but does not capture") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  t := 5\n"
-                                      "  f := (a: i32) -> a + t\n"
-                                      "  ret f(1)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  t := 5\n"
+                                             "  f := (a: i32) -> a + t\n"
+                                             "  ret f(1)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4064,11 +4076,11 @@ TEST_CASE("Check reports a name the body uses but does not capture") {
 
 TEST_CASE("Check reports a capture no enclosing scope declares") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  f := [zz] (a: i32) -> a\n"
-                                      "  ret f(1)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  f := [zz] (a: i32) -> a\n"
+                                             "  ret f(1)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4081,12 +4093,12 @@ TEST_CASE("Check reports a capture no enclosing scope declares") {
 
 TEST_CASE("Check reports a mutable capture of an immutable binding") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  t := 5\n"
-                                      "  f := [&mut t] (a: i32) -> a\n"
-                                      "  ret f(1)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  t := 5\n"
+                                             "  f := [&mut t] (a: i32) -> a\n"
+                                             "  ret f(1)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4099,15 +4111,16 @@ TEST_CASE("Check reports a mutable capture of an immutable binding") {
 
 TEST_CASE("Check reports an inner capture the outer closure hides") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  t := 5\n"
-                                      "  outer := [] (a: i32) -> {\n"
-                                      "    inner := [&t] (b: i32) -> b + t\n"
-                                      "    ret inner(a)\n"
-                                      "  }\n"
-                                      "  ret outer(1)\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn main() -> i32 {\n"
+                              "  t := 5\n"
+                              "  outer := [] (a: i32) -> {\n"
+                              "    inner := [&t] (b: i32) -> b + t\n"
+                              "    ret inner(a)\n"
+                              "  }\n"
+                              "  ret outer(1)\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4120,14 +4133,14 @@ TEST_CASE("Check reports an inner capture the outer closure hides") {
 
 TEST_CASE("Check accepts a function type as an inferred generic argument") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn id<T>(x: T) -> T {\n"
-                                      "  ret x\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  f := id((a: i32) -> a)\n"
-                                      "  ret f(1)\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn id<T>(x: T) -> T {\n"
+                                             "  ret x\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  f := id((a: i32) -> a)\n"
+                                             "  ret f(1)\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4140,19 +4153,20 @@ TEST_CASE("Check accepts a function type as an inferred generic argument") {
 
 TEST_CASE("Check accepts a function type as a nominal type argument") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Box<T> {\n"
-                                      "  value: T,\n"
-                                      "}\n"
-                                      "fn f(x: i32) -> i32 {\n"
-                                      "  ret x\n"
-                                      "}\n"
-                                      "fn take(b: Box<(i32) -> i32>) -> i32 {\n"
-                                      "  ret 0\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret take(Box { value: f })\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct Box<T> {\n"
+                              "  value: T,\n"
+                              "}\n"
+                              "fn f(x: i32) -> i32 {\n"
+                              "  ret x\n"
+                              "}\n"
+                              "fn take(b: Box<(i32) -> i32>) -> i32 {\n"
+                              "  ret 0\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  ret take(Box { value: f })\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4168,16 +4182,16 @@ TEST_CASE("Check accepts a function type as a nominal type argument") {
 TEST_CASE("Check rejects a function value with a different signature") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn apply(f: (i32) -> i32, x: i32) -> i32 {\n"
-                       "  ret f(x)\n"
-                       "}\n"
-                       "fn inc64(x: i64) -> i64 {\n"
-                       "  ret x + 1\n"
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  ret apply(inc64, 1)\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "fn apply(f: (i32) -> i32, x: i32) -> i32 {\n"
+                              "  ret f(x)\n"
+                              "}\n"
+                              "fn inc64(x: i64) -> i64 {\n"
+                              "  ret x + 1\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  ret apply(inc64, 1)\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4192,19 +4206,19 @@ TEST_CASE("Check rejects a function value with a different signature") {
 // is none of those, and reaching the emitter with one used to abort.
 TEST_CASE("Check rejects a comparison of function values") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn f(x: i32) -> i32 {\n"
-                                      "  ret x\n"
-                                      "}\n"
-                                      "fn g(x: i32) -> i32 {\n"
-                                      "  ret x\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  if f == g {\n"
-                                      "    ret 1\n"
-                                      "  }\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn f(x: i32) -> i32 {\n"
+                                             "  ret x\n"
+                                             "}\n"
+                                             "fn g(x: i32) -> i32 {\n"
+                                             "  ret x\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  if f == g {\n"
+                                             "    ret 1\n"
+                                             "  }\n"
+                                             "  ret 0\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4219,11 +4233,11 @@ TEST_CASE("Check rejects a comparison of function values") {
 // what says tuple, so the type is spellable.
 TEST_CASE("Check spells a one-element tuple type") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  t: (i32,) := (1,)\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  t: (i32,) := (1,)\n"
+                                             "  ret 0\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4249,7 +4263,7 @@ TEST_CASE("Check rejects a turbofish with the wrong arity") {
         "fn main() -> i32 {\n"
         "  ret " +
         std::string(call) + "\n}\n";
-    const bool setup = write_all(dir, {{"main.al", source}});
+    const bool setup = tests::write_all(dir, {{"main.al", source}});
     CHECK(setup);
     if (!setup) {
       return;
@@ -4266,12 +4280,12 @@ TEST_CASE("Check rejects a turbofish with the wrong arity") {
 // error.
 TEST_CASE("Check rejects a field assignment on a scalar") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  mut x := 5\n"
-                                      "  x.y = 1\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  mut x := 5\n"
+                                             "  x.y = 1\n"
+                                             "  ret 0\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4286,12 +4300,12 @@ TEST_CASE("Check rejects a field assignment on a scalar") {
 // outer re-walk must not report the inner binding as unknown.
 TEST_CASE("Check accepts a nested comp block") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  _ := comp { comp { k := 1\n"
-                                      "    k } }\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  _ := comp { comp { k := 1\n"
+                                             "    k } }\n"
+                                             "  ret 0\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4306,12 +4320,12 @@ TEST_CASE("Check accepts a nested comp block") {
 // store.
 TEST_CASE("Check rejects a duplicated struct field initializer") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct P { x: i32, y: i32 }\n"
-                                      "fn main() -> i32 {\n"
-                                      "  p := P { x: 1, x: 2, y: 3 }\n"
-                                      "  ret p.x\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct P { x: i32, y: i32 }\n"
+                                             "fn main() -> i32 {\n"
+                                             "  p := P { x: 1, x: 2, y: 3 }\n"
+                                             "  ret p.x\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4327,11 +4341,11 @@ TEST_CASE("Check rejects a duplicated struct field initializer") {
 // and the operator stays undefined there.
 TEST_CASE("Check admits the integer power operator") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  x := 2\n"
-                                      "  ret x ** 3\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  x := 2\n"
+                                             "  ret x ** 3\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4344,11 +4358,11 @@ TEST_CASE("Check admits the integer power operator") {
 
 TEST_CASE("Check refuses the float power operator") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  x := 2.0\n"
-                                      "  ret x ** 3.0 as i32\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() -> i32 {\n"
+                                             "  x := 2.0\n"
+                                             "  ret x ** 3.0 as i32\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4365,16 +4379,16 @@ TEST_CASE("Check refuses the float power operator") {
 TEST_CASE("Check infers a nested generic struct literal") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct Inner<T> { v: T }\n"
-                       "struct Outer<T> { i: Inner<T> }\n"
-                       "fn f(x: Outer<i32>) -> Outer<i32> {\n"
-                       "  ret Outer { i: Inner { v: 1i32 } }\n"
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  o := f(Outer { i: Inner { v: 2i32 } })\n"
-                       "  ret o.i.v\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "struct Inner<T> { v: T }\n"
+                              "struct Outer<T> { i: Inner<T> }\n"
+                              "fn f(x: Outer<i32>) -> Outer<i32> {\n"
+                              "  ret Outer { i: Inner { v: 1i32 } }\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  o := f(Outer { i: Inner { v: 2i32 } })\n"
+                              "  ret o.i.v\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4392,19 +4406,19 @@ TEST_CASE("Check keeps one name apart per module") {
   // reports a field or a constructor that is not there.
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {
-                         {"main.al",
-                          "fn take(x: a::Box) -> i32 { ret x.n }\n"
-                          "fn take2(x: b::Box) -> bool { ret x.flag }\n"
-                          "fn main() {\n"
-                          "  p := a::Box { n: 1 }\n"
-                          "  q := b::Box { flag: true }\n"
-                          "  _ := take(p)\n"
-                          "  _ := take2(q)\n"
-                          "}\n"},
-                         {"a.al", "pub struct Box { pub n: i32 }\n"},
-                         {"b.al", "pub struct Box { pub flag: bool }\n"},
-                     });
+      tests::write_all(dir, {
+                                {"main.al",
+                                 "fn take(x: a::Box) -> i32 { ret x.n }\n"
+                                 "fn take2(x: b::Box) -> bool { ret x.flag }\n"
+                                 "fn main() {\n"
+                                 "  p := a::Box { n: 1 }\n"
+                                 "  q := b::Box { flag: true }\n"
+                                 "  _ := take(p)\n"
+                                 "  _ := take2(q)\n"
+                                 "}\n"},
+                                {"a.al", "pub struct Box { pub n: i32 }\n"},
+                                {"b.al", "pub struct Box { pub flag: bool }\n"},
+                            });
   CHECK(setup);
   if (!setup) {
     return;
@@ -4424,7 +4438,7 @@ TEST_CASE("Check reports a spent name table") {
     source += "struct S" + std::to_string(i) + " {}\n";
   }
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al", source}});
+  const bool setup = tests::write_all(dir, {{"main.al", source}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4452,7 +4466,7 @@ TEST_CASE("Check reports a spent name table") {
 // import a suite sibling's spec.
 TEST_CASE("Check refuses a sealed spec implementation outside its package") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"specs.al", "pub spec Sealed {\n  fn seal(self: &Self) -> i32;\n}\n"},
        {"main.al",
@@ -4486,11 +4500,11 @@ TEST_CASE("Check refuses a sealed spec implementation outside its package") {
 TEST_CASE("Check refuses an implementation of an intrinsic spec") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"core.al", "pub intrinsic spec Copy {}\n"},
-                      {"main.al",
-                       "struct Tag {\n  n: i32,\n}\n"
-                       "impl Copy for Tag {\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"core.al", "pub intrinsic spec Copy {}\n"},
+                             {"main.al",
+                              "struct Tag {\n  n: i32,\n}\n"
+                              "impl Copy for Tag {\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4511,7 +4525,7 @@ TEST_CASE("Check refuses an implementation of an intrinsic spec") {
 
 TEST_CASE("Check admits a sealed spec implementation from the same suite") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir,
       {{"specs.al", "pub spec Sealed {\n  fn seal(self: &Self) -> i32;\n}\n"},
        {"main.al",
@@ -4539,7 +4553,7 @@ TEST_CASE("Check admits a sealed spec implementation from the same suite") {
 // specs; a package outside the seal lists the ones it implements.
 TEST_CASE("Check reads an arithmetic spec implementation") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"ops.al",
              "pub spec Add {\n  fn add(self: Self, other: Self) -> Self;\n}\n"},
             {"main.al",
@@ -4573,7 +4587,7 @@ TEST_CASE("Check reads an arithmetic spec implementation") {
 
 TEST_CASE("Check rejects arithmetic without its spec") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"ops.al",
              "pub spec Add {\n  fn add(self: Self, other: Self) -> Self;\n}\n"},
             {"main.al",
@@ -4593,16 +4607,16 @@ TEST_CASE("Check rejects arithmetic without its spec") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"core", "ops.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(f.bag, "Type does not implement the 'Add' spec"));
+  CHECK(tests::has_message(f.bag, "Type does not implement the 'Add' spec"));
 }
 
 TEST_CASE("Check rejects a non-canonical arithmetic spec") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"ops.al",
-                       "pub spec Add {\n  fn plus(self: Self, other: Self) -> "
-                       "Self;\n}\n"},
-                      {"main.al", "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"ops.al",
+             "pub spec Add {\n  fn plus(self: Self, other: Self) -> "
+             "Self;\n}\n"},
+            {"main.al", "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4612,42 +4626,42 @@ TEST_CASE("Check rejects a non-canonical arithmetic spec") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"core", "ops.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(f.bag,
-                    "Spec 'Add' must keep the shape the compiler requires"));
+  CHECK(tests::has_message(
+      f.bag, "Spec 'Add' must keep the shape the compiler requires"));
 }
 
 // The comparison operators reach `PartialOrd`, whose result wraps the
 // ordering in an `Option` so an incomparable pair has an answer.
 TEST_CASE("Check reads a comparison spec implementation") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"cmp.al",
-                       "pub enum Ordering {\n  Less,\n  Equal,\n  Greater,\n}\n"
-                       "pub enum Option<T> {\n  Some(T),\n  None,\n}\n"
-                       "pub spec PartialOrd {\n"
-                       "  fn partial_cmp(self: &Self, other: &Self) -> "
-                       "Option<Ordering>;\n}\n"},
-                      {"main.al",
-                       "struct T {\n  n: i32,\n}\n"
-                       "impl PartialOrd for T {\n"
-                       "  fn partial_cmp(self: &Self, other: &Self) -> "
-                       "Option<Ordering> {\n"
-                       "    if self.n < other.n {\n"
-                       "      ret Option::Some(Ordering::Less)\n"
-                       "    }\n"
-                       "    if self.n > other.n {\n"
-                       "      ret Option::Some(Ordering::Greater)\n"
-                       "    }\n"
-                       "    ret Option::Some(Ordering::Equal)\n"
-                       "  }\n}\n"
-                       "fn main() -> i32 {\n"
-                       "  a := T { n: 1 }\n"
-                       "  b := T { n: 2 }\n"
-                       "  if a > b {\n"
-                       "    ret 1\n"
-                       "  }\n"
-                       "  ret 0\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"cmp.al",
+             "pub enum Ordering {\n  Less,\n  Equal,\n  Greater,\n}\n"
+             "pub enum Option<T> {\n  Some(T),\n  None,\n}\n"
+             "pub spec PartialOrd {\n"
+             "  fn partial_cmp(self: &Self, other: &Self) -> "
+             "Option<Ordering>;\n}\n"},
+            {"main.al",
+             "struct T {\n  n: i32,\n}\n"
+             "impl PartialOrd for T {\n"
+             "  fn partial_cmp(self: &Self, other: &Self) -> "
+             "Option<Ordering> {\n"
+             "    if self.n < other.n {\n"
+             "      ret Option::Some(Ordering::Less)\n"
+             "    }\n"
+             "    if self.n > other.n {\n"
+             "      ret Option::Some(Ordering::Greater)\n"
+             "    }\n"
+             "    ret Option::Some(Ordering::Equal)\n"
+             "  }\n}\n"
+             "fn main() -> i32 {\n"
+             "  a := T { n: 1 }\n"
+             "  b := T { n: 2 }\n"
+             "  if a > b {\n"
+             "    ret 1\n"
+             "  }\n"
+             "  ret 0\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4667,23 +4681,23 @@ TEST_CASE("Check reads a comparison spec implementation") {
 
 TEST_CASE("Check rejects a comparison without its spec") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"cmp.al",
-                       "pub enum Ordering {\n  Less,\n  Equal,\n  Greater,\n}\n"
-                       "pub enum Option<T> {\n  Some(T),\n  None,\n}\n"
-                       "pub spec PartialOrd {\n"
-                       "  fn partial_cmp(self: &Self, other: &Self) -> "
-                       "Option<Ordering>;\n}\n"},
-                      {"main.al",
-                       "struct T {\n  n: i32,\n}\n"
-                       "fn main() -> i32 {\n"
-                       "  a := T { n: 1 }\n"
-                       "  b := T { n: 2 }\n"
-                       "  if a > b {\n"
-                       "    ret 1\n"
-                       "  }\n"
-                       "  ret 0\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"cmp.al",
+             "pub enum Ordering {\n  Less,\n  Equal,\n  Greater,\n}\n"
+             "pub enum Option<T> {\n  Some(T),\n  None,\n}\n"
+             "pub spec PartialOrd {\n"
+             "  fn partial_cmp(self: &Self, other: &Self) -> "
+             "Option<Ordering>;\n}\n"},
+            {"main.al",
+             "struct T {\n  n: i32,\n}\n"
+             "fn main() -> i32 {\n"
+             "  a := T { n: 1 }\n"
+             "  b := T { n: 2 }\n"
+             "  if a > b {\n"
+             "    ret 1\n"
+             "  }\n"
+             "  ret 0\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4693,12 +4707,13 @@ TEST_CASE("Check rejects a comparison without its spec") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"core", "cmp.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(f.bag, "Type does not implement the 'PartialOrd' spec"));
+  CHECK(tests::has_message(f.bag,
+                           "Type does not implement the 'PartialOrd' spec"));
 }
 
 TEST_CASE("Check rejects a non-canonical comparison spec") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"cmp.al",
              "pub spec PartialOrd {\n"
              "  fn partial_cmp(self: &Self, other: &Self) -> bool;\n}\n"},
@@ -4712,16 +4727,16 @@ TEST_CASE("Check rejects a non-canonical comparison spec") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"core", "cmp.al"}});
   CHECK(!result.package.has_value());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag, "Spec 'PartialOrd' must keep the shape the compiler requires"));
 }
 
 TEST_CASE("Check reports a seal that names no declared spec") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "spec Shown {\n  fn show(self: &Self) -> i32;\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "spec Shown {\n  fn show(self: &Self) -> i32;\n}\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4749,16 +4764,16 @@ TEST_CASE("Check reports a seal that names no declared spec") {
 // implementation of the super for the same target.
 TEST_CASE("Check requires a super-spec implementation for the same target") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "spec B: A {\n  fn b(self: &Self) -> i32;\n}\n"
-                       "spec A {\n  fn a(self: &Self) -> i32;\n}\n"
-                       "struct Tag {\n  n: i32,\n}\n"
-                       "impl B for Tag {\n"
-                       "  fn b(self: &Self) -> i32 {\n    ret self.n\n  }\n}\n"
-                       "impl A for Tag {\n"
-                       "  fn a(self: &Self) -> i32 {\n    ret self.n\n  }\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "spec B: A {\n  fn b(self: &Self) -> i32;\n}\n"
+             "spec A {\n  fn a(self: &Self) -> i32;\n}\n"
+             "struct Tag {\n  n: i32,\n}\n"
+             "impl B for Tag {\n"
+             "  fn b(self: &Self) -> i32 {\n    ret self.n\n  }\n}\n"
+             "impl A for Tag {\n"
+             "  fn a(self: &Self) -> i32 {\n    ret self.n\n  }\n}\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4771,14 +4786,14 @@ TEST_CASE("Check requires a super-spec implementation for the same target") {
 
 TEST_CASE("Check reports an implementation missing its super-spec") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "spec A {\n  fn a(self: &Self) -> i32;\n}\n"
-                       "spec B: A {\n  fn b(self: &Self) -> i32;\n}\n"
-                       "struct Tag {\n  n: i32,\n}\n"
-                       "impl B for Tag {\n"
-                       "  fn b(self: &Self) -> i32 {\n    ret self.n\n  }\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "spec A {\n  fn a(self: &Self) -> i32;\n}\n"
+             "spec B: A {\n  fn b(self: &Self) -> i32;\n}\n"
+             "struct Tag {\n  n: i32,\n}\n"
+             "impl B for Tag {\n"
+             "  fn b(self: &Self) -> i32 {\n    ret self.n\n  }\n}\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4797,16 +4812,16 @@ TEST_CASE("Check reports an implementation missing its super-spec") {
 
 TEST_CASE("Check matches a generic super-spec implementation by shape") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "spec A {\n  fn a(self: &Self) -> i32;\n}\n"
-                       "spec B: A {\n  fn b(self: &Self) -> i32;\n}\n"
-                       "struct Box<T> {\n  v: T,\n}\n"
-                       "impl<T> B for Box<T> {\n"
-                       "  fn b(self: &Self) -> i32 {\n    ret 0\n  }\n}\n"
-                       "impl<U> A for Box<U> {\n"
-                       "  fn a(self: &Self) -> i32 {\n    ret 0\n  }\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "spec A {\n  fn a(self: &Self) -> i32;\n}\n"
+             "spec B: A {\n  fn b(self: &Self) -> i32;\n}\n"
+             "struct Box<T> {\n  v: T,\n}\n"
+             "impl<T> B for Box<T> {\n"
+             "  fn b(self: &Self) -> i32 {\n    ret 0\n  }\n}\n"
+             "impl<U> A for Box<U> {\n"
+             "  fn a(self: &Self) -> i32 {\n    ret 0\n  }\n}\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4820,9 +4835,9 @@ TEST_CASE("Check matches a generic super-spec implementation by shape") {
 TEST_CASE("Check reports a super-spec that is out of scope") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "spec B: Nope {\n  fn b(self: &Self) -> i32;\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "spec B: Nope {\n  fn b(self: &Self) -> i32;\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4841,10 +4856,10 @@ TEST_CASE("Check reports a super-spec that is out of scope") {
 TEST_CASE("Check reports a super-spec cycle") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "spec A: B {\n  fn a(self: &Self) -> i32;\n}\n"
-                       "spec B: A {\n  fn b(self: &Self) -> i32;\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "spec A: B {\n  fn a(self: &Self) -> i32;\n}\n"
+                              "spec B: A {\n  fn b(self: &Self) -> i32;\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4862,11 +4877,11 @@ TEST_CASE("Check reports a super-spec cycle") {
 
 TEST_CASE("Check reports an argument-bearing super-spec") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "spec A<T> {\n  fn a(self: &Self) -> i32;\n}\n"
-                       "spec B: A<i32> {\n  fn b(self: &Self) -> i32;\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "spec A<T> {\n  fn a(self: &Self) -> i32;\n}\n"
+             "spec B: A<i32> {\n  fn b(self: &Self) -> i32;\n}\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -4886,7 +4901,7 @@ TEST_CASE("Check reports an argument-bearing super-spec") {
 
 TEST_CASE("Check binds a concrete spec argument in a generic impl") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "spec P<I> {\n  fn p(self: &Self, i: I) -> i32;\n}\n"
              "struct Box<T> {\n  v: T,\n}\n"
@@ -4909,7 +4924,7 @@ TEST_CASE("Check binds a concrete spec argument in a generic impl") {
 // different operator, not a library choice.
 TEST_CASE("Check accepts a canonical core operator spec") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"specs.al",
              "pub spec Index<I, O> {\n  fn index(self: &Self, i: I) -> "
              "&O;\n}\n"},
@@ -4927,7 +4942,7 @@ TEST_CASE("Check accepts a canonical core operator spec") {
 
 TEST_CASE("Check rejects a core operator spec off the canonical shape") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"specs.al",
              "pub spec Index<I, O> {\n  fn index(self: &Self, i: O) -> "
              "&O;\n}\n"},
@@ -4951,7 +4966,7 @@ TEST_CASE("Check rejects a core operator spec off the canonical shape") {
 
 TEST_CASE("Check rejects a core equality spec off the canonical shape") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"specs.al",
              "pub spec PartialEq {\n  fn eq(self: &Self, other: &Self) -> "
              "i32;\n}\n"},
@@ -4975,7 +4990,7 @@ TEST_CASE("Check rejects a core equality spec off the canonical shape") {
 
 TEST_CASE("Check rejects a core index spec with a non-reference result") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"specs.al",
              "pub spec Index<I, O> {\n  fn index(self: &Self, i: I) -> "
              "O;\n}\n"},
@@ -4999,7 +5014,7 @@ TEST_CASE("Check rejects a core index spec with a non-reference result") {
 
 TEST_CASE("Check accepts a canonical core callable spec") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"specs.al",
              "pub spec Fn<P, R> {\n  fn call(self: &Self, args: P) -> R;\n}\n"},
             {"main.al", "fn main() -> i32 {\n  ret 0\n}\n"}});
@@ -5016,7 +5031,7 @@ TEST_CASE("Check accepts a canonical core callable spec") {
 
 TEST_CASE("Check rejects a core callable spec off the canonical shape") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"specs.al",
              "pub spec Fn<P, R> {\n  fn call(self: Self, args: P) -> R;\n}\n"},
             {"main.al", "fn main() -> i32 {\n  ret 0\n}\n"}});
@@ -5040,14 +5055,14 @@ TEST_CASE("Check rejects a core callable spec off the canonical shape") {
 TEST_CASE("Check reads an array length from a const item") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "const N: usize := 4\n"
-                       "\n"
-                       "struct Buf {\n  data: [u8; N],\n}\n"
-                       "\n"
-                       "fn first(a: [i32; N]) -> i32 {\n  ret a[0]\n}\n"
-                       "\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "const N: usize := 4\n"
+                              "\n"
+                              "struct Buf {\n  data: [u8; N],\n}\n"
+                              "\n"
+                              "fn first(a: [i32; N]) -> i32 {\n  ret a[0]\n}\n"
+                              "\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5060,15 +5075,15 @@ TEST_CASE("Check reads an array length from a const item") {
 
 TEST_CASE("Check evaluates a const initializer for an array length") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "const A: usize := 2\n"
-                       "const B: usize := A * 3\n"
-                       "const M: i32 := 1 + 2\n"
-                       "\n"
-                       "fn f(a: [u8; B], b: [i32; M]) -> i32 {\n  ret 0\n}\n"
-                       "\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "const A: usize := 2\n"
+             "const B: usize := A * 3\n"
+             "const M: i32 := 1 + 2\n"
+             "\n"
+             "fn f(a: [u8; B], b: [i32; M]) -> i32 {\n  ret 0\n}\n"
+             "\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5081,15 +5096,15 @@ TEST_CASE("Check evaluates a const initializer for an array length") {
 
 TEST_CASE("Check evaluates a comp fn call in a const array length") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "comp fn twice(x: usize) -> usize {\n  ret x * 2\n}\n"
-                       "\n"
-                       "const N: usize := twice(2)\n"
-                       "\n"
-                       "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
-                       "\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "comp fn twice(x: usize) -> usize {\n  ret x * 2\n}\n"
+             "\n"
+             "const N: usize := twice(2)\n"
+             "\n"
+             "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
+             "\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5102,12 +5117,13 @@ TEST_CASE("Check evaluates a comp fn call in a const array length") {
 
 TEST_CASE("Check reports a const cycle in an array length") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "const C: usize := C + 1\n"
-                                      "\n"
-                                      "fn f(a: [i32; C]) -> i32 {\n  ret 0\n}\n"
-                                      "\n"
-                                      "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "const C: usize := C + 1\n"
+                              "\n"
+                              "fn f(a: [i32; C]) -> i32 {\n  ret 0\n}\n"
+                              "\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5129,12 +5145,13 @@ TEST_CASE("Check reports a const cycle in an array length") {
 
 TEST_CASE("Check rejects a non-integer const array length") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "const F: bool := true\n"
-                                      "\n"
-                                      "fn f(a: [i32; F]) -> i32 {\n  ret 0\n}\n"
-                                      "\n"
-                                      "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "const F: bool := true\n"
+                              "\n"
+                              "fn f(a: [i32; F]) -> i32 {\n  ret 0\n}\n"
+                              "\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5143,28 +5160,29 @@ TEST_CASE("Check rejects a non-integer const array length") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Array length must be a constant integer value"));
+  CHECK(tests::has_message(f.bag,
+                           "Array length must be a constant integer value"));
 }
 
 TEST_CASE("Check interns value arguments by their values") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct ArrayVec<T, N: usize> { data: [T; N], len: "
-                       "usize }\n"
-                       "const K: usize := 4\n"
-                       "fn take(a: ArrayVec<i32, K>) -> i32 {\n"
-                       "  ret a.data[0]\n"
-                       "}\n"
-                       "fn make(b: ArrayVec<i32, 4>) -> i32 {\n"
-                       "  ret b.data[1]\n"
-                       "}\n"
-                       "fn wide(c: ArrayVec<i32, 8>) -> i32 {\n"
-                       "  ret c.data[2]\n"
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  ret 0\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct ArrayVec<T, N: usize> { data: [T; N], len: "
+             "usize }\n"
+             "const K: usize := 4\n"
+             "fn take(a: ArrayVec<i32, K>) -> i32 {\n"
+             "  ret a.data[0]\n"
+             "}\n"
+             "fn make(b: ArrayVec<i32, 4>) -> i32 {\n"
+             "  ret b.data[1]\n"
+             "}\n"
+             "fn wide(c: ArrayVec<i32, 8>) -> i32 {\n"
+             "  ret c.data[2]\n"
+             "}\n"
+             "fn main() -> i32 {\n"
+             "  ret 0\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5229,18 +5247,18 @@ TEST_CASE("Check interns value arguments by their values") {
 TEST_CASE("Check accepts generic functions with value parameters") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn first<T, N: usize>(a: [T; N]) -> T {\n"
-                       "  ret a[0]\n"
-                       "}\n"
-                       "fn tag<T, N: usize>(x: T) -> T {\n"
-                       "  ret x\n"
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  a := first::<i32, 3>([1, 2, 3])\n"
-                       "  b := first::<i32, 5>([1, 2, 3, 4, 5])\n"
-                       "  ret a + b + tag::<i32, 7>(1i32)\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "fn first<T, N: usize>(a: [T; N]) -> T {\n"
+                              "  ret a[0]\n"
+                              "}\n"
+                              "fn tag<T, N: usize>(x: T) -> T {\n"
+                              "  ret x\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  a := first::<i32, 3>([1, 2, 3])\n"
+                              "  b := first::<i32, 5>([1, 2, 3, 4, 5])\n"
+                              "  ret a + b + tag::<i32, 7>(1i32)\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5290,13 +5308,13 @@ TEST_CASE("Check accepts generic functions with value parameters") {
 TEST_CASE("Check rejects a type argument in a function value slot") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn first<T, N: usize>(a: [T; N]) -> T {\n"
-                       "  ret a[0]\n"
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  ret first::<i32, i32>([1, 2, 3])\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "fn first<T, N: usize>(a: [T; N]) -> T {\n"
+                              "  ret a[0]\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  ret first::<i32, i32>([1, 2, 3])\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5305,7 +5323,8 @@ TEST_CASE("Check rejects a type argument in a function value slot") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Expected a value argument for parameter 'N'"));
+  CHECK(
+      tests::has_message(f.bag, "Expected a value argument for parameter 'N'"));
 }
 
 TEST_CASE("Check rejects an uninferable function value argument") {
@@ -5313,13 +5332,13 @@ TEST_CASE("Check rejects an uninferable function value argument") {
   // parameter never does, and an array length is not a guess.
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn pick<T, N: usize>(x: T, a: [T; N]) -> T {\n"
-                       "  ret x\n"
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  ret pick(1i32, [1, 2, 3])\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "fn pick<T, N: usize>(x: T, a: [T; N]) -> T {\n"
+                              "  ret x\n"
+                              "}\n"
+                              "fn main() -> i32 {\n"
+                              "  ret pick(1i32, [1, 2, 3])\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5328,7 +5347,7 @@ TEST_CASE("Check rejects an uninferable function value argument") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag,
       "Cannot infer the value argument for parameter 'N' of 'pick'; add it "
       "with 'pick::<...>(...)'"));
@@ -5337,14 +5356,14 @@ TEST_CASE("Check rejects an uninferable function value argument") {
 TEST_CASE("Check rejects a runtime function value argument") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn first<T, N: usize>(a: [T; N]) -> T {\n"
-                       "  ret a[0]\n"
-                       "}\n"
-                       "static n: usize := 3\n"
-                       "fn main() -> i32 {\n"
-                       "  ret first::<i32, n>([1, 2, 3])\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "fn first<T, N: usize>(a: [T; N]) -> T {\n"
+                              "  ret a[0]\n"
+                              "}\n"
+                              "static n: usize := 3\n"
+                              "fn main() -> i32 {\n"
+                              "  ret first::<i32, n>([1, 2, 3])\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5353,19 +5372,19 @@ TEST_CASE("Check rejects a runtime function value argument") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag, "Value argument must be a non-negative constant integer value"));
 }
 
 TEST_CASE("Check instantiates an enum with a value argument") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "enum Pair<T, N: usize> { Both([T; N]) }\n"
-                       "const K: usize := 2\n"
-                       "fn take(a: Pair<i32, K>) -> i32 {\n  ret 0\n}\n"
-                       "fn make(b: Pair<i32, 2>) -> i32 {\n  ret 0\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "enum Pair<T, N: usize> { Both([T; N]) }\n"
+                              "const K: usize := 2\n"
+                              "fn take(a: Pair<i32, K>) -> i32 {\n  ret 0\n}\n"
+                              "fn make(b: Pair<i32, 2>) -> i32 {\n  ret 0\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5412,27 +5431,27 @@ TEST_CASE("Check instantiates an enum with a value argument") {
 
 TEST_CASE("Check constructs and destructures value-generic types") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct ArrayVec<T, N: usize> { data: [T; N], len: "
-                       "usize }\n"
-                       "enum Pair<T, N: usize> { Both([T; N]) }\n"
-                       "const K: usize := 4\n"
-                       "fn unpack(p: ArrayVec<i32, K>) -> i32 {\n"
-                       "  ArrayVec { data, len } := p\n"
-                       "  ret data[3] + (len as i32)\n"
-                       "}\n"
-                       "fn first(p: Pair<i32, 2>) -> i32 {\n"
-                       "  ret match p { Pair::Both(x) => x[1] }\n"
-                       "}\n"
-                       "fn build() -> i32 {\n"
-                       "  a: ArrayVec<i32, K> := ArrayVec { data: [1, 2, 3, "
-                       "4], len: 0 }\n"
-                       "  ret unpack(a)\n"
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  ret build() - 4 + first(Pair::Both([7, 9])) - 9\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct ArrayVec<T, N: usize> { data: [T; N], len: "
+             "usize }\n"
+             "enum Pair<T, N: usize> { Both([T; N]) }\n"
+             "const K: usize := 4\n"
+             "fn unpack(p: ArrayVec<i32, K>) -> i32 {\n"
+             "  ArrayVec { data, len } := p\n"
+             "  ret data[3] + (len as i32)\n"
+             "}\n"
+             "fn first(p: Pair<i32, 2>) -> i32 {\n"
+             "  ret match p { Pair::Both(x) => x[1] }\n"
+             "}\n"
+             "fn build() -> i32 {\n"
+             "  a: ArrayVec<i32, K> := ArrayVec { data: [1, 2, 3, "
+             "4], len: 0 }\n"
+             "  ret unpack(a)\n"
+             "}\n"
+             "fn main() -> i32 {\n"
+             "  ret build() - 4 + first(Pair::Both([7, 9])) - 9\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5445,15 +5464,15 @@ TEST_CASE("Check constructs and destructures value-generic types") {
 
 TEST_CASE("Check rejects a type argument in a value slot") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct ArrayVec<T, N: usize> { data: [T; N], len: "
-                       "usize }\n"
-                       "fn main() -> i32 {\n"
-                       "  a: ArrayVec<i32, bool> := ArrayVec { data: [1], "
-                       "len: 0 }\n"
-                       "  ret 0\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct ArrayVec<T, N: usize> { data: [T; N], len: "
+             "usize }\n"
+             "fn main() -> i32 {\n"
+             "  a: ArrayVec<i32, bool> := ArrayVec { data: [1], "
+             "len: 0 }\n"
+             "  ret 0\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5462,20 +5481,21 @@ TEST_CASE("Check rejects a type argument in a value slot") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Expected a value argument for parameter 'N'"));
+  CHECK(
+      tests::has_message(f.bag, "Expected a value argument for parameter 'N'"));
 }
 
 TEST_CASE("Check rejects a value argument in a type slot") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct ArrayVec<T, N: usize> { data: [T; N], len: "
-                       "usize }\n"
-                       "fn main() -> i32 {\n"
-                       "  a: ArrayVec<4, 4> := ArrayVec { data: [1], len: 0 "
-                       "}\n"
-                       "  ret 0\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct ArrayVec<T, N: usize> { data: [T; N], len: "
+             "usize }\n"
+             "fn main() -> i32 {\n"
+             "  a: ArrayVec<4, 4> := ArrayVec { data: [1], len: 0 "
+             "}\n"
+             "  ret 0\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5484,21 +5504,21 @@ TEST_CASE("Check rejects a value argument in a type slot") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "A value argument cannot be used as a type"));
+  CHECK(tests::has_message(f.bag, "A value argument cannot be used as a type"));
 }
 
 TEST_CASE("Check rejects a non-integer value argument") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct ArrayVec<T, N: usize> { data: [T; N], len: "
-                       "usize }\n"
-                       "const F: bool := true\n"
-                       "fn main() -> i32 {\n"
-                       "  a: ArrayVec<i32, F> := ArrayVec { data: [1], len: 0 "
-                       "}\n"
-                       "  ret 0\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct ArrayVec<T, N: usize> { data: [T; N], len: "
+             "usize }\n"
+             "const F: bool := true\n"
+             "fn main() -> i32 {\n"
+             "  a: ArrayVec<i32, F> := ArrayVec { data: [1], len: 0 "
+             "}\n"
+             "  ret 0\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5507,21 +5527,21 @@ TEST_CASE("Check rejects a non-integer value argument") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag, "Value argument must be a non-negative constant integer value"));
 }
 
 TEST_CASE("Check rejects a negative value argument") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct ArrayVec<T, N: usize> { data: [T; N], len: "
-                       "usize }\n"
-                       "fn main() -> i32 {\n"
-                       "  a: ArrayVec<i32, -1> := ArrayVec { data: [1], len: "
-                       "0 }\n"
-                       "  ret 0\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct ArrayVec<T, N: usize> { data: [T; N], len: "
+             "usize }\n"
+             "fn main() -> i32 {\n"
+             "  a: ArrayVec<i32, -1> := ArrayVec { data: [1], len: "
+             "0 }\n"
+             "  ret 0\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5530,21 +5550,21 @@ TEST_CASE("Check rejects a negative value argument") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag, "Value argument must be a non-negative constant integer value"));
 }
 
 TEST_CASE("Check rejects a value parameter used as a type") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct ArrayVec<T, N: usize> { data: [T; N], len: N "
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  a: ArrayVec<i32, 4> := ArrayVec { data: [1, 2, 3, "
-                       "4], len: 0 }\n"
-                       "  ret 0\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct ArrayVec<T, N: usize> { data: [T; N], len: N "
+             "}\n"
+             "fn main() -> i32 {\n"
+             "  a: ArrayVec<i32, 4> := ArrayVec { data: [1, 2, 3, "
+             "4], len: 0 }\n"
+             "  ret 0\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5553,18 +5573,19 @@ TEST_CASE("Check rejects a value parameter used as a type") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Value parameter 'N' cannot be used as a type"));
+  CHECK(tests::has_message(f.bag,
+                           "Value parameter 'N' cannot be used as a type"));
 }
 
 TEST_CASE("Check rejects a non-integer value parameter annotation") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct ArrayVec<T, N: bool> { data: [T; 1], len: N "
-                       "}\n"
-                       "fn main() -> i32 {\n"
-                       "  ret 0\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct ArrayVec<T, N: bool> { data: [T; 1], len: N "
+             "}\n"
+             "fn main() -> i32 {\n"
+             "  ret 0\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5573,18 +5594,19 @@ TEST_CASE("Check rejects a non-integer value parameter annotation") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Value parameter 'N' must have an integer type"));
+  CHECK(tests::has_message(f.bag,
+                           "Value parameter 'N' must have an integer type"));
 }
 
 TEST_CASE("Check rejects a non-integer annotation on a function") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn f<T, N: bool>() -> i32 {\n"
-                                      "  ret 0\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn f<T, N: bool>() -> i32 {\n"
+                                             "  ret 0\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  ret 0\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5593,17 +5615,19 @@ TEST_CASE("Check rejects a non-integer annotation on a function") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Value parameter 'N' must have an integer type"));
+  CHECK(tests::has_message(f.bag,
+                           "Value parameter 'N' must have an integer type"));
 }
 
 TEST_CASE("Check rejects a non-integer annotation on an impl") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "struct Bar<T, N: usize> { x: [T; N] }\n"
-                                      "impl<T, N: bool> Bar<T, N> {}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct Bar<T, N: usize> { x: [T; N] }\n"
+                              "impl<T, N: bool> Bar<T, N> {}\n"
+                              "fn main() -> i32 {\n"
+                              "  ret 0\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5612,18 +5636,19 @@ TEST_CASE("Check rejects a non-integer annotation on an impl") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Value parameter 'N' must have an integer type"));
+  CHECK(tests::has_message(f.bag,
+                           "Value parameter 'N' must have an integer type"));
 }
 
 TEST_CASE("Check rejects a non-integer annotation on a spec") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "spec Sp<N: bool> {\n"
-                                      "  fn show(self: &Self) -> i32;\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n"
-                                      "  ret 0\n"
-                                      "}\n"}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "spec Sp<N: bool> {\n"
+                                             "  fn show(self: &Self) -> i32;\n"
+                                             "}\n"
+                                             "fn main() -> i32 {\n"
+                                             "  ret 0\n"
+                                             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5632,20 +5657,21 @@ TEST_CASE("Check rejects a non-integer annotation on a spec") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Value parameter 'N' must have an integer type"));
+  CHECK(tests::has_message(f.bag,
+                           "Value parameter 'N' must have an integer type"));
 }
 
 TEST_CASE("Check rejects an arity mismatch on value parameters") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct ArrayVec<T, N: usize> { data: [T; N], len: "
-                       "usize }\n"
-                       "fn main() -> i32 {\n"
-                       "  a: ArrayVec<i32> := ArrayVec { data: [1], len: 0 "
-                       "}\n"
-                       "  ret 0\n"
-                       "}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct ArrayVec<T, N: usize> { data: [T; N], len: "
+             "usize }\n"
+             "fn main() -> i32 {\n"
+             "  a: ArrayVec<i32> := ArrayVec { data: [1], len: 0 "
+             "}\n"
+             "  ret 0\n"
+             "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5658,7 +5684,7 @@ TEST_CASE("Check rejects an arity mismatch on value parameters") {
 
 TEST_CASE("Check instantiates inherent methods over value parameters") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "struct ArrayVec<T, N: usize> { data: [T; N], len: "
              "usize }\n"
@@ -5757,7 +5783,7 @@ TEST_CASE("Check instantiates inherent methods over value parameters") {
 
 TEST_CASE("Check reads a value parameter as an ordinary value") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "struct ArrayVec<T, N: usize> { data: [T; N], len: "
              "usize }\n"
@@ -5873,7 +5899,7 @@ TEST_CASE("Check reads a value parameter as an ordinary value") {
 
 TEST_CASE("Check treats a value parameter as comp-known") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "fn scale(comp k: usize) -> usize {\n  ret k + k\n}\n"
              "struct ArrayVec<T, N: usize> { data: [T; N], len: "
@@ -5899,12 +5925,12 @@ TEST_CASE("Check treats a value parameter as comp-known") {
 
 TEST_CASE("Check leaves a value parameter unresolved outside its declaration") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct ArrayVec<T, N: usize> { data: [T; N], len: "
-                       "usize }\n"
-                       "fn count() -> usize {\n  ret N\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct ArrayVec<T, N: usize> { data: [T; N], len: "
+             "usize }\n"
+             "fn count() -> usize {\n  ret N\n}\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -5913,12 +5939,12 @@ TEST_CASE("Check leaves a value parameter unresolved outside its declaration") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Unresolved value 'N'"));
+  CHECK(tests::has_message(f.bag, "Unresolved value 'N'"));
 }
 
 TEST_CASE("Check rejects assignment to a value parameter") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "struct ArrayVec<T, N: usize> { data: [T; N], len: "
              "usize }\n"
@@ -5939,12 +5965,12 @@ TEST_CASE("Check rejects assignment to a value parameter") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Cannot assign to this place"));
+  CHECK(tests::has_message(f.bag, "Cannot assign to this place"));
 }
 
 TEST_CASE("Check rejects the address of a value parameter") {
   VirtualDir dir;
-  const bool setup = write_all(
+  const bool setup = tests::write_all(
       dir, {{"main.al",
              "struct ArrayVec<T, N: usize> { data: [T; N], len: "
              "usize }\n"
@@ -5965,46 +5991,46 @@ TEST_CASE("Check rejects the address of a value parameter") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Value parameter 'N' has no address"));
+  CHECK(tests::has_message(f.bag, "Value parameter 'N' has no address"));
 }
 
 TEST_CASE("Check accepts the ways a non-unit function may end") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn direct() -> i32 {\n"
-                                      "  ret 1\n"
-                                      "}\n"
-                                      "fn semicolon() -> i32 {\n"
-                                      "  ret 2;\n"
-                                      "}\n"
-                                      "fn diverges() -> i32 {\n"
-                                      "  panic(\"x\")\n"
-                                      "}\n"
-                                      "fn branches(c: bool) -> i32 {\n"
-                                      "  if c {\n"
-                                      "    ret 3\n"
-                                      "  } else {\n"
-                                      "    ret 4\n"
-                                      "  }\n"
-                                      "}\n"
-                                      "fn arms(n: i32) -> i32 {\n"
-                                      "  match n {\n"
-                                      "    0 => ret 5,\n"
-                                      "    _ => ret 6,\n"
-                                      "  }\n"
-                                      "}\n"
-                                      "fn closure() -> i32 {\n"
-                                      "  f := (x: i32) -> { x + 1 }\n"
-                                      "  ret f(1)\n"
-                                      "}\n"
-                                      "fn main() {\n"
-                                      "  _ := direct()\n"
-                                      "  _ := semicolon()\n"
-                                      "  _ := branches(true)\n"
-                                      "  _ := arms(0)\n"
-                                      "  _ := closure()\n"
-                                      "}\n"},
-                                     {"core.al", CORE_PRELUDE}});
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn direct() -> i32 {\n"
+                                             "  ret 1\n"
+                                             "}\n"
+                                             "fn semicolon() -> i32 {\n"
+                                             "  ret 2;\n"
+                                             "}\n"
+                                             "fn diverges() -> i32 {\n"
+                                             "  panic(\"x\")\n"
+                                             "}\n"
+                                             "fn branches(c: bool) -> i32 {\n"
+                                             "  if c {\n"
+                                             "    ret 3\n"
+                                             "  } else {\n"
+                                             "    ret 4\n"
+                                             "  }\n"
+                                             "}\n"
+                                             "fn arms(n: i32) -> i32 {\n"
+                                             "  match n {\n"
+                                             "    0 => ret 5,\n"
+                                             "    _ => ret 6,\n"
+                                             "  }\n"
+                                             "}\n"
+                                             "fn closure() -> i32 {\n"
+                                             "  f := (x: i32) -> { x + 1 }\n"
+                                             "  ret f(1)\n"
+                                             "}\n"
+                                             "fn main() {\n"
+                                             "  _ := direct()\n"
+                                             "  _ := semicolon()\n"
+                                             "  _ := branches(true)\n"
+                                             "  _ := arms(0)\n"
+                                             "  _ := closure()\n"
+                                             "}\n"},
+                                            {"core.al", CORE_PRELUDE}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6029,7 +6055,7 @@ TEST_CASE("Check refuses a body whose value is not returned") {
     VirtualDir dir;
     std::string source(body);
     source += "fn main() {\n}\n";
-    const bool setup = write_all(dir, {{"main.al", source}});
+    const bool setup = tests::write_all(dir, {{"main.al", source}});
     CHECK(setup);
     if (!setup) {
       continue;
@@ -6050,7 +6076,7 @@ TEST_CASE("Check names the package root for foreign path heads") {
   };
   for (const std::string_view text : sources) {
     VirtualDir dir;
-    const bool setup = write_all(dir, {{"main.al", text}});
+    const bool setup = tests::write_all(dir, {{"main.al", text}});
     CHECK(setup);
     if (!setup) {
       continue;
@@ -6061,7 +6087,7 @@ TEST_CASE("Check names the package root for foreign path heads") {
     CHECK(f.bag.has_errors());
     const std::string_view head =
         text.find("crate") != std::string_view::npos ? "crate" : "super";
-    CHECK(has_message(
+    CHECK(tests::has_message(
         f.bag, "`" + std::string(head) +
                    "` is not a path head; the package root is `package::`"));
   }
@@ -6069,7 +6095,8 @@ TEST_CASE("Check names the package root for foreign path heads") {
 
 TEST_CASE("Check names the declaration for an undeclared assignment") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al", "fn main() {\n  a = 1\n}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al", "fn main() {\n  a = 1\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6078,21 +6105,22 @@ TEST_CASE("Check names the declaration for an undeclared assignment") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag, "no local or item named 'a'; if this declares, write 'a := ...'"));
   CHECK(f.bag.error_count() == 1);
 }
 
 TEST_CASE("Check keeps the caller body state across a const precheck") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "comp fn two() -> usize {\n  ret 2\n}\n"
-                                      "const N: usize := two()\n"
-                                      "fn f() -> i32 {\n"
-                                      "  a: [u8; N] := [0u8; 2]\n"
-                                      "  ret a[0] as i32\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "comp fn two() -> usize {\n  ret 2\n}\n"
+                              "const N: usize := two()\n"
+                              "fn f() -> i32 {\n"
+                              "  a: [u8; N] := [0u8; 2]\n"
+                              "  ret a[0] as i32\n"
+                              "}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6106,11 +6134,11 @@ TEST_CASE("Check keeps the caller body state across a const precheck") {
 TEST_CASE("Check resolves an imported const before its module registers") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "use util::N\n"
-                       "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"},
-                      {"util.al", "pub const N: usize := 4\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "use util::N\n"
+                              "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"},
+                             {"util.al", "pub const N: usize := 4\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6143,14 +6171,14 @@ TEST_CASE("Check resolves an imported const before its module registers") {
 TEST_CASE("Check evaluates an imported const in its declaring module") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "use util::N\n"
-                       "comp fn helper() -> u8 {\n  ret 9\n}\n"
-                       "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"},
-                      {"util.al",
-                       "comp fn helper() -> u8 {\n  ret 5\n}\n"
-                       "pub const N: usize := helper() as usize\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "use util::N\n"
+                              "comp fn helper() -> u8 {\n  ret 9\n}\n"
+                              "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"},
+                             {"util.al",
+                              "comp fn helper() -> u8 {\n  ret 5\n}\n"
+                              "pub const N: usize := helper() as usize\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6182,12 +6210,12 @@ TEST_CASE("Check evaluates an imported const in its declaring module") {
 TEST_CASE("Check resolves an array length before a called comp fn registers") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "const N: usize := f()\n"
-                       "fn f() -> usize {\n  ret g()\n}\n"
-                       "fn use_it(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
-                       "fn g() -> usize {\n  ret 3\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "const N: usize := f()\n"
+                              "fn f() -> usize {\n  ret g()\n}\n"
+                              "fn use_it(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
+                              "fn g() -> usize {\n  ret 3\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6201,10 +6229,10 @@ TEST_CASE("Check resolves an array length before a called comp fn registers") {
 TEST_CASE("Check resolves an array length from a const declared later") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
-                       "const N: usize := 4\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
+                              "const N: usize := 4\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6218,11 +6246,11 @@ TEST_CASE("Check resolves an array length from a const declared later") {
 TEST_CASE("Check rejects a type parameter used as an array length") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "const N: usize := 4\n"
-                       "struct S<N> { a: [u8; N] }\n"
-                       "fn f(s: S<i32>) -> i32 {\n  ret s.a[0]\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "const N: usize := 4\n"
+                              "struct S<N> { a: [u8; N] }\n"
+                              "fn f(s: S<i32>) -> i32 {\n  ret s.a[0]\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6231,16 +6259,17 @@ TEST_CASE("Check rejects a type parameter used as an array length") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Type parameter 'N' cannot be used as a value"));
+  CHECK(tests::has_message(f.bag,
+                           "Type parameter 'N' cannot be used as a value"));
 }
 
 TEST_CASE("Check accepts a narrow const as an array length") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "const N: u8 := 44u8\n"
-                       "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "const N: u8 := 44u8\n"
+                              "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6271,10 +6300,10 @@ TEST_CASE("Check accepts a narrow const as an array length") {
 TEST_CASE("Check resolves a qualified const array length") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn f(a: [u8; util::N]) -> u8 {\n  ret a[0]\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"},
-                      {"util.al", "pub const N: usize := 4\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "fn f(a: [u8; util::N]) -> u8 {\n  ret a[0]\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"},
+                             {"util.al", "pub const N: usize := 4\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6305,15 +6334,15 @@ TEST_CASE("Check resolves a qualified const array length") {
 
 TEST_CASE("Check evaluates a method call in a const initializer") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct P { x: u8 }\n"
-                       "impl P {\n"
-                       "  fn get(self: Self) -> u8 {\n    ret self.x\n  }\n"
-                       "}\n"
-                       "const N: u8 := P { x: 3u8 }.get()\n"
-                       "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct P { x: u8 }\n"
+             "impl P {\n"
+             "  fn get(self: Self) -> u8 {\n    ret self.x\n  }\n"
+             "}\n"
+             "const N: u8 := P { x: 3u8 }.get()\n"
+             "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6344,10 +6373,10 @@ TEST_CASE("Check evaluates a method call in a const initializer") {
 TEST_CASE("Check reports a const initializer error once") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "const N: usize := true\n"
-                       "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "const N: usize := true\n"
+                              "fn f(a: [u8; N]) -> u8 {\n  ret a[0]\n}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6368,14 +6397,14 @@ TEST_CASE("Check reports a const initializer error once") {
 TEST_CASE("Check propagates an expected integer type into binary operands") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "const M: usize := 1 + 2\n"
-                       "fn f(a: [u8; M]) -> u8 {\n  ret a[0]\n}\n"
-                       "fn g() -> i32 {\n"
-                       "  x: u64 := 1 + 2\n"
-                       "  ret x as i32\n"
-                       "}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "const M: usize := 1 + 2\n"
+                              "fn f(a: [u8; M]) -> u8 {\n  ret a[0]\n}\n"
+                              "fn g() -> i32 {\n"
+                              "  x: u64 := 1 + 2\n"
+                              "  ret x as i32\n"
+                              "}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6405,10 +6434,10 @@ TEST_CASE("Check propagates an expected integer type into binary operands") {
 
 TEST_CASE("Check rejects comparing references to unsized values") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn eq(a: &[u8], b: &[u8]) -> bool {\n  ret a == b\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "fn eq(a: &[u8], b: &[u8]) -> bool {\n  ret a == b\n}\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6417,15 +6446,16 @@ TEST_CASE("Check rejects comparing references to unsized values") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Cannot compare references to an unsized value"));
+  CHECK(tests::has_message(f.bag,
+                           "Cannot compare references to an unsized value"));
 }
 
 TEST_CASE("Check keeps comparing thin references") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn eq(a: &i32, b: &i32) -> bool {\n  ret a == b\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "fn eq(a: &i32, b: &i32) -> bool {\n  ret a == b\n}\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6438,14 +6468,14 @@ TEST_CASE("Check keeps comparing thin references") {
 
 TEST_CASE("Check refuses a method named in a path") {
   VirtualDir dir;
-  const bool setup =
-      write_all(dir, {{"main.al",
-                       "struct Thing {\n  n: i32,\n}\n"
-                       "impl Thing {\n"
-                       "  fn get(self: &Self) -> i32 {\n    ret self.n\n  }\n"
-                       "}\n"
-                       "fn f(t: &Thing) -> i32 {\n  ret Thing::get(t)\n}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "struct Thing {\n  n: i32,\n}\n"
+             "impl Thing {\n"
+             "  fn get(self: &Self) -> i32 {\n    ret self.n\n  }\n"
+             "}\n"
+             "fn f(t: &Thing) -> i32 {\n  ret Thing::get(t)\n}\n"
+             "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6454,20 +6484,20 @@ TEST_CASE("Check refuses a method named in a path") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag, "Method 'Thing::get' needs a receiver; call it on a value"));
 }
 
 TEST_CASE("Check suppresses a std hint for a staged member") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "fn f() -> i32 {\n"
-                       "  _ := Thing::<i32>::new()\n"
-                       "  ret 0\n"
-                       "}\n"
-                       "fn main() -> i32 {\n  ret 0\n}\n"},
-                      {"widgets.al", "pub struct Gadget { x: i32 }\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "fn f() -> i32 {\n"
+                              "  _ := Thing::<i32>::new()\n"
+                              "  ret 0\n"
+                              "}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"},
+                             {"widgets.al", "pub struct Gadget { x: i32 }\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6479,17 +6509,18 @@ TEST_CASE("Check suppresses a std hint for a staged member") {
                  {{"widgets", "widgets.al"}}, HINTS);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Unresolved value 'Thing::new'"));
+  CHECK(tests::has_message(f.bag, "Unresolved value 'Thing::new'"));
 }
 
 TEST_CASE("Check hints at a std member that is not staged") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn f() -> i32 {\n"
-                                      "  _ := Thing::<i32>::new()\n"
-                                      "  ret 0\n"
-                                      "}\n"
-                                      "fn main() -> i32 {\n  ret 0\n}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn f() -> i32 {\n"
+                              "  _ := Thing::<i32>::new()\n"
+                              "  ret 0\n"
+                              "}\n"
+                              "fn main() -> i32 {\n  ret 0\n}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6500,7 +6531,7 @@ TEST_CASE("Check hints at a std member that is not staged") {
                                          ir::PointerWidth::W64, {}, HINTS);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag,
       "Unresolved value 'Thing::new'; `Thing` is in the standard library "
       "(alcy/std/widgets); add it to [dependencies]"));
@@ -6508,15 +6539,16 @@ TEST_CASE("Check hints at a std member that is not staged") {
 
 TEST_CASE("Check refuses an item private to its declaring module") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "use a::Point;\n"
-                                      "fn f(p: &Point) -> i32 {\n"
-                                      "  ret p.x + a::secret()\n"
-                                      "}\n"
-                                      "fn main() {}\n"},
-                                     {"a.al",
-                                      "pub struct Point { pub x: i32 }\n"
-                                      "fn secret() -> i32 { ret 1 }\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "use a::Point;\n"
+                              "fn f(p: &Point) -> i32 {\n"
+                              "  ret p.x + a::secret()\n"
+                              "}\n"
+                              "fn main() {}\n"},
+                             {"a.al",
+                              "pub struct Point { pub x: i32 }\n"
+                              "fn secret() -> i32 { ret 1 }\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6525,7 +6557,7 @@ TEST_CASE("Check refuses an item private to its declaring module") {
   const CheckOutcome result =
       check_case(dir, "main.al", {"main.al", "a.al"}, f);
   CHECK(!result.package.has_value());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag,
       "Item 'secret' is private; the module that declares it can open it "
       "with `pub`"));
@@ -6534,19 +6566,19 @@ TEST_CASE("Check refuses an item private to its declaring module") {
 TEST_CASE("Check opens pub items and fields across modules") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "use a::S;\n"
-                       "fn f(s: &S) -> i32 {\n"
-                       "  ret s.open\n"
-                       "}\n"
-                       "fn main() {}\n"},
-                      {"a.al",
-                       "pub struct S { pub open: i32, hidden: i32 }\n"
-                       "impl S {\n"
-                       "  fn read(self: &Self) -> i32 {\n"
-                       "    ret self.hidden\n"
-                       "  }\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "use a::S;\n"
+                              "fn f(s: &S) -> i32 {\n"
+                              "  ret s.open\n"
+                              "}\n"
+                              "fn main() {}\n"},
+                             {"a.al",
+                              "pub struct S { pub open: i32, hidden: i32 }\n"
+                              "impl S {\n"
+                              "  fn read(self: &Self) -> i32 {\n"
+                              "    ret self.hidden\n"
+                              "  }\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6561,23 +6593,23 @@ TEST_CASE("Check opens pub items and fields across modules") {
 TEST_CASE("Check refuses private fields to other modules") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "use a::S;\n"
-                       "fn f(p: &S) -> i32 {\n"
-                       "  ret p.hidden\n"
-                       "}\n"
-                       "fn g(mut s: S) -> i32 {\n"
-                       "  s.hidden = 2\n"
-                       "  ret 0\n"
-                       "}\n"
-                       "fn h() -> i32 {\n"
-                       "  t := S { hidden: 3 }\n"
-                       "  match t {\n"
-                       "    S { hidden } => ret hidden,\n"
-                       "  }\n"
-                       "}\n"
-                       "fn main() {}\n"},
-                      {"a.al", "pub struct S { hidden: i32 }\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "use a::S;\n"
+                              "fn f(p: &S) -> i32 {\n"
+                              "  ret p.hidden\n"
+                              "}\n"
+                              "fn g(mut s: S) -> i32 {\n"
+                              "  s.hidden = 2\n"
+                              "  ret 0\n"
+                              "}\n"
+                              "fn h() -> i32 {\n"
+                              "  t := S { hidden: 3 }\n"
+                              "  match t {\n"
+                              "    S { hidden } => ret hidden,\n"
+                              "  }\n"
+                              "}\n"
+                              "fn main() {}\n"},
+                             {"a.al", "pub struct S { hidden: i32 }\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6595,24 +6627,24 @@ TEST_CASE("Check refuses private fields to other modules") {
 TEST_CASE("Check follows a spec method's visibility, not the impl's") {
   VirtualDir dir;
   const bool setup =
-      write_all(dir, {{"main.al",
-                       "use a::S;\n"
-                       "use a::Show;\n"
-                       "fn f(s: &S) -> i32 {\n"
-                       "  ret s.show() + s.secret()\n"
-                       "}\n"
-                       "fn main() {}\n"},
-                      {"a.al",
-                       "pub struct S { v: i32 }\n"
-                       "pub spec Show {\n"
-                       "  fn show(self: &Self) -> i32;\n"
-                       "}\n"
-                       "impl S {\n"
-                       "  fn secret(self: &Self) -> i32 { ret 1 }\n"
-                       "}\n"
-                       "impl Show for S {\n"
-                       "  fn show(self: &Self) -> i32 { ret 2 }\n"
-                       "}\n"}});
+      tests::write_all(dir, {{"main.al",
+                              "use a::S;\n"
+                              "use a::Show;\n"
+                              "fn f(s: &S) -> i32 {\n"
+                              "  ret s.show() + s.secret()\n"
+                              "}\n"
+                              "fn main() {}\n"},
+                             {"a.al",
+                              "pub struct S { v: i32 }\n"
+                              "pub spec Show {\n"
+                              "  fn show(self: &Self) -> i32;\n"
+                              "}\n"
+                              "impl S {\n"
+                              "  fn secret(self: &Self) -> i32 { ret 1 }\n"
+                              "}\n"
+                              "impl Show for S {\n"
+                              "  fn show(self: &Self) -> i32 { ret 2 }\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6621,11 +6653,11 @@ TEST_CASE("Check follows a spec method's visibility, not the impl's") {
   const CheckOutcome result =
       check_case(dir, "main.al", {"main.al", "a.al"}, f);
   CHECK(!result.package.has_value());
-  CHECK(has_message(
+  CHECK(tests::has_message(
       f.bag,
       "Item 'secret' is private; the module that declares it can open it "
       "with `pub`"));
-  CHECK(!has_message(
+  CHECK(!tests::has_message(
       f.bag,
       "Item 'show' is private; the module that declares it can open it "
       "with `pub`"));
@@ -6633,25 +6665,26 @@ TEST_CASE("Check follows a spec method's visibility, not the impl's") {
 
 TEST_CASE("Check resolves an inherent impl's imported target") {
   VirtualDir dir;
-  const bool setup = write_all(dir, {{"main.al",
-                                      "fn main() -> i32 {\n"
-                                      "  t := b::make()\n"
-                                      "  ret t.peek()\n"
-                                      "}\n"},
-                                     {"a.al",
-                                      "use package::b::T;\n"
-                                      "impl T {\n"
-                                      "  pub fn peek(self: &Self) -> i32 {\n"
-                                      "    ret 7\n"
-                                      "  }\n"
-                                      "}\n"},
-                                     {"b.al",
-                                      "pub struct T {\n"
-                                      "  v: i32,\n"
-                                      "}\n"
-                                      "pub fn make() -> T {\n"
-                                      "  ret T { v: 1 }\n"
-                                      "}\n"}});
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn main() -> i32 {\n"
+                              "  t := b::make()\n"
+                              "  ret t.peek()\n"
+                              "}\n"},
+                             {"a.al",
+                              "use package::b::T;\n"
+                              "impl T {\n"
+                              "  pub fn peek(self: &Self) -> i32 {\n"
+                              "    ret 7\n"
+                              "  }\n"
+                              "}\n"},
+                             {"b.al",
+                              "pub struct T {\n"
+                              "  v: i32,\n"
+                              "}\n"
+                              "pub fn make() -> T {\n"
+                              "  ret T { v: 1 }\n"
+                              "}\n"}});
   CHECK(setup);
   if (!setup) {
     return;
@@ -6733,7 +6766,7 @@ TEST_CASE("Check leaves a method out of the names a bare call reaches") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(has_message(f.bag, "Unresolved value 'hidden'"));
+  CHECK(tests::has_message(f.bag, "Unresolved value 'hidden'"));
 }
 
 TEST_CASE(
@@ -6742,18 +6775,19 @@ TEST_CASE(
   // the definition site, so the item keeps its per-instantiation
   // bodies instead of a parametric one.
   VirtualDir dir;
-  write_all(dir, {{"mem.al", "pub intrinsic fn size_of<T>() -> usize;\n"},
-                  {"main.al",
-                   "fn width(comp n: usize) -> usize {\n"
-                   "  ret n\n"
-                   "}\n"
-                   "fn probe<T>(x: T) -> usize {\n"
-                   "  const k := size_of::<T>()\n"
-                   "  ret width(k)\n"
-                   "}\n"
-                   "fn main() {\n"
-                   "  _ := probe(1u8)\n"
-                   "}\n"}});
+  tests::write_all(dir,
+                   {{"mem.al", "pub intrinsic fn size_of<T>() -> usize;\n"},
+                    {"main.al",
+                     "fn width(comp n: usize) -> usize {\n"
+                     "  ret n\n"
+                     "}\n"
+                     "fn probe<T>(x: T) -> usize {\n"
+                     "  const k := size_of::<T>()\n"
+                     "  ret width(k)\n"
+                     "}\n"
+                     "fn main() {\n"
+                     "  _ := probe(1u8)\n"
+                     "}\n"}});
   static constexpr std::initializer_list<
       std::pair<std::string_view, std::string_view>>
       PRELUDE = {{"core", "mem.al"}};

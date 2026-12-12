@@ -15,6 +15,7 @@
 #include "ssg/shell.h"
 #include "ssg/urls.h"
 #include "tests/ssg/cases.h"
+#include "tests/util/test_util.h"
 using ssg::Catalog;
 using ssg::DocPage;
 using ssg::SettingsOptions;
@@ -51,11 +52,6 @@ std::string settings_html(std::string_view language,
 // the cases here cannot leak state into one another.
 using TempDir = io::TempDir;
 
-void write_file(io::TempDir& dir,
-                std::string_view rel,
-                std::string_view content) {
-  CHECK(dir.write_file(rel, content));
-}
 }  // namespace
 
 TEST_CASE(
@@ -197,8 +193,8 @@ TEST_CASE("the Japanese header stamps Japanese labels") {
 
 TEST_CASE("load_catalog refuses a message with no default counterpart") {
   io::TempDir dir("catalog-counterpart");
-  write_file(dir, "catalog.json",
-             R"({"languages": ["en", "ja"], "default": "en",
+  tests::write_file(dir, "catalog.json",
+                    R"({"languages": ["en", "ja"], "default": "en",
          "names": {"en": "English", "ja": "Japanese"},
          "messages": {"en": {"a": "A"}, "ja": {"a": "A", "b": "B"}}})");
   auto loaded = ssg::load_catalog(std::string(dir.join("catalog.json")));
@@ -210,7 +206,8 @@ TEST_CASE("load_catalog refuses a message with no default counterpart") {
 
 TEST_CASE("load_catalog refuses an unknown top-level key") {
   io::TempDir dir("catalog-key");
-  write_file(dir, "catalog.json", R"({"languages": ["en"], "surprise": {}})");
+  tests::write_file(dir, "catalog.json",
+                    R"({"languages": ["en"], "surprise": {}})");
   auto loaded = ssg::load_catalog(std::string(dir.join("catalog.json")));
   CHECK(loaded.is_err());
   const std::string error = std::move(loaded).unwrap_err();
@@ -220,8 +217,8 @@ TEST_CASE("load_catalog refuses an unknown top-level key") {
 
 TEST_CASE("load_catalog refuses junk after the closing brace") {
   io::TempDir dir("catalog-junk");
-  write_file(dir, "catalog.json",
-             R"json({"languages": ["en"]}) and nothing else")json");
+  tests::write_file(dir, "catalog.json",
+                    R"json({"languages": ["en"]}) and nothing else")json");
   auto loaded = ssg::load_catalog(std::string(dir.join("catalog.json")));
   CHECK(loaded.is_err());
   const std::string error = std::move(loaded).unwrap_err();
@@ -230,8 +227,8 @@ TEST_CASE("load_catalog refuses junk after the closing brace") {
 
 TEST_CASE("load_catalog refuses a surrogate escape") {
   io::TempDir dir("catalog-surrogate");
-  write_file(dir, "catalog.json",
-             R"({"languages": ["en"], "default": "en",
+  tests::write_file(dir, "catalog.json",
+                    R"({"languages": ["en"], "default": "en",
          "names": {"en": "Engli\ud83dsh"},
          "messages": {"en": {"a": "A"}}})");
   auto loaded = ssg::load_catalog(std::string(dir.join("catalog.json")));
