@@ -152,8 +152,22 @@ impl<T: PartialOrd> Range<T> {
 
 impl<T> Range<T> {
   // Names the cursor `for` iterates, advancing one value at a time.
+  // A range with no start has nowhere to begin, so asking for its
+  // cursor panics; `try_into_iter` is the checked spelling.
   pub fn into_iter(self: Self) -> RangeIter<T> {
     ret RangeIter { current: self.start.first(), end: self.end, stride: 1, done: false, }
+  }
+
+  // The cursor, or `None` when the range has no start to begin from.
+  pub fn try_into_iter(self: Self) -> Option<RangeIter<T>> {
+    match self.start {
+      Bound::Unbounded => {
+        ret Option::None
+      }
+      _ => {
+        ret Option::Some(self.into_iter())
+      }
+    }
   }
 }
 
