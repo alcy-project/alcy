@@ -24,11 +24,6 @@ namespace lsp {
 
 namespace {
 
-bool contains(diag::Span outer, diag::Span inner) {
-  return outer.offset <= inner.offset &&
-         outer.offset + outer.length >= inner.offset + inner.length;
-}
-
 template <typename Nodes>
 void gather(const Nodes& nodes,
             source::FileId root,
@@ -126,7 +121,7 @@ text::JsonValue selection_ranges(const Document& document,
           chain.back().length == span.length) {
         continue;
       }
-      if (contains(span, chain.back())) {
+      if (diag::contains(span, chain.back())) {
         chain.push_back(span);
       }
     }

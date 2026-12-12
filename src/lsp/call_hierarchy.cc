@@ -26,11 +26,6 @@ namespace lsp {
 
 namespace {
 
-bool contains(diag::Span outer, diag::Span inner) {
-  return outer.offset <= inner.offset &&
-         outer.offset + outer.length >= inner.offset + inner.length;
-}
-
 // One callable: the item that declares it and whether it is a method.
 struct ItemRef {
   ast::ItemIdx item;
@@ -345,7 +340,7 @@ text::JsonValue outgoing_calls(const Document& document,
   std::vector<std::vector<diag::Span>> ranges;
   for (const CallEdge& edge :
        call_edges(context, analysis.package(), item_file)) {
-    if (!contains(body, edge.site)) {
+    if (!diag::contains(body, edge.site)) {
       continue;
     }
     const std::optional<ItemRef> callee =

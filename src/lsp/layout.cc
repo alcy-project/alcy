@@ -28,10 +28,6 @@ namespace lsp {
 
 namespace {
 
-bool span_contains(diag::Span span, usize offset) {
-  return span.offset <= offset && offset < span.offset + span.length;
-}
-
 // The source text a type annotation was written as. A generic
 // declaration has no interned type to name, so its fields fall back to
 // what the declaration spelled.
@@ -257,7 +253,7 @@ std::optional<StructLayout> struct_layout_at(const Document& document,
     for (const ast::ItemIdx index : module->items) {
       const ast::ItemNode& item = context.ast.items[index];
       if (item.kind == ast::ItemKind::Struct && item.span.file == root &&
-          span_contains(item.span, offset)) {
+          diag::span_contains(item.span, offset)) {
         return struct_layout_of(analysis, document.text(), index);
       }
     }
@@ -285,7 +281,7 @@ std::optional<EnumLayout> enum_layout_at(const Document& document,
     for (const ast::ItemIdx index : module->items) {
       const ast::ItemNode& item = context.ast.items[index];
       if (item.kind == ast::ItemKind::Enum && item.span.file == root &&
-          span_contains(item.span, offset)) {
+          diag::span_contains(item.span, offset)) {
         return enum_layout_of(analysis, document.text(), index);
       }
     }

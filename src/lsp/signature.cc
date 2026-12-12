@@ -28,10 +28,6 @@ namespace lsp {
 
 namespace {
 
-bool span_contains(diag::Span span, usize offset) {
-  return span.offset <= offset && offset < span.offset + span.length;
-}
-
 // The call the position sits in: the smallest call expression whose
 // span holds it, so a nested call picks the inner one.
 struct CallSite {
@@ -51,7 +47,7 @@ std::optional<CallSite> call_at(const pipeline::PipelineContext& context,
         node.kind != ast::ExprKind::MethodCall) {
       return;
     }
-    if (node.span.file != root || !span_contains(node.span, offset)) {
+    if (node.span.file != root || !diag::span_contains(node.span, offset)) {
       return;
     }
     if (best.has_value() && node.span.length >= best_length) {

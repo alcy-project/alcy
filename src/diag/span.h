@@ -17,4 +17,15 @@ struct Span {
   u32 length = 0;
 };
 
+// Whether `offset` falls inside `span`'s half-open range.
+inline bool span_contains(Span span, usize offset) {
+  return span.offset <= offset && offset < span.offset + span.length;
+}
+
+// Whether `inner` lies entirely within `outer`.
+inline bool contains(Span outer, Span inner) {
+  return outer.offset <= inner.offset &&
+         outer.offset + outer.length >= inner.offset + inner.length;
+}
+
 }  // namespace diag

@@ -213,10 +213,6 @@ struct ItemIdxHash {
   usize operator()(ast::ItemIdx index) const { return index.idx; }
 };
 
-bool span_contains(diag::Span span, usize offset) {
-  return span.offset <= offset && offset < span.offset + span.length;
-}
-
 // The blocks and items a binding can belong to. A parameter's name sits
 // before its function's body block, so the item's own span is a scope too.
 std::vector<diag::Span> scope_spans(const pipeline::PipelineContext& context,
@@ -245,13 +241,13 @@ bool in_scope_of(const std::vector<diag::Span>& scopes,
                  usize offset) {
   const diag::Span* best = nullptr;
   for (const diag::Span& span : scopes) {
-    if (!span_contains(span, name.offset) ||
+    if (!diag::span_contains(span, name.offset) ||
         (best != nullptr && span.length >= best->length)) {
       continue;
     }
     best = &span;
   }
-  return best != nullptr && span_contains(*best, offset);
+  return best != nullptr && diag::span_contains(*best, offset);
 }
 
 // Locals the checker never tables: statement bindings, parameters and
