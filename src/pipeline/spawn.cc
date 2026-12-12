@@ -39,6 +39,11 @@ namespace pipeline {
 
 namespace {
 
+#if !BUILD_FLAG(IS_OS_ASMJS)
+// The read size both capture branches drain a pipe in.
+constexpr usize PIPE_READ_SIZE = 65536;
+#endif
+
 #if BUILD_FLAG(IS_OS_WIN)
 
 // Minimal Windows quoting: wrap arguments containing whitespace or
@@ -326,7 +331,7 @@ base::Result<CapturedSpawn, SpawnError> run_command_capture(
   ::CloseHandle(info.hThread);
   ::CloseHandle(write_end);
   u64 total = 0;
-  char buffer[65536];
+  char buffer[PIPE_READ_SIZE];
   DWORD read = 0;
   std::string output;
   while (::ReadFile(read_end, buffer, sizeof buffer, &read, nullptr) != 0) {
@@ -369,7 +374,7 @@ base::Result<CapturedSpawn, SpawnError> run_command_capture(
   }
   u64 total = 0;
   std::string output;
-  char buffer[65536];
+  char buffer[PIPE_READ_SIZE];
   bool drained = true;
   for (;;) {
     const isize read = ::read(pipefd[0], buffer, sizeof buffer);
