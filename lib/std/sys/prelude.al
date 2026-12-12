@@ -12,8 +12,6 @@
 // surfaces do not repeat a name. They are reached by path
 // (`sys::raw::read`, `sys::raw::write`).
 
-pub use package::args::arg
-pub use package::args::arg_count
 pub use package::error::ErrorKind
 pub use package::error::OsError
 pub use package::fd::Fd
