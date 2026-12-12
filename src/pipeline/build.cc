@@ -91,9 +91,12 @@ base::Result<lowering::LoweredPackage, diag::Reported> compile_tree_unoptimized(
 // one with no middle end - see the same optimized IR.
 base::Result<void, diag::Reported> optimize_package(
     PipelineContext& ctx,
-    lowering::LoweredPackage& package) {
+    lowering::LoweredPackage& package,
+    const BuildPlan& plan) {
+  PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "optimize-ir", "opt");
   base::Result<ir::VerifiedStorage, ir::VerificationError> optimized =
-      opt::optimize(std::move(package.storage), ctx.target.width, ctx.profiler);
+      opt::optimize(std::move(package.storage), ctx.target.width,
+                    plan.profile.optimizations, ctx.profiler);
   if (optimized.is_err()) {
     const u32 index = ctx.bag.emit<i18n::Key::PipelineOptimizeFailed>(
         DiagCode::OptimizeFailed);
@@ -118,7 +121,8 @@ base::Result<lowering::LoweredPackage, diag::Reported> compile_tree(
     return base::make_err(diag::Reported{});
   }
   lowering::LoweredPackage lowered = std::move(package).unwrap();
-  if ((plan.profile.optimize && optimize_package(ctx, lowered).is_err()) ||
+  if ((plan.profile.optimize &&
+       optimize_package(ctx, lowered, plan).is_err()) ||
       ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }
@@ -1160,7 +1164,8 @@ base::Result<std::string, diag::Reported> emit_target(
     }
   }
 
-  if ((plan.profile.optimize && optimize_package(ctx, lowered).is_err()) ||
+  if ((plan.profile.optimize &&
+       optimize_package(ctx, lowered, plan).is_err()) ||
       ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }

@@ -21,6 +21,8 @@
 #include "ir/type.h"
 #include "ir/type_util.h"
 #include "ir/verifier.h"
+#include "opt/features.h"
+#include "opt/options.h"
 #include "opt/promote.h"
 #include "overlay/overlay.h"
 
@@ -393,6 +395,7 @@ void eliminate_dead(StorageState& state, const overlay::Checks& checks) {
 base::Result<ir::VerifiedStorage, ir::VerificationError> optimize(
     ir::VerifiedStorage storage,
     ir::PointerWidth width,
+    const OptimizationOptions& options,
     debug::Profiler* profiler) {
   ir::Storage plain = std::move(storage).unwrap();
   // What a checked build aborts on, read from the IR the passes receive:
@@ -405,15 +408,15 @@ base::Result<ir::VerifiedStorage, ir::VerificationError> optimize(
   }
   StorageState state = std::move(plain).take_state();
   DCHECK_EQ(checks.kinds.size(), state.instrs.size());
-  {
+  if (options[Feature::Fold]) {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "fold", "opt");
     fold_and_propagate(state, checks, width);
   }
-  {
+  if (options[Feature::Dce]) {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "dce", "opt");
     eliminate_dead(state, checks);
   }
-  {
+  if (options[Feature::Mem2Reg]) {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "promote", "opt");
     promote_allocas(state);
   }

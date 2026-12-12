@@ -84,14 +84,13 @@ TEST_CASE("Parse build subcommand") {
 
 TEST_CASE("Parse optimizer feature overrides") {
   const std::string_view args[] = {
-      "alcy",  "build",          "--opt", "inline-plan=off",
-      "--opt", "inline-plan=on", "mydir"};
+      "alcy", "build", "--opt", "dce=off", "--opt", "inline-plan=on", "mydir"};
   const CliConfig config = parse_ok(args);
   CHECK(config.opt_overrides.size() == 2);
   if (config.opt_overrides.size() != 2) {
     return;
   }
-  CHECK(config.opt_overrides[0].feature == opt::Feature::InlinePlan);
+  CHECK(config.opt_overrides[0].feature == opt::Feature::Dce);
   CHECK(!config.opt_overrides[0].on);
   CHECK(config.opt_overrides[1].feature == opt::Feature::InlinePlan);
   CHECK(config.opt_overrides[1].on);

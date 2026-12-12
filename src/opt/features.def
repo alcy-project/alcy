@@ -7,4 +7,7 @@
 // the flag and the profile key.
 //
 // name, spelling,     debug, release, help
-ALCY_OPT_FEATURE(InlinePlan, "inline-plan", false, true, "IR-side inline decisions")
+ALCY_OPT_FEATURE(Fold,        "fold",        false, true, "constant folding and propagation")
+ALCY_OPT_FEATURE(Dce,         "dce",         false, true, "dead instruction elimination")
+ALCY_OPT_FEATURE(Mem2Reg,     "mem2reg",     false, true, "non-escaping scalar alloca promotion to SSA")
+ALCY_OPT_FEATURE(InlinePlan,  "inline-plan", false, true, "IR-side inline decisions")

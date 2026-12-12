@@ -8,6 +8,7 @@
 #include "ir/storage.h"
 #include "ir/type.h"
 #include "ir/verifier.h"
+#include "opt/options.h"
 
 namespace opt {
 
@@ -25,6 +26,7 @@ namespace opt {
 base::Result<ir::VerifiedStorage, ir::VerificationError> optimize(
     ir::VerifiedStorage storage,
     ir::PointerWidth width,
+    const OptimizationOptions& options,
     debug::Profiler* profiler = nullptr);
 
 }  // namespace opt

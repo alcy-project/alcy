@@ -18,6 +18,8 @@
 #include "ir/storage_builder.h"
 #include "ir/type.h"
 #include "ir/verifier.h"
+#include "opt/features.h"
+#include "opt/options.h"
 
 namespace opt {
 
@@ -92,7 +94,7 @@ ir::VerifiedStorage foldable_body() {
 
 TEST_CASE("Folding propagates a constant through every use") {
   base::Result<ir::VerifiedStorage, ir::VerificationError> optimized =
-      optimize(foldable_body(), ir::PointerWidth::W64);
+      optimize(foldable_body(), ir::PointerWidth::W64, default_options(true));
   CHECK(optimized.is_ok());
   if (optimized.is_err()) {
     return;
@@ -113,6 +115,22 @@ TEST_CASE("Folding propagates a constant through every use") {
     CHECK(storage->immutables()[returned.as_immutable()].as_u64_integer(
               ir::TypeTag::I32) == 9);
   }
+}
+TEST_CASE("Folding disabled leaves the arithmetic unfolded") {
+  OptimizationOptions options = default_options(true);
+  options.features[static_cast<u32>(Feature::Fold)] = false;
+  base::Result<ir::VerifiedStorage, ir::VerificationError> optimized =
+      optimize(foldable_body(), ir::PointerWidth::W64, options);
+  CHECK(optimized.is_ok());
+  if (optimized.is_err()) {
+    return;
+  }
+  ir::VerifiedStorage storage = std::move(optimized).unwrap();
+  bool saw_add = false;
+  for (const ir::Instruction& inst : storage->instrs()) {
+    saw_add = saw_add || inst.op == ir::Opcode::IntAdd;
+  }
+  CHECK(saw_add);
 }
 
 TEST_CASE("Folding a pointer-width shift respects the target width") {
@@ -160,8 +178,8 @@ TEST_CASE("Folding a pointer-width shift respects the target width") {
                .generics = ir::TypeIdxRange{}},
       .blocks = {block, 1},
   });
-  auto optimized =
-      optimize(std::move(builder).build().unwrap(), ir::PointerWidth::W32);
+  auto optimized = optimize(std::move(builder).build().unwrap(),
+                            ir::PointerWidth::W32, default_options(true));
   CHECK(optimized.is_ok());
   if (optimized.is_err()) {
     return;
@@ -223,7 +241,8 @@ TEST_CASE("A constant zero divisor is not folded") {
       .blocks = {block, 1},
   });
   base::Result<ir::VerifiedStorage, ir::VerificationError> optimized =
-      optimize(std::move(builder).build().unwrap(), ir::PointerWidth::W64);
+      optimize(std::move(builder).build().unwrap(), ir::PointerWidth::W64,
+               default_options(true));
   CHECK(optimized.is_ok());
   if (optimized.is_err()) {
     return;
@@ -288,7 +307,8 @@ TEST_CASE("Dead chains do not keep their definitions alive") {
       .blocks = {block, 1},
   });
   base::Result<ir::VerifiedStorage, ir::VerificationError> optimized =
-      optimize(std::move(builder).build().unwrap(), ir::PointerWidth::W64);
+      optimize(std::move(builder).build().unwrap(), ir::PointerWidth::W64,
+               default_options(true));
   CHECK(optimized.is_ok());
   if (optimized.is_err()) {
     return;

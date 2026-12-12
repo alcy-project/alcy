@@ -86,8 +86,8 @@ TEST_CASE("Profile rejects unknown keys") {
 
 TEST_CASE("Profile parses optimizer feature overrides") {
   Fixture f;
-  base::Result<Profiles, diag::Reported> result = parse(
-      f, "[release]\noptimize = true\n[release.opt]\ninline-plan = false\n");
+  base::Result<Profiles, diag::Reported> result =
+      parse(f, "[release]\noptimize = true\n[release.opt]\ndce = false\n");
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
