@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "config/build_config.h"
 #include "fpag/base/numeric.h"
@@ -74,6 +75,16 @@ bool on_path(std::string_view executable) {
   if (path_env == nullptr) {
     return false;
   }
+  std::vector<std::string> names;
+  names.emplace_back(executable);
+#if BUILD_FLAG(IS_OS_WIN)
+  // A Windows pair resolves an extensionless name through its executable
+  // extensions; probing for exactly the file that exists is the same act.
+  names.emplace_back(std::string(executable) + ".com");
+  names.emplace_back(std::string(executable) + ".exe");
+  names.emplace_back(std::string(executable) + ".bat");
+  names.emplace_back(std::string(executable) + ".cmd");
+#endif
   std::string_view remaining(path_env);
   std::string_view entry;
   while (next_entry(remaining, entry)) {
@@ -85,8 +96,11 @@ bool on_path(std::string_view executable) {
     if (dir.is_err()) {
       continue;
     }
-    if (is_executable(std::move(dir).unwrap().join(executable))) {
-      return true;
+    const path::Path joined = std::move(dir).unwrap();
+    for (const std::string& name : names) {
+      if (is_executable(joined.join(name))) {
+        return true;
+      }
     }
   }
   return false;
