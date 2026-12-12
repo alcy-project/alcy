@@ -14,19 +14,10 @@
 #include <utility>
 #include <vector>
 
-#include "pipeline/build.h"
-
-#if BUILD_FLAG(IS_OS_WIN)
-#include <direct.h>
-#else
-#include <unistd.h>
-#endif
-
 #include "analyzer/resolve.h"
 #include "analyzer/summary.h"
 #include "ast/ast.h"
 #include "base/hash.h"
-#include "config/build_config.h"
 #include "debug/dcheck.h"
 #include "diag/bag.h"
 #include "diag/span.h"
@@ -39,6 +30,7 @@
 #include "ir/deserialize.h"
 #include "ir/write_input.h"
 #include "path/path.h"
+#include "pipeline/build.h"
 #include "pipeline/cache.h"
 #include "pipeline/config_lookup.h"
 #include "pipeline/dependencies.h"
@@ -215,17 +207,7 @@ bool suite_file_exists(std::string_view path) {
 // The process's own directory, absolute. Empty when it cannot be
 // read.
 std::string suite_current_dir_path() {
-  char buffer[4096];
-#if BUILD_FLAG(IS_OS_WIN)
-  if (::_getcwd(buffer, sizeof(buffer)) == nullptr) {
-    return {};
-  }
-#else
-  if (::getcwd(buffer, sizeof(buffer)) == nullptr) {
-    return {};
-  }
-#endif
-  return std::string(buffer);
+  return io::current_working_directory();
 }
 
 // Last segment of a path spelling, for the member path. Empty for

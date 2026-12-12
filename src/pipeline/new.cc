@@ -10,7 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include "config/build_config.h"
 #include "fmt/format.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -27,13 +26,6 @@
 #include "pkg/manifest.h"
 #include "pkg/profile.h"
 #include "pkg/toolchain.h"
-
-#if BUILD_FLAG(IS_OS_WIN)
-#include <direct.h>
-#else
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
 
 namespace pipeline {
 
@@ -73,17 +65,7 @@ std::string_view dir_basename(std::string_view dir) {
 
 // The process's own directory, absolute. Empty when it cannot be read.
 std::string current_dir_path() {
-  char buffer[4096];
-#if BUILD_FLAG(IS_OS_WIN)
-  if (::_getcwd(buffer, sizeof(buffer)) == nullptr) {
-    return {};
-  }
-#else
-  if (::getcwd(buffer, sizeof(buffer)) == nullptr) {
-    return {};
-  }
-#endif
-  return std::string(buffer);
+  return io::current_working_directory();
 }
 
 // Inserts `member` into the `packages` array of a suite manifest,

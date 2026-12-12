@@ -9,68 +9,23 @@
 #include <utility>
 #include <vector>
 
-#include "config/build_config.h"
 #include "fpag/base/result.h"
+#include "fpag/io/io_util.h"
 #include "ssg/catalog.h"
 #include "ssg/markdown.h"
-
-#if BUILD_FLAG(IS_OS_WIN)
-#include <windows.h>
-#else
-#include <dirent.h>
-#include <sys/stat.h>
-#endif
 
 namespace ssg {
 namespace {
 
-// The one directory listing the module needs: a name plus the kind,
-// read straight from the OS. A shared temporary directory is not a
-// failure mode here - the discovery reads the repository's own tree.
+// The one directory listing the module needs: a name plus the kind. A
+// shared temporary directory is not a failure mode here - the
+// discovery reads the repository's own tree.
 base::Result<std::vector<std::pair<std::string, bool>>, std::string>
 list_entries(std::string_view dir) {
-  std::vector<std::pair<std::string, bool>> entries;  // name, is_dir
-  const std::string path(dir);
-#if BUILD_FLAG(IS_OS_WIN)
-  WIN32_FIND_DATAA data;
-  const HANDLE handle = FindFirstFileA((path + "\\\\*").c_str(), &data);
-  if (handle == INVALID_HANDLE_VALUE) {
-    return base::make_err("cannot list the directory: " + path);
+  std::vector<std::pair<std::string, bool>> entries;
+  if (!io::list_directory(std::string(dir), entries)) {
+    return base::make_err("cannot list the directory: " + std::string(dir));
   }
-  do {
-    const std::string name(data.cFileName);
-    if (name == "." || name == "..") {
-      continue;
-    }
-    entries.emplace_back(
-        name, (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
-  } while (FindNextFileA(handle, &data));
-  FindClose(handle);
-#else
-  DIR* const handle = opendir(path.c_str());
-  if (handle == nullptr) {
-    return base::make_err("cannot list the directory: " + path);
-  }
-  while (const dirent* const entry = readdir(handle)) {
-    const std::string name(entry->d_name);
-    if (name == "." || name == "..") {
-      continue;
-    }
-    bool is_dir = entry->d_type == DT_DIR;
-    if (entry->d_type == DT_UNKNOWN) {
-      std::string full = path;
-      full += '/';
-      full += name;
-      struct stat status;
-      if (stat(full.c_str(), &status) != 0) {
-        continue;
-      }
-      is_dir = S_ISDIR(status.st_mode);
-    }
-    entries.emplace_back(name, is_dir);
-  }
-  closedir(handle);
-#endif
   return base::make_ok(std::move(entries));
 }
 
