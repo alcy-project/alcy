@@ -10,6 +10,7 @@
 
 #include "debug/dcheck.h"
 #include "fpag/base/numeric.h"
+#include "fpag/debug/profiler/profile_scope.h"
 #include "ir/common.h"
 #include "ir/immutable.h"
 #include "ir/instruction.h"
@@ -347,11 +348,17 @@ void eliminate_dead(StorageState& state, const overlay::Checks& checks) {
   while (changed) {
     changed = false;
     std::fill(uses.begin(), uses.end(), 0);
-    for (const Operand& op : state.operands) {
-      if (op.is<ir::RegisterIdx>()) {
-        const ir::RegisterIdx reg = op.as_register();
-        if (reg.idx < uses.size()) {
-          ++uses[reg.idx];
+    for (const ir::Instruction& inst : state.instrs) {
+      for (ir::OperandIdx operand_idx : inst.operands) {
+        if (!operand_idx.is_valid()) {
+          continue;
+        }
+        const Operand& op = state.operands[operand_idx];
+        if (op.is<ir::RegisterIdx>()) {
+          const ir::RegisterIdx reg = op.as_register();
+          if (reg.idx < uses.size()) {
+            ++uses[reg.idx];
+          }
         }
       }
     }
@@ -384,17 +391,29 @@ void eliminate_dead(StorageState& state, const overlay::Checks& checks) {
 
 base::Result<ir::VerifiedStorage, ir::VerificationError> optimize(
     ir::VerifiedStorage storage,
-    ir::PointerWidth width) {
+    ir::PointerWidth width,
+    debug::Profiler* profiler) {
   ir::Storage plain = std::move(storage).unwrap();
   // What a checked build aborts on, read from the IR the passes receive:
   // the profile decides whether the checks exist, so the passes cannot
   // consult it, and keep every operation that could carry one.
-  overlay::Checks checks = overlay::checked_instructions(plain);
+  overlay::Checks checks;
+  {
+    PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "checks", "opt");
+    checks = overlay::checked_instructions(plain);
+  }
   StorageState state = std::move(plain).take_state();
   DCHECK_EQ(checks.kinds.size(), state.instrs.size());
-  fold_and_propagate(state, checks, width);
-  eliminate_dead(state, checks);
+  {
+    PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "fold", "opt");
+    fold_and_propagate(state, checks, width);
+  }
+  {
+    PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "dce", "opt");
+    eliminate_dead(state, checks);
+  }
   ir::StorageBuilder builder(std::move(state));
+  PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "verify", "opt");
   return std::move(builder).build();
 }
 

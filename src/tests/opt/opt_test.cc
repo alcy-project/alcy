@@ -233,4 +233,69 @@ TEST_CASE("A constant zero divisor is not folded") {
   CHECK(first.op == ir::Opcode::IntDiv);
 }
 
+TEST_CASE("Dead chains do not keep their definitions alive") {
+  ir::StorageBuilder builder;
+  const ir::TypeIdx i32 = builder.primitive(ir::TypeTag::I32);
+  const ir::ImmutableIdx one =
+      builder.immutable({.type = i32, .data = {.i32_value = 1}});
+
+  ir::OperandSeq first_args;
+  first_args.push(builder.operand(ir::Operand::from_immutable(one, i32)));
+  const ir::InstructionIdx first = builder.instr({
+      .op = ir::Opcode::TypeCast,
+      .flags = {},
+      .dst = ir::RegisterIdx(0),
+      .measure = ir::TypeIdx::invalid(),
+      .operands = first_args.finish(),
+  });
+  builder.reg({.type = i32, .def_idx = first});
+
+  ir::OperandSeq second_args;
+  second_args.push(
+      builder.operand(ir::Operand::from_register(ir::RegisterIdx(0), i32)));
+  const ir::InstructionIdx second = builder.instr({
+      .op = ir::Opcode::TypeCast,
+      .flags = {},
+      .dst = ir::RegisterIdx(1),
+      .measure = ir::TypeIdx::invalid(),
+      .operands = second_args.finish(),
+  });
+  builder.reg({.type = i32, .def_idx = second});
+
+  ir::OperandSeq ret_args;
+  ret_args.push(builder.operand(ir::Operand::from_immutable(one, i32)));
+  const ir::InstructionIdx ret = builder.instr({
+      .op = ir::Opcode::Ret,
+      .flags = {},
+      .dst = ir::RegisterIdx(base::INVALID_IDX),
+      .measure = ir::TypeIdx::invalid(),
+      .operands = ret_args.finish(),
+  });
+
+  ir::InstrSeq instrs;
+  instrs.push(first);
+  instrs.push(second);
+  instrs.push(ret);
+  const ir::BlockIdx block =
+      builder.block({.instrs = instrs.finish(), .block_params = {}});
+  builder.function({
+      .meta = {.return_type = i32,
+               .param_types = {},
+               .name = str::EMPTY_STRING_ID,
+               .path = str::EMPTY_STRING_ID,
+               .kind = ir::SymbolKind::Free,
+               .generics = ir::TypeIdxRange{}},
+      .blocks = {block, 1},
+  });
+  base::Result<ir::VerifiedStorage, ir::VerificationError> optimized =
+      optimize(std::move(builder).build().unwrap(), ir::PointerWidth::W64);
+  CHECK(optimized.is_ok());
+  if (optimized.is_err()) {
+    return;
+  }
+  ir::VerifiedStorage storage = std::move(optimized).unwrap();
+  CHECK(storage->instrs()[ir::InstructionIdx(0)].op == ir::Opcode::Noop);
+  CHECK(storage->instrs()[ir::InstructionIdx(1)].op == ir::Opcode::Noop);
+}
+
 }  // namespace opt

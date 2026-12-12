@@ -4,6 +4,7 @@
 #pragma once
 
 #include "fpag/base/result.h"
+#include "fpag/debug/profiler/profiler.h"
 #include "ir/storage.h"
 #include "ir/type.h"
 #include "ir/verifier.h"
@@ -23,6 +24,7 @@ namespace opt {
 // facts and lands as its own pass here.
 base::Result<ir::VerifiedStorage, ir::VerificationError> optimize(
     ir::VerifiedStorage storage,
-    ir::PointerWidth width);
+    ir::PointerWidth width,
+    debug::Profiler* profiler = nullptr);
 
 }  // namespace opt

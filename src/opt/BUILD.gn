@@ -3,8 +3,14 @@
 
 source_set("opt") {
   sources = [
+    "analysis_util.h",
+    "analyzer.cc",
+    "analyzer.h",
+    "inline_plan.cc",
+    "inline_plan.h",
     "opt.cc",
     "opt.h",
+    "table.h",
   ]
   deps = [
     "//src:base_modules",
