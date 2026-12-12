@@ -29,7 +29,7 @@ fn emit(fd: Fd, text: str) {
         off = off + n
       }
       Result::Err(e) => {
-        match e.kind {
+        match e.kind() {
           ErrorKind::Interrupted => {}
           _ => {
             panic("writing stdout or stderr failed")

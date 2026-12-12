@@ -57,7 +57,7 @@ impl BufReader {
           ret Result::Ok(n)
         }
         Result::Err(e) => {
-          match e.kind {
+          match e.kind() {
             ErrorKind::Interrupted => {
               // Nothing was consumed; call again.
             }

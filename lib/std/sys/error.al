@@ -18,10 +18,23 @@ pub enum ErrorKind {
 
 // The error a call reported: the raw number the runtime answered and
 // the kind it maps to. The number is target-specific; the kind is
-// the program's vocabulary.
+// the program's vocabulary. The pair is built by `from_errno` alone,
+// so the kind always is the number's.
 pub struct OsError {
-  pub code: i32,
-  pub kind: ErrorKind,
+  code: i32,
+  kind: ErrorKind,
+}
+
+impl OsError {
+  // The raw number the runtime answered.
+  pub fn code(self: &Self) -> i32 {
+    ret self.code
+  }
+
+  // The kind the number maps to.
+  pub fn kind(self: &Self) -> ErrorKind {
+    ret self.kind
+  }
 }
 
 // The runtime maps the target's errno number to a stable kind code:
@@ -32,7 +45,7 @@ pub struct OsError {
 intrinsic fn error_kind(code: i32) -> i32
 
 // The kind of a raw error number.
-pub fn kind_of(code: i32) -> ErrorKind {
+fn kind_of(code: i32) -> ErrorKind {
   k := error_kind(code)
   if k == 1 {
     ret ErrorKind::Interrupted
@@ -55,26 +68,46 @@ pub fn kind_of(code: i32) -> ErrorKind {
   ret ErrorKind::Other
 }
 
-// The error a call answered as `-(errno)`.
-pub fn error_from(code: i32) -> OsError {
-  ret OsError { code: code, kind: kind_of(code) }
+// The error for an errno the runtime reported, or `None` for zero:
+// success has no error to report.
+pub fn from_errno(code: u32) -> Option<OsError> {
+  if code == 0 {
+    ret Option::None
+  }
+  ret Option::Some(OsError { code: code as i32, kind: kind_of(code as i32) })
 }
 
 #[when(testing)] {
-  #[test] fn error_from_keeps_reported_number() {
-    assert(error_from(13).code == 13, "the raw number is kept as it arrived")
+  #[test] fn from_errno_keeps_reported_number() {
+    assert(
+      from_errno(13).or_panic("13 is an errno").code() == 13,
+      "the raw number is kept as it arrived",
+    )
   }
 
-  #[test] fn error_from_keeps_number_without_kind() {
-    assert(error_from(9999999).code == 9999999, "no number is clamped on the way in")
+  #[test] fn from_errno_keeps_number_without_kind() {
+    assert(
+      from_errno(9999999).or_panic("a large errno still reports").code() == 9999999,
+      "no number is clamped on the way in",
+    )
   }
 
   #[test] fn unknown_number_kind_is_other() {
-    assert(kind_is_other(kind_of(9999999)), "a number the table does not name is Other")
+    assert(
+      kind_is_other(from_errno(9999999).or_panic("a large errno still reports").kind()),
+      "a number the table does not name is Other",
+    )
   }
 
-  #[test] fn error_from_takes_kind_from_number() {
-    assert(kind_is_other(error_from(9999999).kind), "an error carries the kind of its number")
+  #[test] fn from_errno_takes_kind_from_number() {
+    assert(
+      kind_is_other(from_errno(9999999).or_panic("a large errno still reports").kind()),
+      "an error carries the kind of its number",
+    )
+  }
+
+  #[test] fn from_errno_zero_is_none() {
+    assert(from_errno(0).is_none(), "zero reports no error")
   }
 
   fn kind_is_other(kind: ErrorKind) -> bool {

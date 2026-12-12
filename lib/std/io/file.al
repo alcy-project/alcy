@@ -5,7 +5,7 @@
 // platform's own spelling, and the path is not interpreted.
 
 use path::prelude::Path
-use sys::error::error_from
+use sys::error::from_errno
 
 // The byte count of the file at `path`, or the negated error number
 // when it cannot be opened. The path is NUL-terminated in a temporary
@@ -34,7 +34,7 @@ pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
   bytes := path.encoded_bytes()
   n := unsafe { file_size(bytes.as_slice()) }
   if n < 0 {
-    ret Result::Err(error_from(-n as i32))
+    ret Result::Err(from_errno((-n) as u32).or_panic("a reported errno is never zero"))
   }
   mut buf := Vec::<u8>::with_capacity(n as usize)
   {
@@ -47,7 +47,7 @@ pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
       }
     }
     if m < 0 {
-      ret Result::Err(error_from(-m as i32))
+      ret Result::Err(from_errno((-m) as u32).or_panic("a reported errno is never zero"))
     }
     unsafe { buf.set_len(m as usize) }
   }
@@ -87,7 +87,7 @@ pub fn write_file_str(path: &Path, contents: str) -> Result<usize, OsError> {
   bytes := path.encoded_bytes()
   n := unsafe { write_file_all(bytes.as_slice(), contents) }
   if n < 0 {
-    ret Result::Err(error_from(-n as i32))
+    ret Result::Err(from_errno((-n) as u32).or_panic("a reported errno is never zero"))
   }
   ret Result::Ok(n as usize)
 }
@@ -99,7 +99,7 @@ pub fn write_file_bytes(path: &Path, data: &[u8]) -> Result<usize, OsError> {
   bytes := path.encoded_bytes()
   n := unsafe { write_file_all_bytes(bytes.as_slice(), data) }
   if n < 0 {
-    ret Result::Err(error_from(-n as i32))
+    ret Result::Err(from_errno((-n) as u32).or_panic("a reported errno is never zero"))
   }
   ret Result::Ok(n as usize)
 }

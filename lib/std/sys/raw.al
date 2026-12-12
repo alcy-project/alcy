@@ -3,7 +3,7 @@
 
 // `alcy/std/sys`: the faithful descriptor calls.
 
-use package::error::error_from
+use package::error::from_errno
 
 // One `write(2)`, answering the byte count or the negated error
 // number the call reported. The compiler provides it per target
@@ -17,7 +17,7 @@ unsafe intrinsic fn sys_read(fd: i32, out: &mut u8, out_len: usize) -> i64
 fn write_text(fd: Fd, text: str) -> Result<usize, OsError> {
   n := sys_write(fd.raw(), text)
   if n < 0 {
-    ret Result::Err(error_from((0 - n) as i32))
+    ret Result::Err(from_errno((0 - n) as u32).or_panic("a reported errno is never zero"))
   }
   ret Result::Ok(n as usize)
 }
@@ -50,7 +50,7 @@ pub fn read(fd: Fd, out: &mut [u8]) -> Result<usize, OsError> {
   }
   n := unsafe { sys_read(fd.raw(), slice_at_mut(out, 0), n_out) }
   if n < 0 {
-    ret Result::Err(error_from((0 - n) as i32))
+    ret Result::Err(from_errno((0 - n) as u32).or_panic("a reported errno is never zero"))
   }
   ret Result::Ok(n as usize)
 }
