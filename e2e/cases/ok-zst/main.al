@@ -6,6 +6,14 @@ struct WithUnit {
   unit: (),
 }
 
+fn unit_get(m: &HashMap < String, () >) -> Option<&()> {
+  ret m.get(&String::from("a"))
+}
+
+fn unit_removed(m: &mut HashMap < String, () >) -> bool {
+  ret m.remove(&String::from("a")).is_some()
+}
+
 fn main() -> i32 {
   if size_of::<()>() != 0 as usize {
     ret 1
@@ -64,7 +72,7 @@ fn main() -> i32 {
   if m.len() != 2 as usize {
     ret 6
   }
-  if m.get(String::from("a")).is_none() {
+  if unit_get(&m).is_none() {
     ret 7
   }
   mut seen := 0 as usize
@@ -75,7 +83,7 @@ fn main() -> i32 {
   if seen != 2 as usize {
     ret 8
   }
-  if m.remove(String::from("a")).is_none() {
+  if !unit_removed(&mut m) {
     ret 9
   }
 

@@ -25,7 +25,7 @@ fn main() -> i32 {
   if groups.len() != 2 {
     ret 1
   }
-  match groups.get(String::from("a")) {
+  match groups.get(&String::from("a")) {
     Option::Some(list) => {
       if list.len() != 2 {
         ret 2

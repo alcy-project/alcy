@@ -11,7 +11,7 @@ fn eval(v: &Value, env: &HashMap < String, i64 >) -> Result<i64, String> {
       ret Result::Ok(*n)
     }
     Value::Name(name) => {
-      match env.get(String::from(name.as_str())) {
+      match env.get(&String::from(name.as_str())) {
         Option::Some(found) => {
           ret Result::Ok(*found)
         }

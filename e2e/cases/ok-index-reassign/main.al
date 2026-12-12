@@ -21,11 +21,11 @@ fn main() -> i32 {
   mut m := HashMap::<String, i32>::new()
   _ := m.insert(String::from("k"), 1)
   m[String::from("k")] = m[String::from("k")] + 1
-  if *m.get(String::from("k")).or_panic("expected a value") != 2 {
+  if *m.get(&String::from("k")).or_panic("expected a value") != 2 {
     ret 4
   }
   m[String::from("k")] += 3
-  if *m.get(String::from("k")).or_panic("expected a value") != 5 {
+  if *m.get(&String::from("k")).or_panic("expected a value") != 5 {
     ret 5
   }
   ret 0

@@ -8,7 +8,7 @@ fn main() -> i32 {
   if counts.len() != 3 {
     ret 1
   }
-  match counts.get(String::from("a")) {
+  match counts.get(&String::from("a")) {
     Option::Some(n) => {
       if *n != 3 {
         ret 2

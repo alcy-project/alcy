@@ -2,6 +2,10 @@
 // owning values, and sliding windows, all the way through the drop
 // glue. The sanitized build runs the same program with the address
 // and undefined-behavior sanitizers on.
+fn remove_str(m: &mut HashMap < String, i32 >, key: str) -> Option<i32> {
+  ret m.remove(&String::from(key))
+}
+
 fn main() -> i32 {
   // A thousand keys, then every third one removed, by value.
   mut m := HashMap::<String, i32>::new()
@@ -18,7 +22,7 @@ fn main() -> i32 {
   while j < 1000 {
     if j % 3 == 0 {
       k := format("key{}", j)
-      _ := m.remove(k)
+      _ := remove_str(&mut m, k.as_str())
     }
     j = j + 1
   }

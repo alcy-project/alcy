@@ -17,10 +17,10 @@ fn main() -> i32 {
   if u.len() != 3 {
     ret 1
   }
-  if !u.contains(String::from("x")) {
+  if !u.contains(&String::from("x")) {
     ret 2
   }
-  if !u.contains(String::from("z")) {
+  if !u.contains(&String::from("z")) {
     ret 3
   }
 
@@ -29,7 +29,7 @@ fn main() -> i32 {
   if i.len() != 1 {
     ret 4
   }
-  if !i.contains(String::from("y")) {
+  if !i.contains(&String::from("y")) {
     ret 5
   }
 

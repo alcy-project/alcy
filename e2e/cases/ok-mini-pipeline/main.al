@@ -65,7 +65,7 @@ fn report(src: str, tokens: &Vec<Token>, known: &HashMap < String, i32 >) -> Opt
     t := tokens.at(i).or_panic("expected a value")
     if t.kind == 1 {
       word := src.byte_slice(t.span.start, t.span.end).or_panic("spans lie on scalar boundaries")
-      if !known.contains(String::from(word)) {
+      if !known.contains(&String::from(word)) {
         text := format("unknown {}\n", word)
         out.push_str(text.as_str())
         bad = bad + 1
@@ -89,16 +89,16 @@ fn main() -> i32 {
   }
   match report(src, &tokens, &known) {
     Option::Some(msgs) => {
-      if !write_file_str(&Path::from_str("report.txt"), msgs.as_str()) {
+      if write_file_str(&Path::from_str("report.txt"), msgs.as_str()).is_err() {
         ret 2
       }
       match read_file_str(&Path::from_str("report.txt")) {
-        Option::Some(back) => {
+        Result::Ok(back) => {
           if back.as_str() != "unknown x\n" {
             ret 3
           }
         }
-        Option::None => {
+        Result::Err(_) => {
           ret 4
         }
       }

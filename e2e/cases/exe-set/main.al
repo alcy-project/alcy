@@ -1,4 +1,4 @@
-// `Set` is a thin wrapper over `HashMap<String, u8>`. Its methods reach the map
+// `Set` is a thin wrapper over `HashMap<String, ()>`. Its methods reach the map
 // through `self.map`, so the wrapper also pins that a method on a
 // field borrows the field rather than a copy of it: a copy would
 // insert into a temporary and leave the set empty.
@@ -7,6 +7,14 @@ fn key(i: i32) -> String {
   s.push_char(char_from_u8((48 + i / 10) as u8).or_panic("an ASCII digit"))
   s.push_char(char_from_u8((48 + i % 10) as u8).or_panic("an ASCII digit"))
   ret s
+}
+
+fn contains_str(s: &HashSet<String>, key: str) -> bool {
+  ret s.contains(&String::from(key))
+}
+
+fn remove_str(s: &mut HashSet<String>, key: str) -> bool {
+  ret s.remove(&String::from(key))
 }
 
 fn main() -> i32 {
@@ -20,16 +28,16 @@ fn main() -> i32 {
   if s.insert(String::from("x")) {
     ret 3
   }
-  if !s.contains(String::from("x")) {
+  if !contains_str(&s, "x") {
     ret 4
   }
   if s.len() != 1 {
     ret 5
   }
-  if !s.remove(String::from("x")) {
+  if !remove_str(&mut s, "x") {
     ret 6
   }
-  if s.remove(String::from("x")) {
+  if remove_str(&mut s, "x") {
     ret 7
   }
   if !s.is_empty() {
@@ -53,7 +61,7 @@ fn main() -> i32 {
   while i < 40 {
     if i % 2 == 0 {
       k := key(i)
-      if !s.remove(k) {
+      if !remove_str(&mut s, k.as_str()) {
         ret 11
       }
     }
@@ -62,10 +70,10 @@ fn main() -> i32 {
   if s.len() != 20 {
     ret 12
   }
-  if s.contains(String::from("00")) {
+  if contains_str(&s, "00") {
     ret 13
   }
-  if !s.contains(String::from("01")) {
+  if !contains_str(&s, "01") {
     ret 14
   }
 
@@ -73,7 +81,7 @@ fn main() -> i32 {
   if !s.is_empty() {
     ret 15
   }
-  if s.contains(String::from("01")) {
+  if contains_str(&s, "01") {
     ret 16
   }
   ret 0

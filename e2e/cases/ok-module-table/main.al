@@ -11,7 +11,7 @@ fn lookup(modules: &Vec<Module>, module_name: str, name: str) -> Option<i32> {
   while i < modules.len() {
     m := modules.at(i).or_panic("expected a value")
     if m.name.as_str() == module_name {
-      match m.symbols.get(String::from(name)) {
+      match m.symbols.get(&String::from(name)) {
         Option::Some(v) => {
           ret Option::Some(*v)
         }

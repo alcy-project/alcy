@@ -8,12 +8,28 @@ fn key(i: i32) -> String {
   ret s
 }
 
+fn get_str(m: &HashMap < String, i32 >, key: str) -> Option<&i32> {
+  ret m.get(&String::from(key))
+}
+
+fn get_mut_str(m: &mut HashMap < String, i32 >, key: str) -> Option<&mut i32> {
+  ret m.get_mut(&String::from(key))
+}
+
+fn contains_str(m: &HashMap < String, i32 >, key: str) -> bool {
+  ret m.contains(&String::from(key))
+}
+
+fn remove_str(m: &mut HashMap < String, i32 >, key: str) -> Option<i32> {
+  ret m.remove(&String::from(key))
+}
+
 fn main() -> i32 {
   mut m := HashMap::<String, i32>::new()
   if !m.is_empty() {
     ret 1
   }
-  if m.get(String::from("a")).is_some() {
+  if get_str(&m, "a").is_some() {
     ret 2
   }
   _ := m.insert(String::from("a"), 1i32)
@@ -21,12 +37,12 @@ fn main() -> i32 {
   if m.len() != 2 {
     ret 3
   }
-  if *m.get(String::from("a")).or_panic("expected a value") != 1 {
+  if *get_str(&m, "a").or_panic("expected a value") != 1 {
     ret 4
   }
-  mut q := m.get_mut(String::from("b")).or_panic("expected a value")
+  mut q := get_mut_str(&mut m, "b").or_panic("expected a value")
   *q = 20i32
-  if *m.get(String::from("b")).or_panic("expected a value") != 20 {
+  if *get_str(&m, "b").or_panic("expected a value") != 20 {
     ret 5
   }
   // Overwriting an existing key reports the old value and keeps the
@@ -37,16 +53,16 @@ fn main() -> i32 {
   if m.len() != 2 {
     ret 7
   }
-  if !m.contains(String::from("a")) {
+  if !contains_str(&m, "a") {
     ret 8
   }
-  if m.remove(String::from("a")).or_panic("expected a value") != 3 {
+  if remove_str(&mut m, "a").or_panic("expected a value") != 3 {
     ret 9
   }
   if m.len() != 1 {
     ret 10
   }
-  if m.remove(String::from("zz")).is_some() {
+  if remove_str(&mut m, "zz").is_some() {
     ret 11
   }
 
@@ -56,7 +72,7 @@ fn main() -> i32 {
   _ := m.insert(String::from("name"), 7i32)
   src.clear()
   src.push_str("xxxx")
-  if !m.contains(String::from("name")) {
+  if !contains_str(&m, "name") {
     ret 12
   }
 
@@ -70,7 +86,7 @@ fn main() -> i32 {
   i = 0
   while i < 50 {
     k := key(i)
-    if *m.get(k).or_panic("expected a value") != i + 100 {
+    if *m.get(&k).or_panic("expected a value") != i + 100 {
       ret 13
     }
     i = i + 1
@@ -84,7 +100,7 @@ fn main() -> i32 {
   while i < 50 {
     if i % 3 == 0 {
       k := key(i)
-      if m.remove(k).is_none() {
+      if remove_str(&mut m, k.as_str()).is_none() {
         ret 15
       }
     }
@@ -108,7 +124,7 @@ fn main() -> i32 {
     if i % 3 == 0 {
       want = i + 200
     }
-    if *m.get(k).or_panic("expected a value") != want {
+    if *m.get(&k).or_panic("expected a value") != want {
       ret 17
     }
     i = i + 1
@@ -118,7 +134,7 @@ fn main() -> i32 {
   if !m.is_empty() {
     ret 18
   }
-  if m.contains(String::from("name")) {
+  if contains_str(&m, "name") {
     ret 19
   }
   ret 0

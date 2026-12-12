@@ -10,13 +10,13 @@ fn main() -> i32 {
   if a.len() != 3 {
     ret 1
   }
-  if !a.contains(String::from("x")) {
+  if !a.contains(&String::from("x")) {
     ret 2
   }
-  if !a.contains(String::from("y")) {
+  if !a.contains(&String::from("y")) {
     ret 3
   }
-  if !a.contains(String::from("z")) {
+  if !a.contains(&String::from("z")) {
     ret 4
   }
   ret 0

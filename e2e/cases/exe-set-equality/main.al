@@ -1,5 +1,13 @@
 // `Set` equality compares membership only: insertion order does not
 // matter, and lengths and keys must match.
+fn contains_str(s: &HashSet<String>, key: str) -> bool {
+  ret s.contains(&String::from(key))
+}
+
+fn remove_str(s: &mut HashSet<String>, key: str) -> bool {
+  ret s.remove(&String::from(key))
+}
+
 fn main() -> i32 {
   mut a := HashSet::<String>::new()
   _ := a.insert(String::from("x"))
@@ -35,8 +43,8 @@ fn main() -> i32 {
     ret 5
   }
 
-  _ := a.remove(String::from("x"))
-  _ := b.remove(String::from("x"))
+  _ := remove_str(&mut a, "x")
+  _ := remove_str(&mut b, "x")
   if !(a == b) {
     ret 6
   }

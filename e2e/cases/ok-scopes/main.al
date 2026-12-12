@@ -34,7 +34,7 @@ impl Scopes {
     mut i := self.frames.len()
     while i > 0 {
       i = i - 1
-      match self.frames.at(i).or_panic("expected a value").get(String::from(name)) {
+      match self.frames.at(i).or_panic("expected a value").get(&String::from(name)) {
         Option::Some(kind) => {
           ret Option::Some(*kind)
         }

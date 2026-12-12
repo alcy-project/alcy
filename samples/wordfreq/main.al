@@ -6,7 +6,7 @@ fn main() -> i32 {
   mut counts := HashMap::<str, i32>::new()
   for w in words.iter() {
     mut next := 1
-    if Option::Some(n) := counts.get(*w) {
+    if Option::Some(n) := counts.get(w) {
       next = *n + 1
     }
     _ := counts.insert(*w, next)
@@ -15,7 +15,7 @@ fn main() -> i32 {
 
   mut total := 0i32
   for key in counts.keys() {
-    n := counts.get_at(key).or_panic("every key is present")
+    n := counts.get(key).or_panic("every key is present")
     println("{} {}", *key, *n)
     total = total + *n
   }
