@@ -8,15 +8,36 @@
 
 use core::string::str_byte
 use core::string::str_len
+use core::string::str_slice
 use fmt::display::comp_pieces
 use fmt::display::Display
 use fmt::display::DisplayPrecision
+use sys::error::ErrorKind
 use sys::fd::Fd
 use sys::raw::write
 use text::string::String
 
 fn emit(fd: Fd, text: str) {
-  _ := write(fd, text).or_panic("writing stdout or stderr failed")
+  mut off := 0 as usize
+  total := str_len(text)
+  while off < total {
+    match write(fd, str_slice(text, off, total)) {
+      Result::Ok(n) => {
+        if n == 0 {
+          panic("writing stdout or stderr failed")
+        }
+        off = off + n
+      }
+      Result::Err(e) => {
+        match e.kind {
+          ErrorKind::Interrupted => {}
+          _ => {
+            panic("writing stdout or stderr failed")
+          }
+        }
+      }
+    }
+  }
 }
 
 pub fn print(comp fmt: str, args: ..) {
