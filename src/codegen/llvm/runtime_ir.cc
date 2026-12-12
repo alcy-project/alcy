@@ -983,7 +983,8 @@ class RuntimeBuilder {
         file, ::llvm::ConstantPointerNull::get(builder_.getPtrTy()), "missing");
     builder_.CreateCondBr(missing, fail, done);
     builder_.SetInsertPoint(fail);
-    builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -1));
+    builder_.CreateRet(builder_.CreateNeg(
+        builder_.CreateSExt(errno_code(), builder_.getInt64Ty()), "errno"));
     builder_.SetInsertPoint(done);
     ::llvm::Function* seek_fn = libc(
         "fseek",
@@ -1037,7 +1038,8 @@ class RuntimeBuilder {
         file, ::llvm::ConstantPointerNull::get(builder_.getPtrTy()), "missing");
     builder_.CreateCondBr(missing, fail, done);
     builder_.SetInsertPoint(fail);
-    builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -1));
+    builder_.CreateRet(builder_.CreateNeg(
+        builder_.CreateSExt(errno_code(), builder_.getInt64Ty()), "errno"));
     builder_.SetInsertPoint(done);
     ::llvm::Function* read_fn = libc(
         "fread",
@@ -1094,7 +1096,8 @@ class RuntimeBuilder {
         file, ::llvm::ConstantPointerNull::get(builder_.getPtrTy()), "missing");
     builder_.CreateCondBr(missing, fail, done);
     builder_.SetInsertPoint(fail);
-    builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -1));
+    builder_.CreateRet(builder_.CreateNeg(
+        builder_.CreateSExt(errno_code(), builder_.getInt64Ty()), "errno"));
     builder_.SetInsertPoint(done);
     ::llvm::Function* write_fn = libc(
         "fwrite",
@@ -1141,7 +1144,8 @@ class RuntimeBuilder {
         path, ::llvm::ConstantPointerNull::get(builder_.getPtrTy()), "absent");
     builder_.CreateCondBr(absent, missing, opened);
     builder_.SetInsertPoint(missing);
-    builder_.CreateRet(::llvm::ConstantInt::get(i64, -1));
+    builder_.CreateRet(
+        builder_.CreateNeg(builder_.CreateSExt(errno_code(), i64), "errno"));
     builder_.SetInsertPoint(opened);
     ::llvm::Function* open_fn = libc(
         "CreateFileW", ::llvm::FunctionType::get(
@@ -1211,7 +1215,8 @@ class RuntimeBuilder {
         path, ::llvm::ConstantPointerNull::get(builder_.getPtrTy()), "absent");
     builder_.CreateCondBr(absent, missing, opened);
     builder_.SetInsertPoint(missing);
-    builder_.CreateRet(::llvm::ConstantInt::get(i64, -1));
+    builder_.CreateRet(
+        builder_.CreateNeg(builder_.CreateSExt(errno_code(), i64), "errno"));
     builder_.SetInsertPoint(opened);
     ::llvm::Function* open_fn = libc(
         "CreateFileW", ::llvm::FunctionType::get(
@@ -1319,7 +1324,8 @@ class RuntimeBuilder {
         path, ::llvm::ConstantPointerNull::get(builder_.getPtrTy()), "absent");
     builder_.CreateCondBr(absent, missing, opened);
     builder_.SetInsertPoint(missing);
-    builder_.CreateRet(::llvm::ConstantInt::get(i64, -1));
+    builder_.CreateRet(
+        builder_.CreateNeg(builder_.CreateSExt(errno_code(), i64), "errno"));
     builder_.SetInsertPoint(opened);
     ::llvm::Function* open_fn = libc(
         "CreateFileW", ::llvm::FunctionType::get(
@@ -2386,7 +2392,7 @@ class RuntimeBuilder {
         builder_.CreateICmpSLT(fd_value, zero, "negative");
     builder_.CreateCondBr(negative, missing, opened);
     builder_.SetInsertPoint(missing);
-    builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -1));
+    builder_.CreateRet(fd_value);
     builder_.SetInsertPoint(opened);
     ::llvm::Value* size = syscall(
         {::llvm::ConstantInt::get(i64, abi.lseek), fd_value, zero,
@@ -2434,7 +2440,7 @@ class RuntimeBuilder {
         builder_.CreateICmpSLT(fd_value, zero, "negative");
     builder_.CreateCondBr(negative, missing, opened);
     builder_.SetInsertPoint(missing);
-    builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -1));
+    builder_.CreateRet(fd_value);
     builder_.SetInsertPoint(opened);
     builder_.CreateBr(loop);
     builder_.SetInsertPoint(loop);
@@ -2515,7 +2521,7 @@ class RuntimeBuilder {
         builder_.CreateICmpSLT(fd_value, zero, "negative");
     builder_.CreateCondBr(negative, missing, opened);
     builder_.SetInsertPoint(missing);
-    builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -1));
+    builder_.CreateRet(fd_value);
     builder_.SetInsertPoint(opened);
     builder_.CreateBr(loop);
     builder_.SetInsertPoint(loop);
@@ -2564,7 +2570,7 @@ class RuntimeBuilder {
       ::llvm::BasicBlock* entry =
           ::llvm::BasicBlock::Create(module_.getContext(), "entry", function);
       builder_.SetInsertPoint(entry);
-      builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -1));
+      builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -38));
     }
     if (declared("alcy_read_file_into")) {
       ::llvm::FunctionType* type = ::llvm::FunctionType::get(
@@ -2575,7 +2581,7 @@ class RuntimeBuilder {
       ::llvm::BasicBlock* entry =
           ::llvm::BasicBlock::Create(module_.getContext(), "entry", function);
       builder_.SetInsertPoint(entry);
-      builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -1));
+      builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -38));
     }
     if (declared("alcy_write_file")) {
       ::llvm::FunctionType* type = ::llvm::FunctionType::get(
@@ -2586,7 +2592,7 @@ class RuntimeBuilder {
       ::llvm::BasicBlock* entry =
           ::llvm::BasicBlock::Create(module_.getContext(), "entry", function);
       builder_.SetInsertPoint(entry);
-      builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -1));
+      builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt64Ty(), -38));
     }
   }
 

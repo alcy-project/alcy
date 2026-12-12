@@ -704,8 +704,6 @@ Body build_file_size() {
   // Linux returns negative errno values: read unsigned, a valid fd or
   // pointer is below the -4095 threshold and an error is at or above it.
   body.insts.push_back(make_jcc(Cond::B, Operand{Label{ok}}));
-  body.insts.push_back(
-      make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{Imm{-1}}));
   // Restore the saved callee registers before the early return.
   mov(MOp::Mov, Operand{Reg::R13},
       Operand{Mem{
@@ -770,7 +768,6 @@ Body build_file_io(bool write) {
   // Linux returns negative errno values: read unsigned, a valid fd or
   // pointer is below the -4095 threshold and an error is at or above it.
   body.insts.push_back(make_jcc(Cond::B, Operand{Label{ok}}));
-  mov(MOp::Mov, Operand{Reg::Rax}, Operand{Imm{-1}});
   body.insts.push_back(make_inst(MOp::Ret, 8));
   MInst joined = make_inst(MOp::Nop, 8);
   joined.label = ok;

@@ -570,7 +570,6 @@ Body build_file(const FileOp op) {
   body.insts.push_back(
       make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{finish}}));
   at(failed);
-  addi(A0, ZERO, -1);
   at(finish);
   // allocate() owns the entry prologue/epilogue; only undo this frame.
   addi(SP, SP, FILE_FRAME_BYTES);
