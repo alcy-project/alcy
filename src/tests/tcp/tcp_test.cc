@@ -11,6 +11,7 @@
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 #include "tcp/connection.h"
+#include "tcp/detail.h"
 #include "tcp/endpoint.h"
 #include "tcp/error.h"
 #include "tcp/init.h"
@@ -50,7 +51,7 @@ TEST_CASE("A loopback connection carries bytes in both directions") {
   if (!accepted.is_ok()) {
     return;
   }
-  listener.value().close();
+  listener.value() = Listener{};
 
   CHECK(client.value().write("ping").is_ok());
   char received[4] = {};
@@ -72,7 +73,7 @@ TEST_CASE("A loopback connection carries bytes in both directions") {
   CHECK(count.value() == 4);
   CHECK(std::string_view(answer, count.value()) == "pong");
 
-  accepted.value().close();
+  accepted.value() = Connection{};
   count = client.value().read(received);
   CHECK(count.is_ok());
   if (!count.is_ok()) {
@@ -120,12 +121,10 @@ TEST_CASE("a handle that was never opened refuses work") {
   }
 
   // Closing an invalid handle is a no-op on both spellings.
-  close(INVALID_HANDLE);
+  detail::close(INVALID_HANDLE);
   Connection closed;
-  closed.close();
   CHECK(!closed.valid());
   Listener closed_listener;
-  closed_listener.close();
   CHECK(!closed_listener.valid());
 }
 
@@ -168,7 +167,7 @@ TEST_CASE("connecting where nobody listens is refused") {
   if (!listener.is_ok() || port == 0) {
     return;
   }
-  listener.value().close();
+  listener.value() = Listener{};
 
   auto client = Connection::connect(Endpoint{"127.0.0.1", port});
   CHECK(client.is_err());
@@ -284,7 +283,7 @@ TEST_CASE("moves transfer the handle and invalidate the source") {
   assigned_listener = std::move(listener_self);
   CHECK(assigned_listener.valid());
 
-  assigned.close();
+  assigned = Connection{};
   CHECK(!assigned.valid());
 }
 

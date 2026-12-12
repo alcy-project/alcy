@@ -7,6 +7,7 @@ source_set("tcp") {
   sources = [
     "connection.cc",
     "connection.h",
+    "detail.h",
     "endpoint.cc",
     "endpoint.h",
     "error.cc",

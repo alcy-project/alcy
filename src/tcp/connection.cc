@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 
+#include "tcp/detail.h"
 #include "tcp/endpoint.h"
 #include "tcp/error.h"
 #include "tcp/tcp.h"
@@ -29,7 +30,7 @@ Connection::~Connection() {
 }
 
 base::Result<Connection, Error> Connection::connect(const Endpoint& endpoint) {
-  base::Result<Handle, Error> handle = tcp::connect(endpoint);
+  base::Result<Handle, Error> handle = detail::connect(endpoint);
   if (handle.is_err()) {
     return base::make_err(std::move(handle).unwrap_err());
   }
@@ -40,19 +41,19 @@ base::Result<usize, Error> Connection::read(std::span<char> bytes) {
   if (!valid()) {
     return base::make_err(Error::Disconnected);
   }
-  return tcp::read(handle_, bytes);
+  return detail::read(handle_, bytes);
 }
 
 base::Result<void, Error> Connection::write(std::string_view bytes) {
   if (!valid()) {
     return base::make_err(Error::Disconnected);
   }
-  return tcp::write(handle_, bytes);
+  return detail::write(handle_, bytes);
 }
 
 void Connection::close() {
   if (valid()) {
-    tcp::close(handle_);
+    detail::close(handle_);
     handle_ = INVALID_HANDLE;
   }
 }

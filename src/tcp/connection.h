@@ -30,12 +30,13 @@ class Connection {
 
   base::Result<usize, Error> read(std::span<char> bytes);
   base::Result<void, Error> write(std::string_view bytes);
-  void close();
 
   bool valid() const { return handle_ != INVALID_HANDLE; }
   Handle handle() const { return handle_; }
 
  private:
+  void close();
+
   Handle handle_ = INVALID_HANDLE;
 };
 

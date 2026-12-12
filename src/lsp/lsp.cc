@@ -4,6 +4,7 @@
 #include "lsp/lsp.h"
 
 #include <cstdio>
+#include <optional>
 #include <string_view>
 #include <utility>
 
@@ -54,21 +55,23 @@ i32 run(const RunOptions& options) {
   if (!init.ok()) {
     return report("network initialization failed", tcp::Error::InitFailed);
   }
-  base::Result<tcp::Listener, tcp::Error> listener =
-      tcp::Listener::listen(options.endpoint);
-  if (listener.is_err()) {
-    return report("could not listen", std::move(listener).unwrap_err());
+  std::optional<tcp::Connection> connection;
+  {
+    base::Result<tcp::Listener, tcp::Error> listener =
+        tcp::Listener::listen(options.endpoint);
+    if (listener.is_err()) {
+      return report("could not listen", std::move(listener).unwrap_err());
+    }
+    base::Result<tcp::Connection, tcp::Error> accepted =
+        listener.value().accept();
+    if (accepted.is_err()) {
+      return report("could not accept", std::move(accepted).unwrap_err());
+    }
+    connection = std::move(accepted).unwrap();
+    // The listener ends with this scope: the accepted session owns
+    // its port from here, and serving starts after it has stopped.
   }
-  base::Result<tcp::Connection, tcp::Error> connection =
-      listener.value().accept();
-  // The accepted session owns its port from here; stop listening before
-  // serving it.
-  listener.value().close();
-  if (connection.is_err()) {
-    return report("could not accept", std::move(connection).unwrap_err());
-  }
-  Transport transport(
-      Channel{Channel::Kind::Socket, 0, 0, &connection.value()});
+  Transport transport(Channel{Channel::Kind::Socket, 0, 0, &*connection});
   Server server(transport);
   return server.run();
 }

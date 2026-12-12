@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "config/build_config.h"
+#include "tcp/detail.h"
 
 #if BUILD_FLAG(IS_OS_WIN)
 #define WIN32_LEAN_AND_MEAN
@@ -110,6 +111,8 @@ Platform::~Platform() {
   }
 #endif
 }
+
+namespace detail {
 
 base::Result<Handle, Error> open_listener(const Endpoint& endpoint,
                                           u16* bound_port) {
@@ -237,5 +240,7 @@ void close(Handle handle) {
   (void)::close(static_cast<Native>(handle));
 #endif
 }
+
+}  // namespace detail
 
 }  // namespace tcp

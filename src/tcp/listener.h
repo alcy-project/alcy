@@ -31,10 +31,11 @@ class Listener {
 
   base::Result<Connection, Error> accept();
 
-  void close();
   bool valid() const { return handle_ != INVALID_HANDLE; }
 
  private:
+  void close();
+
   Handle handle_ = INVALID_HANDLE;
 };
 
