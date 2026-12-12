@@ -5,6 +5,7 @@
 
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "config/build_config.h"
 #include "doctest/doctest.h"
@@ -91,6 +92,28 @@ TEST_CASE("A separator is a slash everywhere and a backslash on Windows") {
   CHECK(last_separator("abc") == std::string_view::npos);
   CHECK(last_separator("a\\b") ==
         (BUILD_FLAG(IS_OS_WIN) ? usize{1} : std::string_view::npos));
+}
+
+TEST_CASE("A search list splits on the host separator and keeps empties") {
+  const char separator = path_list_separator();
+  CHECK(separator == (BUILD_FLAG(IS_OS_WIN) ? ';' : ':'));
+  std::string list = "a";
+  list += separator;
+  list += separator;
+  list += 'b';
+  const std::vector<std::string_view> entries = path_list_entries(list);
+  CHECK(entries.size() == 3);
+  if (entries.size() == 3) {
+    CHECK(entries[0] == "a");
+    CHECK(entries[1].empty());
+    CHECK(entries[2] == "b");
+  }
+  CHECK(path_list_entries("a").size() == 1);
+  const std::vector<std::string_view> empty = path_list_entries("");
+  CHECK(empty.size() == 1);
+  if (empty.size() == 1) {
+    CHECK(empty[0].empty());
+  }
 }
 
 }  // namespace path

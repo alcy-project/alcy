@@ -75,12 +75,7 @@ class ScopedPath {
 // The entries joined the way the host's PATH spelling joins them. Tests
 // build the environment through this so none of them names a separator.
 std::string path_list(std::initializer_list<std::string_view> entries) {
-  const char separator =
-#if BUILD_FLAG(IS_OS_WIN)
-      ';';
-#else
-      ':';
-#endif
+  const char separator = path::path_list_separator();
   std::string joined;
   bool first = true;
   for (const std::string_view entry : entries) {

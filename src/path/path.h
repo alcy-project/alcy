@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -28,6 +29,14 @@ constexpr std::string_view DEFAULT_OUT_DIR = "out";
 // The suffix an executable file name carries on this host: ".exe" on
 // Windows, nothing elsewhere.
 std::string_view executable_suffix();
+
+// The separator between entries of the host's executable search list:
+// ':' on POSIX hosts, ';' on Windows.
+char path_list_separator();
+
+// The entries of a search list as written, in order. An empty entry is
+// kept: what it names is the caller's policy, not the spelling's.
+std::vector<std::string_view> path_list_entries(std::string_view list);
 
 // Whether `name` ends in the source extension. One definition, because
 // "what a source file is called" decides which positional targets are

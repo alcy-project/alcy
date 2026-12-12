@@ -220,21 +220,7 @@ std::optional<path::Path> resolve_executable(std::string_view name) {
     return std::nullopt;
   }
   const std::vector<std::string> names = candidate_names(name);
-  const char separator =
-#if BUILD_FLAG(IS_OS_WIN)
-      ';';
-#else
-      ':';
-#endif
-  std::string_view remaining(path_env);
-  while (!remaining.empty()) {
-    const usize end = remaining.find(separator);
-    const std::string_view entry = remaining.substr(0, end);
-    if (end == std::string_view::npos) {
-      remaining = std::string_view();
-    } else {
-      remaining.remove_prefix(end + 1);
-    }
+  for (const std::string_view entry : path::path_list_entries(path_env)) {
     // An empty entry names the process's own directory; the search
     // skips it rather than run whatever happens to sit there.
     if (entry.empty()) {

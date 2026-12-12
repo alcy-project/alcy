@@ -22,6 +22,28 @@ std::string_view executable_suffix() {
 #endif
 }
 
+char path_list_separator() {
+#if BUILD_FLAG(IS_OS_WIN)
+  return ';';
+#else
+  return ':';
+#endif
+}
+
+std::vector<std::string_view> path_list_entries(std::string_view list) {
+  const char separator = path_list_separator();
+  std::vector<std::string_view> entries;
+  while (true) {
+    const usize end = list.find(separator);
+    entries.push_back(list.substr(0, end));
+    if (end == std::string_view::npos) {
+      break;
+    }
+    list.remove_prefix(end + 1);
+  }
+  return entries;
+}
+
 bool is_separator(char ch) {
   return ch == DEFAULT_PATH_SEPARATOR ||
          (BUILD_FLAG(IS_OS_WIN) && ch == WINDOWS_PATH_SEPARATOR);
