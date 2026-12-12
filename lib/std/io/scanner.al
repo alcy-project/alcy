@@ -4,11 +4,13 @@
 // `alcy/std/io`: the token domain over a buffered reader.
 
 // The failure a read reports: the end of input arrived where a token
-// was expected, a token did not parse (it is carried), or the
-// operating system refused.
+// was expected, a token did not parse (it is carried), token bytes
+// that are not UTF-8 (they are carried), or the operating system
+// refused.
 pub enum ScanError {
   End,
   Parse(String),
+  InvalidUtf8(Vec<u8>),
   Io(OsError),
 }
 
@@ -51,7 +53,7 @@ impl Scanner {
         ret Result::Ok(String::from(text))
       }
       Result::Err(_) => {
-        ret Result::Err(ScanError::Parse(String::new()))
+        ret Result::Err(ScanError::InvalidUtf8(Vec::<u8>::from_slice(self.token.as_slice())))
       }
     }
   }
@@ -80,7 +82,7 @@ impl Scanner {
         }
       }
       Result::Err(_) => {
-        ret Result::Err(ScanError::Parse(String::new()))
+        ret Result::Err(ScanError::InvalidUtf8(Vec::<u8>::from_slice(self.token.as_slice())))
       }
     }
   }
