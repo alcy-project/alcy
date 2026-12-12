@@ -13,6 +13,16 @@
 
 namespace ast {
 
+// Sets an arena's exhaustion flag and the shared one it reports
+// through, when it has one.
+inline void mark_exhausted(std::atomic<bool>& exhausted,
+                           std::atomic<bool>* shared) noexcept {
+  exhausted.store(true, std::memory_order_relaxed);
+  if (shared != nullptr) {
+    shared->store(true, std::memory_order_relaxed);
+  }
+}
+
 // The byte area identifier and path spellings are copied into, reserved
 // once and appended to by every parser.
 //
@@ -98,10 +108,7 @@ class SpanArena {
 
  private:
   void mark_exhausted() noexcept {
-    exhausted_.store(true, std::memory_order_relaxed);
-    if (shared_exhausted_ != nullptr) {
-      shared_exhausted_->store(true, std::memory_order_relaxed);
-    }
+    ast::mark_exhausted(exhausted_, shared_exhausted_);
   }
 
   mem::ConcurrentArena arena_;

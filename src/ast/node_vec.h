@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "ast/lane.h"
+#include "ast/span_arena.h"
 #include "fpag/base/idx.h"
 #include "fpag/base/numeric.h"
 #include "fpag/debug/check.h"
@@ -276,10 +277,7 @@ class NodeVec {
   }
 
   void mark_exhausted() noexcept {
-    exhausted_.store(true, std::memory_order_relaxed);
-    if (shared_exhausted_ != nullptr) {
-      shared_exhausted_->store(true, std::memory_order_relaxed);
-    }
+    ast::mark_exhausted(exhausted_, shared_exhausted_);
   }
 
   mem::ConcurrentArena arena_;
