@@ -438,8 +438,7 @@ TEST_CASE("the server answers the document requests over one session") {
                  "{\"textDocument\":{\"uri\":\"file:///main.al\"},"
                  "\"previousResultId\":\"0\"}");
   append_request(requests, 41, "workspace/willRenameFiles", R"({"files":[]})");
-  append_request(requests, 42, "alcy/structLayout",
-                 at("file:///main.al", 0, 9));
+  append_request(requests, 42, "alcy/layout", at("file:///main.al", 0, 9));
   append_request(requests, 99, "shutdown", "null");
   append_frame(requests, R"({"jsonrpc":"2.0","method":"exit"})");
 
