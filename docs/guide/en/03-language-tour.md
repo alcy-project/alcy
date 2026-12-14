@@ -305,8 +305,9 @@ the value, and `keys`, `values`, and `iter` walk the table.
 Neither container promises an order, so a report that needs one
 collects the keys into a `Vec` and
 sorts it (`sort` needs `T: Ord`) rather than depending on the order
-the entries went in. `m[key]` reads through `Index`, but it scans by
-equality; use `get` or `get_mut` for a hashed lookup.
+the entries went in. `m[key]` reads through `Index` and panics when
+the key is absent, taking the key by value; `get` borrows it and
+answers `None` instead.
 
 ## Printing
 

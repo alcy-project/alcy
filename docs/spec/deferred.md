@@ -93,15 +93,13 @@ Tracked here so decisions stay compatible with one another. Items marked
 - Error conversion across types; debug printing.
 - `HashMap` key ergonomics, the rest: the map is generic over
   `K: Hash + Eq`, `String` hashes through its bytes, and `Entry` fills
-  absent keys. Lookups take the key by value because a borrowed temporary
-  keeps the borrow live across a `ret`; a borrowing spelling, or a
-  `Borrow`-like spec implementable for primitives, is still wanted.
-  `Hash` and `Eq` are sealed, so today's keys are the suite's `str`,
-  `String`, and integers; a user-defined type needs an explicit
+  absent keys. `get`, `get_mut`, `contains`, and `remove` borrow the
+  key on both containers, but `m[key]` still takes it by value through
+  the sealed `Index` spec, and a `Borrow`-like spec that would let a
+  `str` query a `String`-keyed map is still wanted. `Hash` and `Eq`
+  are sealed, so today's keys are the suite's `str`, `String`, and
+  integers; a user-defined type needs an explicit
   `[spec] implement = ["Hash", "Eq"]` opt-in before it can be a key.
-  `m[key]` scans by `Eq`: indexing goes through the suite's sealed
-  `Index` spec, whose `HashMap` implementation bounds only `Eq`;
-  `get` and `get_mut` hash.
 - A mutator that answers `bool` is discarded by a plain statement with a
   warning: `HashSet::insert`, `HashSet::remove` and `HashMap::insert`
   report what they did, and `a.insert(k)` alone throws the answer away.
