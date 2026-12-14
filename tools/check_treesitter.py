@@ -28,6 +28,7 @@ exit code of `alcy check` on each file.
 import argparse
 import concurrent.futures
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -53,7 +54,10 @@ def grammar_cli_version(cli: str) -> str:
     result = subprocess.run([cli, "--version"], capture_output=True, text=True)
     if result.returncode != 0:
         return ""
-    return result.stdout.split()[-1]
+    # The version line may carry a commit hash after the version, so the
+    # version is the token that looks like one, not the last token.
+    match = re.search(r"\d+\.\d+\.\d+", result.stdout)
+    return match.group(0) if match is not None else ""
 
 
 def recorded_cli_version() -> str:
