@@ -10,6 +10,9 @@ fn main() -> i32 {
     Result::Err(ScanError::Parse(_)) => {
       ret 2
     }
+    Result::Err(ScanError::InvalidUtf8(_)) => {
+      ret 3
+    }
     Result::Err(ScanError::End) => {
       print("end\n")
       ret 0
