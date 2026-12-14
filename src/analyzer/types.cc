@@ -5252,7 +5252,7 @@ void Checker::check_main(u32 module, ast::ItemIdx fn) {
 void Checker::check_bodies() {
   for (u32 m = 0; m < static_cast<u32>(tree.modules.size()); ++m) {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(
-        profiler, trace_module_name(*tree.modules[m]), "analyze");
+        profiler, tree.modules[m]->trace_name(), "analyze");
     for (ast::ItemIdx item : tree.modules[m]->items) {
       const ast::ItemNode& node = ast.items[item];
       switch (node.kind) {
@@ -5545,7 +5545,7 @@ base::Result<CheckedPackage, diag::Reported> check_package(
                                              "analyze");
     for (u32 m = 0; m < static_cast<u32>(tree.modules.size()); ++m) {
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(
-          checker.profiler, trace_module_name(*tree.modules[m]), "analyze");
+          checker.profiler, tree.modules[m]->trace_name(), "analyze");
       checker.process_module(m);
     }
   }

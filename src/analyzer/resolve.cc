@@ -504,7 +504,7 @@ class Resolver {
   void collect_locals() {
     for (u32 m = 0; m < static_cast<u32>(modules.size()); ++m) {
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(
-          profiler, trace_module_name(*modules[m]), "frontend");
+          profiler, modules[m]->trace_name(), "frontend");
       for (ast::ItemIdx item : modules[m]->items) {
         const ast::ItemNode& node = ast.items[item];
         std::string_view name = node.name();
@@ -1126,7 +1126,7 @@ class Resolver {
                                                "frontend");
       for (u32 m = 0; m < static_cast<u32>(modules.size()); ++m) {
         PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(
-            profiler, trace_module_name(*modules[m]), "frontend");
+            profiler, modules[m]->trace_name(), "frontend");
         resolve_exports(m);
       }
     }

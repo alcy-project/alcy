@@ -137,14 +137,13 @@ struct ModuleNode {
   // questions read. Empty when the artifact carried none.
   std::span<const u8> summary_needs_drop;
   std::span<const u8> summary_not_movable;
-};
 
-// What a trace row for a module reads: the path the tree gave it, or the
-// package root when the tree left the path empty.
-[[nodiscard]] inline std::string_view trace_module_name(
-    const ModuleNode& module) {
-  return module.path.empty() ? std::string_view("(root)") : module.path;
-}
+  // What a trace row for this module reads: the path the tree gave
+  // it, or the package root when the tree left the path empty.
+  [[nodiscard]] std::string_view trace_name() const {
+    return path.empty() ? std::string_view("(root)") : path;
+  }
+};
 
 struct ModuleTree {
   std::span<ModuleNode* const> modules;
