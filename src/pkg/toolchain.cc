@@ -27,8 +27,6 @@
 
 namespace pkg {
 
-namespace {}  // namespace
-
 base::Result<Toolchain, diag::Reported> parse_toolchain(
     std::string_view bytes,
     std::string_view filename,

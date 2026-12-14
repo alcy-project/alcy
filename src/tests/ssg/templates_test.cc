@@ -13,8 +13,6 @@
 using ssg::canonical_url;
 using ssg::speculation_rules;
 
-namespace {}  // namespace
-
 TEST_CASE("catalog strings are stamped in the page language") {
   auto ja = stamp_template("<h1>{{t:site.guide}}</h1>",
                            ssg_test::test_catalog(), "ja", {});
