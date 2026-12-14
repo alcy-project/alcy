@@ -400,18 +400,16 @@ struct FenceResult {
   std::vector<std::string> errors;
 };
 
-}  // namespace
-
-FenceResult fence_validate_all(const std::vector<ssg::DocSource>& sources);
-namespace {
 base::Result<void, std::string> write_article_tree(
     Context& context,
     const std::vector<ssg::DocSource>& sources,
     const ssg::Tree& tree,
     std::string_view dist,
     ssg::LinkAudit* audit);
+
 }  // namespace
 
+FenceResult fence_validate_all(const std::vector<ssg::DocSource>& sources);
 i32 run(i32 argc, char** argv) {
   base::Result<std::optional<Options>, std::string> parsed =
       parse_args(argc, argv);

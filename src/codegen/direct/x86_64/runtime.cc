@@ -924,10 +924,6 @@ Body build_env_get() {
   return body;
 }
 
-}  // namespace
-
-namespace {
-
 // One table holds both the names this runtime answers and the bodies
 // behind them. A new entry is one line, so `defines` and `build` cannot
 // disagree about what the backend carries.

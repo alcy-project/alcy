@@ -41,6 +41,10 @@
 
 namespace codegen::direct::x86_64 {
 
+std::string internal_symbol(const ir::FunctionIdx index) {
+  return "alcy.fn." + std::to_string(index.idx);
+}
+
 namespace {
 
 // The bytes one scalar value occupies, which is what the integer
@@ -148,14 +152,6 @@ constexpr MOp shift_mop_of(const ir::Opcode op) {
     default: return MOp::Sar;
   }
 }
-
-}  // namespace
-
-std::string internal_symbol(const ir::FunctionIdx index) {
-  return "alcy.fn." + std::to_string(index.idx);
-}
-
-namespace {
 
 // A register index rides on a memory operand when there is one; a
 // constant index is folded into the displacement by the caller.

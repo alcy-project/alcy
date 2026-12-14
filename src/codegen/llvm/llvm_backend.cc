@@ -133,10 +133,6 @@ void init_linked_targets() {
   std::call_once(once, register_linked_targets);
 }
 
-}  // namespace
-
-namespace {
-
 // The machine `target` names. Both entry points below need one, and both
 // fail the same way.
 base::Result<std::unique_ptr<::llvm::TargetMachine>, ObjectEmitError>
