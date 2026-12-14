@@ -121,7 +121,7 @@ text::JsonValue selection_ranges(const Document& document,
           chain.back().length == span.length) {
         continue;
       }
-      if (diag::contains(span, chain.back())) {
+      if (span.contains(chain.back())) {
         chain.push_back(span);
       }
     }

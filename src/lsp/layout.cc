@@ -241,7 +241,7 @@ std::optional<StructLayout> struct_layout_at(const Document& document,
     for (const ast::ItemIdx index : module->items) {
       const ast::ItemNode& item = context.ast.items[index];
       if (item.kind == ast::ItemKind::Struct && item.span.file == root &&
-          diag::span_contains(item.span, offset)) {
+          item.span.contains(offset)) {
         return struct_layout_of(analysis, document.text(), index);
       }
     }
@@ -269,7 +269,7 @@ std::optional<EnumLayout> enum_layout_at(const Document& document,
     for (const ast::ItemIdx index : module->items) {
       const ast::ItemNode& item = context.ast.items[index];
       if (item.kind == ast::ItemKind::Enum && item.span.file == root &&
-          diag::span_contains(item.span, offset)) {
+          item.span.contains(offset)) {
         return enum_layout_of(analysis, document.text(), index);
       }
     }

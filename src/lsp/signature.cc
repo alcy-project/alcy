@@ -47,7 +47,7 @@ std::optional<CallSite> call_at(const pipeline::PipelineContext& context,
         node.kind != ast::ExprKind::MethodCall) {
       return;
     }
-    if (node.span.file != root || !diag::span_contains(node.span, offset)) {
+    if (node.span.file != root || !node.span.contains(offset)) {
       return;
     }
     if (best.has_value() && node.span.length >= best_length) {

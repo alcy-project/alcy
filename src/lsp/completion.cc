@@ -241,13 +241,13 @@ bool in_scope_of(const std::vector<diag::Span>& scopes,
                  usize offset) {
   const diag::Span* best = nullptr;
   for (const diag::Span& span : scopes) {
-    if (!diag::span_contains(span, name.offset) ||
+    if (!span.contains(name.offset) ||
         (best != nullptr && span.length >= best->length)) {
       continue;
     }
     best = &span;
   }
-  return best != nullptr && diag::span_contains(*best, offset);
+  return best != nullptr && (*best).contains(offset);
 }
 
 // Locals the checker never tables: statement bindings, parameters and

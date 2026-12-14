@@ -98,12 +98,12 @@ std::optional<diag::Span> pattern_name_at(
     }
     const ast::PatternNode& node = context.ast.patterns[index];
     if (node.kind == ast::PatternKind::Ident) {
-      if (diag::span_contains(node.payload.ident.name.span, offset) &&
+      if (node.payload.ident.name.span.contains(offset) &&
           node.payload.ident.name.span.file == root) {
         found = node.payload.ident.name.span;
       }
     } else if (node.kind == ast::PatternKind::MutIdent) {
-      if (diag::span_contains(node.payload.mut_ident.name.span, offset) &&
+      if (node.payload.mut_ident.name.span.contains(offset) &&
           node.payload.mut_ident.name.span.file == root) {
         found = node.payload.mut_ident.name.span;
       }
@@ -127,20 +127,20 @@ std::optional<diag::Span> declaration_name_at(
       if (name.file != root) {
         continue;
       }
-      if (diag::span_contains(name, offset)) {
+      if (name.contains(offset)) {
         return name;
       }
       if (item.kind == K::Struct) {
         for (const ast::ItemStructField& field :
              item.payload.get<ast::ItemStruct>().fields) {
-          if (diag::span_contains(field.name.span, offset)) {
+          if (field.name.span.contains(offset)) {
             return field.name.span;
           }
         }
       } else if (item.kind == K::Enum) {
         for (const ast::ItemEnumVariant& variant :
              item.payload.get<ast::ItemEnum>().variants) {
-          if (diag::span_contains(variant.name.span, offset)) {
+          if (variant.name.span.contains(offset)) {
             return variant.name.span;
           }
         }
@@ -149,21 +149,21 @@ std::optional<diag::Span> declaration_name_at(
         for (const ast::ItemIdx member : impl.methods) {
           const diag::Span member_name =
               ::ast::item_name_span(context.ast, context.ast.items[member]);
-          if (diag::span_contains(member_name, offset)) {
+          if (member_name.contains(offset)) {
             return member_name;
           }
         }
         for (const ast::ItemIdx member : impl.consts) {
           const diag::Span member_name =
               ::ast::item_name_span(context.ast, context.ast.items[member]);
-          if (diag::span_contains(member_name, offset)) {
+          if (member_name.contains(offset)) {
             return member_name;
           }
         }
       } else if (item.kind == K::Spec) {
         for (const ast::SpecMethod& method :
              item.payload.get<ast::ItemSpec>().methods) {
-          if (diag::span_contains(method.name.span, offset)) {
+          if (method.name.span.contains(offset)) {
             return method.name.span;
           }
         }
@@ -188,8 +188,7 @@ std::optional<diag::Span> definition_at(const Document& document,
   for (const analyzer::CheckedModule& module : package.modules) {
     for (const analyzer::CheckedModule::Reference& reference :
          module.references) {
-      if (reference.site.file == root &&
-          diag::span_contains(reference.site, offset)) {
+      if (reference.site.file == root && reference.site.contains(offset)) {
         return reference.declaration;
       }
     }
@@ -278,12 +277,12 @@ std::vector<diag::Span> implementation_at(const Document& document,
         continue;
       }
       const ast::ItemSpec& declaration = item.payload.get<ast::ItemSpec>();
-      if (diag::span_contains(declaration.name.span, offset)) {
+      if (declaration.name.span.contains(offset)) {
         spec = i;
         break;
       }
       for (const ast::SpecMethod& candidate : declaration.methods) {
-        if (diag::span_contains(candidate.name.span, offset)) {
+        if (candidate.name.span.contains(offset)) {
           spec = i;
           method = candidate.name.name;
           break;
@@ -334,8 +333,7 @@ std::vector<ReferenceSite> references_at(const Document& document,
   for (const analyzer::CheckedModule& module : package.modules) {
     for (const analyzer::CheckedModule::Reference& reference :
          module.references) {
-      if (reference.site.file == root &&
-          diag::span_contains(reference.site, offset)) {
+      if (reference.site.file == root && reference.site.contains(offset)) {
         declaration = reference.declaration;
         break;
       }

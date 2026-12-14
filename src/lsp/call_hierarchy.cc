@@ -332,7 +332,7 @@ text::JsonValue outgoing_calls(const Document& document,
   std::vector<std::vector<diag::Span>> ranges;
   for (const CallEdge& edge :
        call_edges(context, analysis.package(), item_file)) {
-    if (!diag::contains(body, edge.site)) {
+    if (!body.contains(edge.site)) {
       continue;
     }
     const std::optional<ItemRef> callee =

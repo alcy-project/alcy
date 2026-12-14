@@ -15,17 +15,15 @@ struct Span {
   source::FileId file = source::UNKNOWN_FILE;
   u32 offset = 0;
   u32 length = 0;
+
+  // Whether `at` falls inside this half-open range.
+  bool contains(usize at) const { return offset <= at && at < offset + length; }
+
+  // Whether `inner` lies entirely within this span.
+  bool contains(Span inner) const {
+    return offset <= inner.offset &&
+           offset + length >= inner.offset + inner.length;
+  }
 };
-
-// Whether `offset` falls inside `span`'s half-open range.
-inline bool span_contains(Span span, usize offset) {
-  return span.offset <= offset && offset < span.offset + span.length;
-}
-
-// Whether `inner` lies entirely within `outer`.
-inline bool contains(Span outer, Span inner) {
-  return outer.offset <= inner.offset &&
-         outer.offset + outer.length >= inner.offset + inner.length;
-}
 
 }  // namespace diag

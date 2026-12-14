@@ -22,7 +22,7 @@ std::optional<ast::ExprIdx> innermost_expr(
   usize best_length = 0;
   context.ast.exprs.for_each_node([&](const ast::ExprIdx index) {
     const diag::Span span = context.ast.exprs[index].span;
-    if (span.file != root || !diag::span_contains(span, offset)) {
+    if (span.file != root || !span.contains(offset)) {
       return;
     }
     if (!best.has_value() || span.length < best_length) {
@@ -41,7 +41,7 @@ std::optional<ast::TypeIdx> innermost_type(
   usize best_length = 0;
   context.ast.types.for_each_node([&](const ast::TypeIdx index) {
     const diag::Span span = context.ast.types[index].span;
-    if (span.file != root || !diag::span_contains(span, offset)) {
+    if (span.file != root || !span.contains(offset)) {
       return;
     }
     if (!best.has_value() || span.length < best_length) {
@@ -78,7 +78,7 @@ std::optional<BindingType> binding_type_at(
     } else {
       return;
     }
-    if (name.file == root && diag::span_contains(name, offset)) {
+    if (name.file == root && name.contains(offset)) {
       diag::Span written;
       if (declaration.type != ast::TypeIdx::invalid()) {
         written = context.ast.types[declaration.type].span;
