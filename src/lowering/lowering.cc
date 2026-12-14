@@ -3825,7 +3825,7 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
     const u32 index = bag.emit<i18n::Key::LowerIrVerificationFailed>(
         DiagCode::Internal, diag::Span{});
     (void)index;
-    const diag::Diagnostic diag = ir::to_diagnostic(error);
+    const diag::Diagnostic diag = error.to_diagnostic();
     fmt::memory_buffer rendered;
     diag::render(diag, rendered);
     DLOG("verify failure: {} at index {}",

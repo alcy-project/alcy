@@ -1042,7 +1042,7 @@ TEST_CASE("Verify call arity") {
 TEST_CASE("VerificationError converts to diagnostic") {
   const VerificationError error{
       .kind = VerificationErrorKind::UndefinedRegister, .index = 5};
-  const diag::Diagnostic diag = to_diagnostic(error);
+  const diag::Diagnostic diag = error.to_diagnostic();
   CHECK(diag.severity == diag::Severity::Error);
   CHECK(diag.code.has_value());
   if (!diag.code.has_value()) {
@@ -1057,7 +1057,7 @@ TEST_CASE("VerificationError converts to diagnostic") {
   // Codes are stable per kind.
   const VerificationError other{
       .kind = VerificationErrorKind::UnterminatedBlock, .index = 0};
-  const diag::Diagnostic other_diag = to_diagnostic(other);
+  const diag::Diagnostic other_diag = other.to_diagnostic();
   CHECK(other_diag.code.has_value());
   if (!other_diag.code.has_value()) {
     return;
@@ -1580,7 +1580,7 @@ TEST_CASE("Every verification kind maps to its own stable diagnostic code") {
   for (u8 raw = 0; raw <= LAST; ++raw) {
     const auto kind = static_cast<VerificationErrorKind>(raw);
     const diag::Diagnostic diagnostic =
-        to_diagnostic(VerificationError{kind, 0});
+        VerificationError{kind, 0}.to_diagnostic();
     CHECK(diagnostic.severity == diag::Severity::Error);
     CHECK(diagnostic.code.has_value());
     if (!diagnostic.code.has_value()) {

@@ -91,25 +91,27 @@ struct VerificationError {
   // The idx value of the offending entity (function, block, instruction,
   // operand, or register, depending on kind).
   u32 index;
+
+  // This error as a span-less diagnostic.
+  diag::Diagnostic to_diagnostic() const;
 };
 
 std::string_view format_as(const VerificationErrorKind kind);
 
 using VerificationResult = base::Result<void, VerificationError>;
 
-// Converts a structural error into a span-less diagnostic. `ir` owns no
-// enum of its own: a code here is the VerificationErrorKind's ordinal,
+// `ir` owns no enum of its own: the code is the kind's ordinal,
 // shifted by one because ids start at 1, so a kind and its code cannot
 // drift apart and adding a kind needs no renumbering. The message is the
 // kind name. Human-friendly texts arrive with later phases that know
 // source locations.
-inline diag::Diagnostic to_diagnostic(const VerificationError& error) {
-  const u8 id = static_cast<u8>(error.kind) + 1;
+inline diag::Diagnostic VerificationError::to_diagnostic() const {
+  const u8 id = static_cast<u8>(kind) + 1;
   return diag::Diagnostic{
       .severity = diag::Severity::Error,
       .code = diag::Code{diag::Stage::Ir, id},
       .check_name = {},
-      .message = format_as(error.kind),
+      .message = format_as(kind),
       .primary_span = {},
   };
 }
