@@ -4,7 +4,7 @@ llvm_toolchain_version = "23.1.5"
 llvm_toolchain_version_macos_x64 = "20.1.7"
 llvm_fork_tag = "alcy-llvm-23.1.6-2"
 taplo_version = "0.10.0"
-tree_sitter_cli_version = "0.27.0"
+tree_sitter_cli_version = "0.27.3"
 # The tree-sitter web binding the playground bundles; its parser ABI must
 # match the grammar the CLI generates. See playground/README.md.
 web_tree_sitter_version = "0.27.0"
