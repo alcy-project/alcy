@@ -291,19 +291,19 @@ the result is discarded with `_ :=` when the old value is not wanted:
 fn main() {
   mut scores := HashMap::<String, i32>::new()
   _ := scores.insert(String::from("alcy"), 10)
-  if Option::Some(score) := scores.get(String::from("alcy")) {
+  if Option::Some(score) := scores.get(&String::from("alcy")) {
     println("alcy: {}", *score)
   }
   println("{} entries", scores.len())
 }
 ```
 
-Lookups take the key by value because Alcy keeps a borrowed temporary
-live until the enclosing scope ends; pass a fresh `String` when the
-caller only holds a `str`. `get` borrows the value, and `keys`,
-`values`, and `iter` walk the table. `HashSet<T>` is built on the same
-table and also takes `T: Hash + Eq`. Neither container promises an
-order, so a report that needs one collects the keys into a `Vec` and
+Lookups borrow the key, so a fresh key is passed by reference:
+`&String::from("alcy")` builds one just to ask with. `get` borrows
+the value, and `keys`, `values`, and `iter` walk the table.
+`HashSet<T>` is built on the same table and also takes `T: Hash + Eq`.
+Neither container promises an order, so a report that needs one
+collects the keys into a `Vec` and
 sorts it (`sort` needs `T: Ord`) rather than depending on the order
 the entries went in. `m[key]` reads through `Index`, but it scans by
 equality; use `get` or `get_mut` for a hashed lookup.

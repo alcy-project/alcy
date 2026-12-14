@@ -884,7 +884,7 @@ case(
     """fn main() -> i32 {
   mut m := HashMap::<String, i32>::new()
   _ := m.insert(String::from("a"), 1i32)
-  view := m.get(String::from("a"))
+  view := m.get(&String::from("a"))
   _ := m.insert(String::from("b"), 2i32)
   ret *view.or_panic("expected a value")
 }""",
@@ -897,7 +897,7 @@ case(
     """fn main() -> i32 {
   mut m := HashMap::<String, i32>::new()
   _ := m.insert(String::from("a"), 1i32)
-  view := m.get(String::from("a"))
+  view := m.get(&String::from("a"))
   n := m.len()
   ret *view.or_panic("expected a value") + n as i32 - 1
 }""",
@@ -910,8 +910,8 @@ case(
     """fn main() -> i32 {
   mut m := HashMap::<String, i32>::new()
   _ := m.insert(String::from("a"), 1i32)
-  view := m.get(String::from("a"))
-  _ := m.remove(String::from("a"))
+  view := m.get(&String::from("a"))
+  _ := m.remove(&String::from("a"))
   ret *view.or_panic("expected a value")
 }""",
 )
@@ -926,7 +926,7 @@ case(
 fn main() -> i32 {
   mut x := Both { a: HashMap::<String, i32>::new(), b: HashMap::<String, i32>::new() }
   _ := x.a.insert(String::from("k"), 5i32)
-  view := x.a.get(String::from("k"))
+  view := x.a.get(&String::from("k"))
   _ := x.b.insert(String::from("j"), 7i32)
   ret *view.or_panic("expected a value") - 5
 }""",
@@ -940,7 +940,7 @@ case(
 fn main() -> i32 {
   mut x := Both { a: HashMap::<String, i32>::new(), b: HashMap::<String, i32>::new() }
   _ := x.a.insert(String::from("k"), 5i32)
-  view := x.a.get(String::from("k"))
+  view := x.a.get(&String::from("k"))
   _ := x.a.insert(String::from("j"), 7i32)
   ret *view.or_panic("expected a value") - 5
 }""",
