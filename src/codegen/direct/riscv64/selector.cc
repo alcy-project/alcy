@@ -802,6 +802,15 @@ bool Selector::emit_inner(const ir::Instruction& instr,
         const u32 from = vreg_of(at(instr, 0).as_register(), at(instr, 0).type);
         alloca_storage_.insert(dst);
         emit_copy(Operand{SlotRef{dst, 0}}, Operand{SlotRef{from, 0}}, size);
+      } else if (const Reg* freg = std::get_if<Reg>(&*src);
+                 freg != nullptr && is_fpr(*freg)) {
+        // A float literal materialized in a fixed float scratch cannot
+        // ride the integer move: store it to the destination slot
+        // instead, as the store path does.
+        const u32 dst =
+            vreg_of(instr.dst, storage_.registers()[instr.dst].type);
+        push(make_inst(size == 4 ? MOp::Fsw : MOp::Fsd, static_cast<u8>(size),
+                       *src, Operand{SlotRef{dst, 0}}));
       } else {
         emit_move(dst_of(instr), *src);
       }
@@ -897,6 +906,12 @@ bool Selector::emit_inner(const ir::Instruction& instr,
                                   at(instr, param + 1).type);
           alloca_storage_.insert(dst);
           emit_copy(Operand{SlotRef{dst, 0}}, Operand{SlotRef{src, 0}}, size);
+        } else if (const Reg* freg = std::get_if<Reg>(&*value);
+                   freg != nullptr && is_fpr(*freg)) {
+          // As in the entry parameters: a float literal sits in a
+          // physical FPR, which an integer move would misread.
+          push(make_inst(size == 4 ? MOp::Fsw : MOp::Fsd, static_cast<u8>(size),
+                         *value, Operand{SlotRef{dst, 0}}));
         } else {
           emit_move(Operand{VReg{dst}}, *value);
         }
