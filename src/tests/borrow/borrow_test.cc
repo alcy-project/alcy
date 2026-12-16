@@ -15,6 +15,8 @@
 #include "analyzer/types.h"
 #include "ast/ast.h"
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
+#include "diag/span.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
 #include "i18n/language.h"
@@ -107,6 +109,28 @@ bool check_case(
   return !f.bag.has_errors();
 }
 
+// Whether some diagnostic carries a "borrowed here" label naming a
+// span other than its primary span.
+bool has_borrow_label(const diag::DiagBag& bag) {
+  for (u32 i = 0; i < bag.size(); ++i) {
+    const diag::Diagnostic* diag = bag.at(i);
+    if (diag == nullptr) {
+      continue;
+    }
+    for (u32 j = 0; j < diag->label_count; ++j) {
+      const diag::Label& label = diag->labels[j];
+      const diag::Span& primary = diag->primary_span;
+      if (label.message == "borrowed here" &&
+          !(label.span.file == primary.file &&
+            label.span.offset == primary.offset &&
+            label.span.length == primary.length)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 TEST_CASE("Borrow accepts shared borrows") {
@@ -149,6 +173,27 @@ TEST_CASE("Borrow rejects exclusive conflicts") {
   Fixture f;
   CHECK(!check_case(dir, "main.al", {"main.al"}, f));
   CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Borrow conflict carries borrow label") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  x := 1\n"
+                                             "  m := &mut x\n"
+                                             "  n := &mut x\n"
+                                             "  _ := m\n"
+                                             "  _ := n\n"
+                                             "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  CHECK(!check_case(dir, "main.al", {"main.al"}, f));
+  CHECK(f.bag.has_errors());
+  CHECK(has_borrow_label(f.bag));
 }
 
 TEST_CASE("Borrow rejects mixed conflicts") {
@@ -665,6 +710,24 @@ TEST_CASE("Borrow rejects escaping references") {
   Fixture f;
   CHECK(!check_case(dir, "main.al", {"main.al"}, f));
   CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Borrow escape carries borrow label") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn f() -> &i32 {\n"
+                                             "  x := 1\n"
+                                             "  ret &x\n"
+                                             "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  CHECK(!check_case(dir, "main.al", {"main.al"}, f));
+  CHECK(f.bag.has_errors());
+  CHECK(has_borrow_label(f.bag));
 }
 
 TEST_CASE("Borrow accepts a read through a borrowed capture") {

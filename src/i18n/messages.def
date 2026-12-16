@@ -394,6 +394,7 @@
   F(BorrowReturnsLocalReference, Error, Borrow, "Returns reference to local '{}'") \
   F(BorrowUseAfterMove, Error, Borrow, "Use of moved '{}' in {}") \
   F(BorrowInternalError, Error, Borrow, "Internal borrow error: {}") \
+  F(BorrowBorrowedHere, Note, Borrow, "borrowed here") \
   /* codegen */ \
   F(CodegenArgumentNotFormattable, Error, Analyzer, "Argument is not formattable") \
   F(CodegenInvalidModuleTree, Error, Analyzer, "Internal error: invalid module tree: {}") \

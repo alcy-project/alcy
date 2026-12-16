@@ -12,6 +12,7 @@
 
 #include "borrow/diag_code.h"
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -1913,6 +1914,25 @@ class Checker {
     }
   }
 
+  // Labels a report with the borrow it answers to: the primary span is
+  // the conflicting action, the label is where the loan that forbids
+  // it was taken. A loan born at the primary span adds nothing.
+  void label_loan_birth(u32 index,
+                        const Loan& loan,
+                        const diag::Span& primary) {
+    if (loan.birth >= lowered.instr_spans.size()) {
+      return;
+    }
+    const diag::Span birth = lowered.instr_spans[loan.birth];
+    if (birth.file == primary.file && birth.offset == primary.offset &&
+        birth.length == primary.length) {
+      return;
+    }
+    (void)bag.label(
+        index, {diag::Label{birth, i18n::text<i18n::Key::BorrowBorrowedHere>(
+                                       bag.language())}});
+  }
+
   void check_instr(const ir::Function& fn,
                    ir::BlockIdx bidx,
                    ir::InstructionIdx iidx,
@@ -2017,7 +2037,7 @@ class Checker {
             }
             const u32 index = bag.emit<i18n::Key::BorrowConflict>(
                 DiagCode::Conflict, span, addr_name(place.root));
-            (void)index;
+            label_loan_birth(index, loan, span);
             break;
           }
         }
@@ -2105,7 +2125,7 @@ class Checker {
           }
           const u32 index = bag.emit<i18n::Key::BorrowMoveInvalidatesBorrow>(
               DiagCode::UseAfterMove, span, addr_name(place.root));
-          (void)index;
+          label_loan_birth(index, loan, span);
           break;
         }
         add_moved(moved, place);
@@ -2212,7 +2232,7 @@ class Checker {
           if (exclusive || loan.exclusive) {
             const u32 index = bag.emit<i18n::Key::BorrowConflict>(
                 DiagCode::Conflict, span, addr_name(place.root));
-            (void)index;
+            label_loan_birth(index, loan, span);
             break;
           }
         }
@@ -2276,7 +2296,7 @@ class Checker {
             }
             const u32 index = bag.emit<i18n::Key::BorrowAssignWhileBorrowed>(
                 DiagCode::AssignBorrowed, span, addr_name(place.root));
-            (void)index;
+            label_loan_birth(index, loan, span);
             break;
           }
         }
@@ -2307,7 +2327,7 @@ class Checker {
             }
             const u32 index = bag.emit<i18n::Key::BorrowAssignWhileBorrowed>(
                 DiagCode::AssignBorrowed, span, addr_name(place.root));
-            (void)index;
+            label_loan_birth(index, loan, span);
             break;
           }
         }
@@ -2343,7 +2363,7 @@ class Checker {
           if (!is_param_root(root, fn)) {
             const u32 index = bag.emit<i18n::Key::BorrowReturnsLocalReference>(
                 DiagCode::Escape, span, addr_name(root));
-            (void)index;
+            label_loan_birth(index, loans[loan], span);
             break;
           }
         }
@@ -2405,7 +2425,7 @@ class Checker {
             }
             const u32 index = bag.emit<i18n::Key::BorrowConflict>(
                 DiagCode::Conflict, span, addr_name(reserved.place.root));
-            (void)index;
+            label_loan_birth(index, loan, span);
             break;
           }
           break;
