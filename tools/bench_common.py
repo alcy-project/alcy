@@ -188,12 +188,15 @@ def check_records_shape(
 # Anything not listed here (samples, statistics) is what is compared.
 # The build directory is one of them: a debug binary and a release binary
 # are two different programs, so their timings are not a before and after.
-# A record kind is not one of them: it names which runner wrote the
-# record, not which work was measured, and the runner picks its suite.
+# `build` is the compile command a program record was produced with; a
+# record without it (compiler records) compares equal on that key to
+# another record without it. A record kind is not one of them: it names
+# which runner wrote the record, not which work was measured.
 COMPARABLE = (
     "benchmark_id",
     "fixture_digest",
     "command",
+    "build",
     "target",
     "build_subdir",
     "build_mode",

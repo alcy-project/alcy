@@ -8,8 +8,11 @@ Two runners, kept apart because they measure different things.
 - The **microbenchmark engine** (`src/benchmarks`) times a compiler
   phase in process, so none of the above is in the number and a phase
   can be compared on its own.
+- The **program runner** (`tools/bench_program.py`) times the binary a
+  fixture builds, not the compiler that built it. The build happens once
+  per run, before any repetition, and is never part of a sample.
 
-Both are driven from `tools/bench_compiler.py`,
+The first two are driven from `tools/bench_compiler.py`,
 compared with `tools/bench_compare.py`:
 
     uv run ./tools/bench_compiler.py process      # the real binary
@@ -17,10 +20,11 @@ compared with `tools/bench_compare.py`:
     uv run ./tools/bench_compare.py a.jsonl b.jsonl
     uv run ./tools/bench_compiler.py reconcile
 
-The two write the same result schema, so a comparison reads the same
-either way. What differs is the fixture lifecycle and what the number
-includes. `kind` tells them apart and a comparison selects records by
-`benchmark_id`, so they are never lined up against each other.
+All of them write the same result schema, so a comparison reads the
+same either way. What differs is the fixture lifecycle and what the
+number includes. `kind` tells them apart and a comparison selects
+records by `benchmark_id`, so they are never lined up against each
+other.
 
 An `lsp-session` case (`kind = "lsp-session"`, with `phase` one of
 `open`, `edit`, `hover`) drives the real server over a manifest
@@ -29,6 +33,24 @@ phase's request being written to its answer arriving. The spawn and
 the session setup before the phase are setup, not the number, and the
 figure carries the manifest, the siblings, and the transport that the
 in-process lsp cases leave out.
+
+## Program cases
+
+A program case is declared in `benchmarks/suites/program.toml`. It
+builds the fixture with the `build` argv (never timed), then times the
+`run` argv - always the binary the build just wrote, inside the scratch
+copy of the fixture. The program's stdout is checked against
+`expected_stdout` and its exit code against `expected_exit` on every
+run, so a number from a binary that stopped doing the work is a
+failure, not a sample.
+
+    uv run ./tools/bench_program.py run --cases program/sort-vec-10k
+    uv run ./tools/bench_program.py smoke
+
+The records are `kind = "program"` and carry the `build` argv alongside
+the `run` argv they measure; the comparison treats `build` as part of
+the work, so a binary built differently is not lined up against one
+built the old way.
 
 ## Process cases
 

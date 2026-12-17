@@ -1,0 +1,23 @@
+# Copyright 2026 The Alcy Project Authors
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+# Program benchmarks: how long the binary alcy produced takes to run.
+# The compiler's own cost is measured by the compiler suite; this suite
+# is the answer to "did this change make generated code slower".
+#
+# The run is the only timed part. The build happens once, before any
+# repetition, and is never part of a sample. `run` is executed from the
+# scratch copy of the fixture, so `out/app` names the binary the build
+# just wrote there.
+
+schema_version = 1
+
+[[case]]
+id = "program/sort-vec-10k"
+fixture = "sort-vec-10k"
+build = ["build", ".", "-o", "out/app", "--release"] # via the fixture's alcy.toml, --release fixed
+run = ["out/app"]
+expected_exit = 0
+expected_stdout = "checksum=118321411965642905\n"
+repetitions = 25
+warmup = 5
