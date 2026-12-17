@@ -1570,12 +1570,22 @@ const CheckedModule::MethodInfo* Checker::instantiate_method(
   const ast::ItemIdx method_item = declared_method(impl, impl_item, name);
   if (method_item.is_valid()) {
     const ast::ItemNode& method_node = ast.items[method_item];
-    for (const CheckedModule::MethodInfo& existing :
-         modules[impl_module].methods) {
-      if (existing.item == method_item &&
-          existing.self_type.idx == self_type.idx &&
-          std::ranges::equal(existing.method_args, method_args)) {
-        return &existing;
+    // The instances a receiver type carries are already bucketed by
+    // self, and a method of one self lives in one impl, so the bucket
+    // members whose module and item match are the only candidates the
+    // argument comparison can answer.
+    const auto own = methods_by_self_.find(self_type.idx);
+    if (own != methods_by_self_.end()) {
+      for (const auto& [owner, slot] : own->second.entries) {
+        if (owner != impl_module) {
+          continue;
+        }
+        const CheckedModule::MethodInfo& existing =
+            modules[impl_module].methods[slot];
+        if (existing.item == method_item &&
+            std::ranges::equal(existing.method_args, method_args)) {
+          return &existing;
+        }
       }
     }
     // The callee resolves its own parameters only: the caller scope
