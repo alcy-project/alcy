@@ -193,6 +193,16 @@ struct SummaryEntry {
   bool exclusive = false;
 };
 
+// A whole-slot store retires the loans of the old value and carries
+// the loans of the new one. Events apply only within their block:
+// another block may be reached without executing the store.
+struct OverwriteEvent {
+  u32 block = 0;
+  u32 pos = 0;
+  u32 loan = 0;
+  bool alive = false;
+};
+
 // A register's loan set: a window on the checker's arena. Naming a row copies
 // another row's window instead of its loans, and appending to a shared window
 // first moves it to the arena's end, so a function's flow costs an append
@@ -301,6 +311,9 @@ class Checker {
   std::vector<u32> path_len;
   std::vector<u32> flow_steps;
   std::vector<FlowRow> flow;
+  // Replacement history for whole-slot stores, indexed by slot register.
+  std::vector<std::vector<OverwriteEvent>> overwrite_events;
+  std::vector<u8> slot_initialized;
   std::vector<Loan> loans;
   // The ids the loans were taken under, and, for each placement root, the
   // ids of the loans that stand on it: a loan can only conflict with a
@@ -819,12 +832,12 @@ class Checker {
     for (ir::BlockIdx bidx : fn.blocks) {
       const ir::Block& block = storage.blocks()[bidx];
       for (ir::InstructionIdx iidx : block.instrs) {
-        forward_instr(iidx);
+        forward_instr(bidx, iidx);
       }
     }
   }
 
-  void forward_instr(ir::InstructionIdx iidx) {
+  void forward_instr(ir::BlockIdx bidx, ir::InstructionIdx iidx) {
     const ir::Instruction& instr = instr_at(iidx);
     const u32 pos = iidx.idx;
     auto operand_reg = [&](u32 offset, u32& reg) {
@@ -876,7 +889,16 @@ class Checker {
         // one an indirect call's result already tracks through.
         const bool loaded_carries = carries_reference(loaded_ty);
         if (loaded_carries) {
-          flow[instr.dst.idx] = flow[addr];
+          if (overwrite_events[addr].empty()) {
+            flow[instr.dst.idx] = flow[addr];
+          } else {
+            flow[instr.dst.idx].clear();
+            for (u32 loan : flow[addr]) {
+              if (loan_carried_at(addr, loan, bidx, pos, false)) {
+                flow[instr.dst.idx].push_back(loan);
+              }
+            }
+          }
         } else {
           flow[instr.dst.idx].clear();
         }
@@ -1221,6 +1243,28 @@ class Checker {
         if (!operand_reg(0, value) || !operand_reg(1, addr)) {
           break;
         }
+        Place slot;
+        const ir::TypeTag slot_tag = tag_of(storage.registers()[addr].type);
+        const bool reference_slot =
+            slot_tag == ir::TypeTag::Ref || slot_tag == ir::TypeTag::MutRef;
+        const bool whole_slot =
+            place_of(storage.operands()[instr.operands.head() + 1], slot) &&
+            slot.root == addr && slot.len == 0;
+        if (reference_slot && whole_slot) {
+          if (slot_initialized[addr] != 0) {
+            for (u32 old : flow[addr]) {
+              if (!flow[value].contains(old)) {
+                overwrite_events[addr].push_back(
+                    OverwriteEvent{bidx.idx, pos, old, false});
+              }
+            }
+            for (u32 fresh : flow[value]) {
+              overwrite_events[addr].push_back(
+                  OverwriteEvent{bidx.idx, pos, fresh, true});
+            }
+          }
+          slot_initialized[addr] = 1;
+        }
         auto union_loan = [&](u32 target, u32 loan) {
           if (target >= flow.size()) {
             return;
@@ -1433,6 +1477,29 @@ class Checker {
     }
   }
 
+  // Whether a use names the value a slot held at that point. A store's
+  // own destination sees the replacement take effect; its source and
+  // ordinary instructions see only earlier stores. Events from another
+  // block do not apply, since that block may not have executed.
+  bool loan_carried_at(u32 reg,
+                       u32 loan,
+                       ir::BlockIdx bidx,
+                       u32 pos,
+                       bool overwrite_target) const {
+    const std::vector<OverwriteEvent>& events = overwrite_events[reg];
+    for (usize i = events.size(); i-- > 0;) {
+      const OverwriteEvent& event = events[i];
+      if (event.loan != loan || event.block != bidx.idx) {
+        continue;
+      }
+      if (event.pos > pos || (event.pos == pos && !overwrite_target)) {
+        continue;
+      }
+      return event.alive;
+    }
+    return true;
+  }
+
   // A loan stays live through every use of every value derived from it
   // (moves, loads, and aggregate holders propagate the identity
   // forward), so sequential borrows of one place stop being live while
@@ -1460,8 +1527,11 @@ class Checker {
           if (reg >= flow.size()) {
             continue;
           }
+          const bool overwrite_target =
+              instr.op == ir::Opcode::Store && offset == 1;
           for (u32 loan : flow[reg]) {
-            if (loan < loans.size() && iidx.idx > row[loan]) {
+            if (loan < loans.size() && iidx.idx > row[loan] &&
+                loan_carried_at(reg, loan, bidx, iidx.idx, overwrite_target)) {
               row[loan] = iidx.idx;
             }
           }
@@ -2711,6 +2781,8 @@ class Checker {
     path_len.assign(registers, 0);
     flow_steps.clear();
     flow.assign(registers, FlowRow{});
+    overwrite_events.assign(registers, {});
+    slot_initialized.assign(registers, 0);
     for (FlowRow& row : flow) {
       row.arena = &flow_steps;
     }
@@ -2922,6 +2994,8 @@ class Checker {
       home[reg] = NO_ROOT;
       clear_path(reg);
       flow[reg].clear();
+      overwrite_events[reg].clear();
+      slot_initialized[reg] = 0;
       use_count_scratch_[reg] = 0;
       receiver_call_scratch_[reg] = 0;
     }

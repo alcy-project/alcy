@@ -1565,6 +1565,101 @@ fn main() -> i32 {
     BOX,
 )
 
+# --- assigning a reference replaces the value the slot carried -------
+case(
+    "overwrite",
+    "exclusive-same-origin",
+    "accept",
+    """fn main() -> i32 {
+  mut x := 1i32
+  mut r := &mut x
+  r = &mut x
+  *r = 2i32
+  ret x - 2i32
+}""",
+    BOX,
+)
+
+case(
+    "overwrite",
+    "exclusive-other-origin",
+    "accept",
+    """fn main() -> i32 {
+  mut x := 1i32
+  mut y := 2i32
+  mut r := &mut x
+  r = &mut y
+  *r = 3i32
+  x = 4i32
+  ret x + *r - 7i32
+}""",
+    BOX,
+)
+
+case(
+    "overwrite",
+    "old-exclusive-alias-live",
+    "reject",
+    """fn main() -> i32 {
+  mut x := 1i32
+  mut r := &mut x
+  old := r
+  r = &mut x
+  *old = 2i32
+  ret *r
+}""",
+    BOX,
+)
+
+case(
+    "overwrite",
+    "shared-alias-live",
+    "reject",
+    """fn main() -> i32 {
+  mut x := 1i32
+  y := 2i32
+  mut r := &x
+  old := r
+  r = &y
+  x = 3i32
+  ret *old + *r
+}""",
+    BOX,
+)
+
+case(
+    "overwrite",
+    "old-origin-reintroduced",
+    "reject",
+    """fn main() -> i32 {
+  mut x := 1i32
+  y := 2i32
+  old := &x
+  mut r := &x
+  r = &y
+  r = old
+  x = 3i32
+  ret *r
+}""",
+    BOX,
+)
+
+case(
+    "overwrite",
+    "conditional-overwrite-keeps-old-origin",
+    "reject",
+    """fn run(c: bool) -> i32 {
+  mut x := 1i32
+  y := 2i32
+  mut r := &x
+  if c { r = &y }
+  x = 3i32
+  ret *r
+}
+fn main() -> i32 { ret run(true) }""",
+    BOX,
+)
+
 
 def is_borrow_diagnostic(reason):
     """Whether a rejection came from the borrow checker.
