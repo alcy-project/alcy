@@ -248,6 +248,27 @@ TEST_CASE("An attribute on its own line still glues to its item") {
   CHECK(once(source) == source);
 }
 
+TEST_CASE("An allow attribute keeps its own line and its spacing") {
+  const std::string source =
+      "#[allow(\"unused-variable\", reason = \"kept\")]\n"
+      "fn a() {}\n";
+  CHECK(once(source) == source);
+  CHECK(idempotent_default(source));
+  // A tight spelling opens to the canonical one, the way an operator
+  // gains its spaces.
+  CHECK(once("#[allow(\"unused-variable\", reason=\"kept\")]\nfn a() {}\n") ==
+        source);
+
+  const std::string field =
+      "struct S {\n"
+      "  #[allow(\"unused-field\", reason = \"read through the raw "
+      "pointer\")]\n"
+      "  n: i32,\n"
+      "}\n";
+  CHECK(once(field) == field);
+  CHECK(idempotent_default(field));
+}
+
 TEST_CASE("An unsafe block reads like the value it wraps") {
   // The opt-in block is an expression, so one statement that fits stays
   // on the line; a body of statements takes the lines.
