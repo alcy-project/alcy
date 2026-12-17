@@ -1,5 +1,5 @@
 [suite]
 name = "temperature"
 license = "Apache-2.0 WITH LLVM-exception"
-owner = "alcy"
+owner = "demo"
 packages = ["units", "c2f", "f2c"]

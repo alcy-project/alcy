@@ -65,7 +65,10 @@ base::Result<pipeline::StdSelection, diag::Reported> compile_selection(
     }
     deps.push_back(std::move(parsed).unwrap());
   }
-  return pipeline::resolve_std_selection(deps, ctx.bag);
+  // A dependency flag never names the suite a file sits in: a compile
+  // reads one file, and the selection has no enclosing suite to fall
+  // back to.
+  return pipeline::resolve_std_selection(deps, {}, {}, ctx.bag);
 }
 
 ResultCode run_compile(const CliConfig& config,

@@ -23,6 +23,7 @@
 #include "ir/summary.h"
 #include "ir/write_input.h"
 #include "path/path.h"
+#include "pipeline/artifact.h"
 #include "pipeline/diag_code.h"
 #include "pipeline/modules.h"
 #include "pipeline/pipeline.h"
@@ -288,6 +289,7 @@ bool load_path_edge(PipelineContext& ctx,
                     Resolution& resolution,
                     const path::Path& parent_dir,
                     const pkg::Dependency& dep,
+                    const EnclosingSuite* enclosing_suite,
                     std::vector<const LoadedDependency*>& contributed);
 
 // Loads the package at `dir`, the dependency `spec` names, and every path
@@ -415,10 +417,13 @@ bool load_dependency(PipelineContext& ctx,
   const LoadedDependency* self = &store.entries.back();
   resolution.add(self);
   // What this directory contributes to a closure: itself, and what its own
-  // dependencies bring.
+  // dependencies bring. A suite specifier without a source resolves
+  // only for the package the run is building - a dependency's own
+  // enclosing suite is not discovered on this walk, so one naming its
+  // siblings stays with the selection layer's report.
   std::vector<const LoadedDependency*> subtree{self};
   for (u32 i = 0; i < manifest.dependency_count; ++i) {
-    if (!load_path_edge(ctx, resolution, dir, manifest.dependencies[i],
+    if (!load_path_edge(ctx, resolution, dir, manifest.dependencies[i], nullptr,
                         subtree)) {
       return false;
     }
@@ -540,14 +545,30 @@ bool load_path_edge(PipelineContext& ctx,
                     Resolution& resolution,
                     const path::Path& parent_dir,
                     const pkg::Dependency& dep,
+                    const EnclosingSuite* enclosing_suite,
                     std::vector<const LoadedDependency*>& contributed) {
+  if (dep.suite_glob || !dep.suite.empty()) {
+    // A suite specifier reads the suite from the directory its source
+    // names. A specifier with no source names the suite the package
+    // itself sits in - the member is a sibling, and the suite root is
+    // where the package already is. Anything else has no fetcher, and
+    // the selection layer is what says so.
+    if (dep.source == pkg::DependencySource::Path) {
+      return load_suite_members(ctx, resolution, parent_dir.join(dep.path), dep,
+                                contributed);
+    }
+    if (enclosing_suite != nullptr &&
+        enclosing_suite->manifest.owner == dep.owner &&
+        enclosing_suite->manifest.name == dep.suite) {
+      return load_suite_members(ctx, resolution, enclosing_suite->root, dep,
+                                contributed);
+    }
+    return true;
+  }
   if (dep.source != pkg::DependencySource::Path) {
     return true;
   }
   const path::Path dir = parent_dir.join(dep.path);
-  if (dep.suite_glob || !dep.suite.empty()) {
-    return load_suite_members(ctx, resolution, dir, dep, contributed);
-  }
   return load_dependency(ctx, resolution, dir, dep.spec, {}, {}, nullptr,
                          contributed);
 }
@@ -558,7 +579,8 @@ bool load_path_edge(PipelineContext& ctx,
 base::Result<DependencyClosure, diag::Reported> resolve_closure(
     PipelineContext& ctx,
     const path::Path& root,
-    const pkg::PackageManifest& manifest) {
+    const pkg::PackageManifest& manifest,
+    const EnclosingSuite* enclosing_suite) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "dependencies",
                                            "frontend");
   Resolution resolution{ctx.staged_dependencies()};
@@ -566,7 +588,7 @@ base::Result<DependencyClosure, diag::Reported> resolve_closure(
   std::vector<const LoadedDependency*> contributed;
   for (u32 i = 0; i < manifest.dependency_count; ++i) {
     if (!load_path_edge(ctx, resolution, root, manifest.dependencies[i],
-                        contributed)) {
+                        enclosing_suite, contributed)) {
       return base::make_err(diag::Reported{});
     }
   }
@@ -578,8 +600,9 @@ base::Result<DependencyClosure, diag::Reported> resolve_closure(
 base::Result<DependencyClosure, diag::Reported> resolve_dependencies(
     PipelineContext& ctx,
     const path::Path& root,
-    const pkg::PackageManifest& manifest) {
-  return resolve_closure(ctx, root, manifest);
+    const pkg::PackageManifest& manifest,
+    const EnclosingSuite* enclosing_suite) {
+  return resolve_closure(ctx, root, manifest, enclosing_suite);
 }
 
 }  // namespace pipeline

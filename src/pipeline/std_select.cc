@@ -48,6 +48,8 @@ bool is_selected_member(const std::vector<std::string_view>& members,
 
 base::Result<StdSelection, diag::Reported> resolve_std_selection(
     std::span<const pkg::Dependency> deps,
+    std::string_view enclosing_owner,
+    std::string_view enclosing_suite,
     diag::DiagBag& bag) {
   StdSelection selection;
   bool globbed = false;
@@ -62,6 +64,14 @@ base::Result<StdSelection, diag::Reported> resolve_std_selection(
         dep.owner == STD_OWNER && (dep.suite.empty() || dep.suite == STD_SUITE);
     if (!embedded) {
       if (dep.source == pkg::DependencySource::Path) {
+        continue;
+      }
+      // A member naming its own suite's siblings has no source to
+      // spell: the loader reads them from the suite the package sits
+      // in, which is where the sibling already is.
+      if (dep.source == pkg::DependencySource::Unspecified &&
+          !enclosing_suite.empty() && dep.owner == enclosing_owner &&
+          dep.suite == enclosing_suite) {
         continue;
       }
       if (dep.source == pkg::DependencySource::Unspecified) {

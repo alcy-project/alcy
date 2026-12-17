@@ -28,9 +28,14 @@ struct StdSelection {
 // whose dependency closure is incomplete are all errors. Registry and
 // git sources parse but have no fetcher yet, so they are rejected with
 // the reason rather than misread. One-segment path entries are left
-// alone: they resolve by inclusion through pkg, as before.
+// alone: they resolve by inclusion through pkg, as before. A suite
+// specifier that names `enclosing` - the suite the package being
+// resolved sits in, with no source of its own - is left alone the same
+// way: the dependency loader reads the member from the suite root.
 base::Result<StdSelection, diag::Reported> resolve_std_selection(
     std::span<const pkg::Dependency> deps,
+    std::string_view enclosing_owner,
+    std::string_view enclosing_suite,
     diag::DiagBag& bag);
 
 // Every embedded member, for single-file builds and tests: the default

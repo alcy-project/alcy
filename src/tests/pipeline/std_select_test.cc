@@ -63,8 +63,8 @@ bool has_member(const StdSelection& selection, std::string_view name) {
 TEST_CASE("Selection expands a suite glob to every member") {
   Fixture f;
   const pkg::Dependency entry = dep(f, "alcy/std/*");
-  base::Result<StdSelection, diag::Reported> result =
-      resolve_std_selection({&entry, 1}, f.bag);
+  base::Result<StdSelection, diag::Reported> result = resolve_std_selection(
+      {&entry, 1}, std::string_view{}, std::string_view{}, f.bag);
   CHECK(result.is_ok());
   CHECK(!f.bag.has_errors());
   if (result.is_err()) {
@@ -82,8 +82,8 @@ TEST_CASE("Selection expands a suite glob to every member") {
 TEST_CASE("Selection keeps a single member") {
   Fixture f;
   const pkg::Dependency entry = dep(f, "alcy/std/core");
-  base::Result<StdSelection, diag::Reported> result =
-      resolve_std_selection({&entry, 1}, f.bag);
+  base::Result<StdSelection, diag::Reported> result = resolve_std_selection(
+      {&entry, 1}, std::string_view{}, std::string_view{}, f.bag);
   CHECK(result.is_ok());
   if (result.is_err()) {
     return;
@@ -96,7 +96,9 @@ TEST_CASE("Selection keeps a single member") {
 TEST_CASE("Selection rejects an incomplete closure") {
   Fixture f;
   const pkg::Dependency entry = dep(f, "alcy/std/alloc");
-  CHECK(resolve_std_selection({&entry, 1}, f.bag).is_err());
+  CHECK(resolve_std_selection({&entry, 1}, std::string_view{},
+                              std::string_view{}, f.bag)
+            .is_err());
   CHECK(f.bag.has_errors());
 }
 
@@ -105,7 +107,9 @@ TEST_CASE("Selection rejects a glob overlapping a member") {
   const pkg::Dependency glob = dep(f, "alcy/std/*");
   const pkg::Dependency member = dep(f, "alcy/std/core");
   const pkg::Dependency entries[2] = {glob, member};
-  CHECK(resolve_std_selection(entries, f.bag).is_err());
+  CHECK(resolve_std_selection(entries, std::string_view{}, std::string_view{},
+                              f.bag)
+            .is_err());
   CHECK(f.bag.has_errors());
 }
 
@@ -125,7 +129,9 @@ TEST_CASE("Selection rejects a bare suite and unknown members") {
   for (const Case& c : cases) {
     Fixture f;
     const pkg::Dependency entry = dep(f, c.spec);
-    CHECK(resolve_std_selection({&entry, 1}, f.bag).is_err());
+    CHECK(resolve_std_selection({&entry, 1}, std::string_view{},
+                                std::string_view{}, f.bag)
+              .is_err());
     const diag::Diagnostic* const only = f.bag.at(0);
     CHECK(only != nullptr);
     if (only != nullptr) {
@@ -148,8 +154,9 @@ TEST_CASE("Selection leaves path entries to inclusion") {
     return;
   }
   pkg::PackageManifest manifest = std::move(parsed).unwrap();
-  base::Result<StdSelection, diag::Reported> result = resolve_std_selection(
-      {manifest.dependencies, manifest.dependency_count}, f.bag);
+  base::Result<StdSelection, diag::Reported> result =
+      resolve_std_selection({manifest.dependencies, manifest.dependency_count},
+                            std::string_view{}, std::string_view{}, f.bag);
   CHECK(result.is_ok());
   if (result.is_err()) {
     return;
@@ -173,7 +180,8 @@ TEST_CASE("Selection rejects sources it cannot fetch") {
     }
     pkg::PackageManifest manifest = std::move(parsed).unwrap();
     CHECK(resolve_std_selection(
-              {manifest.dependencies, manifest.dependency_count}, f.bag)
+              {manifest.dependencies, manifest.dependency_count},
+              std::string_view{}, std::string_view{}, f.bag)
               .is_err());
   }
   {
@@ -191,7 +199,8 @@ TEST_CASE("Selection rejects sources it cannot fetch") {
     }
     pkg::PackageManifest manifest = std::move(parsed).unwrap();
     CHECK(resolve_std_selection(
-              {manifest.dependencies, manifest.dependency_count}, f.bag)
+              {manifest.dependencies, manifest.dependency_count},
+              std::string_view{}, std::string_view{}, f.bag)
               .is_err());
   }
 }

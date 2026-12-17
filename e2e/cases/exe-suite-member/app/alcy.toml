@@ -7,7 +7,7 @@ license = ""
 include = ["*"]
 
 [dependencies]
-util = { path = "../util" }
+"demo/pair/util" = {}
 
 [[bin]]
 name = "app"

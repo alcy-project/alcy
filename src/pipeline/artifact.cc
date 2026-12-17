@@ -410,13 +410,16 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
     EmitMode mode,
     source::FileId manifest_file,
     const path::Path& artifact_dir,
+    const EnclosingSuite* enclosing_suite,
     std::optional<CachedFrontBuild>* cached_out,
     bool tolerate_errors = false) {
   // Path dependencies load first: a dependency's own manifest names
   // standard-library members, and the selection below covers the
-  // whole closure rather than this manifest alone.
+  // whole closure rather than this manifest alone. The suite the
+  // package sits in rides along: a member's suite specifier with no
+  // source names it, and the loader reads the sibling from there.
   base::Result<DependencyClosure, diag::Reported> resolved =
-      resolve_dependencies(ctx, root, manifest);
+      resolve_dependencies(ctx, root, manifest, enclosing_suite);
   if (resolved.is_err() || ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }
@@ -454,7 +457,13 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   base::Result<StdSelection, diag::Reported> selected = [&] {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "select",
                                              "frontend");
-    return resolve_std_selection(closure_deps, ctx.bag);
+    return resolve_std_selection(
+        closure_deps,
+        enclosing_suite != nullptr ? enclosing_suite->manifest.owner
+                                   : std::string_view{},
+        enclosing_suite != nullptr ? enclosing_suite->manifest.name
+                                   : std::string_view{},
+        ctx.bag);
   }();
   if (selected.is_err() || ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
@@ -1059,9 +1068,10 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
                        .join(package.suite->member);
   }
   base::Result<PackageSources, diag::Reported> sources =
-      collect_package_sources(ctx, root, package.manifest, member, mode,
-                              manifest_file, artifact_dir, cached_out,
-                              recovered_out != nullptr);
+      collect_package_sources(
+          ctx, root, package.manifest, member, mode, manifest_file,
+          artifact_dir, package.suite.has_value() ? &*package.suite : nullptr,
+          cached_out, recovered_out != nullptr);
   if (sources.is_err() || (ctx.bag.has_errors() && recovered_out == nullptr)) {
     return base::make_err(diag::Reported{});
   }
@@ -1185,6 +1195,7 @@ base::Result<TestPackage, diag::Reported> resolve_test_package(
       collect_package_sources(ctx, root, package.manifest, member,
                               EmitMode::Executable, source::UNKNOWN_FILE,
                               root.join(path::DEFAULT_OUT_DIR),
+                              /*enclosing_suite=*/nullptr,
                               /*cached_out=*/nullptr);
   if (collected.is_err() || ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});

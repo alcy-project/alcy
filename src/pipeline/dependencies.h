@@ -17,6 +17,7 @@
 #include "fpag/base/result.h"
 #include "ir/deserialize.h"
 #include "path/path.h"
+#include "pipeline/artifact.h"
 #include "pipeline/pipeline_context.h"
 #include "pkg/manifest.h"
 #include "source/source.h"
@@ -128,10 +129,14 @@ inline std::string package_identity(std::string_view name) {
 // package root a `use` spells. Standard-library members are not
 // loaded here: they stage from the embedded suite, and a
 // dependency that names one adds it to the selection the caller
-// merges from every manifest the closure holds.
+// merges from every manifest the closure holds. A suite
+// specifier that names `enclosing_suite` needs no source of its
+// own: the member is a sibling, and the suite the package sits
+// in is where the resolution reads it from.
 base::Result<DependencyClosure, diag::Reported> resolve_dependencies(
     PipelineContext& ctx,
     const path::Path& root,
-    const pkg::PackageManifest& manifest);
+    const pkg::PackageManifest& manifest,
+    const EnclosingSuite* enclosing_suite = nullptr);
 
 }  // namespace pipeline

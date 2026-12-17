@@ -8,7 +8,7 @@ include = ["*"]
 
 [dependencies]
 "alcy/std/*" = {}
-units = { path = "../units" }
+"demo/temperature/units" = {}
 
 [[bin]]
 name = "f2c"
