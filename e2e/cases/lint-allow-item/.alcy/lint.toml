@@ -1,0 +1,2 @@
+[rules]
+missing-docs = "warn"
