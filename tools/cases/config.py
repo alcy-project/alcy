@@ -20,7 +20,7 @@ from pathlib import Path
 
 CLI_KEYS = frozenset({"subcommand", "args", "env", "expect"})
 PROGRAM_KEYS = frozenset(
-    {"build_args", "input", "target", "backend", "expect", "sweep"}
+    {"build_args", "input", "target", "backend", "expect", "sweep", "member"}
 )
 EXPECT_KEYS = frozenset(
     {
@@ -65,6 +65,10 @@ class ProgramStep:
     input: str = ""
     target: str = ""
     backend: str = ""
+    # The suite member a suite-shaped case builds and runs: the case
+    # root holds the suite manifest, and the member directory under it
+    # holds the package the program answers for.
+    member: str = ""
     expect: Expect | None = None
     skip_sanitize: str = ""
     skip_wasm: str = ""
@@ -178,6 +182,7 @@ def read_case(path: Path) -> Case:
             input=step.get("input", ""),
             target=step.get("target", ""),
             backend=step.get("backend", ""),
+            member=step.get("member", ""),
             expect=_expect(f"{config}: [program]", step.get("expect")),
             skip_sanitize=skip.get("sanitize", ""),
             skip_wasm=skip.get("wasm", ""),

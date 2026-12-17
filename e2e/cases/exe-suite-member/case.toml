@@ -1,0 +1,12 @@
+[cli]
+subcommand = "build"
+
+[cli.expect]
+exit = 0
+contains = ["built"]
+
+[program]
+member = "app"
+
+[program.expect]
+exit = 0

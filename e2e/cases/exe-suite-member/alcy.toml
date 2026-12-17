@@ -1,0 +1,4 @@
+[suite]
+name = "pair"
+license = ""
+packages = ["util", "app"]

@@ -62,7 +62,9 @@ def mark_instrumentable(ir: Path) -> None:
     ir.write_text(marked, encoding="utf-8")
 
 
-def build_sanitized(alcy: Path, work: Path, is_package: bool, exe: Path, args):
+def build_sanitized(
+    alcy: Path, work: Path, is_package: bool, target: str, exe: Path, args
+):
     """Builds the case through textual IR so the sanitizers can reach it.
 
     Alcy writes an object straight from an LLVM TargetMachine, with no
@@ -78,7 +80,7 @@ def build_sanitized(alcy: Path, work: Path, is_package: bool, exe: Path, args):
     argv = [
         str(alcy),
         command,
-        "." if is_package else "main.al",
+        target,
         *args,
         "--emit=llvm-ir",
         "-o",
@@ -384,6 +386,17 @@ def run(
     if not is_package and not (work / "main.al").is_file():
         return False, "no main.al found"
     target = "." if is_package else "main.al"
+    if step.member:
+        # A suite-shaped case builds and runs one member: the suite
+        # manifest cannot take an output path (it has every member's
+        # artifact to name), so the member is the target and the
+        # executable lands where the runner holds it.
+        if not is_package:
+            return False, "[program] member needs a suite manifest"
+        member_dir = work / step.member
+        if not (member_dir / "alcy.toml").is_file():
+            return False, f"[program] member '{step.member}' has no manifest"
+        target = step.member
     command = "build" if is_package else "compile"
     exe_name = "main_exe.exe" if os.name == "nt" else "main_exe"
     extra_args = list(step.build_args)
@@ -497,7 +510,7 @@ def run(
     else:
         if sanitize:
             proc, why = build_sanitized(
-                alcy, work, is_package, work / exe_name, extra_args
+                alcy, work, is_package, target, work / exe_name, extra_args
             )
             if why:
                 return False, f"{why}\n--- stderr ---\n{proc.stderr}"

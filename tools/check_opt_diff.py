@@ -68,6 +68,16 @@ def build_and_run(
     if not is_package and not (work / "main.al").is_file():
         return None, 0, "no main.al found"
     target = "." if is_package else "main.al"
+    if step.member:
+        # A suite-shaped case builds and runs one member: the suite
+        # manifest cannot take an output path (it has every member's
+        # artifact to name), so the member is the target and the
+        # executable lands where the runner holds it.
+        if not is_package:
+            return None, 0, "[program] member needs a suite manifest"
+        if not (work / step.member / "alcy.toml").is_file():
+            return None, 0, f"[program] member '{step.member}' has no manifest"
+        target = step.member
     command = "build" if is_package else "compile"
     exe_name = "main_exe.exe" if os.name == "nt" else "main_exe"
     # The case may name its own profile or optimization setting. The
