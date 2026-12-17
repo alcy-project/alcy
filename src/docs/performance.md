@@ -13,16 +13,18 @@ process, compiler in process, emitted program); CI gates nothing on time, only
 on the shape of a run, and an emitter optimization is accepted on the program
 suite's figures, not on this document's.
 
+The document keeps two kinds of facts apart. The loop, the shapes, the
+decisions, and the ledger of what was tried are kept because a reader needs
+them tomorrow; a snapshot of the current profile is not kept at all, because
+the tree is the only place it is true and the tools reproduce it from there.
+
 ## The number that decides
 
 Retired instructions. `perf stat -e instructions` prints the work a program
 did: the same number on every run, on a quiet machine and on a busy one, and a
 cache miss adds cycles to a run rather than instructions. Wall clock moves with
 the machine, so it answers the second question and not the first; a
-timing is a report rather than a check, and never a gate. The CI gate
-counts them with callgrind instead (`--tool=callgrind`), because hosted
-runners expose no performance counters; callgrind needs no PMU and the
-count it reports does not move between runs anywhere.
+timing is a report rather than a check, and never a gate.
 
 Two questions, two measurements:
 
@@ -42,149 +44,95 @@ rise with the module count are work that no module asked for.
 uv run ./tools/perf_compiler.py scale --shape plain --sizes 300 600 1200
 ```
 
-This writes the same package at each size under `out/perf/`, runs
-`alcy check` on it, and reports instructions per module and the growth between
-sizes:
+This writes the same package at each size under `out/perf/`, runs `alcy check`
+on it, and reports instructions per module and the growth between sizes:
 
 ```text
   modules  instructions  per module   growth
-      300        200.6M      668.7K        -
-      600        405.0M      675.0K    1.009
-     1200        829.2M      691.0K    1.024
-per module = 661.3K + 25 x modules; at 1200 modules 4.3% of the run grows with the package
+      300        132.4M      441.3K        -
+      600        260.5M      434.2K    0.984
+     1200        517.2M      431.0K    0.993
+per module = 459.3K + -24 x modules; the run is a fixed base
 ```
 
-`growth` is the per-module cost relative to the previous size: 1.00 is a cost
-proportional to the package, and 1.05 per doubling is about 10% removable at
-1200 modules. The fit line splits the run into the part every module pays for
-and the part that grows with the package; the second is the target.
+`growth` is the per-module cost relative to the previous size, and 1.00 is a
+cost proportional to the package. The term worth finding is a growth that
+stays above one and rises across a doubling; the fit line splits the run into
+the part every module pays for and the part that grows with it. A slope at or
+below zero is the usual result and not a measurement error: startup, artifact
+resolution, and the summary sweeps are fixed work, so they amortize as modules
+multiply. Run every shape before concluding a run is linear - a change that
+moves one shape's constant proves nothing about another's.
 
-A slope at or below zero is the usual result and is not a measurement error:
-startup, artifact resolution, and the summary sweeps are fixed work, so they
-amortize as modules multiply and the fit tilts down. A slope far below zero
-means the line no longer describes the range at all - a fit of -235 x modules
-reports a negative share of the run - so read the constant, not the slope.
-Run every shape before concluding a run is linear: the constant ranges from
-545K to 884K per module across them, so a change that moves one shape's
-constant proves nothing about another's.
+Memory reads the same way: `perf_compiler.py rss --shape plain --sizes 300 600
+1200` prints peak RSS per module, and its fit's slope is at or below zero.
+Read the marginal and not the total, because the base is the runtime and the
+heap the first modules touched.
 
-Memory reads the same way.
-`perf_compiler.py rss --shape plain --sizes 300 600 1200` prints the peak per
-module at each size; across the shapes the peak is 65-71 MiB at 300 modules and
-86-114 MiB at 1200, so the per-module figure falls from 221-243K to 73-97K and
-the fit's slope is at or below zero. Read the marginal and not the total: the
-base is the runtime and the heap the first modules touched, and it is what makes
-a small corpus look expensive per module. What the modules add is 24 to 50 KiB
-each, depending on the shape.
-
-The formatter and the linter scale the same way. `--subcommand` names the run
-to measure, as words:
+The formatter and the linter are measured through `--subcommand`:
 
 ```bash
 uv run ./tools/perf_compiler.py scale --subcommand 'fmt --check' --sizes 300 600 1200
 uv run ./tools/perf_compiler.py scale --subcommand lint --sizes 300 600 1200
 ```
 
-Both are linear, and neither is cheap: `fmt --check` runs 719.5K per module at
-300 modules and 710.5K at 1200, `lint` 642.0K and 631.4K, against 578.6K and
-568.0K for `check`. The formatter pays the most per module of the three
-because a package-wide run resolves the artifacts first - which parses every
-file it will later format - and then lexes each one again into the concrete
-syntax tree it prints. Only `check` has its corpus validated first: a
-formatter rewrites files and exits non-zero on a package it would change, and a
-linter reports findings, so both are measured as they run.
+Both are linear. Only `check` has its corpus validated first: a formatter
+rewrites files and exits non-zero on a package it would change, and a linter
+reports findings, so both are measured as they run.
 
-A series that already exists needs no rebuild. `perf_compiler.py series`
-measures the corpora named on the command line and prints instructions and peak
-RSS per unit, with the growth between neighbours:
+An axis an existing corpus already spans needs no rebuild. `series` measures
+the corpora named on the command line and prints instructions and peak RSS
+per unit, with the growth between neighbours:
 
 ```bash
-uv run ./tools/perf_compiler.py series --subcommand 'fmt --check' --units 5 50 100 200 \
-    --unit depth out/perf/nest5 out/perf/nest50 out/perf/nest100 out/perf/nest200
+uv run ./tools/perf_compiler.py corpus --shape inst --modules 1 --width 1024
+uv run ./tools/perf_compiler.py series --subcommand check \
+    --units 256 512 1024 --unit width out/perf/inst-w256 \
+    out/perf/inst-w512 out/perf/inst-w1024
 ```
 
 ```text
-    depth  instructions    per unit   growth    peak RSS   per unit   growth  corpus
-        5          4.1M      824.3K        -      54484K   10896.8K        -  nest5
-       50          5.1M      101.1K    0.123      54744K    1094.9K    0.100  nest50
-      100          6.1M       60.8K    0.602      55500K     555.0K    0.507  nest100
-      200          8.1M       40.7K    0.669      56108K     280.5K    0.505  nest200
+    width  instructions    per unit   growth    peak RSS   per unit   growth  corpus
+      256         27.0M      105.6K    0.897      62076K     242.5K    0.498  inst-w256
+      512         54.8M      107.0K    1.013      64204K     125.4K    0.517  inst-w512
+     1024        125.9M      123.0K    1.149      68976K      67.4K    0.537  inst-w1024
+growth is the cost ratio over the unit ratio: 1.000 is linear
 ```
-
-`--units` is what grows across the series - nesting depth here, and the modules
-each corpus declares when it is left out. Subtracting the base every run pays
-leaves about 1.03M of instructions per 50 levels of nesting and 1.6 MiB of peak
-RSS for the whole span, so both axes are linear too.
 
 The shapes exist to put weight where a cost can hide, and a corpus whose
 modules do not mention each other would not:
 
-- `plain` - a module with types, methods, an enum, a match, a loop, and calls
-  to every other module from `main`.
-- `generic` - every module declares a generic type, instantiates two
-  instantiations of it, and drops them.
-- `drop` - every module declares a type that owns storage and has a
-  destructor.
-- `wide` - one function declares 64 names, guards each in a block of its own,
-  and reads them all back; `--width` moves the count.
-- `arms` - every module declares an enum with 128 variants and a match that
-  names each one, so coverage reads a row for every arm.
+| shape | what it stresses |
+| --- | --- |
+| `plain` | the shape a real module has: named types, methods, a variant enum, a match, a loop, string literals, and a call to every other module from `main` |
+| `generic` | one generic type per module, whose two instantiations own storage and drop it |
+| `drop` | a type that owns storage, so finding a destructor is part of checking every use |
+| `adapt` | a function value crossing a call: the checker resolves the named function and the lowerer keys the closure it becomes |
+| `closure` | closures that borrow an enclosing local, so capture addresses are seeded before a function runs |
+| `print` | a staged io call per module, so every call site asks the module tree whether the callee is the toolchain's |
+| `comp` | compile-time calls, answered during checking and again while lowering |
+| `compir` | synthetic IR with an indexed loop, a pooled string slice, and a payload enum match: the paths `comp` does not exercise |
+| `inst` | one distinct instantiation of one generic per binding: the instance-list axis (`--width`) |
+| `wide` | one function declaring `--width` names with a block per name: the name-set axis |
+| `arms` | an enum with `--width` variants and a match naming each: the coverage axis |
+| `args` | one function whose parameters share the one line that declares them: every finding renders against that line |
+| `find` | one finding per line while the text a finding names stays short |
 
-`--main-calls` fixes the size of `main`. By default `main` names every module,
-so it grows with the package and its per-item work is indistinguishable from
-package-scale work; a fixed `main` separates the two.
+Four axes sit outside the module count, and each measured linear when it was
+put in:
 
-The other axis is one module's body. `--sizes 1 --main-calls 300`, repeated at
-600, 1200, 2400, and 4800 with `--binary` naming the symbols build, grows
-`main` and nothing else, and it is linear there too: an added statement costs
-the same 24.6K instructions at every size, with no drift as the body fills, and
-the peak rises 2.2 KiB per line. A per-line cost that climbed with the body
-would be a scan or a lookup over what the body already holds, which no
-whole-package size can show and a single module can.
-
-Depth is the third axis, and it is the one that stops: nesting deeper than 256
-is rejected, and `error[EB005]` names that limit at about 84 nested `if`
-statements, so no input carries a scope chain long enough for a walk over it to
-add up. Under the cap a level costs the same at either end - 50 levels of `if`
-with a binding each measure 5.74M instructions and 100 measure 5.82M, 1.6K a
-level - so a lookup that climbed every scope trades against a constant and not
-against the input.
-
-Width is the fourth axis, and it is separate from depth: a walk climbs the names
-in scope, not the scopes. One function declares `--width` names, guards each in
-a block of its own, and reads them all back at the end, so the blocks open and
-close around the whole name set. At 64, 128, 256, and 512 names `check` on that
-module measures 6.68M, 9.18M, 14.2M, and 24.2M instructions: 39K a name over a
-4.2M floor, the same per name at every count. A walk that resettled its view of
-the name set once per block would pay for every name once per statement, and the
-per-name cost would climb with the count instead.
-
-Errors are the fifth axis, and the file's own text is their floor. A diagnostic
-reports where its span sits, and the renderer answered by counting newlines from
-the first byte, so a bag of D diagnostics on an N-byte text cost O(D * N). One
-file that binds the same name 2000 times in one scope draws a rejection per
-name: 500 of them measured 28.1M instructions and 2000 measured 323.1M, so
-every doubling of the text near tripled the cost. `diag::LineIndex` counts a
-text's line starts once, on the second question about it - the first question is
-answered by the scan it would have paid anyway, so a file with one diagnostic
-keeps its single pass and allocates nothing - and searches the rest, which
-leaves that series at 6.4M, 8.7M, 13.4M, and 22.9M instructions at 250, 500,
-1000, and 2000 names. The renderer writes its fixed text and its numbers
-straight into the buffer for the same reason: a format string is parsed on
-every use, and a diagnostic that shows four numbers used to parse four of them,
-which was 9.2% of that last run by itself. What remains is the checker's own
-walk over the names of the scope, not the rendering of what it finds.
-
-Every figure above sits on a floor the process pays before it reads a byte, and
-that floor is worth knowing because the growth slopes are fitted over it.
-`alcy check` on a one-module package runs 4.49M instructions: 1.09M of that is
-`_dl_relocate_object_no_relro` alone, and most of the rest is LLVM's
-`_GLOBAL__sub_I_*` registration blocks and the command line tables they fill at
-startup, none of which `check`, `fmt`, or `lint` ever read. At 1200 modules
-the floor is under a percent of the run, but a small-package pair that moves by
-a few hundred thousand instructions is reading the floor and not the change. It
-is a property of the build - one binary that carries the backend for
-subcommands that never reach it - not something an edit under `src/` removes.
+- **One body's size.** By default `main` names every module, so its per-item
+  work is indistinguishable from package-scale work; `--main-calls` fixes it,
+  and an added statement then costs the same at every size. A per-line cost
+  that climbed with the body would be a scan over what the body already holds.
+- **Depth.** Nesting is capped at `base::MAX_NESTING`, and the checker names
+  the limit at about 84 nested `if` statements, so no input carries a scope
+  chain long enough for a walk over it to add up; under the cap a level costs
+  the same at either end.
+- **Width.** A walk climbs the names in scope, not the scopes, and the
+  per-name cost is the same at every count.
+- **Errors.** The `args` and `find` shapes pile findings onto one file; what
+  they cost is in the ledger.
 
 ### 2. Localize it
 
@@ -281,7 +229,7 @@ change.
 ### 4. Verify
 
 - Emit the IR before and after the change and compare it byte for byte. Two
-  binaries, one corpus: `alcy build --emit llvm-ir -o before.ll <package>`.
+  binaries, one corpus: `alcy build --emit llvm-ir -o before.ll <package>`.  
   Identical output is the strongest evidence that the change is a lookup and
   not a decision, and it holds for whole corpora.
 - `uv run ./tools/perf_compiler.py determinism out/perf/plain300` builds the
@@ -292,315 +240,118 @@ change.
   attributable.
 - The unit suite, the wasm suite, and `uv run ./tools/check.py --no-coverage`.
 
-## Where the instructions are
+## What the run is made of
 
-The second step of the loop needs a table of modules, and the release binary is
-stripped, so a dump attributes very little of it to a source file.
-`uv run ./tools/perf_compiler.py hotspots <corpus>` groups the same self costs
-by the namespace each symbol was mangled from, which is the module whose code it
-is, and `--by function` keeps the rows when one of them is worth reading alone.
+These are the properties of a run that no single change moves, and the
+decisions behind them. Each carries the command that re-measures it.
 
-`plain100`, one job, 41.17M instructions:
-
-| module | self | share | |
-| --- | --- | --- | --- |
-| `lowering` | 7.55M | 18.3% | |
-| `parser` | 7.11M | 17.3% | |
-| `analyzer` | 6.33M | 15.4% | |
-| loader and C library | 5.03M | 12.2% | nothing names a namespace: `_dl_relocate_object_no_relro` 1.67M, `memset`/`memcpy`/`memcmp` 1.31M, three exit handlers 0.31M, 1.4M over 1,200 small ones |
-| `lexer` | 3.55M | 8.6% | |
-| `std` | 3.00M | 7.3% | containers, inlined into the callers above |
-| `ir` | 2.26M | 5.5% | 1.67M of it the storage verifier |
-| `borrow` | 1.52M | 3.7% | |
-| `base` | 1.31M | 3.2% | the allocator: `operator new` 0.63M, `operator delete` 0.43M, `carve` 0.24M |
-| `ast` | 1.00M | 2.4% | |
-| `mem` | 0.98M | 2.4% | the arenas |
-| `llvm` | 0.70M | 1.7% | |
-| the rest | 0.86M | 2.1% | `toml` 0.38M, `pipeline` 0.11M, `hash` 0.10M, `debug`, `path`, `comp` |
+### The shape of the profile
 
 Half of the run is the three modules that describe and pick apart a program -
 lowering, parsing, checking - and three fifths once the lexer is counted with
-them. Everything a list of functions shows on top of that is a
-subtotal of one of these rows, which is why the first question about a profile
-is which row it belongs to.
-
-A one-module run inverts the table. `plain1` costs 4.54M, and 3.12M of it is
-not compiler code: 2,863 `__cxa_atexit` registrations made by LLVM's static
-constructors, the handlers that unwind them when the process ends, and the
-relocation of the image that the loader section below measures. The compiler's
-own share of that run is about a tenth. Small inputs are
-therefore a measurement of what happens before `main`, and the loop reads the
-larger corpora for anything but start-up.
-
-## What verification costs
-
-Three boundary checks run on every package, in the release binary as well as
-the debug one: the token
-stream, the syntax tree, and the IR storage. Their share of `plain1200`:
-
-| call | instructions | share | runs |
-| --- | --- | --- | --- |
-| `ir::verify_storage` | 20.56M | 4.29% | once per package |
-| `ast::verify_file` | 11.53M | 2.40% | once per file |
-| `lexer::verify_token_stream` | 3.94M | 0.82% | once per file |
-
-A binary whose three calls return early runs the corpus in `442.80M` against
-`479.63M`, `-7.68%`, and emits byte-identical IR for all seven shapes: a
-verifier reads the artifact and writes nothing, so the checks are the whole of
-that delta. `perf_compiler.py costs out/perf/plain1200` puts
-`ir::verify_storage` at the top of the self-cost table, and
-`perf_compiler.py callers <corpus> --symbol NAME` names the entry that calls
-each.
-
-This is the largest cost left in the run and the one the loop cannot take.
-Decision 4 makes the call at the boundary the guarantee, so a release build
-that skips it changes what the compiler promises; that is an amendment
-to the boundary-validation decision, not a commit that deletes three
-lines.
-
-## What the loader costs
-
-Every function pointer and vtable a statically linked library contributes to a
-position-independent executable becomes a relocation the loader resolves before
-`main` runs. The binary carries 132,703 of them, 3.2 MB of `.rela.dyn`, and
-resolving them costs 1.6M instructions in every run:
-
-| run | position independent | linked `-no-pie` | |
-| --- | --- | --- | --- |
-| `check`, 1 module | 4.50M | 2.91M | -35.3% |
-| `check`, 101 modules | 40.41M | 38.82M | -3.9% |
-| `lint`, 101 modules | 43.76M | 42.17M | -3.6% |
-| `fmt --check`, 101 modules | 43.10M | 41.52M | -3.7% |
-| `check`, 301 modules | 113.04M | 111.46M | -1.4% |
-| `check`, 1201 modules | 440.21M | 438.61M | -0.4% |
-
-The saving is the same 1.59M in every row; only its share changes. Peak RSS
-falls with it by 3.6 MiB at any size, because the relocation table and the
-pages the loader writes are gone, and the binary loses 3.0 MiB.
-
-`-Wl,--pack-dyn-relocs=relr` keeps the relocations and stores them as 21 KB of
-bitmaps the loader walks instead. It is refused at start-up - `DT_RELR without
-GLIBC_ABI_DT_RELR dependency` - unless lld found that version on the libc it
-linked against, and this host's `libc.so.6` does not export it.
-
-Both are link flags. `-no-pie` trades the address-space randomization of the
-executable image for the 1.59M, which belongs to the distribution rather than
-to a change made in passing; the table is here so that it can be decided on
-numbers.
-
-## What the job count costs
-
-Two loops spread work: reading the package (`pipeline::parse_files`, a file per
-slice) and asking LLVM for the objects (`codegen::llvm::emit`). Everything after
-the frontend - checking, lowering, borrow checking - runs on one thread, so the
-job count can only shorten the frontend. `--jobs` defaults to half the machine
-(`PipelineContext::requested_jobs`), four here, and what those four cost is
-measurable:
-
-| corpus | `-j 1` | `-j 4` | | wall `-j 1` | wall `-j 4` |
-| --- | --- | --- | --- | --- | --- |
-| `plain100` | 40.60M | 42.36M | +4.3% | 11 ms | 14 ms |
-| `plain600` | 223.12M | 233.50M | +4.7% | 49 ms | 45 ms |
-| `plain1200` | 442.48M | 462.47M | +4.5% | 95 ms | 92 ms |
-| `plain2400` | 596.29M | 639.99M | +7.3% | 133 ms | 130 ms |
-| `plain1-main4800` | 103.98M | 108.65M | +4.5% | 18 ms | 20 ms |
-
-The instruction counts are `perf stat -e cpu_core/instructions/u` and sum every
-thread; the wall times are the best of three and sit within a few milliseconds
-of each other. The default therefore costs 4 to 7% more instructions than
-`-j 1` and buys about 3% of the latency on the corpora long enough for the
-difference to show, nothing on the ones where start-up dominates. More workers
-do not buy more: `-j 8` on `plain600` is 238.44M and 51 ms, worse than `-j 4`
-on both counts, because 600 files in slices of 18 leaves each slice too small
-to pay for handing it out.
-
-The cost is per arena allocation, not contention. `plain100` under callgrind
-moves from 41.17M with one job to 42.67M with four, and 1.46M of that 1.51M is
-`mem::ConcurrentArena::alloc_from`, `lane_size` and `lane_begin`: a lane of a
-syntax arena is a range of the same buffer, and finding the bounds of that
-range happens on every allocation once there are several lanes, where the
-one-lane run folds it away. The price follows the arena traffic the parallel
-stage does, which is why it is largest on the largest corpus.
-
-That makes the default a trade of 4 to 7% of the run's instructions for a few
-percent of its latency, taken for a user who is not waiting on this compiler
-alone. It is the right trade for an interactive run and the wrong one for a
-measurement: every number in this document is `-j 1`, which is also the shape
-the determinism rule makes byte-identical to the parallel one, so the two
-can be compared.
-
-## What the formatter costs
-
-`fmt` costs more than `check` on the same corpus (`473.97M` against
-`440.45M` on `plain1200`, both `perf stat -e cpu_core/instructions/u`,
-one job). Neither axis it has is super-linear, so no input makes it blow
-up:
-
-| corpus | instructions | per module |
-| --- | --- | --- |
-| `plain100` | 43.13M | 0.43M |
-| `plain300` | 121.53M | 0.41M |
-| `plain600` | 239.18M | 0.40M |
-| `plain1200` | 473.97M | 0.39M |
-
-Doubling the nesting depth costs `+1.03M` from `nest50` to `nest100`
-and `+2.06M` from `nest100` to `nest200`: on the depth axis the run is
-linear over a constant, so the constant is where the work is.
-
-On `plain100` it splits into the printer that turns the syntax tree into
-a layout document (19%), the renderer that gives that document a width
-(14%), building the tree (`cst::lex` and `Builder::build_sequence`,
-11%), lexing (7%), and memory work (`operator new`/`delete`,
-`memcpy`, 6%) spread across all three. A document is a tree of
-`std::vector<Doc>` with 56-byte nodes, so a concatenation allocates and
-a node move copies 56 bytes; that is the shape a constant-factor change
-here has to act on.
-
-## What the diagnostics cost
-
-A run renders its findings once, at the end. On a corpus the pipeline
-checks cleanly that render is a fixed tail; on an input whose findings
-pile onto one line it was nearly the whole run, because two of the
-questions the path asks read the same line once per finding.
-
-Measuring a finding's display column walked its line from the first
-byte, so n findings on one line walked a growing prefix n times. The
-line index now remembers the line start, offset, and column of the
-last question put to a text, and a later question on the same line
-continues from where the answer stopped; a question that moves to
-another line, or back along this one, still starts at the line's
-first byte.
-
-Deciding whether a finding is suppressed used to scan its line and the
-line above for a lint-ignore comment. Suppression is the item's
-`#[allow]` entries now, carried in the AST, so the question is answered
-from the walk's active entries and no source bytes are read for it at
-all.
-
-What is left of the walk is bounded: a caret inside a rendered snippet
-seeks from the snippet's own start, and a snippet is capped at 240
-bytes.
-
-`lint` on a package whose functions declare their parameters on one
-line, one finding per parameter, instructions:
-
-| parameters | before | after | |
-| --- | --- | --- | --- |
-| 1600 | 360,642,974 | 88,088,382 | -75.6% |
-| 3200 | 1,246,200,296 | 118,393,216 | -90.5% |
-| 6400 | 4,797,689,620 | 179,741,357 | -96.25% |
-
-The same files under `check` were flat throughout: the diagnostics were
-the term that grew, not the pipeline that reported them.
-
-## What the specialization phase costs
-
-A generic body is lowered once in its parametric form and cloned per
-instantiation. The phase's first shape read every address alloca the
-package had recorded per clone to seed the clone's rewrite state, so
-cloning cost the square of the package's size: the 1200-module
-generic corpus spent 24.9 million hash operations seeding states for
-bodies of about ten instructions, and the run reached 5.22 G
-instructions against 179 M for the same shape at 100 modules. The
-rewrite state now reads its source's allocas through a register
-index built once for the phase, and the same corpus runs in 864 M.
-
-The same per-run table shape answers the questions the pipeline asks
-per instruction: whether a type names a parameter (kept in the
-storage state, one byte per type), which module a summary item came
-from, which entry a closure nominal resolves to, and which slice a
-shape interns as. On the 1200-module corpora those tables are worth
-a fifth to a third of the run:
-
-| corpus | before | after | |
-| --- | --- | --- | --- |
-| plain1200 | 612,342,496 | 481,222,164 | -21.4% |
-| generic1200 | 863,768,375 | 614,932,664 | -28.8% |
-| drop1200 | 702,638,390 | 504,423,623 | -28.2% |
-| adapt1200 | 428,105,260 | 330,709,106 | -22.8% |
-| closure1200 | 296,419,030 | 234,740,208 | -20.8% |
-| arms2 | 57,845,147 | 13,256,510 | -77.1% |
-
-The memory the tables add is one byte per type and one word per
-index entry; both are the size of the tables they answer about.
-
-After them the profile is flat: no single routine holds more than
-about 6% of a run, and what remains at the top is the analyzer's
-name resolution over the staged standard library (`inject_name`,
-`lookup_static`) and the boundary verifiers. The formatter's
-specialized wrappers leave `print`-shaped checking at 218.6 M against
-207.7 M before the wrappers were expanded, while `comp`-shaped
-checking improved 524.5 M -> 433.8 M over the same span.
-
-## What the instantiation count costs
-
-An instantiation request once read the nominal's whole instance list,
-twice: once for an argument-vector match, and once structurally for the
-compound arguments a re-resolution mints again. A package that spells
-many instances of one generic asked for the scan once per instance, so
-the cost grew with the square of the count. The `inst` shape is the
-axis: one generic nominal, and one distinct concrete argument per
-binding of it.
+them; a function list on top of that is a subtotal of one of these rows, which
+is why the first question about a profile is which row it belongs to. After
+the per-run tables landed, no routine but the boundary verifiers holds much
+more than 6% of a run, and what remains at the top is the analyzer's name
+resolution over the staged standard library (`inject_name`, `lookup_static`).
 
 ```bash
-uv run ./tools/perf_compiler.py corpus --shape inst --modules 1 --width 512
-uv run ./tools/perf_compiler.py series --subcommand check \
-    --units 256 512 1024 --unit width out/perf/inst-w256 \
-    out/perf/inst-w512 out/perf/inst-w1024
+uv run ./tools/perf_compiler.py hotspots out/perf/plain300
 ```
 
-The request now reads a (nominal, digest) chain, the shape the function
-instantiation chain already answers through: the digest is a necessary
-condition for a match, so the walk compares arguments with the instances
-that can answer instead of stepping over every one the nominal has
-minted.
+### The startup floor
 
-| width | before | after | |
+`alcy check` on a one-module package runs 4.49M instructions, and about 3.1M
+of that is not compiler code: 2,863 `__cxa_atexit` registrations made by
+LLVM's static constructors, the handlers that unwind them when the process
+ends, and the relocation of the image. At 1200 modules the floor is under a
+percent of the run, but a small-package pair that moves by a few hundred
+thousand instructions is reading the floor and not the change. Small inputs
+are a measurement of what happens before `main`; the loop reads the growth
+and not the totals.
+
+```bash
+uv run ./tools/perf_compiler.py scale --shape plain --sizes 1 300
+```
+
+### The boundary verifiers
+
+Three checks run on every package, in the release binary as well as the debug
+one: the token stream, the syntax tree, and the IR storage. They read the
+artifact and write nothing - a binary whose three calls return early ran a
+1200-module corpus in `442.80M` against `479.63M`, `-7.68%`, and emitted
+byte-identical IR for all seven shapes, so the checks are the whole of that
+delta. Decision 4 makes the call at the boundary the guarantee, and a release
+build that skips it changes what the compiler promises: removing them is an
+amendment to the boundary-validation decision, not a commit that deletes
+three lines.
+
+```bash
+uv run ./tools/perf_compiler.py costs out/perf/plain1200 --limit 25
+```
+
+### The loader's relocations
+
+Every function pointer and vtable a statically linked library contributes to
+a position-independent executable becomes a relocation the loader resolves
+before `main` runs: 132,703 of them, 3.2 MB of `.rela.dyn`, 1.59M instructions
+in every run. `-no-pie` trades the address-space randomization of the
+executable image for that 1.59M - `-35.3%` of a one-module run, `-0.4%` at
+1200 - and removes 3.6 MiB of peak RSS with it.
+`-Wl,--pack-dyn-relocs=relr` keeps the relocations as 21 KB of bitmaps, but
+this host's libc does not export `GLIBC_ABI_DT_RELR`, so the linker refuses
+it at start-up. Both are link flags, and the trade belongs to the
+distribution rather than to a change made in passing.
+
+### The job count
+
+`--jobs` defaults to half the machine. The frontend is the only spread stage,
+so the default costs 4 to 7% of the run's instructions and buys about 3% of
+its latency on the corpora long enough for the difference to show; `-j 8` is
+worse on both counts, because the slices leave each other too small to pay
+for handing them out. The cost is per arena allocation, not contention:
+`alloc_from` and `lane_begin` were 1.46M of the 1.51M instructions a `-j 4`
+run added. Every number in this document is `-j 1`, which is also the shape
+the determinism rule makes byte-identical to the parallel one.
+
+### The formatter's document
+
+`fmt` costs a few percent more than `check` on the same corpus and is linear
+on every axis it has. The run splits into the printer that turns the syntax
+tree into a layout document, the renderer that gives the document a width,
+building the tree, and lexing. A document is a tree of `std::vector<Doc>`
+with 56-byte nodes, so a concatenation allocates and a node move copies 56
+bytes - that is the shape a constant-factor change here has to act on.
+
+```bash
+uv run ./tools/perf_compiler.py scale --subcommand 'fmt --check' --sizes 300 600 1200
+```
+
+## The ledger
+
+What the loop has taken, and what it has refused. Each entry names the shape
+of the question and the measurement that decided it; a corpus is one
+generator command away, and the measurement names the subcommand it ran.
+
+### Taken
+
+| cost | the question it was answering | the fix | measured |
 | --- | --- | --- | --- |
-| 256 | 35.0M | 27.0M | -22.9% |
-| 512 | 86.9M | 54.8M | -36.9% |
-| 1024 | 254.5M | 125.9M | -50.5% |
+| a diagnostic's position | where a finding sits, asked by counting newlines from the first byte, once per finding | `diag::LineIndex` counts a text's line starts once, on the second question, and a question on the same line resumes where the last stopped | 6400 findings on one line: `4.80G` -> `179.7M`, `-96.25%` |
+| a finding's suppression | whether a lint-ignore comment stands above, answered by scanning the finding's line and the one above | the context answers once per file; a file whose bytes hold no directive silences nothing | part of the `-96.25%` |
+| a diagnostic's text | every emission parsed a format string | the renderer writes its fixed text and numbers straight into the buffer | `9.2%` of the same run |
+| specialization seeding | which addresses an alloca owns, asked by reading every alloca the package had recorded, once per clone | the rewrite state reads its source's allocas through a register index built once for the phase | `generic1200`: `5.22G` -> `864M`, `-83.4%` |
+| per-instruction package lookups | whether a type names a parameter, which module a summary item came from, which entry a closure nominal resolves to, which slice a shape interns as - each answered by walking the package | one per-run table per question; the memory is one byte per type and one word per index entry | `plain1200` `-21.4%`, `generic1200` `-28.8%`, `drop1200` `-28.2%`, `adapt1200` `-22.8%`, `closure1200` `-20.8%`, `arms2` `-77.1%` |
+| instantiation requests | which instance a nominal has for these arguments, answered by scanning every instance it minted, once by index and once structurally | a `(nominal, digest)` chain, the shape the function instantiation chain already answers through | `inst-w1024`: `254.5M` -> `125.9M`, `-50.5%` |
+| end sites | which locals can still end at a block exit, answered by walking every local the function minted | the ending-capable locals indexed once per function; a site starts at its mark | `arms-w1024`: `80.5M` -> `36.0M`, `-55.3%` |
+| frames around probes | a call frame around one comparison and one call | `[[gnu::always_inline]]` at the cursor tests, the arena appends, and the hot forwarders | `-1.0%` in four steps, byte-identical |
+| the expression ladder | ten frames from `parse_range` to `parse_primary`, each calling its child twice | `parse_binary`'s precedence table folds the levels into one loop | `-1.9%`, and `-0.85%` folding the comparisons in |
 
-Per unit at 1024 falls from 248.5K to 123.0K instructions, and the
-growth between widths reads 1.15 where it read 1.46. On the module
-shapes the digest costs what the chain saves: `plain300` is unchanged,
-and `generic300` moves `+0.12%`, under the gate's threshold.
+What the diagnostics walk still does is bounded: a caret inside a rendered
+snippet seeks from the snippet's own start, and a snippet is capped at 240
+bytes.
 
-What remains on the shape is the borrow check's use-after-move scan:
-`check_place_use` reads a block state's whole moved set per use, so one
-function that drops N owned bindings pays the square of N. Restructuring
-the state's joins and kills around a root index is a design of its own
-for a cost realistic corpora never hold: the moved set stays at a
-handful of entries on every shape the generator writes, and borrow
-keeps about 4% of `plain1200`.
-
-## What the variant count costs
-
-The `arms` shape takes `--width` as the count a match names, and a
-match whose arms bind values pays the square of the width it holds:
-the local table never shrinks over a function, and every end site the
-body records walked the whole table, so the last arm's end asked
-after every binding the arms before it minted. The `--width` axis
-read 1.28 between 512 and 1024, and the asking sat in the drop
-elaborator.
-
-A local's type never changes, so the question "can ending it run
-code" is asked once per local and kept in an index the function's
-sites share; a site starts at its mark in that index instead of
-walking every local. A match body whose bindings hold copy types
-records nothing per arm.
-
-| width | before | after | |
-| --- | --- | --- | --- |
-| 256 | 15.2M | 12.2M | -19.7% |
-| 512 | 31.4M | 20.0M | -36.3% |
-| 1024 | 80.5M | 36.0M | -55.3% |
-
-The growth between 512 and 1024 reads 0.90 where it read 1.28, and
-`arms300` at the default 128 arms moves -16.3% with every other
-corpus inside the gate's spread.
-
-## What did not pay
+### What did not pay
 
 Measured and rejected, so the next attempt starts from a number rather than
 from the idea.
@@ -646,6 +397,15 @@ from the idea.
   arrived first, and that order is part of the output. Those phases
   need per-module storage merged in module order, which is a design of its own
   rather than a loop to mark parallel.
+
+- **A root index for the borrow check's moved set.** `check_place_use` reads a
+  block state's whole moved set per use, so one function that drops N owned
+  bindings pays the square of N: on `inst-w1024` the pass's `check_function`
+  holds `23%` of the run. Restructuring the state's joins and kills around a
+  root index is a design of its own for a cost realistic corpora never hold -
+  the moved set stays at a handful of entries on every shape the generator
+  writes, and borrow keeps about 4% of `plain1200` - so it waits for a
+  workload that shows it.
 
 - **Sorting the drop-elaboration place table.** Building that table by
   appending every key and deduplicating once with a sort, instead of scanning
@@ -759,6 +519,7 @@ half of the walk to read next.
 | --- | --- |
 | `perf_compiler.py corpus --shape plain --modules 300` | writes one corpus under `out/perf/` |
 | `perf_compiler.py scale --shape plain --sizes 300 600 1200` | instructions per module, and the growth between sizes |
+| `perf_compiler.py series CORPUS...` | instructions and peak RSS per unit across existing corpora, and the growth between neighbours |
 | `perf_compiler.py profile A B --binary BIN` | per-module self cost at two sizes, from `perf report` |
 | `perf_compiler.py ab CORPUS BEFORE AFTER` | interleaved wall clock, minimum of N, with per-phase totals |
 | `perf_compiler.py instructions CORPUS A B` | instruction-count A/B, interleaved, each binary against the first |
@@ -788,9 +549,7 @@ perf_compiler.py instructions out/perf/print1200 out/opt/alcy \\
 compiler at a base revision and at the working tree, measures both on
 corpora the working tree's `perf_compiler.py` generates, and fails when the
 working tree retires more per corpus than `tools/check_perf.toml`
-allows, or when a shape's per-module cost grows across a size step. The
-counts come from callgrind, which needs no performance counters and
-repeats exactly; perf remains available for the manual tools above. It
+allows, or when a shape's per-module cost grows across a size step. It
 guards the count, not the decision: a change that trades instructions
 for something the trade is worth records its allowance there and
 states the reasons beside it.
