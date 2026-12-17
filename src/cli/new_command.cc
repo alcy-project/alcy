@@ -40,6 +40,7 @@ ResultCode run_new(const CliConfig& config,
         created.ignore_file == pipeline::IgnoreFile::Appended;
     envelope.gitignore_already_ignored =
         created.ignore_file == pipeline::IgnoreFile::AlreadyIgnored;
+    envelope.kept_config_files = created.kept_config_files;
     envelope.package_dir = std::string(input);
     return ResultCode::Success;
   }

@@ -143,6 +143,9 @@ struct Envelope {
   // note: appended the output entry to it, or found it already there.
   bool gitignore_appended = false;
   bool gitignore_already_ignored = false;
+  // How many of the `.alcy/` files `--full` writes already existed and
+  // were kept. Zero when nothing was kept.
+  u32 kept_config_files = 0;
   // What a build built: the name of the package or suite named in its
   // manifest, and how many targets or member packages went into it.
   // The name is the manifest's package name for a package build, and

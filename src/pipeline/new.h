@@ -27,6 +27,14 @@ enum class IgnoreFile : u8 {
   AlreadyIgnored,
 };
 
+// What the scaffold did with the .alcy/ files `--full` writes. A
+// file the user already has is left alone; the directory is theirs.
+struct ConfigFiles {
+  // None present when the scaffold wrote none: not `--full`, or a
+  // suite member, whose suite root owns them.
+  u32 kept_existing = 0;
+};
+
 // What a scaffold created. `name` is the package or suite name; `init`
 // derives a package's from the directory rather than being given it, so
 // the name is the result and not an argument the caller could already
@@ -37,6 +45,9 @@ struct TemplateResult {
   // empty when the package is standalone or the scaffold is a suite.
   std::string suite;
   IgnoreFile ignore_file = IgnoreFile::NotWritten;
+  // How many of the `.alcy/` files `--full` writes already existed
+  // and were kept as they were. Zero otherwise.
+  u32 kept_config_files = 0;
 };
 
 using NewResult = base::Result<TemplateResult, i32>;

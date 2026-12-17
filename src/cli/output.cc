@@ -672,7 +672,15 @@ std::string result_note(const Envelope& envelope, i18n::Language language) {
     note += i18n::text<i18n::Key::CliGitignoreAppended>(language);
     note += ", ";
   } else if (envelope.gitignore_already_ignored) {
-    note += i18n::text<i18n::Key::CliGitignoreAlreadyIgnored>(language);
+    note += i18n::text<i18n::Key::CliGitignoreIgnored>(language);
+    note += ", ";
+  }
+  if (envelope.kept_config_files == 1) {
+    note += i18n::text<i18n::Key::CliConfigKeptOne>(language);
+    note += ", ";
+  } else if (envelope.kept_config_files > 1) {
+    note += i18n::format<i18n::Key::CliConfigKeptMany>(
+        language, envelope.kept_config_files);
     note += ", ";
   }
   note += format_duration(envelope.wall_ns);

@@ -335,10 +335,13 @@ std::string render_template(std::string_view text,
   return out;
 }
 
+// Writes the .alcy/ files `--full` adds. A file that is already
+// there is the user's: it is kept as it is, and the count comes back
+// so the result can say so.
 bool write_dot_alcy_files(PipelineContext& ctx,
                           const path::Path& package_dir,
                           std::string_view lint_rules,
-                          std::vector<path::Path>& files) {
+                          u32& kept_existing) {
   const path::Path config = package_dir.join(pkg::CONFIG_DIR_NAME);
   struct File {
     std::string_view name;
@@ -350,14 +353,18 @@ bool write_dot_alcy_files(PipelineContext& ctx,
       {pkg::PROFILE_FILE_NAME, profile_template()},
       {LINT_FILE_NAME, lint},
   };
-  for (const File& entry : entries) {
-    files.push_back(config.join(entry.name));
-  }
+  kept_existing = 0;
   if (ensure_directories(ctx, config.as_view()).is_err()) {
     return false;
   }
   for (const File& entry : entries) {
-    if (!write_text_file(config.join(entry.name).as_view(), entry.text)) {
+    const path::Path target = config.join(entry.name);
+    io::FileHandle probe;
+    if (probe.open(target.c_str(), io::FileAccess::Read)) {
+      ++kept_existing;
+      continue;
+    }
+    if (!write_text_file(target.as_view(), entry.text)) {
       return false;
     }
   }
@@ -375,17 +382,15 @@ bool write_package_files(PipelineContext& ctx,
                          bool in_suite,
                          bool full,
                          std::string_view lint_rules,
-                         IgnoreFile& ignore_outcome) {
+                         IgnoreFile& ignore_outcome,
+                         u32& kept_config) {
   const path::Path manifest_path = package_dir.join(pkg::MANIFEST_FILE_NAME);
   const path::Path main_path = package_dir.join("main.al");
   const path::Path ignore_path = package_dir.join(".gitignore");
   const bool writes_ignore = vcs == Vcs::Git && !in_suite;
   const bool writes_config = full && !in_suite;
   ignore_outcome = IgnoreFile::NotWritten;
-  std::vector<path::Path> files{manifest_path, main_path};
-  if (writes_ignore) {
-    files.push_back(ignore_path);
-  }
+  kept_config = 0;
   for (const path::Path& path : {manifest_path, main_path}) {
     io::FileHandle probe;
     if (probe.open(path.c_str(), io::FileAccess::Read)) {
@@ -424,7 +429,7 @@ bool write_package_files(PipelineContext& ctx,
     return false;
   }
   if (writes_config &&
-      !write_dot_alcy_files(ctx, package_dir, lint_rules, files)) {
+      !write_dot_alcy_files(ctx, package_dir, lint_rules, kept_config)) {
     const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreatePackageFiles>(
         DiagCode::IoError, package_dir.as_view());
     (void)index;
@@ -442,15 +447,13 @@ bool write_suite_files(PipelineContext& ctx,
                        Vcs vcs,
                        bool full,
                        std::string_view lint_rules,
-                       IgnoreFile& ignore_outcome) {
+                       IgnoreFile& ignore_outcome,
+                       u32& kept_config) {
   const path::Path manifest_path = suite_dir.join(pkg::MANIFEST_FILE_NAME);
   const path::Path ignore_path = suite_dir.join(".gitignore");
   const bool writes_ignore = vcs == Vcs::Git;
   ignore_outcome = IgnoreFile::NotWritten;
-  std::vector<path::Path> files{manifest_path};
-  if (writes_ignore) {
-    files.push_back(ignore_path);
-  }
+  kept_config = 0;
   {
     io::FileHandle probe;
     if (probe.open(manifest_path.c_str(), io::FileAccess::Read)) {
@@ -482,7 +485,7 @@ bool write_suite_files(PipelineContext& ctx,
     (void)index;
     return false;
   }
-  if (full && !write_dot_alcy_files(ctx, suite_dir, lint_rules, files)) {
+  if (full && !write_dot_alcy_files(ctx, suite_dir, lint_rules, kept_config)) {
     const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateSuiteFiles>(
         DiagCode::IoError, suite_dir.as_view());
     (void)index;
@@ -573,8 +576,9 @@ NewResult create_new_package(PipelineContext& ctx,
     }
   }
   IgnoreFile ignore_file = IgnoreFile::NotWritten;
+  u32 kept_config = 0;
   if (!write_package_files(ctx, package_dir, name, vcs, suite.has_value(), full,
-                           lint_rules, ignore_file)) {
+                           lint_rules, ignore_file, kept_config)) {
     return base::make_err(0);
   }
   if (suite.has_value() && !append_member(ctx, *suite, suite->member)) {
@@ -582,7 +586,8 @@ NewResult create_new_package(PipelineContext& ctx,
   }
   return base::make_ok(TemplateResult{.name = std::string(name),
                                       .suite = std::move(spelling),
-                                      .ignore_file = ignore_file});
+                                      .ignore_file = ignore_file,
+                                      .kept_config_files = kept_config});
 }
 
 NewResult init_package(PipelineContext& ctx,
@@ -631,8 +636,9 @@ NewResult init_package(PipelineContext& ctx,
     }
   }
   IgnoreFile ignore_file = IgnoreFile::NotWritten;
+  u32 kept_config = 0;
   if (!write_package_files(ctx, package_dir, name, vcs, suite.has_value(), full,
-                           lint_rules, ignore_file)) {
+                           lint_rules, ignore_file, kept_config)) {
     return base::make_err(0);
   }
   if (suite.has_value() && !append_member(ctx, *suite, suite->member)) {
@@ -640,7 +646,8 @@ NewResult init_package(PipelineContext& ctx,
   }
   return base::make_ok(TemplateResult{.name = std::string(name),
                                       .suite = std::move(spelling),
-                                      .ignore_file = ignore_file});
+                                      .ignore_file = ignore_file,
+                                      .kept_config_files = kept_config});
 }
 
 NewResult create_new_suite(PipelineContext& ctx,
@@ -665,12 +672,15 @@ NewResult create_new_suite(PipelineContext& ctx,
     return base::make_err(0);
   }
   IgnoreFile ignore_file = IgnoreFile::NotWritten;
+  u32 kept_config = 0;
   if (!write_suite_files(ctx, std::move(root).unwrap(), owner, name, vcs, full,
-                         lint_rules, ignore_file)) {
+                         lint_rules, ignore_file, kept_config)) {
     return base::make_err(0);
   }
-  return base::make_ok(TemplateResult{
-      .name = std::move(name), .suite = {}, .ignore_file = ignore_file});
+  return base::make_ok(TemplateResult{.name = std::move(name),
+                                      .suite = {},
+                                      .ignore_file = ignore_file,
+                                      .kept_config_files = kept_config});
 }
 
 NewResult init_suite(PipelineContext& ctx,
@@ -693,12 +703,15 @@ NewResult init_suite(PipelineContext& ctx,
     return base::make_err(0);
   }
   IgnoreFile ignore_file = IgnoreFile::NotWritten;
+  u32 kept_config = 0;
   if (!write_suite_files(ctx, std::move(root).unwrap(), owner, name, vcs, full,
-                         lint_rules, ignore_file)) {
+                         lint_rules, ignore_file, kept_config)) {
     return base::make_err(0);
   }
-  return base::make_ok(TemplateResult{
-      .name = std::move(name), .suite = {}, .ignore_file = ignore_file});
+  return base::make_ok(TemplateResult{.name = std::move(name),
+                                      .suite = {},
+                                      .ignore_file = ignore_file,
+                                      .kept_config_files = kept_config});
 }
 
 }  // namespace pipeline

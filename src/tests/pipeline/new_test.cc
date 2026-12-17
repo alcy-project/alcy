@@ -42,6 +42,29 @@ TEST_CASE("Invalid package names") {
   CHECK(!valid_package_name("pkg!"));
 }
 
+TEST_CASE("Full scaffold keeps an existing .alcy file") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_full_full_keep_");
+  CHECK(dir.make_dir("mine"));
+  CHECK(dir.make_dir("mine/.alcy"));
+  const std::string_view MINE = "# mine\n";
+  CHECK(
+      io::write_file(std::span<const u8>(
+                         reinterpret_cast<const u8*>(MINE.data()), MINE.size()),
+                     dir.join("mine/.alcy/lint.toml")));
+
+  PipelineContext ctx{i18n::Language::EnUs};
+  NewResult result =
+      create_new_package(ctx, dir.join("mine"), Vcs::Git, /*full=*/true, "");
+  CHECK(result.is_ok());
+  if (result.is_ok()) {
+    CHECK(std::move(result).unwrap().kept_config_files == 1);
+  }
+  CHECK(io::read_file(dir.join("mine/.alcy/lint.toml")) == "# mine\n");
+  // The rest of the scaffold is still written.
+  CHECK(io::read_file(dir.join("mine/.alcy/toolchain.toml")).size() > 0);
+  CHECK(io::read_file(dir.join("mine/.alcy/profile.toml")).size() > 0);
+}
+
 TEST_CASE("Init derives the package name from the directory") {
   io::TempDir dir = io::TempDir::create_unique("alcy_init_name_test_");
   PipelineContext ctx{i18n::Language::EnUs};
