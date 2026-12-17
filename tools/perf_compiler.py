@@ -106,6 +106,7 @@ SHAPES = [
     "print",
     "comp",
     "compir",
+    "inst",
     "wide",
     "arms",
     "args",
@@ -134,6 +135,12 @@ ARGS_WIDTH = 400
 # finding count grows with the function while the text a finding names
 # stays short, which is what the args shape holds fixed instead.
 FIND_WIDTH = 400
+
+# How many distinct instantiations of one generic nominal the inst shape's
+# one function declares. An instantiation request reads the nominal's
+# instance list, so a package that spells many instances of one generic
+# asks that read once per instance count.
+INST_WIDTH = 256
 
 
 # The subcommand a measurement runs; the others are reachable through
@@ -182,6 +189,8 @@ def shape_width(shape: str, width: int | None) -> int:
         return ARGS_WIDTH
     if shape == "find":
         return FIND_WIDTH
+    if shape == "inst":
+        return INST_WIDTH
     return WIDE_WIDTH
 
 
@@ -378,6 +387,30 @@ pub fn use{i}(k: i32) -> i32 {{
   ret total
 }}
 """
+    if shape == "inst":
+        args = "\n".join(f"struct A{j} {{ v: i32 }}\n" for j in range(width))
+        lets = "\n".join(
+            f"  h{j}: Hold{i}<A{j}> := Hold{i} {{ item: A{j} {{ v: k }} }}\n"
+            for j in range(width)
+        )
+        return f"""// One generic nominal and a distinct concrete argument per binding:
+// every binding is an instantiation request, so a package that spells
+// many instances of one generic asks the request's question once per
+// instance count.
+struct Hold{i}<T> {{
+  item: T,
+}}
+
+impl<T> Hold{i}<T> {{
+  fn drop(self: Hold{i}<T>) {{
+  }}
+}}
+
+{args}
+pub fn use{i}(k: i32) -> i32 {{
+{lets}  ret k
+}}
+"""
     if shape == "arms":
         variants = ",\n".join(f"  v{j}(i32)" for j in range(ARMS_WIDTH))
         arms = "\n".join(
@@ -457,6 +490,7 @@ def main_source(
             "adapt": "  total = total + m{i}::run{i}({k})",
             "closure": "  total = total + m{i}::run{i}({k})",
             "print": "  total = total + m{i}::say{i}({k})",
+            "inst": "  total = total + m{i}::use{i}({k})",
             "wide": "  total = total + m{i}::wide{i}()",
             "arms": "  total = total + m{i}::run{i}({k})",
             "find": "  total = total + m{i}::find{i}()",
@@ -487,7 +521,7 @@ def manifest_source(shape: str, modules: int) -> str:
 "alcy/std/io" = {}
 "alcy/std/path" = {}
 """
-    elif shape not in ("plain", "wide", "arms", "args", "find"):
+    elif shape not in ("plain", "wide", "arms", "args", "find", "inst"):
         dependencies = """
 [dependencies]
 "alcy/std/core" = {}
