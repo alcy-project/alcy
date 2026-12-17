@@ -55,6 +55,10 @@ constexpr u32 ELEMENT_STEP = 0xFFFFFFFEu;
 // less than one walk of every loan.
 constexpr usize ROOT_GROUP_MIN = 64;
 
+// Above this many known field loans, keeping the union row costs less
+// than rescanning the field map at every projection.
+constexpr usize FIELD_FLOW_MAX = 64;
+
 // A place: a root register (alloca or block parameter) plus a path.
 // Moves, borrows, and revives name overlapping places: one path prefixes
 // the other (or they are equal). The path is a window on the checker's
@@ -203,6 +207,15 @@ struct OverwriteEvent {
   bool alive = false;
 };
 
+// A loan known to reach an aggregate through one field. Provenance is
+// filtered only while the whole aggregate's construction is understood.
+struct FieldLoan {
+  Place place;
+  u32 loan = 0;
+};
+
+enum class FieldState : u8 { Untracked, Complete, Opaque };
+
 // A register's loan set: a window on the checker's arena. Naming a row copies
 // another row's window instead of its loans, and appending to a shared window
 // first moves it to the arena's end, so a function's flow costs an append
@@ -314,6 +327,11 @@ class Checker {
   // Replacement history for whole-slot stores, indexed by slot register.
   std::vector<std::vector<OverwriteEvent>> overwrite_events;
   std::vector<u8> slot_initialized;
+  // Field provenance for aggregates built from direct borrows and
+  // transparent copies. An opaque aggregate keeps the old union behavior.
+  std::vector<std::vector<FieldLoan>> field_loans;
+  std::vector<FieldState> field_states;
+  bool field_filter_allowed = false;
   std::vector<Loan> loans;
   // The ids the loans were taken under, and, for each placement root, the
   // ids of the loans that stand on it: a loan can only conflict with a
@@ -485,6 +503,24 @@ class Checker {
     place.root = base.root;
     place.head = head;
     place.len = base.len + static_cast<u32>(steps.size());
+    return place;
+  }
+
+  // Appends a path already held in the arena. Both inputs are indices,
+  // so growing the arena cannot invalidate them.
+  Place extend_place(const Place& base, const Place& suffix) {
+    const u32 head = static_cast<u32>(path_steps_.size());
+    path_steps_.resize(head + base.len + suffix.len);
+    for (u32 i = 0; i < base.len; ++i) {
+      path_steps_[head + i] = path_steps_[base.head + i];
+    }
+    for (u32 i = 0; i < suffix.len; ++i) {
+      path_steps_[head + base.len + i] = path_steps_[suffix.head + i];
+    }
+    Place place;
+    place.root = base.root;
+    place.head = head;
+    place.len = base.len + suffix.len;
     return place;
   }
 
@@ -812,8 +848,161 @@ class Checker {
     }
   }
 
+  // An aggregate whose construction can be tracked field by field.
+  bool aggregate_value(ir::TypeIdx type) {
+    switch (tag_of(type)) {
+      case ir::TypeTag::Struct:
+      case ir::TypeTag::Tuple:
+      case ir::TypeTag::Enum:
+      case ir::TypeTag::Array: return carries_reference(type);
+      default: return false;
+    }
+  }
+
+  bool direct_borrow(u32 reg) const {
+    if (reg >= storage.registers().size()) {
+      return false;
+    }
+    const ir::InstructionIdx def = storage.registers()[reg].def_idx;
+    return def.is_valid() && instr_at(def).op == ir::Opcode::Borrow;
+  }
+
+  void remember_field(const Place& place, u32 loan) {
+    for (const FieldLoan& prior : field_loans[place.root]) {
+      if (prior.loan == loan && same_place(prior.place, place)) {
+        return;
+      }
+    }
+    field_loans[place.root].push_back(FieldLoan{place, loan});
+  }
+
+  // Loads and moves are transparent: the temporary names the same
+  // aggregate, so its field paths stay as they are.
+  void copy_field_tracking(u32 dst, u32 src) {
+    if (dst == src) {
+      return;
+    }
+    field_loans[dst] = field_loans[src];
+    field_states[dst] = field_states[src];
+  }
+
+  // A whole-aggregate store adds what the destination may now hold.
+  // This is a union rather than a replacement: another CFG path may
+  // still hold the previous aggregate.
+  void merge_field_tracking(const Place& target, u32 value) {
+    const u32 root = target.root;
+    if (field_states[value] == FieldState::Untracked) {
+      if (flow[value].len != 0) {
+        field_states[root] = FieldState::Opaque;
+      } else if (field_states[root] == FieldState::Untracked) {
+        field_states[root] = FieldState::Complete;
+      }
+      return;
+    }
+    if (field_states[root] == FieldState::Opaque ||
+        field_states[value] == FieldState::Opaque) {
+      field_states[root] = FieldState::Opaque;
+      return;
+    }
+    field_states[root] = FieldState::Complete;
+    for (const FieldLoan& entry : field_loans[value]) {
+      const Place projected = extend_place(target, entry.place);
+      remember_field(projected, entry.loan);
+    }
+  }
+
+  // Records a store into an aggregate field. Only direct borrows and
+  // transparent aggregate values make construction more precise; any
+  // other reference-carrying value makes the root opaque.
+  void record_field_store(const Place& stored, u32 value) {
+    const u32 root = stored.root;
+    if (field_states[root] == FieldState::Untracked && flow[root].len != 0) {
+      field_states[root] = FieldState::Opaque;
+    }
+    if (aggregate_value(storage.registers()[value].type)) {
+      if (field_states[value] == FieldState::Untracked) {
+        if (flow[value].len != 0) {
+          field_states[root] = FieldState::Opaque;
+        }
+        return;
+      }
+      if (field_states[root] == FieldState::Opaque ||
+          field_states[value] == FieldState::Opaque) {
+        field_states[root] = FieldState::Opaque;
+        return;
+      }
+      field_states[root] = FieldState::Complete;
+      for (const FieldLoan& entry : field_loans[value]) {
+        const Place projected = extend_place(stored, entry.place);
+        remember_field(projected, entry.loan);
+      }
+      return;
+    }
+    if (direct_borrow(value)) {
+      if (field_states[root] == FieldState::Untracked) {
+        field_states[root] =
+            flow[root].len == 0 ? FieldState::Complete : FieldState::Opaque;
+      }
+      if (field_states[root] == FieldState::Complete) {
+        for (u32 loan : flow[value]) {
+          remember_field(stored, loan);
+        }
+      }
+      return;
+    }
+    if (flow[value].len != 0) {
+      field_states[root] = FieldState::Opaque;
+    }
+  }
+
+  // Copies a GEP's base row, dropping a loan only when complete field
+  // provenance places it exclusively in a different field.
+  void project_field_flow(u32 base, u32 dst) {
+    const u32 root = home[base];
+    if (!field_filter_allowed || field_states[root] != FieldState::Complete ||
+        field_loans[root].size() > FIELD_FLOW_MAX) {
+      flow[dst] = flow[base];
+      return;
+    }
+    Place target;
+    target.root = root;
+    target.head = path_head[dst];
+    target.len = path_len[dst];
+    flow[dst].clear();
+    for (u32 loan : flow[base]) {
+      bool known = false;
+      bool related = false;
+      for (const FieldLoan& entry : field_loans[root]) {
+        if (entry.loan != loan || entry.place.root != root) {
+          continue;
+        }
+        known = true;
+        if (overlaps(entry.place, target, path_steps_)) {
+          related = true;
+          break;
+        }
+      }
+      if (!known || related) {
+        flow[dst].push_back(loan);
+      }
+    }
+  }
+
   void forward(ir::FunctionIdx fidx) {
     const ir::Function& fn = storage.functions()[fidx];
+    // This is a straight-line refinement only. A projection inside a
+    // loop or before a call would need to be recomputed when a later
+    // store changes the aggregate on the next path.
+    field_filter_allowed = fn.blocks.size() == 1;
+    if (field_filter_allowed) {
+      for (ir::InstructionIdx iidx :
+           storage.blocks()[fn.blocks.head()].instrs) {
+        if (instr_at(iidx).op == ir::Opcode::Call) {
+          field_filter_allowed = false;
+          break;
+        }
+      }
+    }
     seed_param_loans(fn);
     ensure_register_bounds(fidx);
     seed_capture_places(fn_reg_lo[fidx.idx], fn_reg_hi[fidx.idx]);
@@ -901,6 +1090,9 @@ class Checker {
           }
         } else {
           flow[instr.dst.idx].clear();
+        }
+        if (aggregate_value(loaded_ty)) {
+          copy_field_tracking(instr.dst.idx, addr);
         }
         if (is_reborrow) {
           // Reading a reference is not a copy of a pointer: it is a
@@ -1080,7 +1272,7 @@ class Checker {
               instr.dst.idx,
               static_cast<u32>(imm.as_u64_integer(tag_of(imm.type))));
         }
-        flow[instr.dst.idx] = flow[base];
+        project_field_flow(base, instr.dst.idx);
         break;
       }
       case ir::Opcode::EnumFieldAddr: {
@@ -1145,6 +1337,9 @@ class Checker {
         u32 src = NO_ROOT;
         if (operand_reg(0, src) && instr.dst.is_valid()) {
           flow[instr.dst.idx] = flow[src];
+          if (aggregate_value(storage.registers()[instr.dst.idx].type)) {
+            copy_field_tracking(instr.dst.idx, src);
+          }
         }
         break;
       }
@@ -1264,6 +1459,16 @@ class Checker {
             }
           }
           slot_initialized[addr] = 1;
+        }
+        if (whole_slot) {
+          if (aggregate_value(storage.registers()[value].type)) {
+            merge_field_tracking(slot, value);
+          }
+        } else {
+          Place stored;
+          if (place_of(storage.operands()[instr.operands.head() + 1], stored)) {
+            record_field_store(stored, value);
+          }
         }
         auto union_loan = [&](u32 target, u32 loan) {
           if (target >= flow.size()) {
@@ -2783,6 +2988,8 @@ class Checker {
     flow.assign(registers, FlowRow{});
     overwrite_events.assign(registers, {});
     slot_initialized.assign(registers, 0);
+    field_loans.assign(registers, {});
+    field_states.assign(registers, FieldState::Untracked);
     for (FlowRow& row : flow) {
       row.arena = &flow_steps;
     }
@@ -2990,12 +3197,15 @@ class Checker {
   void reset_function(ir::FunctionIdx fidx) {
     ensure_register_bounds(fidx);
     const u32 hi = fn_reg_hi[fidx.idx];
+    field_filter_allowed = false;
     for (u32 reg = fn_reg_lo[fidx.idx]; reg < hi; ++reg) {
       home[reg] = NO_ROOT;
       clear_path(reg);
       flow[reg].clear();
       overwrite_events[reg].clear();
       slot_initialized[reg] = 0;
+      field_loans[reg].clear();
+      field_states[reg] = FieldState::Untracked;
       use_count_scratch_[reg] = 0;
       receiver_call_scratch_[reg] = 0;
     }

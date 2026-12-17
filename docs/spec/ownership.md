@@ -18,7 +18,9 @@
   index names any element, so it overlaps every element loan.
   Through a call the index is
   not part of the caller's place, so `at_mut` results are loans of
-  the receiver whole whatever indexes they read.
+  the receiver whole whatever indexes they read. A reference read
+  out of an aggregate field carries that field's origins, not the
+  origins held by its sibling fields.
 - Both rules are promises the optimizer may use, not only checking
   rules: the pointee of a shared borrow is unchanged for
   the borrow's life, and the pointee of an exclusive borrow is reached

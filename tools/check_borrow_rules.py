@@ -1660,6 +1660,138 @@ fn main() -> i32 { ret run(true) }""",
     BOX,
 )
 
+# --- a field projection carries that field's loans, not its siblings' --
+case(
+    "aggregate-projection",
+    "other-field-mutated",
+    "accept",
+    """struct Refs { a: &i32, b: &i32 }
+fn main() -> i32 {
+  x := 1i32
+  mut y := 2i32
+  h := Refs { a: &x, b: &y }
+  r := h.a
+  y = 3i32
+  ret *r
+}""",
+)
+
+case(
+    "aggregate-projection",
+    "same-field-origin-mutated",
+    "reject",
+    """struct Refs { a: &i32, b: &i32 }
+fn main() -> i32 {
+  mut x := 1i32
+  y := 2i32
+  h := Refs { a: &x, b: &y }
+  r := h.a
+  x = 3i32
+  ret *r
+}""",
+)
+
+case(
+    "aggregate-projection",
+    "same-origin-in-both-fields",
+    "reject",
+    """struct Refs { a: &i32, b: &i32 }
+fn main() -> i32 {
+  mut x := 1i32
+  h := Refs { a: &x, b: &x }
+  r := h.a
+  x = 3i32
+  ret *r
+}""",
+)
+
+case(
+    "aggregate-projection",
+    "opaque-field-keeps-origin",
+    "reject",
+    """struct Refs { a: &i32, b: &i32 }
+fn identity(r: &i32) -> &i32 { ret r }
+fn main() -> i32 {
+  mut x := 1i32
+  h := Refs { a: identity(&x), b: &x }
+  r := h.a
+  x = 3i32
+  ret *r
+}""",
+)
+
+case(
+    "aggregate-projection",
+    "nested-other-field-mutated",
+    "accept",
+    """struct Refs { a: &i32, b: &i32 }
+struct Outer { refs: Refs }
+fn main() -> i32 {
+  x := 1i32
+  mut y := 2i32
+  h := Outer { refs: Refs { a: &x, b: &y } }
+  r := h.refs.a
+  y = 3i32
+  ret *r
+}""",
+)
+
+case(
+    "aggregate-projection",
+    "conditional-replacement-keeps-old-field",
+    "reject",
+    """struct Refs { a: &i32, b: &i32 }
+fn run(c: bool) -> i32 {
+  mut x := 1i32
+  y := 2i32
+  z := 3i32
+  mut h := Refs { a: &y, b: &x }
+  if c { h = Refs { a: &x, b: &z } }
+  r := h.b
+  x = 4i32
+  ret *r
+}
+fn main() -> i32 { ret run(false) }""",
+)
+
+case(
+    "aggregate-projection",
+    "call-mutation-keeps-new-field-origin",
+    "reject",
+    """struct Refs { a: &i32, b: &i32 }
+fn copy_a_to_b(h: &mut Refs) { h.b = h.a }
+fn main() -> i32 {
+  mut x := 1i32
+  y := 2i32
+  mut h := Refs { a: &x, b: &y }
+  copy_a_to_b(&mut h)
+  r := h.b
+  x = 3i32
+  ret *r
+}""",
+)
+
+case(
+    "aggregate-projection",
+    "loop-carried-field-keeps-origin",
+    "reject",
+    """struct Refs { a: &i32, b: &i32 }
+fn main() -> i32 {
+  mut x := 1i32
+  y := 2i32
+  mut h := Refs { a: &x, b: &y }
+  mut r := h.b
+  mut i := 0
+  while i < 2 {
+    r = h.b
+    h.b = &x
+    i = i + 1
+  }
+  x = 3i32
+  ret *r
+}""",
+)
+
 
 def is_borrow_diagnostic(reason):
     """Whether a rejection came from the borrow checker.
