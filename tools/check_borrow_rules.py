@@ -286,6 +286,91 @@ case(
 
 case(
     "overlap",
+    "slice-distinct-constant-elements-mut",
+    "accept",
+    """fn main() -> i32 {
+  mut v := [1i32, 2i32]
+  s := &mut v[..]
+  x := &mut s[0]
+  y := &mut s[1]
+  ret *x + *y
+}""",
+    BOX,
+)
+
+case(
+    "overlap",
+    "slice-same-constant-element-mut",
+    "reject",
+    """fn main() -> i32 {
+  mut v := [1i32, 2i32]
+  s := &mut v[..]
+  x := &mut s[0]
+  y := &mut s[0]
+  ret *x + *y
+}""",
+    BOX,
+)
+
+case(
+    "overlap",
+    "slice-distinct-usize-elements-mut",
+    "accept",
+    """fn main() -> i32 {
+  mut v := [1i32, 2i32]
+  s := &mut v[..]
+  x := &mut s[0usize]
+  y := &mut s[1usize]
+  ret *x + *y
+}""",
+    BOX,
+)
+
+case(
+    "overlap",
+    "slice-runtime-index-mut",
+    "reject",
+    """fn f(i: usize) -> i32 {
+  mut v := [1i32, 2i32]
+  s := &mut v[..]
+  x := &mut s[0]
+  y := &mut s[i]
+  ret *x + *y
+}
+fn main() -> i32 { ret f(1) }""",
+    BOX,
+)
+
+case(
+    "overlap",
+    "slice-store-same-constant-element",
+    "reject",
+    """fn main() -> i32 {
+  mut v := [1i32, 2i32]
+  s := &mut v[..]
+  x := &mut s[0]
+  s[0] = 9
+  ret *x
+}""",
+    BOX,
+)
+
+case(
+    "overlap",
+    "slice-store-other-constant-element",
+    "accept",
+    """fn main() -> i32 {
+  mut v := [1i32, 2i32]
+  s := &mut v[..]
+  x := &mut s[0]
+  s[1] = 9
+  ret *x
+}""",
+    BOX,
+)
+
+case(
+    "overlap",
     "whole-mut-then-field-shared",
     "reject",
     """fn main() -> i32 {

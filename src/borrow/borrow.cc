@@ -4,6 +4,7 @@
 #include "borrow/borrow.h"
 
 #include <algorithm>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <unordered_map>
@@ -42,12 +43,12 @@ constexpr u32 NO_ROOT = 0xFFFFFFFFu;
 // other. A field index can never collide with the marker because the
 constexpr u32 DEREF_STEP = 0xFFFFFFFFu;
 
-// A path step for a buffer element. The index is a runtime value, so
-// the step names no particular element; `steps_match` treats it as
-// matching every index, which is what makes a reallocating write
-// conflict with a loan into the old block. Two loans into distinct
-// elements of one buffer therefore overlap too: the source never tied
-// them to specific elements, so it cannot claim they are disjoint.
+// A path step for a buffer element a runtime index named. The step
+// names no particular element; `steps_match` treats it as matching
+// every index, which is what makes a reallocating write conflict
+// with a loan into the old block. A constant index is its own step
+// instead (see `element_step`), so distinct constant elements do
+// not overlap.
 constexpr u32 ELEMENT_STEP = 0xFFFFFFFEu;
 
 // Above this many loans in a function, one walk of the root groups costs
@@ -582,6 +583,66 @@ class Checker {
     return true;
   }
 
+  // The step a constant operand names, when it names one an index
+  // step can carry: an integer literal below the wildcard markers.
+  // A literal at or above them cannot be told from the markers and
+  // names no step.
+  std::optional<u32> constant_step(const ir::Operand& operand) const {
+    if (!operand.is<ir::ImmutableIdx>()) {
+      return std::nullopt;
+    }
+    const ir::Immutable& imm = storage.immutables()[operand.as_immutable()];
+    const ir::TypeTag tag = tag_of(imm.type);
+    if (!ir::is_integer_type(tag)) {
+      return std::nullopt;
+    }
+    const u64 value = imm.as_u64_integer(tag);
+    if (value >= ELEMENT_STEP) {
+      return std::nullopt;
+    }
+    return static_cast<u32>(value);
+  }
+
+  // The path step an ElemOffset names: the constant index when the
+  // index operand is a literal or a cast of one, so distinct constant
+  // elements split the way array elements do; a runtime index names
+  // any element and keeps the wildcard step.
+  u32 element_step(const ir::Instruction& instr) const {
+    if (instr.operands.size() < 2) {
+      return ELEMENT_STEP;
+    }
+    const ir::Operand& index = storage.operands()[instr.operands.head() + 1];
+    if (const std::optional<u32> step = constant_step(index)) {
+      return *step;
+    }
+    if (!index.is<ir::RegisterIdx>()) {
+      return ELEMENT_STEP;
+    }
+    u32 reg = index.as_register().idx;
+    for (u32 hops = 0; hops < 8; ++hops) {
+      if (reg >= storage.registers().size()) {
+        break;
+      }
+      const ir::InstructionIdx def = storage.registers()[reg].def_idx;
+      if (!def.is_valid()) {
+        break;
+      }
+      const ir::Instruction& cast = instr_at(def);
+      if (cast.op != ir::Opcode::TypeCast || cast.operands.empty()) {
+        break;
+      }
+      const ir::Operand& src = storage.operands()[cast.operands.head()];
+      if (const std::optional<u32> step = constant_step(src)) {
+        return *step;
+      }
+      if (!src.is<ir::RegisterIdx>()) {
+        break;
+      }
+      reg = src.as_register().idx;
+    }
+    return ELEMENT_STEP;
+  }
+
   // Records a loan and the root it stands on, answering the id it was
   // taken under.
   u32 add_loan(const Loan& loan) {
@@ -821,17 +882,24 @@ class Checker {
           // overlap, so nothing reports them aliasing and an exclusive
           // loan can be taken from a shared one. A reference with no
           // loan behind it - a parameter of unknown origin - keeps the
-          // slot, which names the referent only by convention. When a
+          // slot, which names the referent only by convention. The
+          // most specific loan is the referent: a reborrow appends its
+          // own, longer path after the loans it stands behind, and
+          // reading through it names the element or field it was taken
+          // of rather than the whole place those loans cover. When a
           // call hands back a reference derived from more than one
           // parameter the summary does not say which place it names,
-          // so the first loan it carried is the referent; the rule
-          // matrix cannot observe the difference, and a summary that
-          // could say would remove the choice.
+          // so equally specific loans keep the first; the rule matrix
+          // cannot observe the difference, and a summary that could
+          // say would remove the choice.
           Place referent;
           for (u32 loan : flow[instr.dst.idx]) {
-            if (loan < loans.size() && loans[loan].place.root != NO_ROOT) {
+            if (loan >= loans.size() || loans[loan].place.root == NO_ROOT) {
+              continue;
+            }
+            if (referent.root == NO_ROOT ||
+                loans[loan].place.len > referent.len) {
               referent = loans[loan].place;
-              break;
             }
           }
           // The field a read goes through is part of the place it names:
@@ -1039,10 +1107,7 @@ class Checker {
         home[instr.dst.idx] = home[src];
         copy_path(instr.dst.idx, src);
         if (instr.op == ir::Opcode::ElemOffset) {
-          // The index is a runtime value, so it is a step that names no
-          // field: any element of the buffer, which is what lets a store
-          // to the buffer itself conflict with a loan into one element.
-          push_path_step(instr.dst.idx, ELEMENT_STEP);
+          push_path_step(instr.dst.idx, element_step(instr));
         }
         flow[instr.dst.idx] = flow[src];
         break;

@@ -13,7 +13,10 @@
   and two exclusive borrows of the same place overlap, including the
   same place handed to two parameters of one call. An array element
   is a step of the path the way a field is, so distinct elements
-  split and the same element does not; through a call the index is
+  split and the same element does not. A constant index names its
+  element the same way in the function that writes it; a runtime
+  index names any element, so it overlaps every element loan.
+  Through a call the index is
   not part of the caller's place, so `at_mut` results are loans of
   the receiver whole whatever indexes they read.
 - Both rules are promises the optimizer may use, not only checking
