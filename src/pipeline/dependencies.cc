@@ -390,6 +390,23 @@ bool load_dependency(PipelineContext& ctx,
       return false;
     }
     dependency.modules = std::move(selection).unwrap();
+    // The `[lib]` path file is the package root a dependent's `use`
+    // spells: its items sit on the fileless root, the way a summary's
+    // root module does. Leaving the file named as a child module would
+    // make the surface a fresh source read gives differ from the one a
+    // stored summary answers with, and the same `use` would resolve or
+    // not depending on whether the dependency had been built before.
+    if (manifest.lib != nullptr &&
+        path::has_source_extension(manifest.lib->path)) {
+      const std::string_view lib_module = manifest.lib->path.substr(
+          0, manifest.lib->path.size() - path::SOURCE_EXTENSION.size());
+      for (analyzer::ModuleInput& input : dependency.modules) {
+        if (input.name == lib_module) {
+          input.name = {};
+          break;
+        }
+      }
+    }
     dependency.files = std::move(found.files);
   }
   // The entry's address is what a closure holds, so the table it lands in

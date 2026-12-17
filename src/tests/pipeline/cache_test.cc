@@ -417,6 +417,30 @@ TEST_CASE("A dependency's summary steers the dependent's entry") {
   CHECK(second.outcome == CacheOutcome::Miss);
 }
 
+TEST_CASE("A dependency's lib answers from sources before any summary exists") {
+  // The `[lib]` path file is the package root a dependent's `use`
+  // spells. A summary answers with its root module, so the surface a
+  // fresh source read gives has to be the same one - or the same `use`
+  // would resolve only after the dependency had been built once, and a
+  // fresh checkout would refuse a program the built tree accepts.
+  io::TempDir dir = io::TempDir::create_unique("alcy_cache_fresh_dep_test_");
+  const bool written =
+      dir.write_file("dep/alcy.toml", DEP_MANIFEST) &&
+      dir.write_file("dep/lib.al", "pub fn answer() -> i32 {\n  ret 7\n}\n") &&
+      dir.write_file("proj/alcy.toml", APP_WITH_DEP_MANIFEST) &&
+      dir.write_file("proj/main.al",
+                     "use dep::answer\n\nfn main() -> i32 {\n"
+                     "  ret answer() - 7\n}\n");
+  CHECK(written);
+  if (!written) {
+    return;
+  }
+  // No dependency build has run, so no summary sidecar exists anywhere.
+  const Built app = build_in(dir, "proj", false);
+  CHECK(app.ok);
+  CHECK(app.outcome == CacheOutcome::Miss);
+}
+
 TEST_CASE("A no-cache build consults nothing and stores nothing") {
   io::TempDir dir = io::TempDir::create_unique("alcy_cache_off_test_");
   CHECK(write_package(dir, PROGRAM));

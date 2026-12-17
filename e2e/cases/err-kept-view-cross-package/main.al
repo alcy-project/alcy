@@ -1,7 +1,7 @@
 // The keep travels across the package boundary: the dependency's body
 // stores the view, and the caller's argument escapes its block.
 
-use dep::store::store
+use dep::store
 
 fn main() -> i32 {
   mut holder := Vec::<(str, i32)>::new()
