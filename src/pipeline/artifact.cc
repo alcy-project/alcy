@@ -409,6 +409,7 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
     std::string_view member,
     EmitMode mode,
     source::FileId manifest_file,
+    const path::Path& artifact_dir,
     std::optional<CachedFrontBuild>* cached_out,
     bool tolerate_errors = false) {
   // Path dependencies load first: a dependency's own manifest names
@@ -546,8 +547,10 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
         .freestanding = ctx.freestanding,
         .summary_digests = ctx.summary_digests,
     });
-    const path::Path cache_dir =
-        root.join(path::DEFAULT_OUT_DIR).join(".cache");
+    // The entry lives beside the artifact: the directory the lowering
+    // stores into is the one this lookup asks, so a hit here and a hit
+    // there are the same entry.
+    const path::Path cache_dir = artifact_dir.join(".cache");
     std::optional<lowering::LoweredPackage> cached =
         cache_load(ctx, cache_entry_path(cache_dir.as_view(), key), identity);
     if (cached.has_value()) {
@@ -1045,9 +1048,19 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
   // written against. Otherwise the member's unqualified names resolve
   // against the embedded copy of some other member and not this one.
   const std::string_view member = embedded_member_any(package);
+  // A member's artifacts belong to the suite: one out/ for the whole
+  // suite, one directory per member. The cache entries sit beside them,
+  // and every reader and writer of an entry names this directory - the
+  // fast path below as much as the lowering's store - or a suite member
+  // would look up in a directory nothing ever stores into.
+  path::Path artifact_dir = root.join(path::DEFAULT_OUT_DIR);
+  if (package.suite.has_value() && package.member) {
+    artifact_dir = package.suite->root.join(path::DEFAULT_OUT_DIR)
+                       .join(package.suite->member);
+  }
   base::Result<PackageSources, diag::Reported> sources =
       collect_package_sources(ctx, root, package.manifest, member, mode,
-                              manifest_file, cached_out,
+                              manifest_file, artifact_dir, cached_out,
                               recovered_out != nullptr);
   if (sources.is_err() || (ctx.bag.has_errors() && recovered_out == nullptr)) {
     return base::make_err(diag::Reported{});
@@ -1073,7 +1086,7 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
     target.kind = ArtifactKind::Bin;
     targets.push_back(std::move(target));
     for (Artifact& artifact : targets) {
-      artifact.output_dir = root.join(path::DEFAULT_OUT_DIR);
+      artifact.output_dir = artifact_dir;
     }
     if (package_name_out != nullptr) {
       *package_name_out = std::string(package.manifest.name);
@@ -1124,13 +1137,8 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
   }
   // A member's artifacts belong to the suite: one out/ for the whole
   // suite, one directory per member.
-  path::Path output_dir = root.join(path::DEFAULT_OUT_DIR);
-  const std::optional<EnclosingSuite>& suite = package.suite;
-  if (suite.has_value() && package.member) {
-    output_dir = suite->root.join(path::DEFAULT_OUT_DIR).join(suite->member);
-  }
   for (Artifact& target : targets) {
-    target.output_dir = output_dir;
+    target.output_dir = artifact_dir;
   }
   return base::make_ok(targets);
 }
@@ -1176,6 +1184,7 @@ base::Result<TestPackage, diag::Reported> resolve_test_package(
   base::Result<PackageSources, diag::Reported> collected =
       collect_package_sources(ctx, root, package.manifest, member,
                               EmitMode::Executable, source::UNKNOWN_FILE,
+                              root.join(path::DEFAULT_OUT_DIR),
                               /*cached_out=*/nullptr);
   if (collected.is_err() || ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
