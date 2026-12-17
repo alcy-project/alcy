@@ -104,6 +104,7 @@ base::Result<RunOutcome, diag::Reported> run_package(
     const BuildProgressObserver* progress,
     AnnounceBuilt announce_built) {
   const auto started = std::chrono::steady_clock::now();
+  const usize diagnostics_before = ctx.bag.size();
   std::optional<path::Path> host;
   if (ctx.target.is_wasm()) {
     host = resolve_executable(WASM_HOST_PROGRAM);
@@ -151,7 +152,8 @@ base::Result<RunOutcome, diag::Reported> run_package(
   const PlannedArtifact planned{&bin, EmitMode::Executable, exe_path};
   std::optional<FrontCache> front_cache;
   base::Result<lowering::LoweredPackage, diag::Reported> lowered =
-      lower_target(ctx, planned, root, manifest_file, nullptr, &front_cache);
+      lower_target(ctx, planned, root, manifest_file, diagnostics_before,
+                   nullptr, &front_cache);
   if (lowered.is_err() || ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }

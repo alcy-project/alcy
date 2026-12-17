@@ -1028,6 +1028,7 @@ base::Result<lowering::LoweredPackage, diag::Reported> lower_target(
     const PlannedArtifact& planned,
     const path::Path& root,
     source::FileId manifest_file,
+    usize diagnostics_before,
     bool* cached_out,
     std::optional<FrontCache>* cache_out) {
   if (cached_out != nullptr) {
@@ -1069,8 +1070,12 @@ base::Result<lowering::LoweredPackage, diag::Reported> lower_target(
       return base::make_err(diag::Reported{});
     }
     // Only a quiet build stores: a hit rebuilds no diagnostics, so a
-    // stored entry stays silent when it is read back.
-    if (!ctx.no_cache && ctx.bag.size() == 0) {
+    // stored entry stays silent when it is read back. The window is
+    // this target's own build - the bag the caller started with - not
+    // the whole run: in a suite, one member's warning sits in the
+    // shared bag while the later members compile, and their entries
+    // are theirs to earn.
+    if (!ctx.no_cache && ctx.bag.size() == diagnostics_before) {
       lowering::LoweredPackage fresh = std::move(package).unwrap();
       cache_store(cache_dir, entry, serialize_package_ir(ctx, fresh, is_lib));
       cached = std::move(fresh);
@@ -1183,6 +1188,11 @@ base::Result<BuildResult, diag::Reported> build_package(
     const BuildPlan& plan,
     EmitMode mode,
     const BuildProgressObserver* progress) {
+  // The window of diagnostics this package's own build may add before
+  // its entries stop being storable: the shared bag outlives one
+  // package, so the count at the start is what "quiet" is measured
+  // against.
+  const usize diagnostics_before = ctx.bag.size();
   std::string package_name;
   std::optional<CachedFrontBuild> cached_front;
   base::Result<std::vector<Artifact>, diag::Reported> targets =
@@ -1274,8 +1284,8 @@ base::Result<BuildResult, diag::Reported> build_package(
     std::optional<lowering::LoweredPackage> lowered;
     if (!cached_front.has_value()) {
       base::Result<lowering::LoweredPackage, diag::Reported> lowered_result =
-          lower_target(ctx, planned_target, root, manifest_file, &target_cached,
-                       &front_cache);
+          lower_target(ctx, planned_target, root, manifest_file,
+                       diagnostics_before, &target_cached, &front_cache);
       if (lowered_result.is_err()) {
         failed = true;
         break;

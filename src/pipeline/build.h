@@ -109,12 +109,15 @@ struct PlannedArtifact {
 // that stores the unoptimized package when the build was quiet, and the
 // summary a library leaves beside its artifact before optimization
 //. A build and a run both start here; `check` names no
-// artifact and stops earlier.
+// artifact and stops earlier. `diagnostics_before` is the bag's size
+// when this target's build began: the store asks whether the build
+// added none, so one member's warnings never silence another's cache.
 base::Result<lowering::LoweredPackage, diag::Reported> lower_target(
     PipelineContext& ctx,
     const PlannedArtifact& planned,
     const path::Path& root,
     source::FileId manifest_file,
+    usize diagnostics_before,
     bool* cached_out = nullptr,
     std::optional<FrontCache>* cache_out = nullptr);
 

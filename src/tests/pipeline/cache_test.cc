@@ -263,6 +263,68 @@ TEST_CASE("A suite member's entry answers from the suite's cache") {
   }
 }
 
+TEST_CASE("One member's warning does not keep another member's entry") {
+  // The bag a suite build compiles into outlives one member: a warning
+  // the first member emitted is still in it while the second compiles.
+  // The store asks whether this member's build was quiet, measured
+  // from where the member started, so a clean member caches even when
+  // an earlier one did not.
+  io::TempDir dir = io::TempDir::create_unique("alcy_cache_quiet_test_");
+  constexpr std::string_view NOISY =
+      "fn f() -> i32 {\n  ret 1\n  ret 2\n}\n\nfn main() -> i32 {\n"
+      "  ret f()\n}\n";
+  const bool written = dir.write_file("noisy/alcy.toml", MANIFEST) &&
+                       dir.write_file("noisy/main.al", NOISY) &&
+                       dir.write_file("clean/alcy.toml", MANIFEST) &&
+                       dir.write_file("clean/main.al", PROGRAM);
+  CHECK(written);
+  if (!written) {
+    return;
+  }
+
+  // One context, the way one suite build has one bag.
+  PipelineContext ctx{i18n::Language::EnUs};
+  base::Result<ManifestProbe, diag::Reported> noisy_probe =
+      require_package_manifest(ctx, dir.join("noisy"), false);
+  CHECK(noisy_probe.is_ok());
+  if (noisy_probe.is_err()) {
+    return;
+  }
+  ManifestProbe noisy = std::move(noisy_probe).unwrap();
+  CHECK(build_package(ctx, noisy.root, noisy.manifest, noisy.manifest_name, "",
+                      BuildPlan{}, EmitMode::IrBinary)
+            .is_ok());
+  CHECK(ctx.bag.size() != 0);
+
+  base::Result<ManifestProbe, diag::Reported> clean_probe =
+      require_package_manifest(ctx, dir.join("clean"), false);
+  CHECK(clean_probe.is_ok());
+  if (clean_probe.is_err()) {
+    return;
+  }
+  ManifestProbe clean = std::move(clean_probe).unwrap();
+  CHECK(build_package(ctx, clean.root, clean.manifest, clean.manifest_name, "",
+                      BuildPlan{}, EmitMode::IrBinary)
+            .is_ok());
+
+  // The next build of the clean member, in the same process: the entry
+  // it stored answers, which it could not have - the bag still carries
+  // the noisy member's warning, and the old store refused anything but
+  // an empty bag.
+  ctx.cache_outcome = CacheOutcome::Off;
+  base::Result<ManifestProbe, diag::Reported> again =
+      require_package_manifest(ctx, dir.join("clean"), false);
+  CHECK(again.is_ok());
+  if (again.is_err()) {
+    return;
+  }
+  ManifestProbe rerun = std::move(again).unwrap();
+  CHECK(build_package(ctx, rerun.root, rerun.manifest, rerun.manifest_name, "",
+                      BuildPlan{}, EmitMode::IrBinary)
+            .is_ok());
+  CHECK(ctx.cache_outcome == CacheOutcome::Hit);
+}
+
 TEST_CASE("A changed source misses the cache again") {
   io::TempDir dir = io::TempDir::create_unique("alcy_cache_miss_test_");
   CHECK(write_package(dir, PROGRAM));

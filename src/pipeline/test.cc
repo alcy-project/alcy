@@ -167,6 +167,10 @@ base::Result<TestSummary, diag::Reported> run_tests(
     const TestOptions& options) {
   TestSummary summary;
   summary.total = static_cast<u32>(chosen.size());
+  // The window of diagnostics this package's test build may add before
+  // its entries stop being storable: the shared bag outlives one
+  // package's build.
+  const usize diagnostics_before = ctx.bag.size();
   // A run that stops before executing leaves its executable where a build
   // would have, so that a test program can be inspected; a run that
   // executes puts it in a scratch directory it deletes afterwards,
@@ -191,8 +195,8 @@ base::Result<TestSummary, diag::Reported> run_tests(
   }
   const PlannedArtifact planned{&package.artifact, EmitMode::Executable,
                                 exe_path};
-  base::Result<lowering::LoweredPackage, diag::Reported> lowered =
-      lower_target(ctx, planned, build.root, build.manifest_file);
+  base::Result<lowering::LoweredPackage, diag::Reported> lowered = lower_target(
+      ctx, planned, build.root, build.manifest_file, diagnostics_before);
   if (lowered.is_err() || ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }
