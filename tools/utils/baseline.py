@@ -37,6 +37,45 @@ def git(*args: str) -> str:
     return done.stdout.strip()
 
 
+def _git_ok(*args: str) -> str | None:
+    """Runs git, returning its stdout or None instead of exiting."""
+    done = subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True)
+    if done.returncode != 0:
+        return None
+    return done.stdout.strip()
+
+
+def resolve_base(explicit: str) -> str | None:
+    """The revision a gate compares HEAD against, or None to skip.
+
+    An explicit --base naming HEAD is a mistake worth reporting. The
+    default (the merge-base with main) resolves to HEAD itself on a
+    clean main checkout, where there is nothing to compare; a missing
+    main ref or a history too shallow to name a merge-base is the
+    same answer, not an error a full check run should die on.
+    """
+    head = git("rev-parse", "HEAD")
+    if explicit:
+        base_ref = git("rev-parse", explicit)
+        if base_ref == head:
+            print(
+                "the base revision is the working tree own commit; pass"
+                " --base <ref> naming what to compare against (for example"
+                " --base HEAD~5)",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        return base_ref
+    for candidate in ("main", "origin/main"):
+        if _git_ok("rev-parse", "--verify", "-q", f"{candidate}^{{commit}}") is None:
+            continue
+        merge_base = _git_ok("merge-base", "HEAD", candidate)
+        if merge_base is None:
+            continue
+        return None if merge_base == head else merge_base
+    return None
+
+
 def build_tree(tree: Path) -> Path:
     """Builds the release compiler in the tree and returns its binary."""
     done = subprocess.run(

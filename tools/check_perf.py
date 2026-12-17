@@ -107,7 +107,7 @@ def main() -> int:
         "--base",
         default="",
         help="revision the working tree is compared against"
-        " (default: the merge-base with main)",
+        " (default: the merge-base with main; skipped when there is none)",
     )
     parser.add_argument(
         "--fail-percent",
@@ -144,16 +144,10 @@ def main() -> int:
     args = parser.parse_args()
     timing.configure(args.timings)
 
-    base_ref = args.base or baseline.git("merge-base", "HEAD", "main")
-    base_ref = baseline.git("rev-parse", base_ref)
-    if base_ref == baseline.git("rev-parse", "HEAD"):
-        print(
-            "the base revision is the working tree own commit; pass"
-            " --base <ref> naming what to compare against (for example"
-            " --base HEAD~5)",
-            file=sys.stderr,
-        )
-        return 2
+    base_ref = baseline.resolve_base(args.base)
+    if base_ref is None:
+        print("check_perf: skip (no base revision to compare against)")
+        return 0
 
     allows = baseline.load_allows(CONFIG_PATH)
     corpora = generate_corpora(GATE_DIR / "corpora")

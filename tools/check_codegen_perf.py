@@ -100,7 +100,12 @@ def measure_case(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--base", default="", help="revision to compare against")
+    parser.add_argument(
+        "--base",
+        default="",
+        help="revision to compare against"
+        " (default: the merge-base with main; skipped when there is none)",
+    )
     parser.add_argument(
         "--fail-percent",
         type=float,
@@ -134,12 +139,10 @@ def main() -> int:
     if not selected:
         return log.die("the codegen corpus has no program cases")
 
-    base_ref = args.base or baseline.git("merge-base", "HEAD", "main")
-    base_ref = baseline.git("rev-parse", base_ref)
-    if base_ref == baseline.git("rev-parse", "HEAD"):
-        return log.die(
-            "the base revision is HEAD; pass --base <ref> naming what to compare"
-        )
+    base_ref = baseline.resolve_base(args.base)
+    if base_ref is None:
+        print("check_codegen_perf: skip (no base revision to compare against)")
+        return 0
 
     allows = baseline.load_allows(CONFIG_PATH)
     head = baseline.build_tree(project_root_dir)
