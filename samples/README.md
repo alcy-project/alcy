@@ -1,25 +1,40 @@
 # Samples
 
 Programs written in Alcy, kept because they are worth reading. Each is a
-directory holding a `main.al` and a `case.toml`, which is the same shape
-as a case under `e2e/cases`, and the same harness runs them:
+directory with a `case.toml`, which is the same shape as a case under
+`e2e/cases`, and the same harness runs them:
 
 ```sh
-uv run ./tools/check_cases.py --steps=program --cases-root=samples
+uv run ./tools/check_cases.py --steps=cli,program --cases-root=samples
 ```
 
 Sharing the harness is the point. A sample that stops compiling, or that
 prints something other than what it claims, fails the build — so these
 are examples that cannot quietly rot.
 
-| Sample | What it shows |
-| --- | --- |
-| `hello` | simplest hello world |
-| `fizzbuzz` | `for`, `else if`, and formatted `println` |
-| `fibonacci` | a named function, iterative, printing a formatted table |
-| `primes` | two functions, an early `ret`, and trial division to a square root |
-| `vectors` | a `Vec` grown by `push`, read by `at`, and `pop`ped |
-| `wordfreq` | a `Map` of counts, `.iter()` over an array, and `keys()` |
+Three shapes, in the order a project grows into them:
+
+- A single file: a `main.al` the harness compiles directly. The standard
+  library is in scope without a manifest.
+- A package: an `alcy.toml` naming its modules and dependencies, and the
+  files those names pull in. `[modules]` lists what the package holds,
+  `pub` opens a declaration to the module beside it, and
+  `[dependencies]` names the standard library a manifest package has to
+  spell out.
+- A suite: a suite manifest over member packages, each with a manifest
+  of its own. One command builds every member, and the artifacts share
+  the suite's `out/`, one directory per member.
+
+| Sample | Shape | What it shows |
+| --- | --- | --- |
+| `hello` | file | simplest hello world |
+| `fizzbuzz` | file | `for`, `else if`, and formatted `println` |
+| `fibonacci` | file | a named function, iterative, printing a formatted table |
+| `primes` | file | two functions, an early `ret`, and trial division to a square root |
+| `vectors` | file | a `Vec` grown by `push`, read by `at`, and `pop`ped |
+| `wordfreq` | file | a `Map` of counts, `.iter()` over an array, and `keys()` |
+| `package-tictactoe` | package | three modules - the rules, the drawing, and the game - with `[modules]`, `pub` across modules, and `[dependencies]` |
+| `suite-temperature` | suite | a `units` library and the two commands that share it: `[suite]`, member manifests, a path dependency, and building one member |
 
 ## What they do not show
 
@@ -31,11 +46,13 @@ about the algorithm.
 
 ## Writing one
 
-Add a directory with a `main.al` and a `case.toml`. A sample is a program
-case, so its answers go under `[program.expect]`: `exit` is required;
-`stdout`, `stdout_contains`, and `stderr_contains` are optional. The
-`stdout` block is TOML, so it is flush-left — TOML keeps the indentation
-of a multi-line string, and an indented one would compare against output
+Add a directory with a `case.toml`; a single-file sample carries a
+`main.al` beside it, a package sample an `alcy.toml` and its modules, a
+suite sample a suite manifest and its members. A sample's answers go
+under `[program.expect]`: `exit` is required; `stdout`,
+`stdout_contains`, and `stderr_contains` are optional. The `stdout`
+block is TOML, so it is flush-left — TOML keeps the indentation of a
+multi-line string, and an indented one would compare against output
 that has no leading spaces:
 
 ```toml
@@ -46,3 +63,24 @@ stdout = """
 3
 """
 ```
+
+A suite sample builds its members through the suite by adding a `[cli]`
+step, and runs one member through `[program] member` — the directory
+name of the member whose binary the harness builds and executes:
+
+```toml
+[cli]
+subcommand = "build"
+
+[program]
+member = "c2f"
+input = "100\n"
+
+[program.expect]
+exit = 0
+stdout = "212\n"
+```
+
+A `[program] member` needs the suite manifest at the case root and the
+member directory under it; the member's own manifest declares the
+dependency on its sibling by path, the way `suite-temperature` does.

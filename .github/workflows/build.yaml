@@ -232,7 +232,7 @@ jobs:
       # what it shows is the platform's answer to those three.
       - name: Run Samples
         shell: bash
-        run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_cases.py --steps=program --cases-root=samples --build-subdir=build
+        run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/check_cases.py --steps=cli,program --cases-root=samples --build-subdir=build
 
       - name: Verify Static Linkage
         shell: bash

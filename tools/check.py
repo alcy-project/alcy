@@ -257,7 +257,7 @@ def main() -> int:
         "check_cases.py",
         f"--build-subdir={debug_subdir}",
         "--cases-root=samples",
-        "--steps=program",
+        "--steps=cli,program",
     )
 
     tool("check_cases.py", "--steps=cli", f"--build-subdir={debug_subdir}")
