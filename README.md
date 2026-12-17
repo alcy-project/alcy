@@ -38,6 +38,8 @@ compiles today may need an edit tomorrow.
   meant to be. `deferred.md` lists what is not implemented yet.
 - [src/docs/architecture.md](src/docs/architecture.md) - how the
   compiler is put together.
+- [lib/std/README.md](lib/std/README.md) - the standard library suite
+  and how a package depends on it.
 - [samples/](samples/) - small programs kept because they are worth
   reading, `fizzbuzz` and `wordfreq` among them.
 
