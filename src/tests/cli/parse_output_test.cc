@@ -118,6 +118,60 @@ TEST_CASE("Subcommand help names the flags it inherits") {
   CHECK(asked.errors.empty());
 }
 
+TEST_CASE("Help wraps at one width and elides long choice lists") {
+  const auto lines_fit = [](std::string_view text) {
+    usize line_start = 0;
+    while (line_start < text.size()) {
+      const usize newline = text.find('\n', line_start);
+      const usize line_end =
+          newline == std::string_view::npos ? text.size() : newline;
+      if (text.substr(line_start, line_end - line_start).size() > 80) {
+        return false;
+      }
+      if (newline == std::string_view::npos) {
+        break;
+      }
+      line_start = newline + 1;
+    }
+    return true;
+  };
+
+  {
+    const std::string_view args[] = {"alcy", "--help"};
+    arg::Parser parser = build_parser();
+    const ParseOutcome outcome = parse_args(parser, args);
+    const Interruption asked =
+        render_outcome(parser, outcome, term::ColorMode::Never);
+    CHECK(lines_fit(asked.text));
+    // Command descriptions sit two columns past the widest name.
+    CHECK(asked.text.find("  compile  Compile a single source file") !=
+          std::string::npos);
+  }
+
+  const std::string_view args[] = {"alcy", "build", "--help"};
+  arg::Parser parser = build_parser();
+  const ParseOutcome outcome = parse_args(parser, args);
+  const Interruption asked =
+      render_outcome(parser, outcome, term::ColorMode::Never);
+  CHECK(lines_fit(asked.text));
+  // A choice list too long for the option column is spelled by its
+  // value name, and a spec past the column cap puts its description
+  // on the next line.
+  CHECK(asked.text.find("--target <TRIPLE>") != std::string::npos);
+  CHECK(asked.text.find("host|x86_64") == std::string::npos);
+  const std::string_view text = asked.text;
+  const usize emit_at = text.find("--emit <executable|object|asm|");
+  CHECK(emit_at != std::string_view::npos);
+  if (emit_at == std::string_view::npos) {
+    return;
+  }
+  const usize next_line = text.find('\n', emit_at) + 1;
+  const std::string_view following =
+      text.substr(next_line, text.find('\n', next_line) - next_line);
+  CHECK(following.substr(following.find_first_not_of(' '))
+            .starts_with("What to write."));
+}
+
 TEST_CASE("Render version") {
   const std::string_view args[] = {"alcy", "--version"};
   arg::Parser parser = build_parser();

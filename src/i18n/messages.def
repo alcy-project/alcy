@@ -535,7 +535,7 @@
   F(PipelineWasmExecutableNeedsModule, Error, Pipeline, "A wasm executable is one final module; the '{}' backend writes an object instead. Use --emit=object, or --backend=direct") \
   /* cli */ \
   F(CliAbout, Note, Pipeline, "Alcy language compiler") \
-  F(CliBackendHelp, Note, Pipeline, "Which code generation backend writes the machine code: direct (Alcy's own emitter for native Linux debug builds and wasm modules) or llvm (the default for optimized builds and the other targets). The target is named with --target.") \
+  F(CliBackendHelp, Note, Pipeline, "Which backend writes the machine code: direct (Alcy's own emitter) or llvm.") \
   F(CliBuildAbout, Note, Pipeline, "Build a package directory") \
   F(CliBuildFileHelp, Note, Pipeline, "Build one source file instead of a package directory.") \
   F(CliBuildOutputHelp, Note, Pipeline, "Where the output goes. Empty picks the package's out/ directory.") \
@@ -560,10 +560,10 @@
   F(CliCompileLinkerHelp, Note, Pipeline, "System linker driver for executable builds.") \
   F(CliCompileNeedsInput, Note, Pipeline, "The `compile` command needs a file input or `--stdin`") \
   F(CliCompileOutputHelp, Note, Pipeline, "Where the output goes. Empty picks a path beside the input; required with --stdin.") \
-  F(CliDepsHelp, Note, Pipeline, "A dependency on top of the default suite (`alcy/std/*`), as a package specifier or `specifier = { ... }`. The default already globs every member; repeatable.") \
+  F(CliDepsHelp, Note, Pipeline, "A dependency on top of the default suite (`alcy/std/*`), as a package specifier or `specifier = { ... }`. Repeatable.") \
   F(CliDepsOnlyForCompile, Note, Pipeline, "The `--no-std` and `--deps` flags only mean anything for `compile`") \
   F(CliDidYouMean, Note, Pipeline, "{} (did you mean '{}'?)") \
-  F(CliEmitHelp, Note, Pipeline, "What to write: executable (default), object, asm, llvm-ir, llvm-bc, or ir. The output's extension no longer decides.") \
+  F(CliEmitHelp, Note, Pipeline, "What to write. The output's extension no longer decides.") \
   F(CliFilePlural, Note, Pipeline, "files") \
   F(CliFileSingular, Note, Pipeline, "file") \
   F(CliFreestandingWord, Note, Pipeline, "freestanding") \
@@ -578,10 +578,10 @@
   F(CliFunctionSingular, Note, Pipeline, "function") \
   F(CliInitAbout, Note, Pipeline, "Create a package in an existing directory, or a suite with `--suite <name|owner/name>`") \
   F(CliInvalidConfiguration, Note, Pipeline, "Invalid configuration") \
-  F(CliJsonHelp, Note, Pipeline, "Report the result as one JSON document on standard output, for a tool reading it. Applies to build, compile, check, lint, and test.") \
-  F(CliJobsHelp, Note, Pipeline, "How many threads read the source at once. Reading files is the only part of a run spread over them; everything after it is one thread. One by default, because a threaded read leaves the passes that read what it built to find nodes in an order that costs them more than the read saves.") \
+  F(CliJsonHelp, Note, Pipeline, "Report the result as one JSON document on standard output. Applies to build, compile, check, lint, and test.") \
+  F(CliJobsHelp, Note, Pipeline, "Threads that read the source files at once. The default lets half the machine read; everything after the read is one thread.") \
   F(CliJsonOnlyForResultVerbs, Note, Pipeline, "`--json` only means anything for `build`, `compile`, `check`, `lint`, and `test`") \
-  F(CliLangHelp, Note, Pipeline, "Language for every message this run prints. Taken from this flag alone: the locale the shell exports is not consulted, so the same command line reports the same text on every machine.") \
+  F(CliLangHelp, Note, Pipeline, "Language for every message this run prints. The shell locale is not consulted.") \
   F(CliLinkArgsOverrideHelp, Note, Pipeline, "Argument for the link driver, after the objects. Repeatable, one argument each; overrides .alcy/toolchain.toml.") \
   F(CliLinkerOverrideHelp, Note, Pipeline, "System linker driver for executable builds. Overrides .alcy/toolchain.toml.") \
   F(CliMemoryPeak, Note, Pipeline, "{} peak") \
@@ -599,9 +599,9 @@
   F(CliNoStdHelp, Note, Pipeline, "Start with no standard library instead of the default suite. Add back with --deps.") \
   F(CliNoCacheHelp, Note, Pipeline, "Skip the build cache for this invocation: no lookup and no store.") \
   F(CliNoSubcommand, Note, Pipeline, "No subcommand given") \
-  F(CliOnPanicHelp, Note, Pipeline, "What a panic does before it aborts: abort (the default) writes the message, and backtrace also names the frames it can walk. Overrides the selected profile's on-panic.") \
-  F(CliOptimizeHelp, Note, Pipeline, "Whether the middle end and the release passes run: on or off. Overrides the selected profile's optimize.") \
-  F(CliOverflowChecksHelp, Note, Pipeline, "Whether the source arithmetic aborts on overflow: on or off. Overrides the selected profile's overflow-checks.") \
+  F(CliOnPanicHelp, Note, Pipeline, "What a panic does before it aborts: abort writes the message, backtrace names the frames it can walk.") \
+  F(CliOptimizeHelp, Note, Pipeline, "Whether the middle end and the release passes run. Overrides the selected profile's optimize.") \
+  F(CliOverflowChecksHelp, Note, Pipeline, "Whether source arithmetic aborts on overflow. Overrides the selected profile's overflow-checks.") \
   F(CliPackageAddedToSuite, Note, Pipeline, " (added to suite {})") \
   F(CliPackageCreatedAt, Note, Pipeline, "'{}' in {}") \
   F(CliProfileNote, Note, Pipeline, "{} profile") \
@@ -612,17 +612,17 @@
   F(CliRunAbout, Note, Pipeline, "Build and run a package directory") \
   F(CliRunSuiteSummary, Note, Pipeline, "{} programs run, {} failed") \
   F(CliRunTakesDirectory, Note, Pipeline, "The `run` command takes a package directory; use `compile` for a file") \
-  F(CliStdinHelp, Note, Pipeline, "Read the program from standard input instead of a file, and report against the name <stdin>. For an editor buffer that has never been saved.") \
+  F(CliStdinHelp, Note, Pipeline, "Read the program from standard input instead of a file, reported against the name <stdin>.") \
   F(CliStdinNeedsOutput, Note, Pipeline, "Compiling from standard input needs `-o` to name the output") \
   F(CliStdinTakesNoInput, Note, Pipeline, "The `--stdin` flag takes no input") \
   F(CliFmtStdinTakesNoFiles, Note, Pipeline, "The `--stdin` flag takes no files") \
   F(CliSuiteHelp, Note, Pipeline, "Create a suite instead of a package. The value is <name> or <owner>/<name>.") \
   F(CliCheckTargetHelp, Note, Pipeline, "Target to check against; repeatable. With --all-targets, the named targets are checked in addition to the set it selects") \
-  F(CliTargetHelp, Note, Pipeline, "The machine to build for: host (the default), riscv64-unknown-linux-gnu, or wasm32-unknown-emscripten. --emit chooses the artifact's kind, not this.") \
+  F(CliTargetHelp, Note, Pipeline, "The machine to build for: host (the default), riscv64-unknown-linux-gnu, or wasm32-unknown-emscripten.") \
   F(CliTestAbout, Note, Pipeline, "Build a package with its tests and run them") \
   F(CliTestCaseExitStatus, Note, Pipeline, "(exit status {})") \
   F(CliTestCaseSignal, Note, Pipeline, "(aborted by signal {})") \
-  F(CliTestExecutionHelp, Note, Pipeline, "How a run executes the tests: multi-process (the default) gives each test a process of its own, so one that aborts does not end the run; single-thread runs them all in one process, where a failing test ends the run and the report says the run stopped early rather than how many tests passed.") \
+  F(CliTestExecutionHelp, Note, Pipeline, "How a run executes the tests: one process per test, or all in one process where a failure stops it.") \
   F(CliTestFailed, Note, Pipeline, "{} {} failed") \
   F(CliTestFilterHelp, Note, Pipeline, "Keep only the tests whose report name contains this text, so 'vector' keeps 'my_vector' too.") \
   F(CliTestListHelp, Note, Pipeline, "Print the selected tests, one name per line, and run none.") \
@@ -637,9 +637,9 @@
   F(CliTestUnmeasured, Note, Pipeline, "unmeasured") \
   F(CliTestVerdictFailed, Note, Pipeline, "FAILED") \
   F(CliTestVerdictPassed, Note, Pipeline, "PASS") \
-  F(CliTimeTraceHelp, Note, Pipeline, "Time the compilation phases and report where the run went. With --json the phases are embedded in the document; on their own they are a pruned call tree.") \
+  F(CliTimeTraceHelp, Note, Pipeline, "Time the compilation phases and report where the run went; with --json they embed in the document.") \
   F(CliUnknownSubcommand, Note, Pipeline, "Unknown subcommand '{}'; see '{} --help'") \
-  F(CliVcsHelp, Note, Pipeline, "Version control to prepare the package for: git (default) writes .gitignore, none writes no ignore file. No repository is created either way.") \
+  F(CliVcsHelp, Note, Pipeline, "Version control to prepare the package for: git writes .gitignore, none writes no ignore file; neither creates a repository.") \
   F(CliUnitsBuilt, Note, Pipeline, "{} {} built") \
   F(CliUnitsFailed, Note, Pipeline, "{} of {} {} failed: {}") \
   F(CliUnitsFailedBare, Note, Pipeline, "{} of {} {} failed") \

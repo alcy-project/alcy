@@ -60,13 +60,17 @@ std::string format_option_spec(const arg::Arg& argument, Language language) {
 
   if (!argument.is_flag()) {
     spec += " <";
-    if (!argument.choices().empty()) {
-      for (usize i = 0; i < argument.choices().size(); ++i) {
-        if (i > 0) {
-          spec += '|';
-        }
-        spec += argument.choices()[i];
+    // A choice list too long to sit in the option column is spelled by
+    // its value name instead; the parser still rejects other values.
+    std::string joined;
+    for (usize i = 0; i < argument.choices().size(); ++i) {
+      if (i > 0) {
+        joined += '|';
       }
+      joined += argument.choices()[i];
+    }
+    if (!joined.empty() && joined.size() <= 64) {
+      spec += joined;
     } else if (!argument.value_name().empty()) {
       spec += argument.value_name();
     } else {
@@ -78,9 +82,37 @@ std::string format_option_spec(const arg::Arg& argument, Language language) {
   return spec;
 }
 
+// The description text broken into lines that fit `available` columns:
+// whole words where they fit, a hard break for a word that does not.
+std::vector<std::string_view> wrap_description(std::string_view text,
+                                               usize available) {
+  std::vector<std::string_view> lines;
+  if (available == 0) {
+    lines.push_back(text);
+    return lines;
+  }
+  std::string_view rest = text;
+  while (!rest.empty()) {
+    if (rest.size() <= available) {
+      lines.push_back(rest);
+      break;
+    }
+    const usize cut = rest.substr(0, available).find_last_of(' ');
+    if (cut == std::string_view::npos || cut == 0) {
+      lines.push_back(rest.substr(0, available));
+      rest.remove_prefix(available);
+    } else {
+      lines.push_back(rest.substr(0, cut));
+      rest.remove_prefix(cut + 1);
+    }
+  }
+  return lines;
+}
+
 void render_option_line(std::back_insert_iterator<std::string> out,
                         std::string_view option_spec,
-                        usize widest,
+                        usize column,
+                        usize total_width,
                         std::string_view help_text,
                         std::string_view default_value,
                         bool is_required,
@@ -91,22 +123,48 @@ void render_option_line(std::back_insert_iterator<std::string> out,
   const char* bright_cyan = term::style_code(term::FG_BRIGHT_CYAN, color_style);
   const char* gray = term::style_code(term::FG_GRAY, color_style);
 
-  // The width of the option column is a byte count, which is what a
-  // flag spec is: every character in one is ASCII.
-  const usize width = option_spec.size();
-  fmt::format_to(out, "{}{}{}", bright_cyan, option_spec, reset);
-  if (width < widest) {
-    fmt::format_to(out, "{:>{}}", "", widest - width);
-  }
-  fmt::format_to(out, "  ");
-  fmt::format_to(out, "{}", help_text);
+  std::string description{help_text};
   if (!default_value.empty()) {
-    fmt::format_to(out, " {}",
-                   i18n::format<Key::ArgDefault>(language, default_value));
+    description += ' ';
+    description += i18n::format<Key::ArgDefault>(language, default_value);
   }
+  const std::string_view required_text = i18n::text<Key::ArgRequired>(language);
   if (is_required) {
-    fmt::format_to(out, " {}{}{}{}", gray, italic,
-                   i18n::text<Key::ArgRequired>(language), reset);
+    description += ' ';
+    description += required_text;
+  }
+
+  // Descriptions start two columns past the widest spec that stays in
+  // the column. A spec past the column cap puts its description on the
+  // next line, aligned with the rest, rather than pushing every other
+  // line's description to the right.
+  const usize description_column = column + 2;
+  const usize available =
+      total_width > description_column ? total_width - description_column : 0;
+  const std::vector<std::string_view> lines =
+      wrap_description(description, available);
+
+  fmt::format_to(out, "{}{}{}", bright_cyan, option_spec, reset);
+  if (option_spec.size() > column) {
+    fmt::format_to(out, "\n{:>{}}", "", description_column);
+  } else {
+    fmt::format_to(out, "{:>{}}  ", "", column - option_spec.size());
+  }
+  for (usize i = 0; i < lines.size(); ++i) {
+    if (i > 0) {
+      fmt::format_to(out, "\n{:>{}}", "", description_column);
+    }
+    std::string_view line = lines[i];
+    if (is_required && i + 1 == lines.size()) {
+      // The marker rides at the end of the last line, styled.
+      const usize at = line.rfind(required_text);
+      if (at != std::string_view::npos) {
+        fmt::format_to(out, "{}{}{}{}{}", line.substr(0, at), gray, italic,
+                       line.substr(at), reset);
+        continue;
+      }
+    }
+    fmt::format_to(out, "{}", line);
   }
   fmt::format_to(out, "\n");
 }
@@ -143,6 +201,13 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
   auto out = std::back_inserter(result);
 
   constexpr usize TERMINAL_WIDTH = 60;
+  // Help lines wrap at this width, whatever the terminal is: the
+  // output stays the same read through a pipe as on a screen, and
+  // fits the narrowest terminal anyone runs it in.
+  constexpr usize HELP_WIDTH = 80;
+  // The widest spec a description may share a line with. Longer specs
+  // put their description on the next line instead.
+  constexpr usize MAX_OPTION_COLUMN = 25;
 
   const char* bold = term::style_code(term::BOLD, color_style);
   const char* underline = term::style_code(term::UNDERLINE, color_style);
@@ -160,11 +225,14 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
   }
 
   if (!command.about().empty()) {
-    const std::string_view about = command.about();
-    const usize pad = (about.size() < TERMINAL_WIDTH)
-                          ? (TERMINAL_WIDTH - about.size()) / 2
-                          : 0;
-    fmt::format_to(out, "{:>{}}{}{}{}\n\n", "", pad, blue, about, reset);
+    const std::vector<std::string_view> about_lines =
+        wrap_description(command.about(), HELP_WIDTH);
+    for (const std::string_view line : about_lines) {
+      const usize pad =
+          (line.size() < HELP_WIDTH) ? (HELP_WIDTH - line.size()) / 2 : 0;
+      fmt::format_to(out, "{:>{}}{}{}{}\n", "", pad, blue, line, reset);
+    }
+    fmt::format_to(out, "\n");
   }
 
   constexpr usize MIN_DESCRIPTION_MARGIN = 20;
@@ -177,13 +245,25 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
     fmt::format_to(out, "\n{}{}{}{}:\n", bold, underline,
                    i18n::text<Key::ArgCommands>(language), reset);
 
-    usize widest_command = MIN_DESCRIPTION_MARGIN;
+    // Command names are short; their column is the widest name, with
+    // no floor pushing every description right.
+    usize widest_command = 0;
     for (const arg::Command& sub : command.subcommands()) {
       widest_command = std::max(widest_command, sub.name().length());
     }
+    const usize command_column = widest_command + 4;
     for (const arg::Command& sub : command.subcommands()) {
-      fmt::format_to(out, "  {:<{}}  {}\n", sub.name(), widest_command,
-                     sub.about());
+      const std::vector<std::string_view> lines = wrap_description(
+          sub.about(),
+          HELP_WIDTH > command_column ? HELP_WIDTH - command_column : 0);
+      fmt::format_to(out, "  {:<{}}  ", sub.name(), widest_command);
+      for (usize i = 0; i < lines.size(); ++i) {
+        if (i > 0) {
+          fmt::format_to(out, "\n{:>{}}", "", command_column);
+        }
+        fmt::format_to(out, "{}", lines[i]);
+      }
+      fmt::format_to(out, "\n");
     }
   } else {
     fmt::format_to(out, "{}{}{}{}: {}{}{} {}{}[{}]{}\n", bold, underline,
@@ -210,26 +290,32 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
   }
 
   // One column width for both sections: a flag's description lines up
-  // whichever of the two it appears in.
-  usize widest_option = MIN_DESCRIPTION_MARGIN;
+  // whichever of the two it appears in. The column is the widest spec
+  // that fits the cap; a spec past it does not widen the column for
+  // every other line.
+  usize option_column = MIN_DESCRIPTION_MARGIN;
   std::vector<std::string> specs;
   specs.reserve(command.args().size());
   for (const arg::Arg& argument : command.args()) {
     specs.push_back(format_option_spec(argument, language));
-    widest_option = std::max(widest_option, specs.back().size());
+    if (specs.back().size() <= MAX_OPTION_COLUMN) {
+      option_column = std::max(option_column, specs.back().size());
+    }
   }
   std::vector<std::string> inherited_specs;
   inherited_specs.reserve(inherited.size());
   for (const arg::Arg* const argument : inherited) {
     inherited_specs.push_back(format_option_spec(*argument, language));
-    widest_option = std::max(widest_option, inherited_specs.back().size());
+    if (inherited_specs.back().size() <= MAX_OPTION_COLUMN) {
+      option_column = std::max(option_column, inherited_specs.back().size());
+    }
   }
 
   for (usize i = 0; i < command.args().size(); ++i) {
     const arg::Arg& argument = command.args()[i];
-    render_option_line(out, specs[i], widest_option, argument.help(),
-                       argument.default_value(), argument.is_required(),
-                       color_style, language);
+    render_option_line(out, specs[i], option_column, HELP_WIDTH,
+                       argument.help(), argument.default_value(),
+                       argument.is_required(), color_style, language);
   }
 
   if (!inherited.empty()) {
@@ -237,18 +323,18 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
                    i18n::text<Key::ArgGlobalOptions>(language), reset);
     for (usize i = 0; i < inherited.size(); ++i) {
       const arg::Arg& argument = *inherited[i];
-      render_option_line(out, inherited_specs[i], widest_option,
+      render_option_line(out, inherited_specs[i], option_column, HELP_WIDTH,
                          argument.help(), argument.default_value(),
                          argument.is_required(), color_style, language);
     }
   }
 
   if (command.builtin_enabled()) {
-    render_option_line(out, "  -h, --help", widest_option,
+    render_option_line(out, "  -h, --help", option_column, HELP_WIDTH,
                        i18n::text<Key::ArgHelpOption>(language), "", false,
                        color_style, language);
     if (!command.version().empty()) {
-      render_option_line(out, "  -v, --version", widest_option,
+      render_option_line(out, "  -v, --version", option_column, HELP_WIDTH,
                          i18n::text<Key::ArgVersionOption>(language), "", false,
                          color_style, language);
     }
