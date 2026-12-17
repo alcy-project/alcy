@@ -4,6 +4,15 @@ How to find a cost in the compiler, show that it is there, and show that a
 change removed it. `tools/perf_compiler.py` runs the measurements; this document
 is the loop they are steps in.
 
+Everything here measures the compiler. The execution time of the binary the
+compiler emits is a different domain with its own suite - the program suite in
+`benchmarks/suites/program.toml`, driven by `tools/bench_program.py` (see
+`benchmarks/README.md`) - and it is the acceptance instrument for a change to
+the generated code. Measurement is split into three domains (compiler as a
+process, compiler in process, emitted program); CI gates nothing on time, only
+on the shape of a run, and an emitter optimization is accepted on the program
+suite's figures, not on this document's.
+
 ## The number that decides
 
 Retired instructions. `perf stat -e instructions` prints the work a program
