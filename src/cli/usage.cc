@@ -36,8 +36,10 @@ namespace {
 using i18n::Key;
 using i18n::Language;
 
-// The option column of one flag: "  -o, --output <value>", or the
-// choices the parser will accept in place of a value name.
+// The option column of one flag: "  -o, --output <value>". The accepted
+// choices are shown joined unless the argument carries a value name, which
+// the author sets to keep an unwieldy list (a long target list) out of
+// the help; a plain name with no choices shows a placeholder.
 std::string format_option_spec(const arg::Arg& argument, Language language) {
   std::string spec;
   spec.reserve(64);
@@ -60,19 +62,15 @@ std::string format_option_spec(const arg::Arg& argument, Language language) {
 
   if (!argument.is_flag()) {
     spec += " <";
-    // A choice list too long to sit in the option column is spelled by
-    // its value name instead; the parser still rejects other values.
-    std::string joined;
-    for (usize i = 0; i < argument.choices().size(); ++i) {
-      if (i > 0) {
-        joined += '|';
-      }
-      joined += argument.choices()[i];
-    }
-    if (!joined.empty() && joined.size() <= 64) {
-      spec += joined;
-    } else if (!argument.value_name().empty()) {
+    if (!argument.value_name().empty()) {
       spec += argument.value_name();
+    } else if (!argument.choices().empty()) {
+      for (usize i = 0; i < argument.choices().size(); ++i) {
+        if (i > 0) {
+          spec += '|';
+        }
+        spec += argument.choices()[i];
+      }
     } else {
       spec += i18n::text<Key::ArgValueName>(language);
     }

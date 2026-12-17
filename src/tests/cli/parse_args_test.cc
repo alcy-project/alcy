@@ -6,11 +6,14 @@
 #include <span>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "cli/cli_config.h"
 #include "codegen/backend.h"
 #include "codegen/target.h"
 #include "doctest/doctest.h"
+#include "fpag/arg/arg.h"
+#include "fpag/arg/command.h"
 #include "fpag/arg/parser.h"
 #include "fpag/term/color_mode.h"
 #include "ir/type.h"
@@ -512,6 +515,37 @@ TEST_CASE("Parse argv overload") {
     CHECK(config.release);
     CHECK(config.input == "mydir");
   }
+}
+
+TEST_CASE("Only the target flags override their choice list in help") {
+  // A value name hides the list of accepted spellings, so only the
+  // target flag - whose list is long - takes the trade, in every
+  // subcommand that takes it. Any other override is a mistake: the
+  // help would hide values the parser accepts for no reason.
+  const auto count_overrides = [](const arg::Command& root, usize& overrides) {
+    std::vector<const arg::Command*> pending{&root};
+    while (!pending.empty()) {
+      const arg::Command* command = pending.back();
+      pending.pop_back();
+      for (const arg::Arg& argument : command->args()) {
+        if (argument.choices().empty() || argument.value_name().empty()) {
+          continue;
+        }
+        if (argument.long_name() != "target") {
+          return false;
+        }
+        ++overrides;
+      }
+      for (const arg::Command& sub : command->subcommands()) {
+        pending.push_back(&sub);
+      }
+    }
+    return true;
+  };
+  arg::Parser parser = build_parser();
+  usize overrides = 0;
+  CHECK(count_overrides(parser.root_command(), overrides));
+  CHECK(overrides == 4);
 }
 
 }  // namespace cli
