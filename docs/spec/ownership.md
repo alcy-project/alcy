@@ -66,10 +66,12 @@
   parameter is neither, whatever type the instantiation hands it, so an
   element written through `Vec::push` is compared like a value the
   callee owns.
-- A non-`Copy` value cannot be moved out from under an array's element
-  either: an array ends its elements whole, so a move out of one is
-  refused until the drop walk can name an element. A value without a
-  destructor is read out by ordinary copy.
+- A non-`Copy` value may move out of an array element when a constant
+  index lets the drop walk name that element, including an element of
+  a temporary array. The array's end skips the element it no longer
+  owns and ends the rest in index order; storing into the element
+  re-initializes it. A move through a runtime index is refused. A
+  value without a destructor is read out by ordinary copy.
 - A reference's promises end at a thread boundary. `&T` and
   `&mut T` say nothing about values crossing threads; the across-thread
   story arrives with the first concurrency package that needs it,

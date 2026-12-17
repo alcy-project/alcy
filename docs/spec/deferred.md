@@ -11,11 +11,11 @@ Tracked here so decisions stay compatible with one another. Items marked
   A move out of a type with its own `drop` is refused, except for a field
   of the destructor's own receiver, and `Vec::grow` moves elements rather
   than ending them.
-- Moving an element out of an owned array is refused: the drop walk reads a
-  constant index as a path step, so a store ends the element it replaces,
-  but a move-out needs an end for the elements the move leaves behind,
-  which the loop that ends a whole array does not know. A value moved out
-  of a temporary array (`f().a[0]`) is the same shape one level out. The
+- Moving an element out of an owned array through a runtime index is
+  refused: a runtime per-element ownership representation is not yet
+  present. A constant index is a path step, so the drop walk skips a
+  moved element, guards a conditional one, and re-initializes it on a
+  store; this includes a temporary array (`f().a[0]`). The runtime-index
   refusal ends lowering for the refused expression, so a projection
   through the binding taken from it stays silent
   (`err-move-out-of-element`).

@@ -1,0 +1,3 @@
+[program.expect]
+exit = 0
+stdout = "basic\ndrop 1\ndrop 2\nreassign\ndrop 1\ndrop 3\ndrop 2\nconditional\ndrop 1\ndrop 2\ndrop 1\ndrop 2\n"

@@ -620,6 +620,29 @@ void DropElaborator::mark_maybe(const StateAt& state_at,
     mark_maybe(state_at, local, child,
                step_type(builder, type_origins_, type, i), block, offset, seq);
   }
+  if (node.tag == ir::TypeTag::Array) {
+    // Only elements an ownership event names can be moved. Walking the
+    // array's length here would make one moved element cost the whole
+    // array's size in place states and flags.
+    std::vector<u32> indices;
+    for (const Place& place : tables_.places) {
+      if (place.local != local || place.path.size() <= path.size() ||
+          !is_prefix(path, place.path)) {
+        continue;
+      }
+      const u32 index = place.path[path.size()];
+      if (std::find(indices.begin(), indices.end(), index) == indices.end()) {
+        indices.push_back(index);
+      }
+    }
+    for (const u32 index : indices) {
+      std::vector<u32> child = path;
+      child.push_back(index);
+      mark_maybe(state_at, local, child,
+                 step_type(builder, type_origins_, type, index), block, offset,
+                 seq);
+    }
+  }
   // An enum payload is a place a path can move out, so its state is
   // asked for by the variant and field the path names.
   if (node.tag == ir::TypeTag::Enum) {
@@ -1278,7 +1301,7 @@ void DropElaborator::run() {
       return;
     }
     if (node.tag == ir::TypeTag::Array) {
-      // Every element is there to end, walked with a counter.
+      // Every remaining element is there to end, walked with a counter.
       const ir::ArrayType& shape = builder.array_types()[node.as_array()];
       if (shape.count == 0 || !may_end(shape.element)) {
         return;
@@ -1322,9 +1345,77 @@ void DropElaborator::run() {
       const ir::RegisterIdx element =
           pass_emit(seq_of(out), ir::Opcode::GetElementPtr, shape.element,
                     {end_place, zero_i32, to_operand(index, usize_ty)}, span);
-      emit_end(
-          out, local, path, shape.element, to_operand(element, shape.element),
-          [](const std::vector<u32>&) { return State::Owned; }, span);
+      const auto always_owned = [](const std::vector<u32>&) {
+        return State::Owned;
+      };
+      // Only an element an event names can differ from Owned. Keep the
+      // counter loop for the rest rather than unrolling the array.
+      std::vector<u32> indices;
+      for (const Place& place : tables_.places) {
+        if (place.local != local || place.path.size() <= path.size() ||
+            !is_prefix(path, place.path)) {
+          continue;
+        }
+        const u32 index = place.path[path.size()];
+        if (std::find(indices.begin(), indices.end(), index) == indices.end()) {
+          indices.push_back(index);
+        }
+      }
+      std::sort(indices.begin(), indices.end());
+      if (indices.empty()) {
+        emit_end(out, local, path, shape.element,
+                 to_operand(element, shape.element), always_owned, span);
+      } else {
+        const u32 advance_index = spawn(out);
+        const u32 default_index = spawn(out);
+        for (usize i = 0; i < indices.size(); ++i) {
+          const u32 special_index = spawn(out);
+          const u32 following_index =
+              i + 1 == indices.size() ? default_index : spawn(out);
+          const ir::RegisterIdx selected =
+              pass_emit(seq_of(out), ir::Opcode::Eq, i1,
+                        {to_operand(index, usize_ty),
+                         imm_from_u64(usize_tag, usize_ty, indices[i])},
+                        span);
+          pass_emit_void(seq_of(out), ir::Opcode::CondBr,
+                         {to_operand(selected, i1),
+                          builder.operand(ir::Operand::from_block(
+                              out.blocks[special_index].block, void_ty)),
+                          builder.operand(ir::Operand::from_block(
+                              out.blocks[following_index].block, void_ty))},
+                         span);
+          out.current = special_index;
+          std::vector<u32> child = path;
+          child.push_back(indices[i]);
+          const State state = state_of(child);
+          if (state != State::Moved) {
+            const u32 pi = place_index(local, child);
+            if (state == State::Maybe && pi != base::INVALID_IDX &&
+                flag[pi].is_valid()) {
+              emit_guard(out, flag[pi], span, [&](Output& drop_out) {
+                emit_end(drop_out, local, child, shape.element,
+                         to_operand(element, shape.element), state_of, span);
+              });
+            } else {
+              emit_end(out, local, child, shape.element,
+                       to_operand(element, shape.element), state_of, span);
+            }
+          }
+          pass_emit_void(seq_of(out), ir::Opcode::Br,
+                         {builder.operand(ir::Operand::from_block(
+                             out.blocks[advance_index].block, void_ty))},
+                         span);
+          out.current = following_index;
+        }
+        out.current = default_index;
+        emit_end(out, local, path, shape.element,
+                 to_operand(element, shape.element), always_owned, span);
+        pass_emit_void(seq_of(out), ir::Opcode::Br,
+                       {builder.operand(ir::Operand::from_block(
+                           out.blocks[advance_index].block, void_ty))},
+                       span);
+        out.current = advance_index;
+      }
       const ir::RegisterIdx next = pass_emit(
           seq_of(out), ir::Opcode::IntAdd, usize_ty,
           {to_operand(index, usize_ty), imm_from_u64(usize_tag, usize_ty, 1)},

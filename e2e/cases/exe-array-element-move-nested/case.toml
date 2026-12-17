@@ -1,0 +1,3 @@
+[program.expect]
+exit = 0
+stdout = "nested-array\ndrop 2\ndrop 1\ndrop 3\ndrop 4\nnested-field\ndrop 1\ndrop 2\ntemp-literal\ndrop 1\ndrop 2\ntemp-field\ndrop 1\ndrop 2\nwhole\ndrop 1\ndrop 2\n"

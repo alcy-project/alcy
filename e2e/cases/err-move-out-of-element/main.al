@@ -1,4 +1,4 @@
-// Refusing a move out of an array's element ends lowering for that
+// Refusing a move through a runtime index ends lowering for that
 // expression: the refused value carries an error type, so a later
 // projection into it would report a missing field on top of the
 // refusal instead of leaving the one diagnostic that names the gap.
@@ -12,8 +12,12 @@ impl Res {
   }
 }
 
-fn main() -> i32 {
+fn take(i: usize) -> i32 {
   arr := [Res { n: 1 }, Res { n: 2 }]
-  a := arr[0]
+  a := arr[i]
   ret a.n
+}
+
+fn main() -> i32 {
+  ret take(0)
 }

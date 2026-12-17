@@ -80,7 +80,10 @@
   the result first, then ends what is still alive in the same order.
 - A struct's or tuple's fields end in declaration order, an enum's
   live payload in declaration order, and an array's elements in index
-  order. A type with its own destructor runs it in their place, and
+  order. An array element already moved out is skipped, and a
+  conditionally moved element is guarded by its own ownership flag;
+  the remaining elements keep their relative index order. A type
+  with its own destructor runs it in their place, and
   what its receiver still holds ends from the body, in the order the
   body states. The std's sequences end their elements from
   first to last.

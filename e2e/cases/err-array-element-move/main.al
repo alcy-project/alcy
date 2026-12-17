@@ -1,8 +1,11 @@
-// An array ends its elements whole: a value with a destructor cannot
-// be moved out from under one yet, because the array's glue would end
-// what the move took a second time.
-fn main() -> i32 {
+// A runtime index names no constant element the drop walk can skip:
+// a value with a destructor cannot leave through one.
+fn take(i: usize) -> i32 {
   a := [String::new(), String::new()]
-  w := a[0]
+  w := a[i]
   ret w.len_bytes() as i32
+}
+
+fn main() -> i32 {
+  ret take(0)
 }

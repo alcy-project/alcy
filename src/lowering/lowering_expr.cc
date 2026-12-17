@@ -6204,10 +6204,9 @@ bool Lowerer::report_nesting(diag::Span span) {
   return true;
 }
 
-// An array ends its elements whole, because the drop walk's paths name
-// fields and tuple slots and an element is neither; a value with a
-// destructor that a caller takes out from under one would be ended
-// twice.
+// A dynamic array index names no place the drop walk can track. A
+// value with a destructor cannot leave through one: the array's glue
+// would still end every element.
 bool Lowerer::reads_through_array_element(ast::ExprIdx expr) {
   const ast::ExprNode& node = ast.exprs[expr];
   switch (node.kind) {
@@ -6230,6 +6229,25 @@ Val Lowerer::lower_moved(ast::ExprIdx expr, const ir::TypeIdx* expected) {
   const ir::TypeIdx moved = expr_type(expr);
   if (moved.is_valid() && runs_destructor(moved) &&
       reads_through_array_element(expr)) {
+    const ast::ExprKind kind = ast.exprs[expr].kind;
+    if ((kind == ast::ExprKind::Field || kind == ast::ExprKind::Index) &&
+        is_rooted_place(expr)) {
+      Val place = place_addr(expr);
+      if (failed) {
+        return place;
+      }
+      const ir::Operand& operand = builder.state().operands[place.op.idx];
+      u32 local_index = 0;
+      std::vector<u32> path;
+      if (operand.is<ir::RegisterIdx>() &&
+          place_of_register(operand.as_register().idx, local_index, path)) {
+        return place;
+      }
+    } else if (!is_rooted_place(expr)) {
+      // A temporary is registered with the drop walk by the index
+      // lowering, which also rejects a dynamic element there.
+      return lower_expr(expr, expected);
+    }
     const u32 index = bag.emit<i18n::Key::LowerMoveOutOfElement>(
         DiagCode::MoveOutOfElement, ast.exprs[expr].span);
     (void)index;
@@ -6529,6 +6547,22 @@ Val Lowerer::lower_expr(ast::ExprIdx expr, const ir::TypeIdx* expected) {
       if (!base.address) {
         base = address_of(base);
       }
+      const bool temporary = !is_rooted_place(index.receiver) &&
+                             tag_of(base.type) == ir::TypeTag::Array &&
+                             may_end(base.type);
+      if (temporary) {
+        const ir::Operand& operand = builder.state().operands[base.op.idx];
+        u32 tracked = 0;
+        std::vector<u32> tracked_path;
+        if (operand.is<ir::RegisterIdx>() &&
+            !place_of_register(operand.as_register().idx, tracked,
+                               tracked_path)) {
+          locals.emplace_back(std::string_view(), operand.as_register(),
+                              base.type);
+          record_event(OwnershipEvent::Kind::Bind,
+                       static_cast<u32>(locals.size() - 1), {}, node.span);
+        }
+      }
       Val position = lower_expr(index.index, nullptr);
       if (failed || terminated_cur()) {
         return stopped_value();
@@ -6536,6 +6570,22 @@ Val Lowerer::lower_expr(ast::ExprIdx expr, const ir::TypeIdx* expected) {
       Val addr = checked_index_addr(base, position, node.span);
       if (failed) {
         return Val{size_one, error_type(), false, false};
+      }
+      if (temporary) {
+        const ir::Operand& operand = builder.state().operands[addr.op.idx];
+        u32 tracked = 0;
+        std::vector<u32> tracked_path;
+        if (!operand.is<ir::RegisterIdx>() ||
+            !place_of_register(operand.as_register().idx, tracked,
+                               tracked_path)) {
+          const u32 error = bag.emit<i18n::Key::LowerMoveOutOfElement>(
+              DiagCode::MoveOutOfElement, node.span);
+          (void)error;
+          failed = true;
+          return Val{size_one, error_type(), false, false};
+        }
+        addr.place = true;
+        record_move_event(addr);
       }
       return materialize(addr);
     }
