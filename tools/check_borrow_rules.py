@@ -1419,6 +1419,152 @@ case(
     BOX,
 )
 
+# --- two-phase borrows: the reservation window admits argument reads --
+case(
+    "two-phase",
+    "receiver-read-in-argument",
+    "accept",
+    """fn main() -> i32 {
+  mut v := Vec::<i32>::new()
+  v.push(1i32)
+  v.push(v[0])
+  ret v.len() as i32 - 2
+}""",
+)
+
+case(
+    "two-phase",
+    "live-view-in-argument",
+    "reject",
+    """fn main() -> i32 {
+  mut v := Vec::<i32>::new()
+  v.push(1i32)
+  r := &v[0]
+  v.push(*r)
+  ret 0
+}""",
+)
+
+# --- a reborrow chain stays anchored through every parent -------------
+case(
+    "reborrow",
+    "grandchild-reborrow",
+    "accept",
+    """fn main() -> i32 {
+  mut x := 1i32
+  mut a := &mut x
+  mut b := &mut *a
+  mut c := &mut *b
+  *c = 7
+  ret x - 6
+}""",
+    BOX,
+)
+
+case(
+    "reborrow",
+    "parent-store-while-grandchild-live",
+    "reject",
+    """fn main() -> i32 {
+  mut x := 1i32
+  mut a := &mut x
+  mut b := &mut *a
+  mut c := &mut *b
+  *a = 7
+  ret *c
+}""",
+    BOX,
+)
+
+# --- projection summaries compose through more than one field ---------
+case(
+    "projection",
+    "nested-same-field",
+    "reject",
+    """struct Inner { n: i32 }
+struct Mid { inner: Inner }
+struct Outer { mid: Mid }
+fn project(o: &Outer) -> &i32 { ret &o.mid.inner.n }
+fn main() -> i32 {
+  mut o := Outer { mid: Mid { inner: Inner { n: 1 } } }
+  r := project(&o)
+  o.mid.inner.n = 9
+  ret *r
+}""",
+)
+
+case(
+    "projection",
+    "nested-other-field",
+    "accept",
+    """struct Inner { n: i32 }
+struct Mid { inner: Inner }
+struct Outer { mid: Mid, other: i32 }
+fn project(o: &Outer) -> &i32 { ret &o.mid.inner.n }
+fn main() -> i32 {
+  mut o := Outer { mid: Mid { inner: Inner { n: 1 } }, other: 2 }
+  r := project(&o)
+  o.other = 9
+  ret *r + o.other - 10
+}""",
+)
+
+# --- a loop does not extend a loan whose last use precedes it ---------
+case(
+    "extent",
+    "last-use-before-loop",
+    "accept",
+    """fn main() -> i32 {
+  mut x := 1i32
+  r := &x
+  y := *r
+  mut i := 0
+  while i < 2 {
+    x = x + 1
+    i = i + 1
+  }
+  ret x - 3 + y - 1
+}""",
+    BOX,
+)
+
+# --- an inner binding names a new root, not the shadowed place --------
+case(
+    "shadowing",
+    "inner-binding",
+    "accept",
+    """fn main() -> i32 {
+  mut x := 1i32
+  r := &x
+  {
+    x := 2i32
+    _ := x
+  }
+  ret *r + x - 2
+}""",
+    BOX,
+)
+
+# --- a non-moving match does not end a loan across its arms -----------
+case(
+    "match",
+    "borrow-survives-non-moving-match",
+    "accept",
+    """enum E { A(i32), B }
+fn main() -> i32 {
+  mut x := 1i32
+  r := &mut x
+  e := E::A(2i32)
+  match e {
+    E::A(n) => { *r = n },
+    E::B => {},
+  }
+  *r = 3
+  ret x - 3
+}""",
+    BOX,
+)
+
 
 def is_borrow_diagnostic(reason):
     """Whether a rejection came from the borrow checker.
