@@ -373,7 +373,7 @@ comp fn run{i}(n: i32) -> i32 {{
 }}
 
 pub fn use{i}(k: i32) -> i32 {{
-  ret run{i}(k)
+  ret comp {{ run{i}(k) }}
 }}
 """
     if shape == "arms":
@@ -429,7 +429,7 @@ pub fn g{i}({params}) -> i32 {{
         return f"""// One finding per line, and no line longer than the last: the
 // finding count grows with the function while the text a finding
 // names stays short.
-pub fn f{i}() -> i32 {{
+pub fn find{i}() -> i32 {{
 {lets}  ret v0
 }}
 """
@@ -457,7 +457,7 @@ def main_source(
             "print": "  total = total + m{i}::say{i}({k})",
             "wide": "  total = total + m{i}::wide{i}()",
             "arms": "  total = total + m{i}::run{i}({k})",
-            "find": "  total = total + m{i}::f{i}()",
+            "find": "  total = total + m{i}::find{i}()",
         }[shape]
     calls = "\n".join(call.format(i=i % modules, k=i % 7) for i in range(main_calls))
     return f"""fn main() -> i32 {{
