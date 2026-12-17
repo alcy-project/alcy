@@ -40,11 +40,17 @@ path = "main.al"
 
 Plus a minimal `main.al`, and a `.gitignore` naming `out/` and nothing
 else when `--vcs git` is selected (the default). `--vcs none` writes
-no ignore file. No repository is created.
+no ignore file. No repository is created. If a `.gitignore` already
+exists, `/out/` is appended to it — unless it already ignores `out/`
+in any spelling, in which case the file is left untouched; either way
+the result line says which happened. `main.al` and `alcy.toml` are
+never overwritten: the scaffold stops and reports the collision.
 
 `--full` writes every configurable manifest key instead, including the
 bin target's name and the optional tables as comments, plus the three
-`.alcy/` config files with their defaults. A package in a suite joins
+`.alcy/` config files with their defaults. A `.alcy/` file that
+already exists is kept as it is rather than overwritten, and the
+result line reports how many were kept. A package in a suite joins
 the suite's identity and takes its config from the suite root, so it
 gets no `.alcy/` of its own. A suite root written with `--full` gets
 the three config files and an explicit `default_run` array.
