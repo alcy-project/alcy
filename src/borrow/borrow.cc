@@ -1448,14 +1448,17 @@ class Checker {
         if (reference_slot && whole_slot) {
           if (slot_initialized[addr] != 0) {
             for (u32 old : flow[addr]) {
-              if (!flow[value].contains(old)) {
+              if (!flow[value].contains(old) &&
+                  loan_carried_at(addr, old, bidx, pos, false)) {
                 overwrite_events[addr].push_back(
                     OverwriteEvent{bidx.idx, pos, old, false});
               }
             }
             for (u32 fresh : flow[value]) {
-              overwrite_events[addr].push_back(
-                  OverwriteEvent{bidx.idx, pos, fresh, true});
+              if (!loan_carried_at(addr, fresh, bidx, pos, false)) {
+                overwrite_events[addr].push_back(
+                    OverwriteEvent{bidx.idx, pos, fresh, true});
+              }
             }
           }
           slot_initialized[addr] = 1;
