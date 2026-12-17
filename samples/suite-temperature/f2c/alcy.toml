@@ -1,0 +1,15 @@
+[package]
+name = "f2c"
+version = "0.1.0"
+license = "Apache-2.0 WITH LLVM-exception"
+
+[modules]
+include = ["*"]
+
+[dependencies]
+"alcy/std/*" = {}
+units = { path = "../units" }
+
+[[bin]]
+name = "f2c"
+path = "main.al"

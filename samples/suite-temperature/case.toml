@@ -1,0 +1,14 @@
+[cli]
+subcommand = "build"
+
+[cli.expect]
+exit = 0
+contains = ["built"]
+
+[program]
+member = "c2f"
+input = "100\n"
+
+[program.expect]
+exit = 0
+stdout = "212\n"
