@@ -7,14 +7,16 @@ environment variable, a config file, or a terminal's capabilities.
 ## Usage
 
 ```console
-alcy fmt [--file FILE] [--stdin] [--stdout] [--check] [--diff] [--exclude SUFFIX]... [PACKAGE-DIR]
+alcy fmt [--file FILE] [--stdin] [--stdout] [--check] [--diff] [--exclude SUFFIX]... [DIR]
 ```
+
+`DIR` defaults to the current directory; it names a package or a suite.
 
 Three shapes the command takes:
 
 | Invocation | What happens |
 | --- | --- |
-| `alcy fmt` | The package's sources are reformatted in place |
+| `alcy fmt` | The package's or suite's sources are reformatted in place |
 | `alcy fmt --file FILE` | That one file, in place |
 | `alcy fmt --stdin --stdout` | The one file from standard input is written to standard output |
 | `alcy fmt --check` | Every file is compared against the canonical layout; the report goes to standard error |
@@ -25,8 +27,9 @@ Three shapes the command takes:
 
 ## What it reads
 
-Every source file in the package the positional names, excluding
-dependencies and anything outside the module list. With `--stdin` the
+Every source file in the package or suite the positional names,
+excluding dependencies and anything outside the module list. A suite
+formats every listed member. With `--stdin` the
 input is standard input, and the name it is reported under is
 `<stdin>`.
 

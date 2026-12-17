@@ -1,6 +1,6 @@
 # `alcy test`
 
-Build a package as it stands, with its tests compiled as items in
+Build a package or suite as it stands, with its tests compiled as items in
 the tree, and run the tests in it. `alcy test` is what round-trips
 compiler changes against the package: it exercises the package's own
 `#[test] fn`s with the same code the program itself uses.
@@ -8,7 +8,7 @@ compiler changes against the package: it exercises the package's own
 ## Usage
 
 ```console
-$ alcy test [--release | --profile <NAME>] [PACKAGE-DIR]
+$ alcy test [--release | --profile <NAME>] [DIR]
            [--filter TEXT] [--list] [--no-run]
            [--execution multi-process|single-thread]
            [--linker DRIVER] [--link-args ARG]... [--no-cache]
@@ -17,7 +17,8 @@ $ alcy test [--release | --profile <NAME>] [PACKAGE-DIR]
            [--overflow-checks on|off]
 ```
 
-`PACKAGE-DIR` defaults to the current directory. A positional ending
+`DIR` defaults to the current directory; it names a package or a
+suite. A positional ending
 in `.al` is rejected. A suite applies to every listed member: tests run
 member by member, their counts are added into one `Summary` receipt,
 and each test

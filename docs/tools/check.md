@@ -10,10 +10,11 @@ linker.
 ## Usage
 
 ```console
-alcy check [--file FILE] [PACKAGE-DIR]
+alcy check [--file FILE] [DIR]
 ```
 
-`PACKAGE-DIR` defaults to the current directory. `.al`-suffixed
+`DIR` defaults to the current directory; it names a package or a
+suite. `.al`-suffixed
 positionals are rejected - use `--file` for a single source.
 
 ## Targets
@@ -24,7 +25,7 @@ positionals are rejected - use `--file` for a single source.
 | `alcy check path/to/pkg` | The package or suite at the given path |
 | `alcy check --file main.al` | That one source file - the package is not consulted |
 
-`--file FILE` names one source directly; the package directory is
+`--file FILE` names one source directly; the directory is
 ignored. A positional and `--file` together are rejected, because a
 run that analyzed two roots with two outcomes could only report the
 wrong one.

@@ -1,6 +1,6 @@
 # `alcy lint`
 
-Static analyzer for Alcy source. `lint` reads a package the same way
+Static analyzer for Alcy source. `lint` reads a package or suite the same way
 the compiler does - parse, resolve, type-check - and adds opinion on
 top: style choices the language has no rule for, design conventions,
 maintainability reads. The compiler decides whether code is correct;
@@ -11,11 +11,12 @@ maintainability reads. The compiler decides whether code is correct;
 ```console
 $ alcy lint [--file FILE] [--fix] [--list-rules] [--deny-warnings]
            [--allow RULE]... [--warn RULE]... [--deny RULE]...
-           [--no-borrow-checks] [PACKAGE-DIR]
+           [--no-borrow-checks] [DIR]
 ```
 
-`PACKAGE-DIR` defaults to the current directory. `.al`-suffixed positions
-are rejected - use `--file` for a single source.
+`DIR` defaults to the current directory; it names a package or a
+suite, and a suite is linted member by member. `.al`-suffixed
+positionals are rejected - use `--file` for a single source.
 
 ## Configuration
 

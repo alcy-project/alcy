@@ -276,8 +276,9 @@ ParseOutcome to_outcome(arg::Parser& parser,
         if (!config.input.empty() && config.input.size() > 3 &&
             config.input.substr(config.input.size() - 3) == ".al") {
           ParseFailure failure;
-          arg::ParseError error(arg::ErrorCode::InvalidValue, "positional",
-                                "must be a package directory; use --file");
+          arg::ParseError error(
+              arg::ErrorCode::InvalidValue, "positional",
+              "must be a package or suite directory; use --file");
           failure.errors.push_back(std::move(error));
           return failure;
         }

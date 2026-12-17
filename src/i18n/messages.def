@@ -536,16 +536,16 @@
   /* cli */ \
   F(CliAbout, Note, Pipeline, "Alcy language compiler") \
   F(CliBackendHelp, Note, Pipeline, "Which backend writes the machine code: direct (Alcy's own emitter) or llvm.") \
-  F(CliBuildAbout, Note, Pipeline, "Build a package directory") \
-  F(CliBuildFileHelp, Note, Pipeline, "Build one source file instead of a package directory.") \
+  F(CliBuildAbout, Note, Pipeline, "Build a package or suite directory") \
+  F(CliBuildFileHelp, Note, Pipeline, "Build one source file instead of a package or suite directory.") \
   F(CliBuildOutputHelp, Note, Pipeline, "Where the output goes. Empty picks the package's out/ directory.") \
-  F(CliBuildTakesDirectory, Note, Pipeline, "The `build` command takes a package directory; use `compile` for a file") \
+  F(CliBuildTakesDirectory, Note, Pipeline, "The `build` command takes a package or suite directory; use `compile` for a file") \
   F(CliCacheHit, Note, Pipeline, "cache hit") \
   F(CliCacheMiss, Note, Pipeline, "cache miss") \
   F(CliBytePlural, Note, Pipeline, "bytes") \
   F(CliByteSingular, Note, Pipeline, "byte") \
-  F(CliCheckAbout, Note, Pipeline, "Check a package without emitting code") \
-  F(CliCheckFileHelp, Note, Pipeline, "Check one source file instead of a package directory.") \
+  F(CliCheckAbout, Note, Pipeline, "Check a package or suite without emitting code") \
+  F(CliCheckFileHelp, Note, Pipeline, "Check one source file instead of a package or suite directory.") \
   F(CliAllTargetsHelp, Note, Pipeline, "Check every target the package declares, or the toolchain default set. With --target, those targets are checked as well.") \
   F(CliAllowUnsupportedTargetsHelp, Note, Pipeline, "Warn instead of failing when the package or a dependency does not declare the target") \
   F(CliVerbChecking, Note, Pipeline, "Checking") \
@@ -568,7 +568,7 @@
   F(CliFileSingular, Note, Pipeline, "file") \
   F(CliFreestandingWord, Note, Pipeline, "freestanding") \
   F(CliFmtAbout, Note, Pipeline, "Format source files") \
-  F(CliFmtFileHelp, Note, Pipeline, "Format one source file instead of a package directory.") \
+  F(CliFmtFileHelp, Note, Pipeline, "Format one source file instead of a package or suite directory.") \
   F(CliFmtCheckHelp, Note, Pipeline, "Report the files whose layout would change, without writing them.") \
   F(CliFmtNotFormatted, Note, Pipeline, "'{}' needs formatting") \
   F(CliFmtReadFailed, Note, Pipeline, "Cannot read '{}'") \
@@ -609,9 +609,9 @@
   F(CliProgramArgsOnlyForRun, Note, Pipeline, "Program arguments are only accepted by `run`") \
   F(CliReleaseHelp, Note, Pipeline, "Build with optimizations. The same as --profile release.") \
   F(CliReleaseWithProfile, Note, Pipeline, "`--release` is the same as `--profile release`; give one or the other") \
-  F(CliRunAbout, Note, Pipeline, "Build and run a package directory") \
+  F(CliRunAbout, Note, Pipeline, "Build and run a package or suite directory") \
   F(CliRunSuiteSummary, Note, Pipeline, "{} programs run, {} failed") \
-  F(CliRunTakesDirectory, Note, Pipeline, "The `run` command takes a package directory; use `compile` for a file") \
+  F(CliRunTakesDirectory, Note, Pipeline, "The `run` command takes a package or suite directory; use `compile` for a file") \
   F(CliStdinHelp, Note, Pipeline, "Read the program from standard input instead of a file, reported against the name <stdin>.") \
   F(CliStdinNeedsOutput, Note, Pipeline, "Compiling from standard input needs `-o` to name the output") \
   F(CliStdinTakesNoInput, Note, Pipeline, "The `--stdin` flag takes no input") \
@@ -619,7 +619,7 @@
   F(CliSuiteHelp, Note, Pipeline, "Create a suite instead of a package. The value is <name> or <owner>/<name>.") \
   F(CliCheckTargetHelp, Note, Pipeline, "Target to check against; repeatable. With --all-targets, the named targets are checked in addition to the set it selects") \
   F(CliTargetHelp, Note, Pipeline, "The machine to build for: host (the default), riscv64-unknown-linux-gnu, or wasm32-unknown-emscripten.") \
-  F(CliTestAbout, Note, Pipeline, "Build a package with its tests and run them") \
+  F(CliTestAbout, Note, Pipeline, "Build a package or suite with its tests and run them") \
   F(CliTestCaseExitStatus, Note, Pipeline, "(exit status {})") \
   F(CliTestCaseSignal, Note, Pipeline, "(aborted by signal {})") \
   F(CliTestExecutionHelp, Note, Pipeline, "How a run executes the tests: one process per test, or all in one process where a failure stops it.") \
@@ -632,7 +632,7 @@
   F(CliTestSingular, Note, Pipeline, "test") \
   F(CliTestStopped, Note, Pipeline, "the run stopped before every test finished") \
   F(CliStoppedEarly, Note, Pipeline, "stopped early") \
-  F(CliTestTakesDirectory, Note, Pipeline, "The `test` command takes a package directory; use `check` for a file") \
+  F(CliTestTakesDirectory, Note, Pipeline, "The `test` command takes a package or suite directory; use `check` for a file") \
   F(CliTestTargetNotRunnable, Error, Pipeline, "Cannot run tests for target '{}'; a test is a process the run starts") \
   F(CliTestUnmeasured, Note, Pipeline, "unmeasured") \
   F(CliTestVerdictFailed, Note, Pipeline, "FAILED") \
@@ -660,12 +660,12 @@
   F(CliVerbSummary, Note, Pipeline, "Summary") \
   F(CliVerbTested, Note, Pipeline, "Tested") \
   /* linter */ \
-  F(CliLintAbout, Note, Pipeline, "Check a package for lint findings") \
+  F(CliLintAbout, Note, Pipeline, "Check a package or suite for lint findings") \
   F(CliLspAbout, Note, Pipeline, "Serve the language server over standard input and output, or a local TCP connection") \
   F(CliLspTransportHelp, Note, Pipeline, "Read and write protocol frames over standard input and output, or a TCP connection") \
   F(CliLspHostHelp, Note, Pipeline, "Address to bind in TCP mode; only loopback addresses are accepted") \
   F(CliLspPortHelp, Note, Pipeline, "Port to bind in TCP mode; required when --transport=tcp") \
-  F(CliLintFileHelp, Note, Pipeline, "Lint a single source file instead of a package directory.") \
+  F(CliLintFileHelp, Note, Pipeline, "Lint a single source file instead of a package or suite directory.") \
   F(CliLintFixHelp, Note, Pipeline, "Apply the repairs a rule is sure of, then report what remains.") \
   F(CliLintAllowHelp, Note, Pipeline, "Silence a rule (a rule id, or all). Repeatable.") \
   F(CliLintWarnHelp, Note, Pipeline, "Make a rule a warning (a rule id, or all). Repeatable.") \

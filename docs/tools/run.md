@@ -1,6 +1,6 @@
 # `alcy run`
 
-Build the package and execute it. `alcy run` does everything
+Build the named package or suite and execute it. `alcy run` does everything
 `alcy build` does to reach a linked program, `exec`s it, and lets its
 exit status stand.
 
@@ -10,10 +10,11 @@ exit status stand.
 $ alcy run [--release | --profile <NAME>] [--linker DRIVER] [--link-args ARG]...
          [--on-panic abort|backtrace] [--optimize on|off] [--overflow-checks on|off]
          [--target TRIPLE] [--no-cache] [--freestanding]
-         [PACKAGE-DIR] [-- ARGS...]
+         [DIR] [-- ARGS...]
 ```
 
-`PACKAGE-DIR` defaults to the current directory. A positional ending
+`DIR` defaults to the current directory; it names a package or a
+suite. A positional ending
 in `.al` is rejected; `compile` is the command for one file.
 
 ## The program arguments

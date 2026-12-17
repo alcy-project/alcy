@@ -1,6 +1,7 @@
 # `alcy build`
 
-Build the package in the current directory (or the one you name).
+Build the package or suite in the current directory (or the one you
+name).
 `alcy build` is the verb you run after `alcy check` says the source
 is correct and you want to run it; it produces the artifact, writes
 it beside the manifest, and tells you where it went.
@@ -11,10 +12,11 @@ it beside the manifest, and tells you where it went.
 $ alcy build [--release | --profile <NAME>] [--emit MODE]
              [--asm-syntax att|intel] [--backend NAME] [--target TRIPLE]
              [--output PATH] [--linker DRIVER] [--link-args ARG]...
-             [--file FILE] [--no-cache] [--freestanding] [PACKAGE-DIR]
+             [--file FILE] [--no-cache] [--freestanding] [DIR]
 ```
 
-`PACKAGE-DIR` defaults to the current directory. A positional that
+`DIR` defaults to the current directory; it names a package or a
+suite. A positional that
 ends in `.al` is rejected - use `--file` or `alcy compile`.
 
 ## What it reads
