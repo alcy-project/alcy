@@ -534,7 +534,7 @@
   F(PipelineUnknownSourceFile, Error, Pipeline, "Unknown file id for a source input") \
   F(PipelineWasmExecutableNeedsModule, Error, Pipeline, "A wasm executable is one final module; the '{}' backend writes an object instead. Use --emit=object, or --backend=direct") \
   /* cli */ \
-  F(CliAbout, Note, Pipeline, "Alcy language compiler") \
+  F(CliAbout, Note, Pipeline, "The Alcy language toolchain") \
   F(CliBackendHelp, Note, Pipeline, "Which backend writes the machine code: direct (Alcy's own emitter) or llvm.") \
   F(CliBuildAbout, Note, Pipeline, "Build a package or suite directory") \
   F(CliBuildFileHelp, Note, Pipeline, "Build one source file instead of a package or suite directory.") \

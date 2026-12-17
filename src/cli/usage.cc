@@ -200,7 +200,6 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
 
   auto out = std::back_inserter(result);
 
-  constexpr usize TERMINAL_WIDTH = 60;
   // Help lines wrap at this width, whatever the terminal is: the
   // output stays the same read through a pipe as on a screen, and
   // fits the narrowest terminal anyone runs it in.
@@ -216,20 +215,43 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
   const char* bright_magenta =
       term::style_code(term::FG_BRIGHT_MAGENTA, color_style);
 
+  // The fully spelled command: the ancestors the help was reached
+  // through, outermost first, then the command itself, so a nested
+  // subcommand reads "alcy a b c" however deep the tree grows.
+  std::string command_path;
+  for (const arg::Command* const ancestor : context.ancestors) {
+    if (!ancestor->name().empty()) {
+      if (!command_path.empty()) {
+        command_path += ' ';
+      }
+      command_path += ancestor->name();
+    }
+  }
   if (!command.name().empty()) {
-    const usize pad = (command.name().size() < TERMINAL_WIDTH)
-                          ? (TERMINAL_WIDTH - command.name().size()) / 2
+    if (!command_path.empty()) {
+      command_path += ' ';
+    }
+    command_path += command.name();
+  }
+
+  // The root help wears its title centered; a subcommand's is plain
+  // left-aligned working text, like everything below it.
+  const bool centered = context.ancestors.empty();
+  if (!command_path.empty()) {
+    const usize pad = centered && command_path.size() < HELP_WIDTH
+                          ? (HELP_WIDTH - command_path.size()) / 2
                           : 0;
     fmt::format_to(out, "{:>{}}{}{}{}{}\n\n", "", pad, bold, underline,
-                   command.name(), reset);
+                   command_path, reset);
   }
 
   if (!command.about().empty()) {
     const std::vector<std::string_view> about_lines =
         wrap_description(command.about(), HELP_WIDTH);
     for (const std::string_view line : about_lines) {
-      const usize pad =
-          (line.size() < HELP_WIDTH) ? (HELP_WIDTH - line.size()) / 2 : 0;
+      const usize pad = centered && line.size() < HELP_WIDTH
+                            ? (HELP_WIDTH - line.size()) / 2
+                            : 0;
       fmt::format_to(out, "{:>{}}{}{}{}\n", "", pad, blue, line, reset);
     }
     fmt::format_to(out, "\n");
@@ -239,7 +261,7 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
   if (!command.subcommands().empty()) {
     fmt::format_to(out, "{}{}{}{}: {}{}{} {}{}[{}]{} {}{}[{}]{}\n", bold,
                    underline, i18n::text<Key::ArgUsage>(language), reset, bold,
-                   command.name(), reset, bright_magenta, bold,
+                   command_path, reset, bright_magenta, bold,
                    i18n::text<Key::ArgOptions>(language), reset, bright_magenta,
                    bold, i18n::text<Key::ArgCommand>(language), reset);
     fmt::format_to(out, "\n{}{}{}{}:\n", bold, underline,
@@ -268,7 +290,7 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
   } else {
     fmt::format_to(out, "{}{}{}{}: {}{}{} {}{}[{}]{}\n", bold, underline,
                    i18n::text<Key::ArgUsage>(language), reset, bold,
-                   command.name(), reset, bright_magenta, bold,
+                   command_path, reset, bright_magenta, bold,
                    i18n::text<Key::ArgOptions>(language), reset);
   }
 
