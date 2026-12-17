@@ -715,7 +715,8 @@ bool spell_declaration(const SpellContext& ctx,
       fields.push_back(ast::ItemStructField{.name = *field_name,
                                             .type = spelled,
                                             .is_pub = row.fields[i].is_pub,
-                                            .layout = field_layout});
+                                            .layout = field_layout,
+                                            .lint_allows = {}});
     }
     std::vector<ast::GenericParam> declared;
     if (!spell_declared_params(ctx, shape.params, declared)) {

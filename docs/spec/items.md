@@ -110,8 +110,9 @@
 The names are a closed set, and each one names its own section or
 ruler: `when(EXPR)` on an item gates it on the build descriptor,
 `repr(C)` on a `struct` fixes its FFI layout, `layout(...)` names
-layout settings, `inline(...)` hints at inlining a function, and `test`
-on a `fn` marks the function a test.
+layout settings, `inline(...)` hints at inlining a function,
+`allow(...)` sets lint rules to the allow level for the item, and
+`test` on a `fn` marks the function a test.
 Other names are rejected with guidance
 naming the known set; they are not read past or remembered silently.
 An attribute sits on the line above the item, one attribute per line; a
@@ -147,6 +148,24 @@ has no LLVM body — a spec method, intrinsic, `extern "C"`, or `comp fn`
 The setting is an optimization hint, not a change in meaning: a program
 behaves the same under each, though a backtrace can show different
 frames. Direct backends do no optimization and ignore the setting.
+
+## The `allow` attribute
+
+`#[allow("rule-id", reason = "...")]` sets the named lint rules to the
+allow level for the item it sits on: a finding one of them would report
+inside the item is not emitted. The rule ids are strings because they
+carry hyphens. One attribute carries one reason, which is required and
+must not be empty: it says why the finding is expected here, so a rule
+suppressed for a different reason takes its own attribute. The
+attribute may repeat; the rule sets union. It applies to every item
+kind and to struct fields, and one on an `impl` block or a `#[when]`
+group extends to the items inside. It cannot appear on statements or
+expressions, and it cannot re-enable a rule a wider allow silenced.
+Levels set here are the narrowest scope, so they win over the package
+configuration and over `--deny-warnings` for the item's subtree. An
+unknown rule id is an error, as it is in `lint.toml`. An entry that
+silences nothing is reported by the `unused-allow` lint. The attribute
+changes no semantics: the program behaves the same with or without it.
 
 ## The `when` gate
 

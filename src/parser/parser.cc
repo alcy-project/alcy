@@ -264,6 +264,9 @@ Parser::Attributes Parser::parse_attribute() {
   if (attr_name == "inline") {
     return parse_inline_attribute(name.span);
   }
+  if (attr_name == "allow") {
+    return parse_allow_attribute(name.span);
+  }
   if (attr_name != "when") {
     const u32 index = bag_.emit<i18n::Key::ParserUnknownAttribute>(
         DiagCode::UnknownAttribute, name.span, attr_name);
@@ -524,6 +527,103 @@ Parser::Attributes Parser::parse_inline_attribute(diag::Span name_span) {
   return out;
 }
 
+Parser::Attributes Parser::parse_allow_attribute(diag::Span name_span) {
+  Attributes out;
+  if (!expect(lexer::TokenKind::LParen, "`(` after `allow`")) {
+    synchronize_attribute();
+    return out;
+  }
+  std::vector<ast::LintAllow> entries;
+  std::string_view reason;
+  bool saw_reason = false;
+  const auto malformed = [&](diag::Span span) {
+    const u32 index = bag_.emit<i18n::Key::ParserAllowMalformed>(
+        DiagCode::AllowMalformed, span);
+    (void)index;
+  };
+  const auto string_inner = [&](const lexer::Token& token) {
+    const std::string_view raw =
+        bytes_.substr(token.span.offset, token.span.length);
+    if (raw.size() < 2) {
+      return std::string_view{};
+    }
+    return raw.substr(1, raw.size() - 2);
+  };
+  while (!check(lexer::TokenKind::RParen) && !at_end()) {
+    if (check(lexer::TokenKind::String)) {
+      const lexer::Token token = peek();
+      advance();
+      const std::string_view rule = string_inner(token);
+      if (rule.empty()) {
+        malformed(token.span);
+      } else {
+        entries.push_back(ast::LintAllow{rule, {}, token.span});
+      }
+    } else if (check(lexer::TokenKind::Ident)) {
+      const lexer::Token key = peek();
+      const std::string_view spelling =
+          bytes_.substr(key.span.offset, key.span.length);
+      if (spelling != "reason" || saw_reason) {
+        malformed(key.span);
+        synchronize_attribute();
+        return out;
+      }
+      advance();
+      if (!expect(lexer::TokenKind::Eq, "`=` after `reason`")) {
+        synchronize_attribute();
+        return out;
+      }
+      if (!check(lexer::TokenKind::String)) {
+        malformed(peek().span);
+        synchronize_attribute();
+        return out;
+      }
+      reason = string_inner(peek());
+      saw_reason = true;
+      advance();
+    } else {
+      malformed(peek().span);
+      synchronize_attribute();
+      return out;
+    }
+    if (!match(lexer::TokenKind::Comma)) {
+      break;
+    }
+  }
+  if (!expect(lexer::TokenKind::RParen, "`)` after `allow`")) {
+    synchronize_attribute();
+    return out;
+  }
+  if (!match(lexer::TokenKind::RBracket)) {
+    malformed(name_span);
+    synchronize_attribute();
+    return out;
+  }
+  if (entries.empty()) {
+    malformed(name_span);
+    return out;
+  }
+  const auto blank = [](std::string_view text) {
+    for (const char c : text) {
+      if (c != ' ' && c != '\t' && c != '\r' && c != '\n') {
+        return false;
+      }
+    }
+    return true;
+  };
+  if (!saw_reason || blank(reason)) {
+    const u32 index = bag_.emit<i18n::Key::ParserAllowReasonRequired>(
+        DiagCode::AllowReasonRequired, name_span);
+    (void)index;
+    return out;
+  }
+  for (ast::LintAllow& entry : entries) {
+    entry.reason = reason;
+  }
+  out.lint_allows = std::move(entries);
+  return out;
+}
+
 bool Parser::doubled_text(usize pos) const {
   if (pos + 1 >= tokens_.size()) {
     return false;
@@ -775,7 +875,7 @@ std::optional<ast::ItemIdx> Parser::parse_spelled_item(bool is_pub,
 }
 
 void Parser::parse_items_until(std::optional<lexer::TokenKind> terminator,
-                               Attributes inherited,
+                               const Attributes& inherited,
                                std::vector<ast::ItemIdx>& out) {
   using K = lexer::TokenKind;
   while (!at_end()) {
@@ -816,8 +916,9 @@ void Parser::parse_items_until(std::optional<lexer::TokenKind> terminator,
   }
 }
 
-void Parser::parse_conditional_group(Attributes attributes,
+void Parser::parse_conditional_group(const Attributes& inherited,
                                      std::vector<ast::ItemIdx>& out) {
+  Attributes attributes = inherited;
   using K = lexer::TokenKind;
   if (ast_.exhausted()) {
     return;
@@ -866,7 +967,7 @@ ast::ItemIdx Parser::parse_documented_item(Attributes attributes) {
   // parse skips inside it wait for the next item.
   skip_insignificant();
   const usize docs = pending_docs_.size();
-  ast::ItemIdx item = parse_item(attributes);
+  ast::ItemIdx item = parse_item(std::move(attributes));
   if (!item.is_valid()) {
     pending_docs_.erase(pending_docs_.begin(), pending_docs_.begin() + docs);
     return item;
@@ -930,6 +1031,7 @@ ast::ItemIdx Parser::parse_item(Attributes attributes) {
     if (item.is_valid()) {
       ast::ItemNode& node = ast_.items[item];
       node.when_false = attributes.when_false;
+      node.lint_allows = ast::copy_to_arena(ast_.spans, attributes.lint_allows);
       if (attributes.is_test && !apply_test_marker(item, node.span)) {
         return ast::ItemIdx::invalid();
       }
@@ -1607,8 +1709,9 @@ ast::ItemIdx Parser::parse_struct(bool is_pub, const Attributes& attrs) {
     if (!type.is_valid()) {
       return ast::ItemIdx::invalid();
     }
-    fields.push_back(ast::ItemStructField{std::move(field_name).unwrap(), type,
-                                          field_pub, field_attrs.layout});
+    fields.push_back(ast::ItemStructField{
+        std::move(field_name).unwrap(), type, field_pub, field_attrs.layout,
+        ast::copy_to_arena(ast_.spans, field_attrs.lint_allows)});
     if (!match(lexer::TokenKind::Comma)) {
       break;
     }
@@ -1844,6 +1947,7 @@ ast::ItemIdx Parser::parse_impl(bool is_pub) {
     }
     ast::ItemNode& node = ast_.items[member];
     node.when_false = attributes.when_false;
+    node.lint_allows = ast::copy_to_arena(ast_.spans, attributes.lint_allows);
     if (attributes.inline_kind != ast::InlineKind::None &&
         node.kind == ast::ItemKind::Fn) {
       ast::ItemFn fn = node.payload.get<ast::ItemFn>();

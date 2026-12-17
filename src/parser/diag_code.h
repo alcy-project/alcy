@@ -55,6 +55,9 @@ enum class DiagCode : u8 {
   InlineUnknown = 24,
   InlineNotOnFunction = 25,
   WhenTargetIsInteger = 26,
+  // `#[allow(...)]` takes rule-id strings and one `reason = "..."`.
+  AllowMalformed = 27,
+  AllowReasonRequired = 28,
 };
 
 }  // namespace parser

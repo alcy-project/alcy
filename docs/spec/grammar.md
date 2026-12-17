@@ -109,6 +109,9 @@ resolved: its body is parsed (syntax errors are reported), but nothing past
 parsing ever sees it. See items.md, "The `when` gate". `#[repr(C)]` is an
 FFI-layout marker on a struct (ffi.md, "Layout and statics"); `#[test]` on a
 `fn` marks the function a test that `alcy test` gathers (items.md).
+`#[allow("rule", reason = "...")]` sets the named lint rules to the allow
+level for the item it sits on (items.md, "The `allow` attribute"); like the
+gate, it cannot appear on statements or expressions.
 
 Methods take explicit receivers: `self`, `&self`, `&mut self`. `Self` denotes
 the implementing type inside `impl` blocks, and the spec's own type inside

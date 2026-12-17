@@ -246,6 +246,8 @@ class Parser {
     ast::LayoutSpec layout;
     // The `#[inline(...)]` hint carried to a function declaration.
     ast::InlineKind inline_kind = ast::InlineKind::None;
+    // The `#[allow(...)]` entries carried to the declaration.
+    std::vector<ast::LintAllow> lint_allows;
 
     // Folds another attribute's contributions into these. Used both by
     // a run of attributes on one item and by a group passing its gates
@@ -272,6 +274,8 @@ class Parser {
       if (other.inline_kind != ast::InlineKind::None) {
         inline_kind = other.inline_kind;
       }
+      lint_allows.insert(lint_allows.end(), other.lint_allows.begin(),
+                         other.lint_allows.end());
     }
   };
 
@@ -282,6 +286,7 @@ class Parser {
   Attributes parse_repr_attribute(diag::Span name_span);
   Attributes parse_layout_attribute(diag::Span name_span);
   Attributes parse_inline_attribute(diag::Span name_span);
+  Attributes parse_allow_attribute(diag::Span name_span);
   void validate_layout(const ast::LayoutSpec& layout, diag::Span span);
   // Skips to the end of an attribute on a malformed spelling, tracking
   // nesting so an inner `]` never ends the skip.
@@ -361,12 +366,12 @@ class Parser {
   // The module loop and the conditional group share this shape; the group
   // passes its own terminator and inherited attributes here.
   void parse_items_until(std::optional<lexer::TokenKind> terminator,
-                         Attributes inherited,
+                         const Attributes& inherited,
                          std::vector<ast::ItemIdx>& out);
   // A `#[when(...)] { ... }` group: parse its items into `out` with the
   // group's gate inherited. The group is only source-level grouping, so
   // it leaves no node of its own in the tree.
-  void parse_conditional_group(Attributes attributes,
+  void parse_conditional_group(const Attributes& inherited,
                                std::vector<ast::ItemIdx>& out);
   // Validates a `#[test]` marker on a parsed item and sets the marker on
   // the function. Returns false, having reported, when the shape cannot

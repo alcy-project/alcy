@@ -250,7 +250,85 @@ TEST_CASE("An unknown attribute is refused with guidance") {
   CHECK(
       tests::has_message(f.bag,
                          "Unknown attribute `blorch`; the known attributes are "
-                         "`when`, `repr`, `layout`, `inline`, and `test`"));
+                         "`when`, `repr`, `layout`, `inline`, `test`, and "
+                         "`allow`"));
+}
+
+TEST_CASE("An allow attribute carries its rules and reason to the item") {
+  Fixture f;
+  ParseResult r = parse_with(
+      "#[allow(\"unused-variable\", \"unused-mut\", reason = \"kept\")]\n"
+      "#[allow(\"bool-comparison\", reason = \"the repro\")]\n"
+      "fn x() -> i32 { ret 1 }\n",
+      LINUX_X86_64, f);
+  CHECK(r.ok);
+  CHECK(r.items.size() == 1);
+  if (r.items.size() == 1) {
+    const std::span<const ast::LintAllow> allows =
+        f.ast.items[r.items[0]].lint_allows;
+    CHECK(allows.size() == 3);
+    if (allows.size() == 3) {
+      CHECK(allows[0].rule == "unused-variable");
+      CHECK(allows[0].reason == "kept");
+      CHECK(allows[1].rule == "unused-mut");
+      CHECK(allows[2].rule == "bool-comparison");
+      CHECK(allows[2].reason == "the repro");
+    }
+  }
+}
+
+TEST_CASE("An allow attribute without a reason is refused") {
+  Fixture f;
+  ParseResult r =
+      parse_with("#[allow(\"unused-variable\")]\nfn x() -> i32 { ret 1 }\n",
+                 LINUX_X86_64, f);
+  CHECK(!r.ok);
+  CHECK(tests::has_message(
+      f.bag, "`allow` requires a reason that says why the rule is silenced"));
+}
+
+TEST_CASE("An allow attribute with an empty reason is refused") {
+  Fixture f;
+  ParseResult r = parse_with(
+      "#[allow(\"unused-variable\", reason = \"  \")]\nfn x() -> i32 { ret 1 "
+      "}\n",
+      LINUX_X86_64, f);
+  CHECK(!r.ok);
+  CHECK(tests::has_message(
+      f.bag, "`allow` requires a reason that says why the rule is silenced"));
+}
+
+TEST_CASE("An allow attribute with a bare argument is refused") {
+  Fixture f;
+  ParseResult r = parse_with(
+      "#[allow(unused-variable, reason = \"kept\")]\nfn x() -> i32 { ret 1 }\n",
+      LINUX_X86_64, f);
+  CHECK(!r.ok);
+  CHECK(tests::has_message(
+      f.bag, "`allow` takes rule-id strings and one `reason = \"...\"`"));
+}
+
+TEST_CASE("An allow attribute on a field is carried to the field") {
+  Fixture f;
+  ParseResult r = parse_with(
+      "struct S {\n"
+      "  #[allow(\"unused-field\", reason = \"read through the raw "
+      "pointer\")]\n"
+      "  n: i32,\n}\n",
+      LINUX_X86_64, f);
+  CHECK(r.ok);
+  CHECK(r.items.size() == 1);
+  if (r.items.size() == 1) {
+    const ast::ItemStruct& declaration =
+        f.ast.items[r.items[0]].payload.get<ast::ItemStruct>();
+    CHECK(declaration.fields.size() == 1);
+    if (declaration.fields.size() == 1) {
+      CHECK(declaration.fields[0].lint_allows.size() == 1);
+      if (declaration.fields[0].lint_allows.size() == 1) {
+        CHECK(declaration.fields[0].lint_allows[0].rule == "unused-field");
+      }
+    }
+  }
 }
 
 TEST_CASE("An unknown value for a known key is refused with the known set") {

@@ -994,6 +994,16 @@ struct LayoutSpec {
   u8 tag_size = 0;
 };
 
+// One `#[allow("rule", reason = "...")]` entry carried to a
+// declaration: the rule it silences, the author's reason, and where
+// the rule id was spelled, which is where an unknown rule or an
+// unused entry is reported.
+struct LintAllow {
+  std::string_view rule;
+  std::string_view reason;
+  diag::Span span;
+};
+
 struct ItemStructField {
   Ident name;
   TypeIdx type = TypeIdx::invalid();
@@ -1001,6 +1011,8 @@ struct ItemStructField {
   // that declares the struct.
   bool is_pub = false;
   LayoutSpec layout;
+  // The `#[allow(...)]` entries written on the field.
+  std::span<const LintAllow> lint_allows;
 };
 
 // One declaration in an `extern "C"` block: signature without a body,
@@ -1118,6 +1130,9 @@ struct ItemNode {
   // none; the parser is what collects them, and the site generator is
   // the reader they wait for.
   std::span<const diag::Span> docs;
+  // The `#[allow(...)]` entries written on the item, inherited ones
+  // included. The linter reads them; no other pass cares.
+  std::span<const LintAllow> lint_allows;
 
   // Leaves members uninitialized; parsers set the active member
   // before pushing the node.
