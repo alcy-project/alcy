@@ -48,7 +48,7 @@ void ResultWriter::write(CaseId id,
   append_json_number(out, SCHEMA_VERSION);
   out += R"(,"benchmark_id":)";
   append_json_string(out, std::string(id.group) + "/" + std::string(id.name));
-  out += R"(,"kind":"micro","command":[],"group":)";
+  out += R"(,"kind":"compiler-micro","command":[],"group":)";
   append_json_string(out, id.group);
   out += R"(,"name":)";
   append_json_string(out, id.name);

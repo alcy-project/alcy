@@ -11,7 +11,7 @@
 schema_version = 1
 
 [[case]]
-id = "check/small-file"
+id = "compiler/check-small-file"
 fixture = "check-small"
 argv = ["check", "--file", "main.al"]
 expected_exit = 0
@@ -19,7 +19,7 @@ repetitions = 20
 warmup = 3
 
 [[case]]
-id = "check/package"
+id = "compiler/check-package"
 fixture = "check-package"
 argv = ["check", "."]
 expected_exit = 0
@@ -27,7 +27,7 @@ repetitions = 15
 warmup = 3
 
 [[case]]
-id = "check/many-modules"
+id = "compiler/check-many-modules"
 fixture = "check-many-modules"
 argv = ["check", "."]
 expected_exit = 0
@@ -39,7 +39,7 @@ warmup = 2
 # frontend's cost still grows with the size of the package, because a
 # table it walks per module rather than per function is what makes it.
 [[case]]
-id = "check/wide-package"
+id = "compiler/check-wide-package"
 fixture = "check-wide-package"
 argv = ["check", "."]
 expected_exit = 0
@@ -47,7 +47,7 @@ repetitions = 10
 warmup = 2
 
 [[case]]
-id = "compile/object"
+id = "compiler/compile-object"
 fixture = "check-small"
 argv = ["compile", "main.al", "-o", "out/main.o", "--emit", "object"]
 expected_exit = 0
@@ -58,7 +58,7 @@ warmup = 3
 output_kind = "scratch"
 
 [[case]]
-id = "compile/executable"
+id = "compiler/compile-executable"
 fixture = "check-small"
 argv = ["compile", "main.al", "-o", "out/main", "--release"]
 expected_exit = 0
@@ -69,7 +69,7 @@ output_kind = "scratch"
 # The same work at the default optimization level, so the harness itself
 # is what measures what --release bought.
 [[case]]
-id = "compile/executable-unoptimized"
+id = "compiler/compile-executable-unoptimized"
 fixture = "check-small"
 argv = ["compile", "main.al", "-o", "out/main"]
 expected_exit = 0
@@ -82,7 +82,7 @@ output_kind = "scratch"
 # produced-image size and the digit outputs are recorded by
 # tools/measure_fmt_baseline.py beside them.
 [[case]]
-id = "check/fmt-heavy"
+id = "compiler/check-fmt-heavy"
 fixture = "fmt-heavy"
 argv = ["check", "--file", "main.al"]
 expected_exit = 0
@@ -90,7 +90,7 @@ repetitions = 15
 warmup = 3
 
 [[case]]
-id = "compile/fmt-heavy"
+id = "compiler/compile-fmt-heavy"
 fixture = "fmt-heavy"
 argv = ["compile", "main.al", "-o", "out/main", "--release"]
 expected_exit = 0
@@ -99,7 +99,7 @@ warmup = 2
 output_kind = "scratch"
 
 [[case]]
-id = "build/executable"
+id = "compiler/build-executable"
 fixture = "build-package"
 argv = ["build", ".", "-o", "out/app", "--release"]
 expected_exit = 0
@@ -113,7 +113,7 @@ output_kind = "scratch"
 # both fixtures are format-clean, so every repetition measures the same
 # work.
 [[case]]
-id = "fmt/file-check-heavy"
+id = "compiler/fmt-file-check-heavy"
 fixture = "fmt-heavy"
 argv = ["fmt", "--check", "--file", "main.al"]
 expected_exit = 0
@@ -121,7 +121,7 @@ repetitions = 15
 warmup = 3
 
 [[case]]
-id = "fmt/file-check-primitives"
+id = "compiler/fmt-file-check-primitives"
 fixture = "fmt-primitives"
 argv = ["fmt", "--check", "--file", "main.al"]
 expected_exit = 0
@@ -132,7 +132,7 @@ warmup = 3
 # layout in one pass - the shape the instruction gate's `fmt --check`
 # rows measure, timed here as a process.
 [[case]]
-id = "fmt/package"
+id = "compiler/fmt-package"
 fixture = "check-package"
 argv = ["fmt", "--check", "."]
 expected_exit = 0
@@ -143,7 +143,7 @@ warmup = 3
 # measures in process, timed as a process here. The fixture is
 # lint-clean, so the run is the scan, not the reporting.
 [[case]]
-id = "lint/package"
+id = "compiler/lint-package"
 fixture = "check-package"
 argv = ["lint", "."]
 expected_exit = 0
@@ -157,8 +157,8 @@ warmup = 3
 # manifest package, so the reading is the package one an editor session
 # on a project builds - summaries and siblings, not a lone file.
 [[case]]
-id = "lsp/session-open"
-kind = "lsp-session"
+id = "compiler/lsp-session-open"
+kind = "compiler-lsp-session"
 phase = "open"
 fixture = "lsp-package"
 argv = []
@@ -171,8 +171,8 @@ warmup = 2
 # lsp/reanalyze floor - this carries the manifest, the sibling, and the
 # transport, and the two are never lined up against each other.
 [[case]]
-id = "lsp/session-edit"
-kind = "lsp-session"
+id = "compiler/lsp-session-edit"
+kind = "compiler-lsp-session"
 phase = "edit"
 fixture = "lsp-package"
 argv = []
@@ -182,8 +182,8 @@ warmup = 2
 
 # A hover on the warm reading, round trip.
 [[case]]
-id = "lsp/session-hover"
-kind = "lsp-session"
+id = "compiler/lsp-session-hover"
+kind = "compiler-lsp-session"
 phase = "hover"
 fixture = "lsp-package"
 argv = []

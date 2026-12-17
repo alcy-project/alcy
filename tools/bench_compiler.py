@@ -11,7 +11,7 @@ which is the reason this runner is separate from the in-process
 microbenchmark engine: the two answer different questions and their
 numbers must not be averaged together.
 
-Cases are declared in benchmarks/suites/cases.toml and run a fixture
+Cases are declared in benchmarks/suites/compiler.toml and run a fixture
 directory under benchmarks/fixtures/. The command is an argument vector,
 never a shell string.
 
@@ -19,7 +19,7 @@ Results are written as JSONL, one record per case, keeping the raw
 samples: an aggregate whose samples were discarded cannot be checked
 against a re-run. Compare two files with `tools/bench_compare.py`.
 
-    uv run ./tools/bench_compiler.py process --cases compile/executable
+    uv run ./tools/bench_compiler.py process --cases compiler/compile-executable
     uv run ./tools/bench_compiler.py micro
     uv run ./tools/bench_compiler.py smoke
 """
@@ -67,15 +67,17 @@ def load_suite(path: Path) -> list[dict]:
             isinstance(a, str) for a in case["argv"]
         ):
             raise SuiteError(f"{path}: {case['id']}: argv must be a list of strings")
-        kind = case.get("kind", "process")
-        if kind not in ("process", "lsp-session"):
+        kind = case.get("kind", "compiler-process")
+        if kind not in ("compiler-process", "compiler-lsp-session"):
             raise SuiteError(f"{path}: {case['id']}: unknown kind {kind!r}")
-        if kind == "lsp-session" and case.get("phase") not in (
+        if kind == "compiler-lsp-session" and case.get("phase") not in (
             "open",
             "edit",
             "hover",
         ):
-            raise SuiteError(f"{path}: {case['id']}: an lsp-session case needs a phase")
+            raise SuiteError(
+                f"{path}: {case['id']}: a compiler-lsp-session case needs a phase"
+            )
     return cases
 
 
@@ -127,7 +129,7 @@ def measure_lsp_session(
     record = {
         "schema_version": SCHEMA_VERSION,
         "benchmark_id": case["id"],
-        "kind": "lsp-session",
+        "kind": "compiler-lsp-session",
         "command": ["alcy", "lsp", "--phase", case["phase"]],
         "fixture_digest": digest,
         "repetitions": repetitions,
@@ -172,7 +174,7 @@ def measure(
     record = {
         "schema_version": SCHEMA_VERSION,
         "benchmark_id": case["id"],
-        "kind": "process",
+        "kind": "compiler-process",
         # The arguments, not the path of the binary that ran them: two
         # builds of the same tree differ in that path, and comparing
         # them is the point.
@@ -300,7 +302,9 @@ def engine_run(
     )
     if done.returncode != 0:
         raise SuiteError(f"the engine failed: {done.stderr.strip()}")
-    return {r["name"]: r for r in load_jsonl(record_path) if r["kind"] == "micro"}
+    return {
+        r["name"]: r for r in load_jsonl(record_path) if r["kind"] == "compiler-micro"
+    }
 
 
 def run_smoke(build_subdir: str) -> int:
@@ -357,7 +361,9 @@ def run_smoke(build_subdir: str) -> int:
             print("error: the engine wrote no record")
             return -1
 
-        problems = check_records_shape(records, kinds={"micro"}, require_clock=True)
+        problems = check_records_shape(
+            records, kinds={"compiler-micro"}, require_clock=True
+        )
         seen = set()
         for record in records:
             name = record["benchmark_id"]
@@ -375,11 +381,11 @@ def run_smoke(build_subdir: str) -> int:
 
         # The checked-in suite, because smoke is the shape check the
         # check runs rather than a driver for another suite.
-        suite = load_suite(project_root_dir / "benchmarks/suites/cases.toml")
+        suite = load_suite(project_root_dir / "benchmarks/suites/compiler.toml")
         fixtures = project_root_dir / "benchmarks/fixtures"
         for case in suite:
             case_argv = [str(binary), *case["argv"]]
-            cwd = prepare_workspace(case, fixtures, work / "process")
+            cwd = prepare_workspace(case, fixtures, work / "compiler")
             _, code = run_once(case_argv, cwd)
             if code != case["expected_exit"]:
                 problems.append(
@@ -408,7 +414,7 @@ def run_smoke(build_subdir: str) -> int:
             print(f"BAD    {problem}")
         return 1
     print(
-        f"ok     {len(seen)} micro case(s) reported, {len(suite)} process "
+        f"ok     {len(seen)} micro case(s) reported, {len(suite)} compiler "
         f"case(s) ran, and the fixture compiles"
     )
     return 0
@@ -557,7 +563,7 @@ def run_process(args) -> int:
     records = []
     for case in cases:
         try:
-            if case.get("kind") == "lsp-session":
+            if case.get("kind") == "compiler-lsp-session":
                 record = measure_lsp_session(
                     case,
                     binary,
@@ -629,7 +635,7 @@ def main() -> int:
         )
     process.add_argument(
         "--suite",
-        default="benchmarks/suites/cases.toml",
+        default="benchmarks/suites/compiler.toml",
         help="Suite file, relative to the project root",
     )
     process.add_argument(

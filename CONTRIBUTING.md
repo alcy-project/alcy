@@ -97,7 +97,7 @@ the parser, and the grammar disagreeing. `check.py` runs both and
 
 Performance work has its own loop: a generated corpus, instruction counts
 instead of wall clock, a profile that names the function, and an emitted-IR
-comparison as the equivalence proof. `uv run ./tools/perf.py` runs the
+comparison as the equivalence proof. `uv run ./tools/perf_compiler.py` runs the
 measurements, and
 [src/docs/performance.md](src/docs/performance.md) is the loop they
 are steps in.

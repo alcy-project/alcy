@@ -26,7 +26,7 @@ number includes. `kind` tells them apart and a comparison selects
 records by `benchmark_id`, so they are never lined up against each
 other.
 
-An `lsp-session` case (`kind = "lsp-session"`, with `phase` one of
+An `lsp-session` case (`kind = "compiler-lsp-session"`, with `phase` one of
 `open`, `edit`, `hover`) drives the real server over a manifest
 package: one session per repetition, timed from inside - from the
 phase's request being written to its answer arriving. The spawn and
@@ -54,13 +54,13 @@ built the old way.
 
 ## Process cases
 
-A case is declared in `benchmarks/suites/cases.toml` and runs a
+A case is declared in `benchmarks/suites/compiler.toml` and runs a
 fixture directory under `benchmarks/fixtures/`. The command is an
 argument vector, never a shell string, and the runner accepts no
 arbitrary flags beyond the ones the case declares.
 
     uv run ./tools/bench_compiler.py process --build-subdir build_release
-    uv run ./tools/bench_compiler.py process --cases compile/executable
+    uv run ./tools/bench_compiler.py process --cases compiler/compile-executable
     uv run ./tools/bench_compiler.py micro --output out/bench.jsonl
     uv run ./tools/bench_compare.py before.jsonl after.jsonl
     uv run ./tools/bench_compiler.py reconcile --build-subdir build_release
@@ -77,10 +77,10 @@ refuses to compare records that disagree on them rather than averaging
 across them. A debug build's figures describe that build rather than
 the compiler, so `build_mode` travels with the record too.
 
-`compile/executable` and `compile/executable-unoptimized` are the same
-work at two optimization levels. Reading their two lines off one run is
-what measures what `--release` bought; the comparison subcommand is for
-a before and an after of the *same* case.
+`compiler/compile-executable` and `compiler/compile-executable-unoptimized` are
+the same work at two optimization levels. Reading their two lines off one run is
+what measures what `--release` bought; the comparison subcommand is for a before
+and an after of the *same* case.
 
 ## What the engine measures, and what it does not
 

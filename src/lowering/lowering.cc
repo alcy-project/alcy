@@ -3045,7 +3045,7 @@ void Lowerer::run() {
   // doubling a dozen times over the run: a discarded doubling costs as
   // much as the block that replaces it.
   {
-    // Per function, measured on the corpora tools/perf.py generates: a
+    // Per function, measured on the corpora tools/perf_compiler.py generates: a
     // plain body lowers to about this many operands, instructions and
     // registers, and to one span per instruction once the drop pass has
     // added its glue.

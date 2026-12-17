@@ -40,7 +40,7 @@ from utils.env import run_environment
 from utils.paths import project_root_dir
 
 ROOT = project_root_dir
-BENCH_CASES = "check/fmt-heavy,compile/fmt-heavy"
+BENCH_CASES = "compiler/check-fmt-heavy,compiler/compile-fmt-heavy"
 FIXTURE = ROOT / "benchmarks" / "fixtures" / "fmt-heavy" / "main.al"
 DIGIT_CASE = ROOT / "e2e" / "cases" / "exe-fmt-exact" / "main.al"
 PRIMITIVE_CASE = ROOT / "benchmarks" / "fixtures" / "fmt-primitives" / "main.al"

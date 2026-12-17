@@ -1,8 +1,8 @@
 # Performance guide
 
 How to find a cost in the compiler, show that it is there, and show that a
-change removed it. `tools/perf.py` runs the measurements; this document is the
-loop they are steps in.
+change removed it. `tools/perf_compiler.py` runs the measurements; this document
+is the loop they are steps in.
 
 ## The number that decides
 
@@ -16,7 +16,7 @@ Two questions, two measurements:
 
 - *Is there work to remove?* Instructions against a generated package.
 - *Did removing it help?* Wall clock, two binaries, alternating runs, the
-  minimum of N (`tools/perf.py ab`).
+  minimum of N (`tools/perf_compiler.py ab`).
 
 A cost that grows faster than the package is the one worth finding. A cache
 miss cannot make an instruction count grow, so per-module instructions that
@@ -27,7 +27,7 @@ rise with the module count are work that no module asked for.
 ### 1. Scale the shape
 
 ```bash
-uv run ./tools/perf.py scale --shape plain --sizes 300 600 1200
+uv run ./tools/perf_compiler.py scale --shape plain --sizes 300 600 1200
 ```
 
 This writes the same package at each size under `out/perf/`, runs
@@ -56,20 +56,21 @@ Run every shape before concluding a run is linear: the constant ranges from
 545K to 884K per module across them, so a change that moves one shape's
 constant proves nothing about another's.
 
-Memory reads the same way. `perf.py rss --shape plain --sizes 300 600 1200`
-prints the peak per module at each size; across the shapes the peak is 65-71
-MiB at 300 modules and 86-114 MiB at 1200, so the per-module figure falls from
-221-243K to 73-97K and the fit's slope is at or below zero. Read the marginal
-and not the total: the base is the runtime and the heap the first modules
-touched, and it is what makes a small corpus look expensive per module. What
-the modules add is 24 to 50 KiB each, depending on the shape.
+Memory reads the same way.
+`perf_compiler.py rss --shape plain --sizes 300 600 1200` prints the peak per
+module at each size; across the shapes the peak is 65-71 MiB at 300 modules and
+86-114 MiB at 1200, so the per-module figure falls from 221-243K to 73-97K and
+the fit's slope is at or below zero. Read the marginal and not the total: the
+base is the runtime and the heap the first modules touched, and it is what makes
+a small corpus look expensive per module. What the modules add is 24 to 50 KiB
+each, depending on the shape.
 
 The formatter and the linter scale the same way. `--subcommand` names the run
 to measure, as words:
 
 ```bash
-uv run ./tools/perf.py scale --subcommand 'fmt --check' --sizes 300 600 1200
-uv run ./tools/perf.py scale --subcommand lint --sizes 300 600 1200
+uv run ./tools/perf_compiler.py scale --subcommand 'fmt --check' --sizes 300 600 1200
+uv run ./tools/perf_compiler.py scale --subcommand lint --sizes 300 600 1200
 ```
 
 Both are linear, and neither is cheap: `fmt --check` runs 719.5K per module at
@@ -81,12 +82,12 @@ syntax tree it prints. Only `check` has its corpus validated first: a
 formatter rewrites files and exits non-zero on a package it would change, and a
 linter reports findings, so both are measured as they run.
 
-A series that already exists needs no rebuild. `perf.py series` measures the
-corpora named on the command line and prints instructions and peak RSS per
-unit, with the growth between neighbours:
+A series that already exists needs no rebuild. `perf_compiler.py series`
+measures the corpora named on the command line and prints instructions and peak
+RSS per unit, with the growth between neighbours:
 
 ```bash
-uv run ./tools/perf.py series --subcommand 'fmt --check' --units 5 50 100 200 \
+uv run ./tools/perf_compiler.py series --subcommand 'fmt --check' --units 5 50 100 200 \
     --unit depth out/perf/nest5 out/perf/nest50 out/perf/nest100 out/perf/nest200
 ```
 
@@ -187,7 +188,7 @@ The binary with symbols is `out/opt/exe.unstripped/alcy`; `out/opt/alcy` beside
 it is the ordinary stripped one. Then:
 
 ```bash
-uv run ./tools/perf.py profile out/perf/plain300 out/perf/plain1200 \
+uv run ./tools/perf_compiler.py profile out/perf/plain300 out/perf/plain1200 \
   --binary out/opt/exe.unstripped/alcy
 ```
 
@@ -207,8 +208,8 @@ symbol costs, and inlining can leave the top of the table without a name. For
 that there is callgrind, which counts instead of sampling:
 
 ```bash
-uv run ./tools/perf.py costs out/perf/plain1200 --limit 25
-uv run ./tools/perf.py costs out/perf/plain1200 --callees 'DropElaborator::run'
+uv run ./tools/perf_compiler.py costs out/perf/plain1200 --limit 25
+uv run ./tools/perf_compiler.py costs out/perf/plain1200 --callees 'DropElaborator::run'
 ```
 
 The count is exact and does not need symbols, at the cost of a run an order of
@@ -271,20 +272,21 @@ change.
   binaries, one corpus: `alcy build --emit llvm-ir -o before.ll <package>`.
   Identical output is the strongest evidence that the change is a lookup and
   not a decision, and it holds for whole corpora.
-- `uv run ./tools/perf.py determinism out/perf/plain300` builds the emitted IR
-  at several job counts and repeats and fails when there is more than one hash.
-- `uv run ./tools/perf.py ab <corpus> <before> <after>` for the wall clock,
-  interleaved and minimum of N; keep one binary per step so each delta is
+- `uv run ./tools/perf_compiler.py determinism out/perf/plain300` builds the
+  emitted IR at several job counts and repeats and fails when there is more than
+  one hash.
+- `uv run ./tools/perf_compiler.py ab <corpus> <before> <after>` for the wall
+  clock, interleaved and minimum of N; keep one binary per step so each delta is
   attributable.
 - The unit suite, the wasm suite, and `uv run ./tools/check.py --no-coverage`.
 
 ## Where the instructions are
 
 The second step of the loop needs a table of modules, and the release binary is
-stripped, so a dump attributes very little of it to a source file. `uv run
-./tools/perf.py hotspots <corpus>` groups the same self costs by the namespace
-each symbol was mangled from, which is the module whose code it is, and
-`--by function` keeps the rows when one of them is worth reading alone.
+stripped, so a dump attributes very little of it to a source file.
+`uv run ./tools/perf_compiler.py hotspots <corpus>` groups the same self costs
+by the namespace each symbol was mangled from, which is the module whose code it
+is, and `--by function` keeps the rows when one of them is worth reading alone.
 
 `plain100`, one job, 41.17M instructions:
 
@@ -332,10 +334,11 @@ stream, the syntax tree, and the IR storage. Their share of `plain1200`:
 
 A binary whose three calls return early runs the corpus in `442.80M` against
 `479.63M`, `-7.68%`, and emits byte-identical IR for all seven shapes: a
-verifier reads the artifact and writes nothing, so the checks are the whole
-of that delta. `perf.py costs out/perf/plain1200` puts `ir::verify_storage` at
-the top of the self-cost table, and `perf.py callers <corpus> --symbol NAME`
-names the entry that calls each.
+verifier reads the artifact and writes nothing, so the checks are the whole of
+that delta. `perf_compiler.py costs out/perf/plain1200` puts
+`ir::verify_storage` at the top of the self-cost table, and
+`perf_compiler.py callers <corpus> --symbol NAME` names the entry that calls
+each.
 
 This is the largest cost left in the run and the one the loop cannot take.
 Decision 4 makes the call at the boundary the guarantee, so a release build
@@ -674,17 +677,17 @@ half of the walk to read next.
 
 | command | what it does |
 | --- | --- |
-| `perf.py corpus --shape plain --modules 300` | writes one corpus under `out/perf/` |
-| `perf.py scale --shape plain --sizes 300 600 1200` | instructions per module, and the growth between sizes |
-| `perf.py profile A B --binary BIN` | per-module self cost at two sizes, from `perf report` |
-| `perf.py ab CORPUS BEFORE AFTER` | interleaved wall clock, minimum of N, with per-phase totals |
-| `perf.py instructions CORPUS A B` | instruction-count A/B, interleaved, each binary against the first |
-| `perf.py costs CORPUS` | per-function self instructions from callgrind, and the call edges around a symbol |
-| `perf.py hotspots CORPUS` | the same self instructions summed by module, or by function |
-| `perf.py rss --shape plain --sizes 300 1200` | peak RSS per module at several sizes |
-| `perf.py diff BEFORE.cg AFTER.cg` | per-function self cost added between two dumps, largest first |
-| `perf.py callers CORPUS --symbol NAME` | who reaches a symbol, and what runs under it |
-| `perf.py determinism CORPUS` | one emitted-IR hash across job counts and repeats |
+| `perf_compiler.py corpus --shape plain --modules 300` | writes one corpus under `out/perf/` |
+| `perf_compiler.py scale --shape plain --sizes 300 600 1200` | instructions per module, and the growth between sizes |
+| `perf_compiler.py profile A B --binary BIN` | per-module self cost at two sizes, from `perf report` |
+| `perf_compiler.py ab CORPUS BEFORE AFTER` | interleaved wall clock, minimum of N, with per-phase totals |
+| `perf_compiler.py instructions CORPUS A B` | instruction-count A/B, interleaved, each binary against the first |
+| `perf_compiler.py costs CORPUS` | per-function self instructions from callgrind, and the call edges around a symbol |
+| `perf_compiler.py hotspots CORPUS` | the same self instructions summed by module, or by function |
+| `perf_compiler.py rss --shape plain --sizes 300 1200` | peak RSS per module at several sizes |
+| `perf_compiler.py diff BEFORE.cg AFTER.cg` | per-function self cost added between two dumps, largest first |
+| `perf_compiler.py callers CORPUS --symbol NAME` | who reaches a symbol, and what runs under it |
+| `perf_compiler.py determinism CORPUS` | one emitted-IR hash across job counts and repeats |
 
 All of them take `--binary`, defaulting to `out/build_release/alcy`. The two
 that read a callgrind dump take it of the unstripped copy the linker leaves
@@ -696,14 +699,14 @@ the corpus is one generator command away, and the measurement names the
 subcommand it ran.
 
 ```text
-perf.py corpus --shape print --modules 1200
-perf.py instructions out/perf/print1200 out/opt/alcy \\
+perf_compiler.py corpus --shape print --modules 1200
+perf_compiler.py instructions out/perf/print1200 out/opt/alcy \\
     --subcommand "build --no-cache --backend direct"
 ```
 
 `tools/check_perf.py` is the gate over these numbers: it builds the
 compiler at a base revision and at the working tree, measures both on
-corpora the working tree's `perf.py` generates, and fails when the
+corpora the working tree's `perf_compiler.py` generates, and fails when the
 working tree retires more per corpus than `tools/check_perf.toml`
 allows, or when a shape's per-module cost grows across a size step. It
 guards the count, not the decision: a change that trades instructions

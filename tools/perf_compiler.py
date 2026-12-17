@@ -13,11 +13,11 @@ against the same corpus in an interleaved order and taking the minimum, which
 is what `ab` does. See `src/docs/performance.md` for the loop these
 commands are steps in.
 
-    uv run ./tools/perf.py corpus --shape plain --modules 300
-    uv run ./tools/perf.py scale --shape plain --sizes 300 600 1200
-    uv run ./tools/perf.py ab out/perf/plain1200 old-alcy new-alcy
-    uv run ./tools/perf.py instructions out/perf/plain1200 old-alcy new-alcy
-    uv run ./tools/perf.py costs out/perf/plain1200 --limit 25
+    uv run ./tools/perf_compiler.py corpus --shape plain --modules 300
+    uv run ./tools/perf_compiler.py scale --shape plain --sizes 300 600 1200
+    uv run ./tools/perf_compiler.py ab out/perf/plain1200 old-alcy new-alcy
+    uv run ./tools/perf_compiler.py instructions out/perf/plain1200 old-alcy new-alcy
+    uv run ./tools/perf_compiler.py costs out/perf/plain1200 --limit 25
 
 The corpora are packages of generated modules with the shape of a real one.
 They are written under `out/`, which is not tracked, and the tool reports the
