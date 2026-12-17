@@ -234,10 +234,11 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
     command_path += command.name();
   }
 
-  // The root help wears its title centered; a subcommand's is plain
-  // left-aligned working text, like everything below it.
+  // Only the root help wears a title, centered. A subcommand is
+  // identified by its Usage line further down; repeating the path
+  // as a heading above its about text adds nothing.
   const bool centered = context.ancestors.empty();
-  if (!command_path.empty()) {
+  if (centered && !command_path.empty()) {
     const usize pad = centered && command_path.size() < HELP_WIDTH
                           ? (HELP_WIDTH - command_path.size()) / 2
                           : 0;

@@ -158,8 +158,9 @@ TEST_CASE("Help wraps at one width and elides long choice lists") {
   const Interruption asked =
       render_outcome(parser, outcome, term::ColorMode::Never);
   CHECK(lines_fit(asked.text));
-  // A subcommand's title is its fully spelled path, left-aligned.
-  CHECK(asked.text.starts_with("alcy build\n"));
+  // A subcommand's help opens with its about text; the path is
+  // spelled in the Usage line, not repeated as a heading.
+  CHECK(asked.text.starts_with("Build a package or suite directory\n"));
   CHECK(asked.text.find("Usage: alcy build [Options]") != std::string::npos);
   // A choice list too long for the option column is spelled by its
   // value name, and a spec past the column cap puts its description
