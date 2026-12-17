@@ -13,7 +13,7 @@ that engine chose live in the release history.
 - `case_frontend.cc`, `case_linter.cc`, `case_lsp.cc`, `case_pipeline.cc`,
   and `case_codegen.cc` are the fixtures and cases the smoke run
   exercises.
-- `tools/run_benchmarks.py` drives it; the CI job runs `smoke`.
+- `tools/bench_compiler.py` drives it; the CI job runs `smoke`.
 
 Cases are measured through the same public entries a user's build would
 take, so a benchmark cannot hold an error path open as a shortcut.

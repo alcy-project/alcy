@@ -10,7 +10,7 @@ compile time, runtime performance, wasm parity, and digit accuracy
 have been measured. This tool takes those measurements before the
 conversion moves, and compares a later run against the record.
 
-The process timings come from `run_benchmarks.py`, which keeps raw
+The process timings come from `bench_compiler.py`, which keeps raw
 samples in JSONL. Produced-image size comes from the release compile
 of the same fixture, and the digit output comes from the exact
 formatting case. Verdicts for wasm and the sanitized exe cases are
@@ -93,7 +93,7 @@ def record(scratch: Path, full: bool) -> dict:
     jsonl = scratch / "benchmarks.jsonl"
     proc = run(
         tool(
-            "run_benchmarks.py",
+            "bench_compiler.py",
             "process",
             "--build-subdir",
             "build",

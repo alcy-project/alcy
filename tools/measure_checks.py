@@ -139,7 +139,7 @@ CHECKS = [
     ),
     (
         "benchmark smoke",
-        ["uv", "run", "./tools/run_benchmarks.py", "smoke", "--build-subdir=build"],
+        ["uv", "run", "./tools/bench_compiler.py", "smoke", "--build-subdir=build"],
     ),
     (
         "exe sanitized",

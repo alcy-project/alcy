@@ -471,7 +471,7 @@ jobs:
 
       - name: Check Benchmark Harness
         shell: bash
-        run: uv run ./tools/run_benchmarks.py smoke --build-subdir=build
+        run: uv run ./tools/bench_compiler.py smoke --build-subdir=build
 
   # The fuzz targets are built and run for a short budget. The corpus
   # and the known-failure manifest are what discriminate: a run whose

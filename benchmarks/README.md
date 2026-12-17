@@ -9,12 +9,13 @@ Two runners, kept apart because they measure different things.
   phase in process, so none of the above is in the number and a phase
   can be compared on its own.
 
-Both are driven from `tools/run_benchmarks.py`:
+Both are driven from `tools/bench_compiler.py`,
+compared with `tools/bench_compare.py`:
 
-    uv run ./tools/run_benchmarks.py process      # the real binary
-    uv run ./tools/run_benchmarks.py micro        # phases, in process
-    uv run ./tools/run_benchmarks.py compare a.jsonl b.jsonl
-    uv run ./tools/run_benchmarks.py reconcile
+    uv run ./tools/bench_compiler.py process      # the real binary
+    uv run ./tools/bench_compiler.py micro        # phases, in process
+    uv run ./tools/bench_compare.py a.jsonl b.jsonl
+    uv run ./tools/bench_compiler.py reconcile
 
 The two write the same result schema, so a comparison reads the same
 either way. What differs is the fixture lifecycle and what the number
@@ -36,11 +37,11 @@ fixture directory under `benchmarks/fixtures/`. The command is an
 argument vector, never a shell string, and the runner accepts no
 arbitrary flags beyond the ones the case declares.
 
-    uv run ./tools/run_benchmarks.py process --build-subdir build_release
-    uv run ./tools/run_benchmarks.py process --cases compile/executable
-    uv run ./tools/run_benchmarks.py micro --output out/bench.jsonl
-    uv run ./tools/run_benchmarks.py compare before.jsonl after.jsonl
-    uv run ./tools/run_benchmarks.py reconcile --build-subdir build_release
+    uv run ./tools/bench_compiler.py process --build-subdir build_release
+    uv run ./tools/bench_compiler.py process --cases compile/executable
+    uv run ./tools/bench_compiler.py micro --output out/bench.jsonl
+    uv run ./tools/bench_compare.py before.jsonl after.jsonl
+    uv run ./tools/bench_compiler.py reconcile --build-subdir build_release
 
 Results are JSONL, one object per case, and the raw samples are always
 kept: an aggregate without its samples cannot be checked against a
@@ -78,7 +79,7 @@ against one or two on a quiet machine — so a check on it would be a coin
 flip that blocks merges and teaches everyone to re-run. CI runs `smoke`
 instead, which judges the shape of the result and not its speed:
 
-    uv run ./tools/run_benchmarks.py smoke
+    uv run ./tools/bench_compiler.py smoke
 
 Every case present, every sample counted, a clock named, a figure above
 zero, a generated source the compiler still accepts, and every process

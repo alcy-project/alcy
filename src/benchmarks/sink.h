@@ -35,7 +35,7 @@ struct RunMetadata {
 };
 
 // Collects one case per line. The lines go to a file or to standard
-// output, which is what the comparison in `tools/run_benchmarks.py`
+// output, which is what the comparison in `tools/bench_compare.py`
 // reads.
 class ResultWriter {
  public:

@@ -429,7 +429,7 @@ def main() -> int:
     # The benchmark harness's own smoke: every case present, every
     # sample counted, a figure above zero. It judges shape and not
     # timing, so it runs anywhere, and CI asks it as its own job.
-    tool("run_benchmarks.py", "smoke", f"--build-subdir={debug_subdir}")
+    tool("bench_compiler.py", "smoke", f"--build-subdir={debug_subdir}")
 
     summarize_timings()
     print("check ok")
