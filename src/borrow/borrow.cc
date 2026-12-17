@@ -66,6 +66,13 @@ struct Place {
   u32 len = 0;
 };
 
+// A moved place and the instruction that retired it. The instruction
+// is provenance for diagnostics, not part of the place's identity.
+struct MovedPlace {
+  Place place;
+  u32 pos = 0;
+};
+
 // Whether a value of the type can carry a loan: references and
 // views directly, aggregates through their fields, and function
 // values through the environments they close over. Anything else
@@ -343,10 +350,10 @@ class Checker {
   // with. Both are rebuilt for every function, and both keep the capacity
   // the widest function needed rather than returning it to the heap.
   std::vector<ir::BlockIdx> block_order_;
-  std::vector<Place> state_scratch_;
+  std::vector<MovedPlace> state_scratch_;
   // The two states the may-move fixpoint exchanges with its rows.
-  std::vector<Place> move_in_scratch_;
-  std::vector<Place> move_out_scratch_;
+  std::vector<MovedPlace> move_in_scratch_;
+  std::vector<MovedPlace> move_out_scratch_;
   std::vector<u32> use_count_scratch_;
   std::vector<u8> receiver_call_scratch_;
   // The use-after-move findings made in this function, keyed by the span that
@@ -367,8 +374,8 @@ class Checker {
   // predecessor states (a use after a maybe-move is an error);
   // sibling branches stay independent through CFG predecessors.
   // Checks seed from moved_in (before the block's own moves).
-  std::vector<std::vector<Place>> moved_in;
-  std::vector<std::vector<Place>> moved_out;
+  std::vector<std::vector<MovedPlace>> moved_in;
+  std::vector<std::vector<MovedPlace>> moved_out;
   // Function summaries (return-regions): the ways a returned
   // reference reaches the parameters, indexed by function. Call sites
   // reify each entry against the matching argument.
@@ -1664,12 +1671,12 @@ class Checker {
     return loan < loans.size() && loan_last_use[row_offset(bidx) + loan] >= pos;
   }
 
-  void check_place_use(const std::vector<Place>& moved,
+  void check_place_use(const std::vector<MovedPlace>& moved,
                        const Place& place,
                        diag::Span span,
                        std::string_view action) {
-    for (const Place& gone : moved) {
-      if (!overlaps(gone, place, path_steps_)) {
+    for (const MovedPlace& gone : moved) {
+      if (!overlaps(gone.place, place, path_steps_)) {
         continue;
       }
       // A reading and a move of one place at one span are one problem, so
@@ -1688,7 +1695,7 @@ class Checker {
       }
       const u32 index = bag.emit<i18n::Key::BorrowUseAfterMove>(
           DiagCode::UseAfterMove, span, addr_name(place.root), action);
-      (void)index;
+      label_move_origin(index, gone.pos, span);
       return;
     }
   }
@@ -1701,15 +1708,15 @@ class Checker {
     return std::equal(steps.begin(), steps.end(), steps_of(b).begin());
   }
 
-  bool same_state(const std::vector<Place>& a,
-                  const std::vector<Place>& b) const {
+  bool same_state(const std::vector<MovedPlace>& a,
+                  const std::vector<MovedPlace>& b) const {
     if (a.size() != b.size()) {
       return false;
     }
-    for (const Place& place : a) {
+    for (const MovedPlace& entry : a) {
       bool found = false;
-      for (const Place& other : b) {
-        if (same_place(place, other)) {
+      for (const MovedPlace& other : b) {
+        if (same_place(entry.place, other.place)) {
           found = true;
           break;
         }
@@ -1721,18 +1728,35 @@ class Checker {
     return true;
   }
 
-  void add_moved(std::vector<Place>& state, const Place& place) const {
-    for (const Place& prior : state) {
-      if (same_place(prior, place)) {
+  // Joins carry a predecessor's provenance with its place. Positions
+  // are not part of state equality, so two paths that moved the same
+  // place converge even though they name different instructions.
+  void add_moved(std::vector<MovedPlace>& state,
+                 const MovedPlace& entry) const {
+    for (const MovedPlace& prior : state) {
+      if (same_place(prior.place, entry.place)) {
         return;
       }
     }
-    state.push_back(place);
+    state.push_back(entry);
   }
 
-  void kill_moved(std::vector<Place>& state, const Place& place) const {
+  // A later move supersedes the provenance of an earlier one.
+  void add_moved(std::vector<MovedPlace>& state,
+                 const Place& place,
+                 u32 pos) const {
+    for (MovedPlace& prior : state) {
+      if (same_place(prior.place, place)) {
+        prior.pos = pos;
+        return;
+      }
+    }
+    state.push_back(MovedPlace{place, pos});
+  }
+
+  void kill_moved(std::vector<MovedPlace>& state, const Place& place) const {
     for (usize i = 0; i < state.size();) {
-      if (overlaps(state[i], place, path_steps_)) {
+      if (overlaps(state[i].place, place, path_steps_)) {
         state[i] = state.back();
         state.pop_back();
       } else {
@@ -1833,8 +1857,8 @@ class Checker {
 
   // Moves a block state forward without diagnostics.
   void transfer(ir::BlockIdx bidx,
-                const std::vector<Place>& in,
-                std::vector<Place>& out) {
+                const std::vector<MovedPlace>& in,
+                std::vector<MovedPlace>& out) {
     out = in;
     const ir::Block& block = storage.blocks()[bidx];
     for (ir::InstructionIdx iidx : block.instrs) {
@@ -1844,7 +1868,7 @@ class Checker {
         const ir::TypeIdx type = storage.operands()[instr.operands.head()].type;
         if (place_of(storage.operands()[instr.operands.head()], place) &&
             !(instr.flags.maybe_copy && copy_move(type))) {
-          add_moved(out, place);
+          add_moved(out, place, iidx.idx);
         }
       } else if (instr.op == ir::Opcode::Drop && !instr.operands.empty()) {
         // A placed end leaves the value owned at the edge: the guard
@@ -1871,8 +1895,8 @@ class Checker {
       for (ir::BlockIdx bidx : order) {
         move_in_scratch_.clear();
         for (ir::BlockIdx pred : preds[bidx.idx]) {
-          for (const Place& place : moved_out[pred.idx]) {
-            add_moved(move_in_scratch_, place);
+          for (const MovedPlace& entry : moved_out[pred.idx]) {
+            add_moved(move_in_scratch_, entry);
           }
         }
         transfer(bidx, move_in_scratch_, move_out_scratch_);
@@ -1979,29 +2003,39 @@ class Checker {
     }
   }
 
-  // Labels a report with the borrow it answers to: the primary span is
-  // the conflicting action, the label is where the loan that forbids
-  // it was taken. A loan born at the primary span adds nothing.
+  // Points at the instruction whose effect the report answers to. An
+  // origin at the primary span adds nothing.
+  void label_origin(u32 index,
+                    u32 pos,
+                    const diag::Span& primary,
+                    std::string_view message) {
+    if (pos >= lowered.instr_spans.size()) {
+      return;
+    }
+    const diag::Span origin = lowered.instr_spans[pos];
+    if (origin.file == primary.file && origin.offset == primary.offset &&
+        origin.length == primary.length) {
+      return;
+    }
+    (void)bag.label(index, {diag::Label{origin, message}});
+  }
+
   void label_loan_birth(u32 index,
                         const Loan& loan,
                         const diag::Span& primary) {
-    if (loan.birth >= lowered.instr_spans.size()) {
-      return;
-    }
-    const diag::Span birth = lowered.instr_spans[loan.birth];
-    if (birth.file == primary.file && birth.offset == primary.offset &&
-        birth.length == primary.length) {
-      return;
-    }
-    (void)bag.label(
-        index, {diag::Label{birth, i18n::text<i18n::Key::BorrowBorrowedHere>(
-                                       bag.language())}});
+    label_origin(index, loan.birth, primary,
+                 i18n::text<i18n::Key::BorrowBorrowedHere>(bag.language()));
+  }
+
+  void label_move_origin(u32 index, u32 pos, const diag::Span& primary) {
+    label_origin(index, pos, primary,
+                 i18n::text<i18n::Key::BorrowMovedHere>(bag.language()));
   }
 
   void check_instr(const ir::Function& fn,
                    ir::BlockIdx bidx,
                    ir::InstructionIdx iidx,
-                   std::vector<Place>& moved) {
+                   std::vector<MovedPlace>& moved) {
     const ir::Instruction& instr = instr_at(iidx);
     const u32 pos = iidx.idx;
     const diag::Span span = iidx.idx < lowered.instr_spans.size()
@@ -2161,9 +2195,9 @@ class Checker {
         if (instr.flags.subsumes_parts) {
           for (usize i = 0; i < moved.size();) {
             const std::span<const u32> place_steps = steps_of(place);
-            const std::span<const u32> gone_steps = steps_of(moved[i]);
+            const std::span<const u32> gone_steps = steps_of(moved[i].place);
             const bool subsumed =
-                moved[i].root == place.root &&
+                moved[i].place.root == place.root &&
                 place_steps.size() < gone_steps.size() &&
                 std::equal(place_steps.begin(), place_steps.end(),
                            gone_steps.begin());
@@ -2193,7 +2227,7 @@ class Checker {
           label_loan_birth(index, loan, span);
           break;
         }
-        add_moved(moved, place);
+        add_moved(moved, place, pos);
         break;
       }
       case ir::Opcode::Drop: {

@@ -109,9 +109,9 @@ bool check_case(
   return !f.bag.has_errors();
 }
 
-// Whether some diagnostic carries a "borrowed here" label naming a
-// span other than its primary span.
-bool has_borrow_label(const diag::DiagBag& bag) {
+// Whether some diagnostic carries this label naming a span other
+// than its primary span.
+bool has_origin_label(const diag::DiagBag& bag, std::string_view message) {
   for (u32 i = 0; i < bag.size(); ++i) {
     const diag::Diagnostic* diag = bag.at(i);
     if (diag == nullptr) {
@@ -120,10 +120,9 @@ bool has_borrow_label(const diag::DiagBag& bag) {
     for (u32 j = 0; j < diag->label_count; ++j) {
       const diag::Label& label = diag->labels[j];
       const diag::Span& primary = diag->primary_span;
-      if (label.message == "borrowed here" &&
-          !(label.span.file == primary.file &&
-            label.span.offset == primary.offset &&
-            label.span.length == primary.length)) {
+      if (label.message == message && !(label.span.file == primary.file &&
+                                        label.span.offset == primary.offset &&
+                                        label.span.length == primary.length)) {
         return true;
       }
     }
@@ -193,7 +192,7 @@ TEST_CASE("Borrow conflict carries borrow label") {
   Fixture f;
   CHECK(!check_case(dir, "main.al", {"main.al"}, f));
   CHECK(f.bag.has_errors());
-  CHECK(has_borrow_label(f.bag));
+  CHECK(has_origin_label(f.bag, "borrowed here"));
 }
 
 TEST_CASE("Borrow rejects mixed conflicts") {
@@ -254,6 +253,34 @@ TEST_CASE("Borrow rejects use after move") {
   Fixture f;
   CHECK(!check_case(dir, "main.al", {"main.al"}, f));
   CHECK(f.bag.has_errors());
+  CHECK(has_origin_label(f.bag, "moved here"));
+}
+
+TEST_CASE("Borrow move label survives branch joins") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct H { r: &mut i32 }\n"
+                                             "fn choose(b: bool) {\n"
+                                             "  x := 1\n"
+                                             "  h := H { r: &mut x }\n"
+                                             "  if b {\n"
+                                             "    y := h\n"
+                                             "    _ := y\n"
+                                             "  } else {\n"
+                                             "    z := h\n"
+                                             "    _ := z\n"
+                                             "  }\n"
+                                             "  _ := h\n"
+                                             "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  CHECK(!check_case(dir, "main.al", {"main.al"}, f));
+  CHECK(f.bag.has_errors());
+  CHECK(has_origin_label(f.bag, "moved here"));
 }
 
 TEST_CASE("Borrow rejects a read after a by-value call move") {
@@ -727,7 +754,7 @@ TEST_CASE("Borrow escape carries borrow label") {
   Fixture f;
   CHECK(!check_case(dir, "main.al", {"main.al"}, f));
   CHECK(f.bag.has_errors());
-  CHECK(has_borrow_label(f.bag));
+  CHECK(has_origin_label(f.bag, "borrowed here"));
 }
 
 TEST_CASE("Borrow accepts a read through a borrowed capture") {
