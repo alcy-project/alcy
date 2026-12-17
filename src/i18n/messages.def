@@ -567,6 +567,8 @@
   F(CliFilePlural, Note, Pipeline, "files") \
   F(CliFileSingular, Note, Pipeline, "file") \
   F(CliFreestandingWord, Note, Pipeline, "freestanding") \
+  F(CliGitignoreAppended, Note, Pipeline, "appended /out/ to .gitignore") \
+  F(CliGitignoreAlreadyIgnored, Note, Pipeline, ".gitignore already ignores /out/") \
   F(CliFmtAbout, Note, Pipeline, "Format source files") \
   F(CliFmtFileHelp, Note, Pipeline, "Format one source file instead of a package or suite directory.") \
   F(CliFmtCheckHelp, Note, Pipeline, "Report the files whose layout would change, without writing them.") \

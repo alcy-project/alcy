@@ -15,6 +15,18 @@ namespace pipeline {
 
 bool valid_package_name(std::string_view name);
 
+// What happened to the scaffold's .gitignore. An existing file is
+// appended to, never rewritten: a file already ignoring the output
+// directory is left exactly as it is.
+enum class IgnoreFile : u8 {
+  // No ignore file was written: `--vcs=none`, or a suite member,
+  // whose suite root owns the ignore file.
+  NotWritten,
+  Created,
+  Appended,
+  AlreadyIgnored,
+};
+
 // What a scaffold created. `name` is the package or suite name; `init`
 // derives a package's from the directory rather than being given it, so
 // the name is the result and not an argument the caller could already
@@ -24,6 +36,7 @@ struct TemplateResult {
   // The suite the package joined, spelled `owner/name` or `name`;
   // empty when the package is standalone or the scaffold is a suite.
   std::string suite;
+  IgnoreFile ignore_file = IgnoreFile::NotWritten;
 };
 
 using NewResult = base::Result<TemplateResult, i32>;

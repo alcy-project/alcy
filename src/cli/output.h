@@ -139,6 +139,10 @@ struct Envelope {
   // The suite a scaffold joined or made, spelled `owner/name` or
   // `name`. Empty for everything else.
   std::string suite_name;
+  // What the scaffold did about an existing .gitignore, for the receipt
+  // note: appended the output entry to it, or found it already there.
+  bool gitignore_appended = false;
+  bool gitignore_already_ignored = false;
   // What a build built: the name of the package or suite named in its
   // manifest, and how many targets or member packages went into it.
   // The name is the manifest's package name for a package build, and

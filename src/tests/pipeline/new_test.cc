@@ -102,6 +102,42 @@ TEST_CASE("Init without a VCS leaves an existing ignore file alone") {
   CHECK(io::read_file(dir.join("mine/.gitignore")) == "# mine\n");
 }
 
+TEST_CASE("Init appends the output entry to an existing ignore file") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_init_ignore_append_");
+  CHECK(dir.make_dir("mine"));
+  const std::string_view MINE = "# mine\n*.log";
+  CHECK(
+      io::write_file(std::span<const u8>(
+                         reinterpret_cast<const u8*>(MINE.data()), MINE.size()),
+                     dir.join("mine/.gitignore")));
+
+  PipelineContext ctx{i18n::Language::EnUs};
+  NewResult result = init_package(ctx, dir.join("mine"), Vcs::Git);
+  CHECK(result.is_ok());
+  if (result.is_ok()) {
+    CHECK(std::move(result).unwrap().ignore_file == IgnoreFile::Appended);
+  }
+  CHECK(io::read_file(dir.join("mine/.gitignore")) == "# mine\n*.log\n/out/\n");
+}
+
+TEST_CASE("Init leaves an ignore file that already ignores out alone") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_init_ignore_kept_");
+  CHECK(dir.make_dir("mine"));
+  const std::string_view MINE = "out/\n";
+  CHECK(
+      io::write_file(std::span<const u8>(
+                         reinterpret_cast<const u8*>(MINE.data()), MINE.size()),
+                     dir.join("mine/.gitignore")));
+
+  PipelineContext ctx{i18n::Language::EnUs};
+  NewResult result = init_package(ctx, dir.join("mine"), Vcs::Git);
+  CHECK(result.is_ok());
+  if (result.is_ok()) {
+    CHECK(std::move(result).unwrap().ignore_file == IgnoreFile::AlreadyIgnored);
+  }
+  CHECK(io::read_file(dir.join("mine/.gitignore")) == "out/\n");
+}
+
 TEST_CASE("New with a path creates the directories it names") {
   io::TempDir dir = io::TempDir::create_unique("alcy_new_path_test_");
   PipelineContext ctx{i18n::Language::EnUs};

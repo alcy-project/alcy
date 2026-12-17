@@ -33,11 +33,13 @@ namespace {
 
 constexpr std::string_view LINT_FILE_NAME = "lint.toml";
 
-bool write_text_file(std::string_view path, std::string_view content) {
+bool write_text_file(std::string_view path,
+                     std::string_view content,
+                     const char* mode) {
   // Copy first: fopen requires a null-terminated path, which only an owned
   // copy guarantees.
   const std::string owned(path);
-  std::FILE* file = std::fopen(owned.c_str(), "wb");
+  std::FILE* file = std::fopen(owned.c_str(), mode);
   if (file == nullptr) {
     return false;
   }
@@ -46,9 +48,97 @@ bool write_text_file(std::string_view path, std::string_view content) {
   return written == content.size();
 }
 
+bool write_text_file(std::string_view path, std::string_view content) {
+  return write_text_file(path, content, "wb");
+}
+
+bool append_text_file(std::string_view path, std::string_view content) {
+  return write_text_file(path, content, "ab");
+}
+
 // Reads a text file whole; empty means it could not be read.
 std::string read_text_file(std::string_view path) {
   return io::read_file(std::string(path));
+}
+
+// Whether any line of an existing .gitignore already ignores the output
+// directory at its root, under any spelling of that entry.
+bool ignores_output(std::string_view content) {
+  constexpr std::string_view ENTRIES[] = {"/out/", "out/", "/out", "out"};
+  usize start = 0;
+  while (start <= content.size()) {
+    const usize end = content.find('\n', start);
+    std::string_view line = content.substr(start, end == std::string_view::npos
+                                                      ? std::string_view::npos
+                                                      : end - start);
+    while (!line.empty() && (line.front() == ' ' || line.front() == '\t' ||
+                             line.front() == '\r')) {
+      line.remove_prefix(1);
+    }
+    while (!line.empty() &&
+           (line.back() == ' ' || line.back() == '\t' || line.back() == '\r')) {
+      line.remove_suffix(1);
+    }
+    for (const std::string_view entry : ENTRIES) {
+      if (line == entry) {
+        return true;
+      }
+    }
+    if (end == std::string_view::npos) {
+      break;
+    }
+    start = end + 1;
+  }
+  return false;
+}
+
+struct IgnorePlan {
+  IgnoreFile outcome = IgnoreFile::NotWritten;
+  std::string existing;
+};
+
+// Decides what a scaffold does about .gitignore before anything is
+// written, so an existing file that cannot be appended to refuses the
+// scaffold while the directory is still untouched.
+bool plan_ignore_file(const path::Path& ignore_path, IgnorePlan& plan) {
+  io::FileHandle probe;
+  if (!probe.open(ignore_path.c_str(), io::FileAccess::Read)) {
+    plan.outcome = IgnoreFile::Created;
+    return true;
+  }
+  plan.existing = read_text_file(ignore_path.as_view());
+  if (ignores_output(plan.existing)) {
+    plan.outcome = IgnoreFile::AlreadyIgnored;
+    return true;
+  }
+  const std::string owned(ignore_path.as_view());
+  std::FILE* file = std::fopen(owned.c_str(), "ab");
+  if (file == nullptr) {
+    return false;
+  }
+  std::fclose(file);
+  plan.outcome = IgnoreFile::Appended;
+  return true;
+}
+
+// Carries out an IgnorePlan: create the file, append the template to
+// it, or leave it exactly as it is.
+bool apply_ignore_plan(const path::Path& ignore_path, const IgnorePlan& plan) {
+  switch (plan.outcome) {
+    case IgnoreFile::Created:
+      return write_text_file(ignore_path.as_view(), gitignore_template());
+    case IgnoreFile::Appended: {
+      std::string addition;
+      if (!plan.existing.empty() && plan.existing.back() != '\n') {
+        addition += '\n';
+      }
+      addition += gitignore_template();
+      return append_text_file(ignore_path.as_view(), addition);
+    }
+    case IgnoreFile::AlreadyIgnored:
+    case IgnoreFile::NotWritten: return true;
+  }
+  return true;
 }
 
 // Last canonical segment, for package naming. Empty for roots and ".".
@@ -275,7 +365,8 @@ bool write_dot_alcy_files(PipelineContext& ctx,
 }
 
 // Writes alcy.toml and main.al for a validated package directory, and
-// refuses to overwrite existing files. A member writes no ignore file
+// refuses to overwrite them. An existing .gitignore is appended to
+// instead (see plan_ignore_file). A member writes no ignore file
 // and no .alcy/: the suite root owns both.
 bool write_package_files(PipelineContext& ctx,
                          const path::Path& package_dir,
@@ -283,17 +374,19 @@ bool write_package_files(PipelineContext& ctx,
                          Vcs vcs,
                          bool in_suite,
                          bool full,
-                         std::string_view lint_rules) {
+                         std::string_view lint_rules,
+                         IgnoreFile& ignore_outcome) {
   const path::Path manifest_path = package_dir.join(pkg::MANIFEST_FILE_NAME);
   const path::Path main_path = package_dir.join("main.al");
   const path::Path ignore_path = package_dir.join(".gitignore");
   const bool writes_ignore = vcs == Vcs::Git && !in_suite;
   const bool writes_config = full && !in_suite;
+  ignore_outcome = IgnoreFile::NotWritten;
   std::vector<path::Path> files{manifest_path, main_path};
   if (writes_ignore) {
     files.push_back(ignore_path);
   }
-  for (const path::Path& path : files) {
+  for (const path::Path& path : {manifest_path, main_path}) {
     io::FileHandle probe;
     if (probe.open(path.c_str(), io::FileAccess::Read)) {
       const u32 index = ctx.bag.emit<i18n::Key::PipelinePathExists>(
@@ -302,6 +395,14 @@ bool write_package_files(PipelineContext& ctx,
       return false;
     }
   }
+  IgnorePlan ignore_plan;
+  if (writes_ignore && !plan_ignore_file(ignore_path, ignore_plan)) {
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreatePackageFiles>(
+        DiagCode::IoError, package_dir.as_view());
+    (void)index;
+    return false;
+  }
+  ignore_outcome = ignore_plan.outcome;
 
   std::string_view source;
   if (in_suite) {
@@ -316,8 +417,7 @@ bool write_package_files(PipelineContext& ctx,
   }
   if (!write_text_file(manifest_path.as_view(), manifest) ||
       !write_text_file(main_path.as_view(), main_template()) ||
-      (writes_ignore &&
-       !write_text_file(ignore_path.as_view(), gitignore_template()))) {
+      !apply_ignore_plan(ignore_path, ignore_plan)) {
     const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreatePackageFiles>(
         DiagCode::IoError, package_dir.as_view());
     (void)index;
@@ -341,23 +441,33 @@ bool write_suite_files(PipelineContext& ctx,
                        std::string_view name,
                        Vcs vcs,
                        bool full,
-                       std::string_view lint_rules) {
+                       std::string_view lint_rules,
+                       IgnoreFile& ignore_outcome) {
   const path::Path manifest_path = suite_dir.join(pkg::MANIFEST_FILE_NAME);
   const path::Path ignore_path = suite_dir.join(".gitignore");
   const bool writes_ignore = vcs == Vcs::Git;
+  ignore_outcome = IgnoreFile::NotWritten;
   std::vector<path::Path> files{manifest_path};
   if (writes_ignore) {
     files.push_back(ignore_path);
   }
-  for (const path::Path& path : files) {
+  {
     io::FileHandle probe;
-    if (probe.open(path.c_str(), io::FileAccess::Read)) {
+    if (probe.open(manifest_path.c_str(), io::FileAccess::Read)) {
       const u32 index = ctx.bag.emit<i18n::Key::PipelinePathExists>(
-          DiagCode::IoError, path.as_view());
+          DiagCode::IoError, manifest_path.as_view());
       (void)index;
       return false;
     }
   }
+  IgnorePlan ignore_plan;
+  if (writes_ignore && !plan_ignore_file(ignore_path, ignore_plan)) {
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateSuiteFiles>(
+        DiagCode::IoError, suite_dir.as_view());
+    (void)index;
+    return false;
+  }
+  ignore_outcome = ignore_plan.outcome;
 
   const std::string manifest = render_template(
       full ? suite_full_template() : suite_template(), name, owner, "");
@@ -366,8 +476,7 @@ bool write_suite_files(PipelineContext& ctx,
     return false;
   }
   if (!write_text_file(manifest_path.as_view(), manifest) ||
-      (writes_ignore &&
-       !write_text_file(ignore_path.as_view(), gitignore_template()))) {
+      !apply_ignore_plan(ignore_path, ignore_plan)) {
     const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateSuiteFiles>(
         DiagCode::IoError, suite_dir.as_view());
     (void)index;
@@ -463,15 +572,17 @@ NewResult create_new_package(PipelineContext& ctx,
       return base::make_err(0);
     }
   }
+  IgnoreFile ignore_file = IgnoreFile::NotWritten;
   if (!write_package_files(ctx, package_dir, name, vcs, suite.has_value(), full,
-                           lint_rules)) {
+                           lint_rules, ignore_file)) {
     return base::make_err(0);
   }
   if (suite.has_value() && !append_member(ctx, *suite, suite->member)) {
     return base::make_err(0);
   }
-  return base::make_ok(
-      TemplateResult{.name = std::string(name), .suite = std::move(spelling)});
+  return base::make_ok(TemplateResult{.name = std::string(name),
+                                      .suite = std::move(spelling),
+                                      .ignore_file = ignore_file});
 }
 
 NewResult init_package(PipelineContext& ctx,
@@ -519,15 +630,17 @@ NewResult init_package(PipelineContext& ctx,
       return base::make_err(0);
     }
   }
+  IgnoreFile ignore_file = IgnoreFile::NotWritten;
   if (!write_package_files(ctx, package_dir, name, vcs, suite.has_value(), full,
-                           lint_rules)) {
+                           lint_rules, ignore_file)) {
     return base::make_err(0);
   }
   if (suite.has_value() && !append_member(ctx, *suite, suite->member)) {
     return base::make_err(0);
   }
-  return base::make_ok(
-      TemplateResult{.name = std::string(name), .suite = std::move(spelling)});
+  return base::make_ok(TemplateResult{.name = std::string(name),
+                                      .suite = std::move(spelling),
+                                      .ignore_file = ignore_file});
 }
 
 NewResult create_new_suite(PipelineContext& ctx,
@@ -551,11 +664,13 @@ NewResult create_new_suite(PipelineContext& ctx,
     (void)index;
     return base::make_err(0);
   }
+  IgnoreFile ignore_file = IgnoreFile::NotWritten;
   if (!write_suite_files(ctx, std::move(root).unwrap(), owner, name, vcs, full,
-                         lint_rules)) {
+                         lint_rules, ignore_file)) {
     return base::make_err(0);
   }
-  return base::make_ok(TemplateResult{.name = std::move(name), .suite = {}});
+  return base::make_ok(TemplateResult{
+      .name = std::move(name), .suite = {}, .ignore_file = ignore_file});
 }
 
 NewResult init_suite(PipelineContext& ctx,
@@ -577,11 +692,13 @@ NewResult init_suite(PipelineContext& ctx,
     (void)index;
     return base::make_err(0);
   }
+  IgnoreFile ignore_file = IgnoreFile::NotWritten;
   if (!write_suite_files(ctx, std::move(root).unwrap(), owner, name, vcs, full,
-                         lint_rules)) {
+                         lint_rules, ignore_file)) {
     return base::make_err(0);
   }
-  return base::make_ok(TemplateResult{.name = std::move(name), .suite = {}});
+  return base::make_ok(TemplateResult{
+      .name = std::move(name), .suite = {}, .ignore_file = ignore_file});
 }
 
 }  // namespace pipeline

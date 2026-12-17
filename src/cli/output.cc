@@ -668,6 +668,13 @@ std::string result_note(const Envelope& envelope, i18n::Language language) {
     append_size(note, envelope.output_bytes, language);
     note += ", ";
   }
+  if (envelope.gitignore_appended) {
+    note += i18n::text<i18n::Key::CliGitignoreAppended>(language);
+    note += ", ";
+  } else if (envelope.gitignore_already_ignored) {
+    note += i18n::text<i18n::Key::CliGitignoreAlreadyIgnored>(language);
+    note += ", ";
+  }
   note += format_duration(envelope.wall_ns);
   if (note_has_duration(envelope) && envelope.peak_memory_bytes > 0) {
     std::string peak;

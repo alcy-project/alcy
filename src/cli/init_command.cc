@@ -35,6 +35,10 @@ ResultCode run_init(const CliConfig& config,
         creates_suite ? Outcome::CreatedSuite : Outcome::CreatedPackage;
     envelope.package_name = created.name;
     envelope.suite_name = created.suite;
+    envelope.gitignore_appended =
+        created.ignore_file == pipeline::IgnoreFile::Appended;
+    envelope.gitignore_already_ignored =
+        created.ignore_file == pipeline::IgnoreFile::AlreadyIgnored;
     envelope.package_dir = std::string(input);
     return ResultCode::Success;
   }
