@@ -1,0 +1,25 @@
+[program.expect]
+exit = 0
+stdout = """
+after move 1:
+. . .
+. X .
+. . .
+after move 2:
+O . .
+. X .
+. . .
+after move 3:
+O . X
+. X .
+. . .
+after move 4:
+O . X
+. X .
+. . O
+after move 5:
+O . X
+. X .
+X . O
+X wins
+"""
