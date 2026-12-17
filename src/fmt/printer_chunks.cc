@@ -495,8 +495,8 @@ Doc Printer::print_body_lines(const std::vector<Chunk>& chunks,
       break;
     }
     parts.push_back(chunk_line(
-        chunks[k],
-        chunk_terminator(code, role, following_code, next_suppresses)));
+        chunks[k], chunk_terminator(chunks[k], code, role, following_code,
+                                    next_suppresses)));
   }
   return doc_concat(std::move(parts));
 }
@@ -506,11 +506,15 @@ Doc Printer::print_body_lines(const std::vector<Chunk>& chunks,
 // block, which the line break already separates; everywhere else only
 // a load-bearing semicolon appears. A chunk that is only attributes
 // takes no separator: the field it annotates carries the comma.
-Doc Printer::chunk_terminator(const std::vector<const cst::Node*>& code,
+Doc Printer::chunk_terminator(const Chunk& chunk,
+                              const std::vector<const cst::Node*>& code,
                               cst::BraceRole role,
                               bool following_code,
                               bool next_suppresses) {
-  if (is_attribute_nodes(code)) {
+  // An attribute on its own line leads the member that follows it, so
+  // the member's comma is the member's, not the attribute's: the next
+  // chunk ends the member and carries the separator.
+  if (chunk_is_attribute(chunk)) {
     return doc_empty();
   }
   for (usize i = code.size(); i > 0; --i) {

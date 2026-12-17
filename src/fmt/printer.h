@@ -59,7 +59,8 @@ class Printer {
   Doc print_body_lines(const std::vector<Chunk>& chunks,
                        cst::BraceRole role,
                        bool top_level);
-  Doc chunk_terminator(const std::vector<const cst::Node*>& code,
+  Doc chunk_terminator(const Chunk& chunk,
+                       const std::vector<const cst::Node*>& code,
                        cst::BraceRole role,
                        bool following_code,
                        bool next_suppresses);
