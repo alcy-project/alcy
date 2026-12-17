@@ -412,9 +412,9 @@ pub fn use{i}(k: i32) -> i32 {{
 }}
 """
     if shape == "arms":
-        variants = ",\n".join(f"  v{j}(i32)" for j in range(ARMS_WIDTH))
+        variants = ",\n".join(f"  v{j}(i32)" for j in range(width))
         arms = "\n".join(
-            f"    E{i}::v{j}(x) => {{ ret x + {j} }}" for j in range(ARMS_WIDTH)
+            f"    E{i}::v{j}(x) => {{ ret x + {j} }}" for j in range(width)
         )
         return f"""// One variant per match arm and an arm per variant, all of them
 // exhaustive: the coverage question reads a row for every arm.
