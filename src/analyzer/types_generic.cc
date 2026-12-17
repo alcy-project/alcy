@@ -296,6 +296,17 @@ const GenericInstance* Checker::infer_from_payload_args(
   return generic_find(instantiate_generic(nominal, bound, diag::Span{}));
 }
 
+// Key of `type_instance_head_`, the (nominal, digest) pair an
+// instantiation request reads: the declaration a request names together
+// with the digest of the arguments it binds. Two requests share a chain
+// only when both agree, so the walk compares arguments with the few
+// instances that can match instead of stepping over every instance the
+// nominal has minted.
+static u64 type_instance_key(u32 nominal, u64 digest) {
+  constexpr u64 MIX = 0x9E3779B97F4A7C15ull;
+  return (static_cast<u64>(nominal) * MIX) ^ digest;
+}
+
 // Interns one instantiation of a generic enum, substituting the
 // entry's parameters with `args`. The index reserves first so
 // recursive mentions of the same instantiation resolve to it.
@@ -348,34 +359,47 @@ ir::TypeIdx Checker::instantiate_generic(u32 nominal,
       return error_type();
     }
   }
-  // An instance already minted for these arguments is the one to reuse. The
-  // search is over the instances of this nominal: an instantiation request
-  // scans them, and a package requests one per site that spells it.
-  if (nominal < instances_by_nominal_.size()) {
-    for (u32 index : instances_by_nominal_[nominal]) {
-      const GenericInstance& instance = generic_instances[index];
-      if (instance.args == args) {
-        return instance.type;
-      }
+  // An instance already minted for these arguments is the one to reuse.
+  // The request reads the (nominal, digest) chain: the digest folds the
+  // shape the arguments name, so it is a necessary condition for both
+  // the index equality and the structural equality a match is, and the
+  // chain holds every instance that can answer. The walk keeps the
+  // order the list scan answered in - an index-equal instance beats a
+  // structural one, and the earliest minted of each kind wins - so it
+  // remembers its last match of each kind and decides after it ends.
+  const u64 digest = args_digest(args);
+  const auto head =
+      type_instance_head_.find(type_instance_key(nominal, digest));
+  u32 at = head == type_instance_head_.end() ? base::INVALID_IDX : head->second;
+  ir::TypeIdx index_match = ir::TypeIdx::invalid();
+  ir::TypeIdx shape_match = ir::TypeIdx::invalid();
+  while (at != base::INVALID_IDX) {
+    const GenericInstance& instance = generic_instances[at];
+    at = instance.prev_same_args;
+    if (instance.args.size() != args.size()) {
+      continue;
     }
     // Index equality under-compares compound arguments: tuple types are
     // re-minted on each resolution, so two spellings of one
-    // instantiation carry different indices. Fall back to structural
-    // equality before minting another; instances are interned once and
-    // shared by identity.
-    for (u32 index : instances_by_nominal_[nominal]) {
-      const GenericInstance& instance = generic_instances[index];
-      if (instance.args.size() != args.size()) {
-        continue;
-      }
-      bool same = true;
-      for (usize i = 0; same && i < args.size(); ++i) {
-        same = types_equal(instance.args[i], args[i]);
-      }
-      if (same) {
-        return instance.type;
-      }
+    // instantiation carry different indices. Structural equality is the
+    // fallback; instances are interned once and shared by identity.
+    if (instance.args == args) {
+      index_match = instance.type;
+      continue;
     }
+    bool same = true;
+    for (usize i = 0; same && i < args.size(); ++i) {
+      same = types_equal(instance.args[i], args[i]);
+    }
+    if (same) {
+      shape_match = instance.type;
+    }
+  }
+  if (index_match.is_valid()) {
+    return index_match;
+  }
+  if (shape_match.is_valid()) {
+    return shape_match;
   }
   const NominalEntry& entry = nominals[nominal];
   const ast::ItemNode& node = ast.items[entry.item];
@@ -399,13 +423,16 @@ ir::TypeIdx Checker::instantiate_generic(u32 nominal,
   }
   const ir::TypeIdx reserved =
       is_struct ? builder.reserve_struct(name) : builder.reserve_enum(name);
-  generic_instances.push_back(GenericInstance{nominal, args, reserved});
+  const u64 key = type_instance_key(nominal, digest);
+  const auto chain_head = type_instance_head_.find(key);
+  const u32 prev_same_args = chain_head == type_instance_head_.end()
+                                 ? base::INVALID_IDX
+                                 : chain_head->second;
+  generic_instances.push_back(GenericInstance{nominal, args, reserved, false,
+                                              false, digest, prev_same_args});
   const usize instance_index = generic_instances.size() - 1;
   instance_by_type_.emplace(reserved.idx, static_cast<u32>(instance_index));
-  if (instances_by_nominal_.size() <= nominal) {
-    instances_by_nominal_.resize(nominal + 1);
-  }
-  instances_by_nominal_[nominal].push_back(static_cast<u32>(instance_index));
+  type_instance_head_[key] = static_cast<u32>(instance_index);
   inst_numbering.push_back(reserved);
   // The numbering's own index, which is not the instance's index: a generic
   // function claims a slot of the numbering without minting a type.

@@ -162,6 +162,11 @@ struct GenericInstance {
   ir::TypeIdx type;
   bool started = false;
   bool complete = false;
+  // The shape digest of `args`, and the instance minted just before this
+  // one under the same (nominal, digest) key: an instantiation request
+  // walks that chain instead of the nominal's whole instance list.
+  u64 args_digest = 0;
+  u32 prev_same_args = base::INVALID_IDX;
 };
 
 // Past this many entries a table that a lookup would otherwise walk
@@ -234,7 +239,11 @@ class Checker {
   // package had: which instance a type is, once per lookup, and which instance
   // a request already has, once per request.
   std::unordered_map<u32, u32> instance_by_type_;
-  std::vector<std::vector<u32>> instances_by_nominal_;
+  // The instance each (nominal, argument digest) chain starts at. The
+  // digest folds the shape the arguments name, so it is a necessary
+  // condition for a match, and a request reads the chain instead of
+  // stepping over every instance the nominal has minted.
+  std::unordered_map<u64, u32> type_instance_head_;
   std::vector<FnInstance> fn_instances;
   // The last instance minted for each (module, item, argument digest), so
   // a request walks only the instances that can answer it.

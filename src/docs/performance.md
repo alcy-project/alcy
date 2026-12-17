@@ -532,6 +532,48 @@ specialized wrappers leave `print`-shaped checking at 218.6 M against
 207.7 M before the wrappers were expanded, while `comp`-shaped
 checking improved 524.5 M -> 433.8 M over the same span.
 
+## What the instantiation count costs
+
+An instantiation request once read the nominal's whole instance list,
+twice: once for an argument-vector match, and once structurally for the
+compound arguments a re-resolution mints again. A package that spells
+many instances of one generic asked for the scan once per instance, so
+the cost grew with the square of the count. The `inst` shape is the
+axis: one generic nominal, and one distinct concrete argument per
+binding of it.
+
+```bash
+uv run ./tools/perf_compiler.py corpus --shape inst --modules 1 --width 512
+uv run ./tools/perf_compiler.py series --subcommand check \
+    --units 256 512 1024 --unit width out/perf/inst-w256 \
+    out/perf/inst-w512 out/perf/inst-w1024
+```
+
+The request now reads a (nominal, digest) chain, the shape the function
+instantiation chain already answers through: the digest is a necessary
+condition for a match, so the walk compares arguments with the instances
+that can answer instead of stepping over every one the nominal has
+minted.
+
+| width | before | after | |
+| --- | --- | --- | --- |
+| 256 | 35.0M | 27.0M | -22.9% |
+| 512 | 86.9M | 54.8M | -36.9% |
+| 1024 | 254.5M | 125.9M | -50.5% |
+
+Per unit at 1024 falls from 248.5K to 123.0K instructions, and the
+growth between widths reads 1.15 where it read 1.46. On the module
+shapes the digest costs what the chain saves: `plain300` is unchanged,
+and `generic300` moves `+0.12%`, under the gate's threshold.
+
+What remains on the shape is the borrow check's use-after-move scan:
+`check_place_use` reads a block state's whole moved set per use, so one
+function that drops N owned bindings pays the square of N. Restructuring
+the state's joins and kills around a root index is a design of its own
+for a cost realistic corpora never hold: the moved set stays at a
+handful of entries on every shape the generator writes, and borrow
+keeps about 4% of `plain1200`.
+
 ## What did not pay
 
 Measured and rejected, so the next attempt starts from a number rather than
