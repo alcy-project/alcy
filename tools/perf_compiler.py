@@ -353,7 +353,7 @@ enum E{i} {{
   None,
 }}
 
-comp fn pick{i}(n: i32) -> i32 {{
+comp fn pick{i}(comp n: i32) -> i32 {{
   ret comp {{
     match E{i}::Some(n) {{
       E{i}::Some(v) => v,
@@ -362,7 +362,7 @@ comp fn pick{i}(n: i32) -> i32 {{
   }}
 }}
 
-comp fn run{i}(n: i32) -> i32 {{
+comp fn run{i}(comp n: i32) -> i32 {{
   mut total := n
   comp for j in 0..<8 {{
     total += j
@@ -373,7 +373,9 @@ comp fn run{i}(n: i32) -> i32 {{
 }}
 
 pub fn use{i}(k: i32) -> i32 {{
-  ret comp {{ run{i}(k) }}
+  mut total := k
+  total = total + comp {{ run{i}(3) }}
+  ret total
 }}
 """
     if shape == "arms":
