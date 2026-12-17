@@ -52,7 +52,14 @@ def main():
     if suite["owner"] != "alcy" or suite["name"] != "std":
         raise SystemExit("lib/std/alcy.toml is not the alcy/std suite")
     members = suite["packages"]
-    if sorted(members) != sorted([q.name for q in std_dir.iterdir() if q.is_dir()]):
+    # A member is a directory with a manifest: the manifests are the
+    # single source of truth, so a build-output directory (`out/`) is
+    # not one, and a package directory the suite does not list is the
+    # mistake this check exists to catch.
+    listed = sorted(
+        q.name for q in std_dir.iterdir() if q.is_dir() and (q / "alcy.toml").is_file()
+    )
+    if sorted(members) != listed:
         raise SystemExit("suite members and lib/std directories disagree")
     pkg_modules = {}
     pkg_deps = {}
