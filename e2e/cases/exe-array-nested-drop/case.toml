@@ -1,0 +1,3 @@
+[program.expect]
+exit = 0
+stdout = "drop 1\ndrop 2\ndrop 3\ndrop 4\n"

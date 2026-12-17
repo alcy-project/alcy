@@ -1578,7 +1578,6 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     // The register names an element, but holds its address: keep the
     // element's type yet give the slot a full pointer's width.
     body_.vreg_sizes[addr_vreg] = std::max<u32>(body_.vreg_sizes[addr_vreg], 8);
-    pointee_of_vreg_.insert_or_assign(addr_vreg, type);
     const Operand addr = Operand{VReg{addr_vreg}};
     if (alloca_storage_.contains(base_vreg)) {
       push(make_inst(MOp::Addr, 8, addr,
@@ -1597,6 +1596,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
         const ir::ArrayType& array =
             storage_.array_types()[storage_.types()[type.idx].as_array()];
         stride = storage_.layout_of(array.element, width_).size;
+        type = array.element;
       } else if (passage_of(type) == Passage::TwoWord) {
         stride = 8;
       } else {
@@ -1615,6 +1615,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
                      Operand{RESULT}));
       push(make_inst(MOp::Add, 8, addr, addr, Operand{RESULT}));
     }
+    pointee_of_vreg_.insert_or_assign(addr_vreg, type);
     return true;
   }
 
