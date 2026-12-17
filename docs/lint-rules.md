@@ -9,8 +9,9 @@ The id is what `.alcy/lint.toml`
 addresses under `[rules]`, and what `alcy lint --list-rules`
 prints; the default level is what a run uses when the file does not
 name the rule. Every rule's level is settable to `allow`, `warn`,
-or `deny`, whatever its default, and a finding on a line carrying an
-`alcy-lint-ignore` comment is silenced the same way for every rule.
+or `deny`, whatever its default, and a rule set to the allow level by
+an item's `#[allow]` attribute is silenced the same way for every
+rule.
 
 | Id | Default | Reports |
 | --- | --- | --- |
@@ -38,6 +39,7 @@ or `deny`, whatever its default, and a finding on a line carrying an
 | `missing-docs` | allow | a `pub` item without a doc comment |
 | `too-many-arguments` | warn | a function above `max-args` parameters |
 | `unused-import` | warn | an import no path in the module names |
+| `unused-allow` | warn | an `#[allow]` entry that silences nothing |
 
 ## Why some rules are off by default
 

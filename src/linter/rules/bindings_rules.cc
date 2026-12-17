@@ -49,6 +49,7 @@ void report_unused(LintContext& ctx,
   if (binding.reads != 0 || skipped_name(ignore, source)) {
     return;
   }
+  const LintContext::AllowScope scope = ctx.allow_scope_for_span(binding.span);
   if (binding.is_param) {
     ctx.report<i18n::Key::LintUnusedParameter>(binding.span, source);
     return;
@@ -68,6 +69,7 @@ void report_unused_mut(LintContext& ctx,
       skipped_name(ignore, source)) {
     return;
   }
+  const LintContext::AllowScope scope = ctx.allow_scope_for_span(binding.span);
   ctx.report<i18n::Key::LintUnusedMut>(binding.span, source);
 }
 
@@ -78,6 +80,7 @@ void report_shadow(LintContext& ctx,
   if (!binding.is_shadowed || skipped_name(ignore, source)) {
     return;
   }
+  const LintContext::AllowScope scope = ctx.allow_scope_for_span(binding.span);
   ctx.report<i18n::Key::LintShadow>(binding.span, source);
 }
 

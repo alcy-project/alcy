@@ -65,35 +65,27 @@ read.
 
 ## Suppressing a finding
 
-A rule the package config enables can be silenced at the line that
-would report it. A `// alcy-lint-ignore` comment on that line makes the
-finding there go away, whatever the rule's level; a list of ids after a
-colon narrows it to those rules, and `all` in the list means every
-rule. The directive is read at the start of the comment, so a note that
-merely mentions it does nothing.
+A rule the package config enables can be set to the allow level for one
+item with the `#[allow]` attribute, which names the rules and carries
+the reason each is silent there:
 
 ```alcy
+#[allow("unused-variable", reason = "held for the debugger")]
 fn example() -> i32 {
-  unused := 1 // alcy-lint-ignore
-  pinned := 2 // alcy-lint-ignore: unused-variable -- held for the debugger
+  unused := 1
   ret 0
 }
 ```
 
-The line above can silence the next one instead, the spelling for an
-item whose finding points at a declaration rather than at an expression:
-
-```alcy
-// alcy-lint-ignore-next-line: missing-docs
-pub fn api() -> i32 {
-  ret 1
-}
-```
-
-The directive is read from the source bytes beside the finding, not from
-a parsed attribute, because the language has no attribute syntax yet.
-Every rule reports through the context, so a rule needs no suppression
-code of its own and a suppressed finding offers no repair.
+The attribute sits on the item, so it covers the item's signature and
+body, and one on an impl block or a struct covers what is inside. It
+wins over the package configuration and over `--deny-warnings` for
+that subtree, and an entry naming an unknown rule is an error. Every
+rule reports through the context, so a rule needs no suppression code
+of its own and a suppressed finding offers no repair. The walk carries
+the active entries; a rule that reports after the walk pushes the
+scope its finding belongs to, and an entry that silenced nothing is
+reported by the `unused-allow` rule.
 
 ## Fixing
 

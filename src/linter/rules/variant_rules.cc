@@ -24,6 +24,7 @@ struct Variant {
   std::string_view name;
   std::string_view enum_name;
   diag::Span span;
+  ast::ItemIdx item;
 };
 
 }  // namespace
@@ -48,7 +49,8 @@ void UnusedVariant::run(LintContext& ctx) {
     for (const ast::ItemEnumVariant& variant : declaration.variants) {
       variants.push_back(Variant{.name = variant.name.name,
                                  .enum_name = declaration.name.name,
-                                 .span = variant.name.span});
+                                 .span = variant.name.span,
+                                 .item = item});
     }
   }
 
@@ -56,6 +58,8 @@ void UnusedVariant::run(LintContext& ctx) {
     if (std::binary_search(used.begin(), used.end(), variant.name)) {
       continue;
     }
+    const LintContext::AllowScope scope =
+        ctx.allow_scope_for_item(variant.item);
     ctx.report<i18n::Key::LintUnusedVariant>(variant.span, variant.name,
                                              variant.enum_name);
   }

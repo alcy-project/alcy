@@ -94,6 +94,8 @@ void check_field_order(LintContext& ctx, const ast::ItemNode& node) {
       continue;
     }
     if (seen_private) {
+      const LintContext::AllowScope scope =
+          ctx.allow_scope_for_span(field.name.span);
       const u32 finding = ctx.report<i18n::Key::LintMisorderedFields>(
           field.name.span, field.name.name, declaration.name.name);
       ctx.label<i18n::Key::LintMisorderedNote>(finding, first_private);
@@ -121,6 +123,8 @@ void check_method_order(LintContext& ctx, const ast::ItemNode& node) {
       continue;
     }
     if (seen_private) {
+      const LintContext::AllowScope scope =
+          ctx.allow_scope_for_span(member_name_span(method_node));
       const u32 finding = ctx.report<i18n::Key::LintMisorderedMembers>(
           member_name_span(method_node), method_node.name());
       ctx.label<i18n::Key::LintMisorderedNote>(finding, first_private);
@@ -171,6 +175,8 @@ void MisorderedMembers::run(LintContext& ctx) {
       continue;
     }
     if (seen_private) {
+      const LintContext::AllowScope scope =
+          ctx.allow_scope_for_span(member_name_span(node));
       const u32 finding = ctx.report<i18n::Key::LintMisorderedMembers>(
           member_name_span(node), node.name());
       ctx.label<i18n::Key::LintMisorderedNote>(finding, first_private);

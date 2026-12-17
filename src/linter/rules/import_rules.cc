@@ -110,6 +110,7 @@ void UnusedImport::run(LintContext& ctx) {
     if (from_path || from_another_use) {
       continue;
     }
+    const LintContext::AllowScope scope = ctx.allow_scope_for_item(entry.item);
     const u32 finding =
         ctx.report<i18n::Key::LintUnusedImport>(name_span, name);
     // The repair removes the whole item and the newline that ends it

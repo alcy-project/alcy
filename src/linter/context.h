@@ -10,6 +10,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "analyzer/resolve.h"
 #include "analyzer/types.h"
@@ -31,15 +32,6 @@ struct BindingIndex;
 struct FieldUsage;
 struct NameUsage;
 struct VariantUsage;
-
-// Whether the source line of `span` silences `rule`: an
-// `alcy-lint-ignore` comment on that line, or an
-// `alcy-lint-ignore-next-line` comment on the line above. A directive
-// with no list silences every rule; one followed by `: ` names a
-// comma-separated list of ids, and `all` in that list means every rule.
-[[nodiscard]] bool suppressed(const source::SourceManager& sources,
-                              diag::Span span,
-                              std::string_view rule);
 
 // One entry of a dispatch list: the rule, and its registry index, which
 // is the row a finding it reports is attributed to.
@@ -109,10 +101,146 @@ struct LintContext {
   std::span<const ActiveRule> active_item;
   std::span<const ActiveRule> active_block;
 
-  // Per file, whether its text spells a suppression directive at all.
-  // Nine files in ten spell none, and such a file silences nothing, so
-  // its findings answer without reading the line they sit on.
-  std::unordered_map<source::FileId, bool> directive_files;
+  // The `#[allow]` entries of the items being walked, outermost
+  // first. The walk pushes an item's entries on entry and pops them
+  // on exit; a rule that runs after the walk pushes the scope its
+  // finding belongs to itself. An entry counts as used once it has
+  // silenced a finding, which is what the unused-allow rule reads.
+  std::vector<std::span<const ast::LintAllow>> allow_stack;
+  std::unordered_map<const ast::LintAllow*, u32> allow_used;
+
+  // Pushes one item's allow entries. Returns the frame count pushed,
+  // for the matching pop.
+  usize push_allows(std::span<const ast::LintAllow> entries) {
+    if (entries.empty()) {
+      return 0;
+    }
+    allow_stack.push_back(entries);
+    return 1;
+  }
+
+  void pop_allows(usize frames) {
+    allow_stack.resize(allow_stack.size() - frames);
+  }
+
+  // Pushes the allow entries of every item of the current module
+  // whose span contains `span`: the item itself and, for a method,
+  // its impl block. Returns the frame count pushed.
+  usize push_allows_for_span(diag::Span span) {
+    usize frames = 0;
+    const auto contains = [](diag::Span outer, diag::Span inner) {
+      return outer.file == inner.file && outer.contains(inner);
+    };
+    for (const ast::ItemIdx item : module_node().items) {
+      const ast::ItemNode& node = ast.items[item];
+      if (contains(node.span, span)) {
+        frames += push_allows(node.lint_allows);
+      }
+      if (node.kind == ast::ItemKind::Impl) {
+        const ast::ItemImpl& impl = node.payload.get<ast::ItemImpl>();
+        for (const ast::ItemIdx member : impl.methods) {
+          if (contains(ast.items[member].span, span)) {
+            frames += push_allows(ast.items[member].lint_allows);
+          }
+        }
+        for (const ast::ItemIdx member : impl.consts) {
+          if (contains(ast.items[member].span, span)) {
+            frames += push_allows(ast.items[member].lint_allows);
+          }
+        }
+      }
+    }
+    return frames;
+  }
+
+  // Pushes the allow entries of an item and its impl block, for a
+  // report that names the item rather than a span inside it.
+  usize push_item_chain(ast::ItemIdx item) {
+    usize frames = 0;
+    for (const ast::ItemIdx top : module_node().items) {
+      const ast::ItemNode& node = ast.items[top];
+      if (top == item) {
+        frames += push_allows(node.lint_allows);
+      }
+      if (node.kind == ast::ItemKind::Impl) {
+        const ast::ItemImpl& impl = node.payload.get<ast::ItemImpl>();
+        const auto member = [&](ast::ItemIdx candidate) {
+          return candidate == item;
+        };
+        bool inside = false;
+        for (const ast::ItemIdx method : impl.methods) {
+          inside = inside || member(method);
+        }
+        for (const ast::ItemIdx constant : impl.consts) {
+          inside = inside || member(constant);
+        }
+        if (inside) {
+          frames += push_allows(node.lint_allows);
+          frames += push_allows(ast.items[item].lint_allows);
+        }
+      }
+    }
+    return frames;
+  }
+
+  // Restores the allow stack a push left behind. The walk and the
+  // after-walk rules hold one around the reports they make.
+  struct AllowScope {
+    LintContext& ctx;
+    usize frames;
+    AllowScope(LintContext& owner, usize count) : ctx(owner), frames(count) {}
+    ~AllowScope() { ctx.pop_allows(frames); }
+    AllowScope(const AllowScope&) = delete;
+    AllowScope& operator=(const AllowScope&) = delete;
+    AllowScope(AllowScope&& other) noexcept
+        : ctx(other.ctx), frames(other.frames) {
+      other.frames = 0;
+    }
+    AllowScope& operator=(AllowScope&&) = delete;
+  };
+
+  [[nodiscard]] AllowScope allow_scope(
+      std::span<const ast::LintAllow> entries) {
+    return AllowScope{*this, push_allows(entries)};
+  }
+
+  [[nodiscard]] AllowScope allow_scope_for_span(diag::Span span) {
+    return AllowScope{*this, push_allows_for_span(span)};
+  }
+
+  [[nodiscard]] AllowScope allow_scope_for_item(ast::ItemIdx item) {
+    return AllowScope{*this, push_item_chain(item)};
+  }
+
+  [[nodiscard]] u32 allow_used_count(const ast::LintAllow* entry) const {
+    const auto found = allow_used.find(entry);
+    return found == allow_used.end() ? 0 : found->second;
+  }
+
+  // Whether an active allow entry silences `rule` at `finding_span`,
+  // counting every matching entry used. An unused-allow finding is
+  // never silenced by the very entry it reports: that entry stays
+  // unused, so silencing the rule takes the configuration, not an
+  // attribute that only ever silences itself.
+  [[nodiscard]] bool allows_rule(std::string_view rule,
+                                 diag::Span finding_span) {
+    bool silenced = false;
+    for (const std::span<const ast::LintAllow>& entries : allow_stack) {
+      for (const ast::LintAllow& entry : entries) {
+        if (entry.rule != rule) {
+          continue;
+        }
+        if (rule == "unused-allow" && entry.span.file == finding_span.file &&
+            entry.span.offset == finding_span.offset &&
+            entry.span.length == finding_span.length) {
+          continue;
+        }
+        silenced = true;
+        allow_used[&entry] += 1;
+      }
+    }
+    return silenced;
+  }
 
   [[nodiscard]] const ast::ItemNode& item_node(ast::ItemIdx id) const {
     return ast.items[id];
@@ -148,20 +276,6 @@ struct LintContext {
     return *package.tree.modules[module];
   }
 
-  // Whether the file carries any suppression directive. The lookup is
-  // filled on the file's first finding, and the search for the marker is
-  // one pass over the bytes rather than the two line scans a finding
-  // would otherwise pay.
-  [[nodiscard]] bool spells_directive_at(source::FileId file) {
-    auto [entry, inserted] = directive_files.try_emplace(file, false);
-    if (inserted) {
-      const std::optional<std::string_view> bytes = sources.bytes(file);
-      entry->second = bytes.has_value() &&
-                      bytes->find("alcy-lint-ignore") != std::string_view::npos;
-    }
-    return entry->second;
-  }
-
   [[nodiscard]] RuleSetting setting() const {
     return config.setting(rule_index_value);
   }
@@ -180,10 +294,12 @@ struct LintContext {
     if (level == LintLevel::Allow) {
       return bag.size();
     }
-    // A source-level directive silences the finding the same way an
-    // allow does, so a rule that reports through here needs no
-    // suppression code of its own and its label and fix go nowhere.
-    if (spells_directive_at(span.file) && suppressed(sources, span, rule->id)) {
+    // An item's #[allow] sets the rule to the allow level inside the
+    // item, so a rule that reports through here needs no suppression
+    // code of its own and its label and fix go nowhere. Counting the
+    // silencing here is what lets unused-allow tell a used entry
+    // from a stale one.
+    if (allows_rule(rule->id, span)) {
       return bag.size();
     }
     // A denied rule is an error, and so is every finding when the run

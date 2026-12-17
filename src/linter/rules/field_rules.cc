@@ -18,12 +18,14 @@ namespace linter::rules {
 
 namespace {
 
-// One struct field the rule may report: the declaration's name span and
-// the struct it belongs to.
+// One struct field the rule may report: the declaration's name span,
+// the struct it belongs to, and the field's own allow entries.
 struct Field {
   std::string_view name;
   std::string_view struct_name;
   diag::Span span;
+  ast::ItemIdx item;
+  std::span<const ast::LintAllow> allows;
 };
 
 }  // namespace
@@ -53,7 +55,9 @@ void UnusedField::run(LintContext& ctx) {
       }
       fields.push_back(Field{.name = field.name.name,
                              .struct_name = declaration.name.name,
-                             .span = field.name.span});
+                             .span = field.name.span,
+                             .item = item,
+                             .allows = field.lint_allows});
     }
   }
 
@@ -61,6 +65,8 @@ void UnusedField::run(LintContext& ctx) {
     if (std::binary_search(read.begin(), read.end(), field.name)) {
       continue;
     }
+    const LintContext::AllowScope scope = ctx.allow_scope_for_item(field.item);
+    const LintContext::AllowScope field_scope = ctx.allow_scope(field.allows);
     ctx.report<i18n::Key::LintUnusedField>(field.span, field.name,
                                            field.struct_name);
   }

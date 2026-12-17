@@ -471,11 +471,11 @@ continues from where the answer stopped; a question that moves to
 another line, or back along this one, still starts at the line's
 first byte.
 
-Deciding whether a finding is suppressed scanned its line and the line
-above for a lint-ignore comment, and most files spell no directive; the
-context now answers that question once per file, and a file whose bytes
-contain no `alcy-lint-ignore` silences nothing without reading the line
-any finding sits on.
+Deciding whether a finding is suppressed used to scan its line and the
+line above for a lint-ignore comment. Suppression is the item's
+`#[allow]` entries now, carried in the AST, so the question is answered
+from the walk's active entries and no source bytes are read for it at
+all.
 
 What is left of the walk is bounded: a caret inside a rendered snippet
 seeks from the snippet's own start, and a snippet is capped at 240

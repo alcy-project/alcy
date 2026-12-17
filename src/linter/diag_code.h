@@ -47,6 +47,7 @@ enum class LintCode : u8 {
   // it and prescribes no spelling.
   NegativeToUnsigned = 32,
   MisorderedMembers = 33,
+  UnusedAllow = 34,
 };
 
 }  // namespace linter

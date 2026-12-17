@@ -15,9 +15,11 @@
 #include "diag/bag.h"
 #include "fpag/base/numeric.h"
 #include "fpag/debug/profiler/profile_scope.h"
+#include "i18n/messages.h"
 #include "linter/bindings.h"
 #include "linter/config.h"
 #include "linter/context.h"
+#include "linter/diag_code.h"
 #include "linter/level.h"
 #include "linter/rule.h"
 #include "linter/usage.h"
@@ -87,6 +89,42 @@ void collect_field_read(LintContext& ctx, std::string_view name) {
 void collect_variant_read(LintContext& ctx, std::string_view name) {
   if (ctx.variant_usage != nullptr) {
     ctx.variant_usage->names.push_back(name);
+  }
+}
+
+// An allow entry naming no rule is refused here, before any rule
+// runs: the parser stores rule ids unresolved because the registry
+// is the linter's, so this is where the closed set catches up. The
+// diagnostic is an error whatever the levels say, like an unknown
+// rule in lint.toml.
+void validate_allows(LintContext& ctx) {
+  const auto check = [&](std::span<const ast::LintAllow> entries) {
+    for (const ast::LintAllow& entry : entries) {
+      if (find_rule(entry.rule) == nullptr) {
+        const u32 emitted = ctx.bag.emit<i18n::Key::LintAllowUnknownRule>(
+            LintCode::ConfigSemanticError, entry.span, entry.rule);
+        (void)emitted;
+      }
+    }
+  };
+  for (const ast::ItemIdx item : ctx.module_node().items) {
+    const ast::ItemNode& node = ctx.ast.items[item];
+    check(node.lint_allows);
+    if (node.kind == ast::ItemKind::Impl) {
+      const ast::ItemImpl& impl = node.payload.get<ast::ItemImpl>();
+      for (const ast::ItemIdx member : impl.methods) {
+        check(ctx.ast.items[member].lint_allows);
+      }
+      for (const ast::ItemIdx member : impl.consts) {
+        check(ctx.ast.items[member].lint_allows);
+      }
+    }
+    if (node.kind == ast::ItemKind::Struct) {
+      for (const ast::ItemStructField& field :
+           node.payload.get<ast::ItemStruct>().fields) {
+        check(field.lint_allows);
+      }
+    }
   }
 }
 
@@ -179,6 +217,7 @@ LintStats run_lints(pipeline::PipelineContext& ctx,
       continue;
     }
     lint.module = module;
+    validate_allows(lint);
     lint.binding_index = nullptr;
     lint.usage_index = nullptr;
     lint.field_usage = nullptr;

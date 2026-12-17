@@ -65,20 +65,23 @@ file. With `--json`, the same table is one JSON document with a
 
 ## Suppressing a finding
 
-Any rule can be silenced at the line that would report it:
+A rule can be set to the allow level for one item with the `#[allow]`
+attribute, which names the rules and says why each is silent there:
 
-```text
+```alcy
+#[allow("unused-variable", reason = "held for the debugger")]
 fn example() -> i32 {
-  unused := 1 // alcy-lint-ignore
-  pinned := 2 // alcy-lint-ignore: unused-variable -- held for the debugger
+  unused := 1
   ret 0
 }
 ```
 
-`alcy-lint-ignore` on the line silences it whatever the rule's level,
-or a list of `rule-id`s narrows it. `alcy-lint-ignore-next-line: RULE`
-applies from the next line. The directive is read from the source
-bytes; suppressing a finding offers no repair.
+The reason is required and must not be empty. The attribute covers the
+item's signature and body, and one on an impl block or a struct covers
+what is inside; it wins over `lint.toml` and over `--deny-warnings`
+for that subtree. An entry naming an unknown rule is an error, and one
+that silences nothing is reported as `unused-allow`. Suppressing a
+finding offers no repair.
 
 ## Repairs
 

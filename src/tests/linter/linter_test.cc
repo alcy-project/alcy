@@ -943,66 +943,118 @@ TEST_CASE("needless-bool leaves a one-armed if alone") {
   CHECK(findings_for(run.ctx.bag, "needless-bool") == 0);
 }
 
-TEST_CASE("a line comment silences the finding on its line") {
+TEST_CASE("an allow attribute silences the rule on its item") {
   Run run;
-  run("fn main() -> i32 {\n  unused := 1 // alcy-lint-ignore\n  ret 0\n}\n",
+  run("#[allow(\"unused-variable\", reason = \"kept\")]\n"
+      "fn main() -> i32 {\n  unused := 1\n  ret 0\n}\n",
       default_config(run.ctx));
   CHECK(findings_for(run.ctx.bag, "unused-variable") == 0);
+  CHECK(findings_for(run.ctx.bag, "unused-allow") == 0);
 }
 
-TEST_CASE("a line comment can name the rule it silences") {
+TEST_CASE("an allow attribute naming another rule silences nothing") {
+  Run run;
+  run("#[allow(\"unused-mut\", reason = \"kept\")]\n"
+      "fn main() -> i32 {\n  unused := 1\n  ret 0\n}\n",
+      default_config(run.ctx));
+  CHECK(findings_for(run.ctx.bag, "unused-variable") == 1);
+}
+
+TEST_CASE("an allow entry that silences nothing is reported") {
+  Run run;
+  run("#[allow(\"unused-variable\", reason = \"kept\")]\n"
+      "fn main() -> i32 {\n  ret 0\n}\n",
+      default_config(run.ctx));
+  CHECK(findings_for(run.ctx.bag, "unused-variable") == 0);
+  CHECK(findings_for(run.ctx.bag, "unused-allow") == 1);
+}
+
+TEST_CASE("an allow for a rule the configuration silenced is stale") {
+  Run run;
+  run("#[allow(\"unused-variable\", reason = \"kept\")]\n"
+      "fn main() -> i32 {\n  unused := 1\n  ret 0\n}\n",
+      config_from(run.ctx, "[rules]\nunused-variable = \"allow\"\n"));
+  CHECK(findings_for(run.ctx.bag, "unused-variable") == 0);
+  CHECK(findings_for(run.ctx.bag, "unused-allow") == 1);
+}
+
+TEST_CASE("an allow naming an unknown rule is an error") {
+  Run run;
+  run("#[allow(\"no-such-rule\", reason = \"kept\")]\n"
+      "fn main() -> i32 {\n  ret 0\n}\n",
+      default_config(run.ctx));
+  CHECK(run.ctx.bag.error_count() == 1);
+  CHECK(findings_for(run.ctx.bag, "unused-allow") == 0);
+}
+
+TEST_CASE("a line comment no longer silences anything") {
   Run run;
   run("fn main() -> i32 {\n"
-      "  unused := 1 // alcy-lint-ignore: unused-variable\n  ret 0\n}\n",
+      "  unused := 1 // alcy-lint-ignore\n  ret 0\n}\n",
+      default_config(run.ctx));
+  CHECK(findings_for(run.ctx.bag, "unused-variable") == 1);
+}
+
+TEST_CASE("an allow on an impl covers its methods") {
+  Run run;
+  run("struct P { x: i32 }\n\n"
+      "#[allow(\"unused-variable\", reason = \"kept\")]\n"
+      "impl P {\n"
+      "  fn get(self: Self) -> i32 {\n    unused := 1\n    ret self.x\n  "
+      "}\n}\n\n"
+      "fn main() -> i32 {\n  p := P { x: 1 }\n  ret p.get()\n}\n",
       default_config(run.ctx));
   CHECK(findings_for(run.ctx.bag, "unused-variable") == 0);
+  CHECK(findings_for(run.ctx.bag, "unused-allow") == 0);
 }
 
-TEST_CASE("a line comment naming another rule silences nothing") {
+TEST_CASE("an allow on a field covers the field's finding") {
   Run run;
-  run("fn main() -> i32 {\n"
-      "  unused := 1 // alcy-lint-ignore: unused-mut\n  ret 0\n}\n",
-      default_config(run.ctx));
-  CHECK(findings_for(run.ctx.bag, "unused-variable") == 1);
+  run("struct P {\n"
+      "  #[allow(\"unused-field\", reason = \"read through the raw "
+      "pointer\")]\n"
+      "  n: i32,\n}\n\n"
+      "fn main() -> i32 {\n  p := P { n: 1 }\n  ret 0\n}\n",
+      config_from(run.ctx, "[rules]\nunused-field = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "unused-field") == 0);
+  CHECK(findings_for(run.ctx.bag, "unused-allow") == 0);
 }
 
-TEST_CASE("a comment above silences the next line") {
+TEST_CASE("an allow covers a finding reported after the walk") {
   Run run;
-  run("fn main() -> i32 {\n  // alcy-lint-ignore-next-line\n"
-      "  unused := 1\n  ret 0\n}\n",
-      default_config(run.ctx));
+  run("#[allow(\"dead-code\", reason = \"called from the bench harness\")]\n"
+      "fn orphaned() -> i32 {\n  ret 1\n}\n\n"
+      "fn main() -> i32 {\n  ret 0\n}\n",
+      config_from(run.ctx, "[rules]\ndead-code = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "dead-code") == 0);
+  CHECK(findings_for(run.ctx.bag, "unused-allow") == 0);
+}
+
+TEST_CASE("an allow beats a deny in the configuration") {
+  Run run;
+  run("#[allow(\"unused-variable\", reason = \"kept\")]\n"
+      "fn main() -> i32 {\n  unused := 1\n  ret 0\n}\n",
+      config_from(run.ctx, "[rules]\nunused-variable = \"deny\"\n"));
   CHECK(findings_for(run.ctx.bag, "unused-variable") == 0);
+  CHECK(run.ctx.bag.error_count() == 0);
 }
 
-TEST_CASE("a next-line directive silences no line it sits on") {
+TEST_CASE("an unused-allow entry silences stale entries, not itself") {
   Run run;
-  run("fn main() -> i32 {\n"
-      "  unused := 1 // alcy-lint-ignore-next-line\n  ret 0\n}\n",
+  run("#[allow(\"unused-variable\", reason = \"kept\")]\n"
+      "#[allow(\"unused-allow\", reason = \"the stale entries here are "
+      "known\")]\n"
+      "fn main() -> i32 {\n  ret 0\n}\n",
       default_config(run.ctx));
-  CHECK(findings_for(run.ctx.bag, "unused-variable") == 1);
+  CHECK(findings_for(run.ctx.bag, "unused-allow") == 0);
 }
 
-TEST_CASE("a reason after the rule list is not a rule") {
+TEST_CASE("a lone unused-allow entry is itself reported") {
   Run run;
-  run("fn main() -> i32 {\n  unused := 1 // alcy-lint-ignore: "
-      "unused-variable -- kept for the debugger\n  ret 0\n}\n",
+  run("#[allow(\"unused-allow\", reason = \"kept\")]\n"
+      "fn main() -> i32 {\n  ret 0\n}\n",
       default_config(run.ctx));
-  CHECK(findings_for(run.ctx.bag, "unused-variable") == 0);
-}
-
-TEST_CASE("an ordinary comment silences nothing") {
-  Run run;
-  run("fn main() -> i32 {\n  unused := 1 // a note\n  ret 0\n}\n",
-      default_config(run.ctx));
-  CHECK(findings_for(run.ctx.bag, "unused-variable") == 1);
-}
-
-TEST_CASE("a directive silences only the line it is on") {
-  Run run;
-  run("fn main() -> i32 {\n  first := 1 // alcy-lint-ignore\n"
-      "  second := 2\n  ret 0\n}\n",
-      default_config(run.ctx));
-  CHECK(findings_for(run.ctx.bag, "unused-variable") == 1);
+  CHECK(findings_for(run.ctx.bag, "unused-allow") == 1);
 }
 
 TEST_CASE("dead-code reports an uncalled private function") {

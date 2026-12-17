@@ -702,10 +702,12 @@
   F(LintConfigUnknownKey, Error, Lint, "unknown key '{}' in {}") \
   F(LintConfigUnknownLevel, Error, Lint, "unknown lint level '{}' in {}") \
   F(LintConfigUnknownRule, Error, Lint, "unknown lint rule '{}' in {}") \
+  F(LintAllowUnknownRule, Error, Lint, "unknown lint rule '{}' in #[allow]") \
   F(LintCliUnknownRule, Error, Lint, "unknown lint rule '{}' on the command line") \
   F(LintFixWriteFailed, Error, Lint, "cannot write the repair to {}") \
   F(LintBoolComparison, Warning, Lint, "this comparison can be simplified") \
   F(LintUnusedField, Warning, Lint, "field {} of {} is never read") \
+  F(LintUnusedAllow, Warning, Lint, "this allow for '{}' silences nothing") \
   F(LintNeedlessBool, Warning, Lint, "this if can return its condition instead") \
   F(LintUnreachablePattern, Warning, Lint, "this pattern is unreachable; an earlier arm matches anything") \
   F(LintUnreachablePatternNote, Note, Lint, "the arm that matches anything is here") \

@@ -108,6 +108,8 @@ void DeadCode::run(LintContext& ctx) {
       continue;
     }
     const ast::ItemNode& node = ctx.ast.items[candidate.item];
+    const LintContext::AllowScope scope =
+        ctx.allow_scope_for_item(candidate.item);
     const u32 finding =
         ctx.report<i18n::Key::LintDeadCode>(node.span, candidate.name);
     ctx.label<i18n::Key::LintDeadCodeNote>(finding, node.span);

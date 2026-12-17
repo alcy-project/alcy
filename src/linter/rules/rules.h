@@ -284,4 +284,16 @@ struct NeedlessBool {
   static void check_expr(LintContext& ctx, ast::ExprIdx expr);
 };
 
+// A module rule: an `#[allow]` entry that silenced nothing in its
+// item. The entry is stale once the finding it meant to silence is
+// fixed, or the rule is already silent in the configuration.
+struct UnusedAllow {
+  static constexpr std::string_view ID = "unused-allow";
+  static constexpr LintLevel DEFAULT_LEVEL = LintLevel::Warn;
+  static constexpr LintCode CODE = LintCode::UnusedAllow;
+  static constexpr std::string_view SUMMARY =
+      "an allow entry that silences nothing";
+  static void run(LintContext& ctx);
+};
+
 }  // namespace linter::rules

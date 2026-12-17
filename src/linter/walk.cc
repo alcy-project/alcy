@@ -391,10 +391,15 @@ void walk_item(LintContext& ctx, ast::ItemIdx item, const Visitor& visitor) {
   if (!item.is_valid()) {
     return;
   }
+  const ast::ItemNode& node = ctx.ast.items[item];
+  // The item's own allow entries cover its signature findings and
+  // its whole body, and an impl block's cover its members, which the
+  // nested walk_item calls reach with the impl's frame still under
+  // theirs.
+  const LintContext::AllowScope scope = ctx.allow_scope(node.lint_allows);
   if (visitor.item != nullptr) {
     visitor.item(ctx, item);
   }
-  const ast::ItemNode& node = ctx.ast.items[item];
   using K = ast::ItemKind;
   switch (node.kind) {
     case K::Fn: {
@@ -437,6 +442,8 @@ void walk_item(LintContext& ctx, ast::ItemIdx item, const Visitor& visitor) {
       const ast::ItemStruct& s = node.payload.get<ast::ItemStruct>();
       walk_generic(ctx, s.params, visitor);
       for (const ast::ItemStructField& field : s.fields) {
+        const LintContext::AllowScope field_scope =
+            ctx.allow_scope(field.lint_allows);
         walk_type(ctx, field.type, visitor);
       }
       break;
