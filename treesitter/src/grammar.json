@@ -66,6 +66,10 @@
                     {
                       "type": "SYMBOL",
                       "name": "_inline_arg"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "_allow_args"
                     }
                   ]
                 },
@@ -100,6 +104,57 @@
         {
           "type": "STRING",
           "value": "never"
+        }
+      ]
+    },
+    "_allow_args": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "string"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "STRING",
+                "value": ","
+              },
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "string"
+                  },
+                  {
+                    "type": "PREC",
+                    "value": 2,
+                    "content": {
+                      "type": "SEQ",
+                      "members": [
+                        {
+                          "type": "STRING",
+                          "value": "reason"
+                        },
+                        {
+                          "type": "STRING",
+                          "value": "="
+                        },
+                        {
+                          "type": "SYMBOL",
+                          "name": "string"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
         }
       ]
     },
@@ -6440,6 +6495,10 @@
     ],
     [
       "if_expression"
+    ],
+    [
+      "_allow_args",
+      "_when_primary"
     ],
     [
       "_primary_pattern",

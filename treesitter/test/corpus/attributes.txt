@@ -264,3 +264,76 @@ fn f() -> i32 { ret 1 }
     (block
       (return_expression
         (integer)))))
+
+================================================================================
+An allow attribute names its rules and its reason
+================================================================================
+
+#[allow("unused-variable", reason = "kept")]
+fn main() -> i32 {
+  ret 0
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (attribute
+    (identifier)
+    (string)
+    (string))
+  (function_item
+    (identifier)
+    (parameters)
+    (return_type
+      (primitive_type))
+    (block
+      (return_expression
+        (integer)))))
+
+================================================================================
+An allow attribute lists several rules
+================================================================================
+
+#[allow("unused-variable", "unused-mut", reason = "kept")]
+fn main() -> i32 {
+  ret 0
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (attribute
+    (identifier)
+    (string)
+    (string)
+    (string))
+  (function_item
+    (identifier)
+    (parameters)
+    (return_type
+      (primitive_type))
+    (block
+      (return_expression
+        (integer)))))
+
+================================================================================
+A field can carry an allow attribute
+================================================================================
+
+struct S {
+  #[allow("unused-field", reason = "read through the raw pointer")]
+  n: i32,
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_item
+    (identifier)
+    (field_declaration
+      (attribute
+        (identifier)
+        (string)
+        (string))
+      (identifier)
+      (primitive_type))))

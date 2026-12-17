@@ -102,6 +102,11 @@ module.exports = grammar({
     // An `if` reads a newline before its `else` as part of itself rather
     // than as the end of the statement it is in.
     [$.if_expression],
+    // An attribute's arguments read as `allow`'s or as a `when`
+    // expression: both may open with a string. Only the allow reading
+    // survives the `reason = ` or the comma a rule list carries, and
+    // the compiler decides between the attribute names anyway.
+    [$._allow_args, $._when_primary],
     // `(` opens a pattern and a closure parameter alike, and `mut` does
     // not settle it: the `->` after the `)` is what tells them apart.
     [$._primary_pattern, $.closure_parameter],
@@ -139,11 +144,13 @@ module.exports = grammar({
 
     // Attributes ------------------------------------------------------------
 
-    // The five attributes may lead an item or field and repeat; the closed set is
+    // The six attributes may lead an item or field and repeat; the closed set is
     // `#[when(EXPR)]`, which gates an item on the build context,
     // `#[repr(C)]`, which fixes a struct's layout to the platform's C,
     // `#[layout(...)]`, which names layout settings,
-    // `#[inline(always|hint|never)]`, which hints at inlining, and
+    // `#[inline(always|hint|never)]`, which hints at inlining,
+    // `#[allow("rule", reason = "...")]`, which sets lint rules to the
+    // allow level for the item, and
     // `#[test]`, which marks a function a test (grammar.ebnf,
     // `attribute`). Word-like parts read as identifiers so the rest of
     // the language keeps its words, and the parser validates the
@@ -161,6 +168,7 @@ module.exports = grammar({
           $._repr_argument,
           $._layout_args,
           $._inline_arg,
+          $._allow_args,
         ),
         ')',
       )),
@@ -168,6 +176,19 @@ module.exports = grammar({
     ),
 
     _inline_arg: $ => choice('always', 'hint', 'never'),
+
+    // Rule-id strings first, then the one named argument. The
+    // compiler refuses an unknown key and an absent or blank reason;
+    // the grammar reads the shape. The named argument outbids the
+    // `when` expression's bare identifier, which `reason` would
+    // otherwise satisfy and end.
+    _allow_args: $ => seq(
+      $.string,
+      repeat(seq(',', choice(
+        $.string,
+        prec(2, seq('reason', '=', $.string)),
+      ))),
+    ),
 
     layout_setting: $ => seq(
       field('key', $.identifier),
