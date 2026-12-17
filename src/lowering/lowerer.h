@@ -200,6 +200,12 @@ class Lowerer {
   // Per-function state.
   u32 module = 0;
   std::vector<Local> locals;
+  // The locals whose type can end code, in creation order, and how many
+  // of `locals` the index covers. A local's type never changes, so the
+  // answer is asked once per local; an end site starts from this index
+  // instead of walking every local the function holds.
+  std::vector<u32> end_capable;
+  usize end_capable_synced = 0;
   // The views of a table of locals long enough to pay for them: the first
   // local that holds each register, and the locals that bind each name
   // key in lowering order.

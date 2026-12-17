@@ -574,6 +574,32 @@ for a cost realistic corpora never hold: the moved set stays at a
 handful of entries on every shape the generator writes, and borrow
 keeps about 4% of `plain1200`.
 
+## What the variant count costs
+
+The `arms` shape takes `--width` as the count a match names, and a
+match whose arms bind values pays the square of the width it holds:
+the local table never shrinks over a function, and every end site the
+body records walked the whole table, so the last arm's end asked
+after every binding the arms before it minted. The `--width` axis
+read 1.28 between 512 and 1024, and the asking sat in the drop
+elaborator.
+
+A local's type never changes, so the question "can ending it run
+code" is asked once per local and kept in an index the function's
+sites share; a site starts at its mark in that index instead of
+walking every local. A match body whose bindings hold copy types
+records nothing per arm.
+
+| width | before | after | |
+| --- | --- | --- | --- |
+| 256 | 15.2M | 12.2M | -19.7% |
+| 512 | 31.4M | 20.0M | -36.3% |
+| 1024 | 80.5M | 36.0M | -55.3% |
+
+The growth between 512 and 1024 reads 0.90 where it read 1.28, and
+`arms300` at the default 128 arms moves -16.3% with every other
+corpus inside the gate's spread.
+
 ## What did not pay
 
 Measured and rejected, so the next attempt starts from a number rather than

@@ -188,19 +188,34 @@ DropWorkingSet::~DropWorkingSet() = default;
 
 void Lowerer::reset_locals() {
   locals.clear();
+  end_capable.clear();
+  end_capable_synced = 0;
 }
 
 void Lowerer::record_end(u32 mark, diag::Span span) {
   if (failed || mark >= locals.size()) {
     return;
   }
+  // A local whose type cannot end never needs one, and the type's
+  // answer does not change, so the question is asked once per local.
+  // The sites of one function share the index, and a match body whose
+  // bindings hold copy types records nothing per arm instead of
+  // walking every binding the function has minted.
+  while (end_capable_synced < locals.size()) {
+    const ir::TypeIdx type = locals[end_capable_synced].type;
+    if (may_end(type)) {
+      end_capable.push_back(end_capable_synced);
+    }
+    ++end_capable_synced;
+  }
   const u32 seq = record_seq_++;
   EndSite site;
   site.block = cur_;
   site.offset = streams_[at(cur_)].size();
   site.seq = seq;
-  for (u32 i = mark; i < locals.size(); ++i) {
-    site.locals.push_back(i);
+  for (auto it = std::lower_bound(end_capable.begin(), end_capable.end(), mark);
+       it != end_capable.end(); ++it) {
+    site.locals.push_back(*it);
   }
   site.span = span;
   end_sites_.push_back(std::move(site));
