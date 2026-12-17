@@ -213,12 +213,12 @@ TEST_CASE("A suite member's entry answers from the suite's cache") {
   const bool written =
       dir.write_file("suite/alcy.toml", SUITE_MANIFEST) &&
       dir.write_file("suite/one/alcy.toml",
-                     "[package]\nname = \"pack/one\"\nversion = \"0.1.0\"\n"
+                     "[package]\nname = \"one\"\nversion = \"0.1.0\"\n"
                      "license = \"\"\n\n[modules]\ninclude = [\"*\"]\n\n"
                      "[[bin]]\nname = \"one\"\npath = \"main.al\"\n") &&
       dir.write_file("suite/one/main.al", PROGRAM) &&
       dir.write_file("suite/two/alcy.toml",
-                     "[package]\nname = \"pack/two\"\nversion = \"0.1.0\"\n"
+                     "[package]\nname = \"two\"\nversion = \"0.1.0\"\n"
                      "license = \"\"\n\n[modules]\ninclude = [\"*\"]\n\n"
                      "[[bin]]\nname = \"two\"\npath = \"main.al\"\n") &&
       dir.write_file("suite/two/main.al", PROGRAM);

@@ -191,6 +191,7 @@ enum class ManifestError : u8 {
   EmptySuiteOnlyEntry,
   EmptyImplementEntry,
   UnresolvedInheritance,
+  NameNotASegment,
 };
 
 // Pure structural verifier: pointer/count pairs agree and the strings

@@ -483,6 +483,15 @@ base::Result<void, ManifestError> verify_manifest(
   if (manifest.name.empty()) {
     return base::make_err(ManifestError::EmptyName);
   }
+  // The name is the root a `use` spells: `<package>::<path>` addresses
+  // a dependency, and a suite member sits at `<owner>/<suite>/<name>`.
+  // A separator in the name would put the package behind a root no
+  // import can reach, and the artifacts it writes under that spelling
+  // would read as directories.
+  if (manifest.name.find('/') != std::string_view::npos ||
+      manifest.name.find("::") != std::string_view::npos) {
+    return base::make_err(ManifestError::NameNotASegment);
+  }
   if (!manifest.modules.present) {
     return base::make_err(ManifestError::MissingModules);
   }
@@ -613,6 +622,10 @@ void report_manifest_error(ManifestError error,
       break;
     case ManifestError::UnresolvedInheritance:
       detail = "an inherited key was not resolved";
+      break;
+    case ManifestError::NameNotASegment:
+      detail =
+          "[package] name must be one module path segment (no `/`, no `::`)";
       break;
   }
   const u32 index = bag.emit<i18n::Key::PkgManifestInvalid>(

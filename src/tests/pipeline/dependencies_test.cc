@@ -3,6 +3,7 @@
 
 #include "pipeline/dependencies.h"
 
+#include <cstdio>
 #include <initializer_list>
 #include <optional>
 #include <span>
@@ -526,9 +527,17 @@ TEST_CASE("Dependencies reject a name that is not one module path") {
   PipelineContext ctx{i18n::Language::EnUs};
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(tests::has_message(ctx.bag,
-                           "Dependency 'acme/bad' is named 'bad/name', which "
-                           "is not one module path"));
+  // The manifest verifier refuses the name before the dependency edge
+  // would: one rule, told once, at the package that spells it. The
+  // message names the manifest the refusal came from, which carries a
+  // temporary directory, so the assertion reads a stable tail.
+  bool told = false;
+  ctx.bag.for_each([&](const diag::Diagnostic& finding) {
+    told =
+        told || finding.message.find("name must be one module path segment") !=
+                    std::string_view::npos;
+  });
+  CHECK(told);
 }
 
 TEST_CASE("Dependencies report a directory without a manifest") {
