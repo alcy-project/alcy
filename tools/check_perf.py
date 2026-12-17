@@ -40,7 +40,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import perf  # noqa: E402
+import perf_compiler as perf  # noqa: E402
 from utils import baseline, timing  # noqa: E402
 
 REPO_ROOT = perf.REPO_ROOT
