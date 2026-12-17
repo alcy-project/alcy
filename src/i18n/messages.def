@@ -576,7 +576,7 @@
   F(CliFmtStdoutTakesOneFile, Note, Pipeline, "The `--stdout` flag takes one file") \
   F(CliFunctionPlural, Note, Pipeline, "functions") \
   F(CliFunctionSingular, Note, Pipeline, "function") \
-  F(CliInitAbout, Note, Pipeline, "Create a package in an existing directory, or a suite with `--suite <name|owner/name>`") \
+  F(CliInitAbout, Note, Pipeline, "Create a package or suite in an existing directory") \
   F(CliInvalidConfiguration, Note, Pipeline, "Invalid configuration") \
   F(CliJsonHelp, Note, Pipeline, "Report the result as one JSON document on standard output. Applies to build, compile, check, lint, and test.") \
   F(CliJobsHelp, Note, Pipeline, "Threads that read the source files at once. The default lets half the machine read; everything after the read is one thread.") \
@@ -592,7 +592,7 @@
   F(CliSuiteWord, Note, Pipeline, "suite") \
   F(CliTargetPlural, Note, Pipeline, "targets") \
   F(CliTargetSingular, Note, Pipeline, "target") \
-  F(CliNewAbout, Note, Pipeline, "Create a new package, or a suite with `--suite <name|owner/name>`") \
+  F(CliNewAbout, Note, Pipeline, "Create a new package or suite") \
   F(CliAsmSyntaxHelp, Note, Pipeline, "The spelling --emit=asm writes: att (default) or intel") \
   F(CliFreestandingHelp, Note, Pipeline, "Link without the C runtime and enter at _start; overrides .alcy/toolchain.toml in a package build") \
   F(CliFullHelp, Note, Pipeline, "Write every configurable manifest key and the package's .alcy/ files in the scaffold") \
