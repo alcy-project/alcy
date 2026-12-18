@@ -36,12 +36,19 @@ std::vector<str::StringPoolId> render_instr_sites(
       order.push_back(at);
     }
   }
-  std::sort(order.begin(), order.end(), [&](u32 left, u32 right) {
+  // The spans the lowering recorded are already in file-then-offset
+  // order when the lowering ran in source order, which the usual build
+  // does: an O(n) check keeps the O(n log n) sort off that path, and
+  // the sort itself stays for the orders that need it.
+  const auto by_position = [&](u32 left, u32 right) {
     if (spans[left].file != spans[right].file) {
       return spans[left].file < spans[right].file;
     }
     return spans[left].offset < spans[right].offset;
-  });
+  };
+  if (!std::is_sorted(order.begin(), order.end(), by_position)) {
+    std::sort(order.begin(), order.end(), by_position);
+  }
   diag::LineCursor cursor;
   for (const u32 at : order) {
     const diag::Span& span = spans[at];
