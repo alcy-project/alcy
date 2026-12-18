@@ -895,8 +895,10 @@ class Lowerer {
       ir::TypeIdx type) const;
   // Follows a field storage copy back to the type it was copied from.
   [[gnu::always_inline]] ir::TypeIdx type_origin(ir::TypeIdx type) const {
-    const auto found = type_origins_.find(type.idx);
-    return found == type_origins_.end() ? type : ir::TypeIdx(found->second);
+    return type.idx < type_origins_.size() &&
+                   type_origins_[type.idx] != base::INVALID_IDX
+               ? ir::TypeIdx(type_origins_[type.idx])
+               : type;
   }
   ir::TypeIdx storage_copy(ir::TypeIdx type);
   ir::TypeTag literal_tag(ast::LiteralIdx value, const ir::TypeIdx* expected);
@@ -1619,7 +1621,9 @@ class Lowerer {
   void ensure_traits_parallel();
   // Where each type copy came from, and where each struct's shape is
   // recorded, both answered by table.
-  std::unordered_map<u32, u32> type_origins_;
+  // The origin each interned copy came from, parallel to the type table
+  // with INVALID_IDX for the types that are their own origin.
+  std::vector<u32> type_origins_;
   std::unordered_map<u32, const analyzer::CheckedModule::StructInfo*> structs_;
   // An enumeration's shape and where a path's variant was recorded, by what a
   // caller knows when it asks. Each was a walk over every module in the

@@ -99,11 +99,10 @@ struct EndSite {
 // Whether a type's own structure ends with code, for a type the
 // analyzer's table does not size: a walk of the type's shape. A storage
 // copy follows the copy back to the declaration the analyzer measured.
-[[nodiscard]] bool walks_destructor(
-    std::span<const u8> needs_drop,
-    const ir::StorageBuilder& builder,
-    const std::unordered_map<u32, u32>& type_origins,
-    ir::TypeIdx type);
+[[nodiscard]] bool walks_destructor(std::span<const u8> needs_drop,
+                                    const ir::StorageBuilder& builder,
+                                    std::span<const u32> type_origins,
+                                    ir::TypeIdx type);
 
 // Whether a value of a type ends with code: the analyzer's table
 // answers for the types it sized, and a type the lowering interned
@@ -114,7 +113,7 @@ class DestructorQuery {
  public:
   DestructorQuery(std::span<const u8> needs_drop,
                   const ir::StorageBuilder& builder,
-                  const std::unordered_map<u32, u32>& type_origins)
+                  std::span<const u32> type_origins)
       : needs_drop_(needs_drop),
         builder_(builder),
         type_origins_(type_origins) {}
@@ -150,7 +149,7 @@ class DestructorQuery {
 
   std::span<const u8> needs_drop_;
   const ir::StorageBuilder& builder_;
-  const std::unordered_map<u32, u32>& type_origins_;
+  std::span<const u32> type_origins_;
   // One byte per type past the end of the analyzer's table, indexed from
   // where it ends: `0` unanswered, `1` no, `2` yes.
   mutable std::vector<u8> interned_;
@@ -197,7 +196,7 @@ struct DropElaborationInputs {
   // the offset of its number from the base.
   u32 base = 0;
   // Where each type copy came from (the lowering's origin links).
-  const std::unordered_map<u32, u32>& type_origins;
+  std::span<const u32> type_origins;
   // Values the caller already interned: its `1` and `0` operands.
   ir::OperandIdx size_one;
   ir::OperandIdx zero_i32;
@@ -243,24 +242,22 @@ void elaborate_drops(const DropElaborationInputs& inputs);
 // The declaration a copy stands for: the end of the origin chain, so
 // a copy of a copy resolves past both. The walk is capped, so corrupt
 // data answers with what it reached rather than looping.
-[[nodiscard]] ir::TypeIdx canonical_origin(
-    const std::unordered_map<u32, u32>& type_origins,
-    ir::TypeIdx type);
+[[nodiscard]] ir::TypeIdx canonical_origin(std::span<const u32> type_origins,
+                                           ir::TypeIdx type);
 
 // The type a place path names, following the field and element slots
 // the path walks. A path that leaves the shape answers the error type.
-[[nodiscard]] ir::TypeIdx type_at_path(
-    ir::StorageBuilder& builder,
-    const std::unordered_map<u32, u32>& type_origins,
-    ir::TypeIdx type,
-    std::span<const u32> path);
+[[nodiscard]] ir::TypeIdx type_at_path(ir::StorageBuilder& builder,
+                                       std::span<const u32> type_origins,
+                                       ir::TypeIdx type,
+                                       std::span<const u32> path);
 
 // Whether ending a value of the type can run code: an end the analyzer
 // measured, or a type that names a parameter, which the substitution
 // may turn into one.
 [[nodiscard]] bool may_end(std::span<const u8> needs_drop,
                            const ir::StorageBuilder& builder,
-                           const std::unordered_map<u32, u32>& type_origins,
+                           std::span<const u32> type_origins,
                            ir::TypeIdx type);
 
 // A construct the lowering cannot follow: the detail names it, and the

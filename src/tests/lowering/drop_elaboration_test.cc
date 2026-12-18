@@ -37,7 +37,7 @@ struct Fixture {
   ir::SymbolTable strings;
   std::vector<u8> needs_drop;
   std::vector<analyzer::CheckedModule::DropGlue> drop_glue;
-  std::unordered_map<u32, u32> type_origins;
+  std::vector<u32> type_origins;
   std::vector<diag::Span> instr_spans;
   std::vector<ir::InstrSeq> streams;
   std::vector<ir::BlockIdx> blocks;
@@ -184,8 +184,8 @@ TEST_CASE("A place path resolves through a tuple and its origin") {
   // A storage copy stands for the declaration it came from, the same
   // link the analyzer leaves behind for the destructor tables.
   const ir::TypeIdx copy = builder.reference_type(tuple, false);
-  std::unordered_map<u32, u32> origins;
-  origins.emplace(copy.idx, tuple.idx);
+  std::vector<u32> origins(copy.idx + 1, base::INVALID_IDX);
+  origins[copy.idx] = tuple.idx;
 
   const std::vector<u32> first{0};
   const std::vector<u32> past_end{7};

@@ -73,12 +73,14 @@ bool is_prefix(std::span<const u32> prefix, std::span<const u32> of) {
 // step names no child. A struct field and a tuple slot are picked by
 // position; an array slot by its index.
 ir::TypeIdx step_type(ir::StorageBuilder& builder,
-                      const std::unordered_map<u32, u32>& type_origins,
+                      std::span<const u32> type_origins,
                       ir::TypeIdx type,
                       u32 step) {
   const auto origin_of = [&](ir::TypeIdx idx) {
-    const auto found = type_origins.find(idx.idx);
-    return found == type_origins.end() ? idx : ir::TypeIdx(found->second);
+    return idx.idx < type_origins.size() &&
+                   type_origins[idx.idx] != base::INVALID_IDX
+               ? ir::TypeIdx(type_origins[idx.idx])
+               : idx;
   };
   const ir::TypeNode& node = builder.types()[origin_of(type)];
   switch (node.tag) {
@@ -531,7 +533,7 @@ class DropElaborator {
   std::vector<ir::BlockIdx>& fn_blocks_;
   DropWorkingSet::Tables& tables_;
   u32 base_ = 0;
-  const std::unordered_map<u32, u32>& type_origins_;
+  std::span<const u32> type_origins_;
   ir::OperandIdx size_one = ir::OperandIdx(0);
   ir::OperandIdx zero_i32 = ir::OperandIdx(0);
   std::function<ir::FunctionIdx(u32, u32)> drop_method_;
@@ -1869,20 +1871,23 @@ void elaborate_drops(const DropElaborationInputs& inputs) {
 // A type copy chain is short; the bound keeps a cycle from looping.
 constexpr u32 MAX_COPY_CHAIN = 8;
 
-ir::TypeIdx canonical_origin(const std::unordered_map<u32, u32>& type_origins,
+ir::TypeIdx canonical_origin(std::span<const u32> type_origins,
                              ir::TypeIdx type) {
   for (u32 step = 0; step < MAX_COPY_CHAIN; ++step) {
-    const auto found = type_origins.find(type.idx);
-    if (found == type_origins.end() || found->second == type.idx) {
+    if (type.idx >= type_origins.size()) {
       return type;
     }
-    type = ir::TypeIdx(found->second);
+    const u32 origin = type_origins[type.idx];
+    if (origin == base::INVALID_IDX || origin == type.idx) {
+      return type;
+    }
+    type = ir::TypeIdx(origin);
   }
   return type;
 }
 
 ir::TypeIdx type_at_path(ir::StorageBuilder& builder,
-                         const std::unordered_map<u32, u32>& type_origins,
+                         std::span<const u32> type_origins,
                          ir::TypeIdx type,
                          std::span<const u32> path) {
   ir::TypeIdx current = canonical_origin(type_origins, type);
@@ -1897,7 +1902,7 @@ ir::TypeIdx type_at_path(ir::StorageBuilder& builder,
 
 bool walks_destructor(std::span<const u8> needs_drop,
                       const ir::StorageBuilder& builder,
-                      const std::unordered_map<u32, u32>& type_origins,
+                      std::span<const u32> type_origins,
                       ir::TypeIdx type) {
   if (type.idx < needs_drop.size()) {
     return needs_drop[type.idx] != 0;
@@ -1909,9 +1914,10 @@ bool walks_destructor(std::span<const u8> needs_drop,
   // entries are in the table; a reference owns nothing; and a value
   // cycle cannot reach here because the checker rejects one before
   // lowering runs.
-  const auto found = type_origins.find(type.idx);
-  const ir::TypeIdx origin =
-      found == type_origins.end() ? type : ir::TypeIdx(found->second);
+  const ir::TypeIdx origin = type.idx < type_origins.size() &&
+                                     type_origins[type.idx] != base::INVALID_IDX
+                                 ? ir::TypeIdx(type_origins[type.idx])
+                                 : type;
   if (origin.idx != type.idx) {
     return walks_destructor(needs_drop, builder, type_origins, origin);
   }
@@ -1958,7 +1964,7 @@ bool walks_destructor(std::span<const u8> needs_drop,
 
 bool may_end(std::span<const u8> needs_drop,
              const ir::StorageBuilder& builder,
-             const std::unordered_map<u32, u32>& type_origins,
+             std::span<const u32> type_origins,
              ir::TypeIdx type) {
   return walks_destructor(needs_drop, builder, type_origins, type) ||
          ir::type_names_param(builder.state(), type);

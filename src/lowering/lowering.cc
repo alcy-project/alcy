@@ -343,11 +343,16 @@ void Lowerer::ensure_traits_parallel() {
 // instruction. Each was a walk over the whole checked package, so the cost of
 // one function grew with the size of the package it belonged to.
 void Lowerer::index_origins() {
-  type_origins_.reserve(pkg.type_origins.size());
   // Walking from the back meant the last entry for a copy won.
-  for (usize i = pkg.type_origins.size(); i > 0; --i) {
-    type_origins_.emplace(pkg.type_origins[i - 1].first.idx,
-                          pkg.type_origins[i - 1].second.idx);
+  u32 bound = 0;
+  for (const auto& [copy, origin] : pkg.type_origins) {
+    bound = std::max(bound, copy.idx);
+  }
+  type_origins_.assign(bound + 1, base::INVALID_IDX);
+  // Forward in entry order, so the last entry for a copy wins, the way
+  // the map's back walk with an insert-if-absent decided it.
+  for (const auto& [copy, origin] : pkg.type_origins) {
+    type_origins_[copy.idx] = origin.idx;
   }
 }
 
@@ -1123,9 +1128,9 @@ bool Lowerer::carries_borrow_slow(ir::TypeIdx type) const {
 }
 
 bool Lowerer::carries_borrow_walk(ir::TypeIdx type) const {
-  const auto found = type_origins_.find(type.idx);
-  if (found != type_origins_.end()) {
-    return carries_borrow(ir::TypeIdx(found->second));
+  if (type.idx < type_origins_.size() &&
+      type_origins_[type.idx] != base::INVALID_IDX) {
+    return carries_borrow(ir::TypeIdx(type_origins_[type.idx]));
   }
   const ir::TypeNode& node = builder.types()[type];
   switch (node.tag) {
@@ -2319,7 +2324,12 @@ u32 Lowerer::callee_inst(
 // from and answer as if it owned nothing.
 ir::TypeIdx Lowerer::storage_copy(ir::TypeIdx type) {
   const ir::TypeIdx copy = builder.ref_type(type);
-  type_origins_.emplace(copy.idx, type.idx);
+  if (copy.idx >= type_origins_.size()) {
+    type_origins_.resize(copy.idx + 1, base::INVALID_IDX);
+  }
+  if (type_origins_[copy.idx] == base::INVALID_IDX) {
+    type_origins_[copy.idx] = type.idx;
+  }
   // A copy carries the mark of what it came from, the way the
   // checker's copies do.
   if (type.idx < pkg.not_movable.size() && pkg.not_movable[type.idx] != 0) {
@@ -3814,7 +3824,7 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
   // The borrow pass reads both tables through the lowered package, so
   // they travel with it; the lowerer itself is moved into finish()
   // below.
-  std::unordered_map<u32, u32> type_origins = std::move(lowerer.type_origins_);
+  std::vector<u32> type_origins = std::move(lowerer.type_origins_);
   std::vector<u8> not_movable = std::move(lowerer.pkg.not_movable);
   const usize prelude_functions = lowerer.prelude_functions_;
   std::vector<u8> needs_drop = std::move(lowerer.pkg.needs_drop);

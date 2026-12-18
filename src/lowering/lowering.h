@@ -100,7 +100,9 @@ struct LoweredPackage {
   // and which are never moved. The borrow pass reads them:
   // a move of a `Copy` type is a copy, which only the destructor table
   // can tell.
-  std::unordered_map<u32, u32> type_origins;
+  // The origin each interned copy came from, parallel to the type table
+  // with INVALID_IDX for the types that are their own origin.
+  std::vector<u32> type_origins;
   std::vector<u8> not_movable;
   std::vector<u8> needs_drop;
 };

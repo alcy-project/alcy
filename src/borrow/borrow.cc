@@ -2453,14 +2453,15 @@ class Checker {
         // decides, because a part of an unmovable value is reached
         // through borrows only.
         const ir::TypeIdx root_type = storage.registers()[place.root].type;
-        if (!ir::is_movable_type(storage.state(), root_type,
-                                 lowered.not_movable, [this](ir::TypeIdx idx) {
-                                   const auto found =
-                                       lowered.type_origins.find(idx.idx);
-                                   return found == lowered.type_origins.end()
-                                              ? idx
-                                              : ir::TypeIdx(found->second);
-                                 })) {
+        if (!ir::is_movable_type(
+                storage.state(), root_type, lowered.not_movable,
+                [this](ir::TypeIdx idx) {
+                  return idx.idx < lowered.type_origins.size() &&
+                                 lowered.type_origins[idx.idx] !=
+                                     base::INVALID_IDX
+                             ? ir::TypeIdx(lowered.type_origins[idx.idx])
+                             : idx;
+                })) {
           const u32 index = bag.emit<i18n::Key::BorrowUnmovableMoved>(
               DiagCode::UnmovableMoved, span, addr_name(place.root));
           (void)index;
