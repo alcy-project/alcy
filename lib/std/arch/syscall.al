@@ -1,0 +1,139 @@
+// Copyright 2026 The Alcy Project Authors
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+// Raw Linux system calls for the two architectures with a code
+// generator today: the numbers are the kernel's own, the register
+// assignment and the clobbers are the target's. Everything here is the
+// thinnest possible exposure of the kernel's calling convention; the
+// libc-less path uses it, and a hosted build may too. The error
+// convention is the kernel's: a negative value is the negated errno.
+
+#[when(target.os == "linux")]
+{
+  // `open(2)` flag octets and the directory the descriptor names, the
+  // same on every Linux architecture.
+  pub const AT_FDCWD: i64 := -100
+  pub const O_RDONLY: i64 := 0
+  pub const O_WRONLY: i64 := 1
+  pub const O_CREAT: i64 := 64
+  pub const O_TRUNC: i64 := 512
+  // The mode `open(2)` receives for a created file: 0666.
+  pub const MODE_CREATE: i64 := 438
+}
+
+#[when(target.os == "linux" && target.arch == "x86_64")]
+{
+  pub const SYS_READ: i64 := 0
+  pub const SYS_WRITE: i64 := 1
+  pub const SYS_CLOSE: i64 := 3
+  pub const SYS_GETPID: i64 := 39
+  pub const SYS_OPENAT: i64 := 257
+
+  // `nr` goes in rax and comes back with the result, so the input and
+  // the output share the register. rcx and r11 are the two the kernel
+  // clobbers.
+  pub unsafe fn syscall0(nr: i64) -> i64 {
+    ret unsafe { asm("syscall", inout("rax") nr, clobber("rcx", "r11", "memory")) }
+  }
+
+  pub unsafe fn syscall1(nr: i64, a: i64) -> i64 {
+    ret unsafe { asm("syscall", inout("rax") nr, in("rdi") a, clobber("rcx", "r11", "memory")) }
+  }
+
+  pub unsafe fn syscall2(nr: i64, a: i64, b: i64) -> i64 {
+    ret unsafe { asm("syscall", inout("rax") nr, in("rdi") a, in("rsi") b, clobber("rcx", "r11", "memory")) }
+  }
+
+  pub unsafe fn syscall3(nr: i64, a: i64, b: i64, c: i64) -> i64 {
+    ret unsafe { asm("syscall", inout("rax") nr, in("rdi") a, in("rsi") b, in("rdx") c, clobber("rcx", "r11", "memory")) }
+  }
+
+  pub unsafe fn syscall4(nr: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
+    ret unsafe { asm("syscall", inout("rax") nr, in("rdi") a, in("rsi") b, in("rdx") c, in("r10") d, clobber("rcx", "r11", "memory")) }
+  }
+
+  pub unsafe fn syscall6(nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
+    ret unsafe { asm("syscall", inout("rax") nr, in("rdi") a, in("rsi") b, in("rdx") c, in("r10") d, in("r8") e, in("r9") f, clobber("rcx", "r11", "memory")) }
+  }
+
+  #[when(testing)]
+  {
+    fn assert(ok: bool, what: str) {
+      if !ok {
+        panic(what)
+      }
+    }
+
+    #[test]
+    fn getpid_is_positive() {
+      assert(unsafe { syscall0(SYS_GETPID) } > 0, "the kernel names a process")
+    }
+
+    #[test]
+    fn write_to_a_bad_descriptor_reports_ebadf() {
+      bytes := "x"
+      raw := str_bytes(bytes)
+      buf := unsafe { slice_at(raw, 0) } as *u8
+      n := unsafe { syscall3(SYS_WRITE, -1, buf as i64, 1) }
+      assert(n == -9i64, "EBADF, negated by the kernel")
+    }
+  }
+}
+
+#[when(target.os == "linux" && target.arch == "riscv64")]
+{
+  pub const SYS_READ: i64 := 63
+  pub const SYS_WRITE: i64 := 64
+  pub const SYS_CLOSE: i64 := 57
+  pub const SYS_GETPID: i64 := 172
+  pub const SYS_OPENAT: i64 := 56
+
+  // The number rides in a7 and the result comes back in a0; the kernel
+  // keeps every other register, so only memory is clobbered.
+  pub unsafe fn syscall0(nr: i64) -> i64 {
+    ret unsafe { asm("ecall", in("a7") nr, out("a0"), clobber("memory")) }
+  }
+
+  pub unsafe fn syscall1(nr: i64, a: i64) -> i64 {
+    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, clobber("memory")) }
+  }
+
+  pub unsafe fn syscall2(nr: i64, a: i64, b: i64) -> i64 {
+    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, in("a1") b, clobber("memory")) }
+  }
+
+  pub unsafe fn syscall3(nr: i64, a: i64, b: i64, c: i64) -> i64 {
+    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, in("a1") b, in("a2") c, clobber("memory")) }
+  }
+
+  pub unsafe fn syscall4(nr: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
+    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, in("a1") b, in("a2") c, in("a3") d, clobber("memory")) }
+  }
+
+  pub unsafe fn syscall6(nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
+    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, in("a1") b, in("a2") c, in("a3") d, in("a4") e, in("a5") f, clobber("memory")) }
+  }
+
+  #[when(testing)]
+  {
+    fn assert(ok: bool, what: str) {
+      if !ok {
+        panic(what)
+      }
+    }
+
+    #[test]
+    fn getpid_is_positive() {
+      assert(unsafe { syscall0(SYS_GETPID) } > 0, "the kernel names a process")
+    }
+
+    #[test]
+    fn write_to_a_bad_descriptor_reports_ebadf() {
+      bytes := "x"
+      raw := str_bytes(bytes)
+      buf := unsafe { slice_at(raw, 0) } as *u8
+      n := unsafe { syscall3(SYS_WRITE, -1, buf as i64, 1) }
+      assert(n == -9i64, "EBADF, negated by the kernel")
+    }
+  }
+}

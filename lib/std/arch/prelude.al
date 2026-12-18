@@ -5,7 +5,9 @@
 //
 // This file is the package's root module and its implicit surface.
 //
-// Target-specific operations: caches, barriers, port I/O.
+// Target-specific operations: Linux system calls (`syscall`), caches,
+// barriers, port I/O.
 //
-// Declared but empty: the package is part of the suite's shape and
-// carries no names yet..
+// The `syscall` module holds the Linux raw system call surface, per
+// architecture, and is reached by path rather than re-exported here:
+// `use arch::syscall::syscall3` and the `SYS_*` numbers beside it.
