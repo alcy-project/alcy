@@ -1672,16 +1672,26 @@ void allocate(Body& body, const Frame& frame) {
       continue;
     }
     if (inst.op == MOp::Jmp && inst.count == 1 &&
-        std::holds_alternative<Label>(inst.ops[0]) && at + 1 < out.size() &&
-        out[at + 1].label == std::get<Label>(inst.ops[0]).id) {
-      if (inst.label != MInst::NO_LABEL) {
-        if (out[at + 1].label != MInst::NO_LABEL) {
-          out[linked_len++] = inst;
-          continue;
-        }
-        out[at + 1].label = inst.label;
+        std::holds_alternative<Label>(inst.ops[0])) {
+      // The folds leave nops where consumed instructions stood; the
+      // jump's target is the next instruction that will be linked,
+      // nops and all.
+      usize next = at + 1;
+      while (next < out.size() && out[next].op == MOp::Nop &&
+             out[next].label == MInst::NO_LABEL) {
+        ++next;
       }
-      continue;
+      if (next < out.size() &&
+          out[next].label == std::get<Label>(inst.ops[0]).id) {
+        if (inst.label != MInst::NO_LABEL) {
+          if (out[next].label != MInst::NO_LABEL) {
+            out[linked_len++] = inst;
+            continue;
+          }
+          out[next].label = inst.label;
+        }
+        continue;
+      }
     }
     out[linked_len++] = inst;
   }
