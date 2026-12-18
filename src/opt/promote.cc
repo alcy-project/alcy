@@ -129,6 +129,10 @@ struct Analysis {
   std::vector<i32> def_block;
   // dom[b][d]: block d dominates block b.
   std::vector<std::vector<bool>> dom;
+  // The immediate dominator of each block, derived from `dom`: the
+  // entry and blocks nothing reaches are their own roots. Dominance
+  // questions walk this chain instead of reading the matrix.
+  std::vector<i32> idom;
 };
 
 i32 local_of_block(const Analysis& a, ir::BlockIdx block) {
@@ -136,6 +140,22 @@ i32 local_of_block(const Analysis& a, ir::BlockIdx block) {
     return -1;
   }
   return static_cast<i32>(a.local_of[block.idx]);
+}
+
+// Whether block `dom` dominates block `b`, by walking `b`'s idom chain
+// to its root. Roots are their own idom, so the walk stops there.
+bool dominates(const Analysis& a, u32 dom, u32 b) {
+  u32 at = b;
+  while (true) {
+    if (at == dom) {
+      return true;
+    }
+    const i32 parent = a.idom[at];
+    if (parent < 0 || static_cast<u32>(parent) == at) {
+      return false;
+    }
+    at = static_cast<u32>(parent);
+  }
 }
 
 void add_edge(Analysis& a,
@@ -294,6 +314,7 @@ Analysis analyze(const StorageState& state, ir::FunctionIdx fn) {
       }
     }
   }
+  a.idom.assign(n, -1);
   bool changed = true;
   while (changed) {
     changed = false;
@@ -321,6 +342,36 @@ Analysis analyze(const StorageState& state, ir::FunctionIdx fn) {
         }
       }
     }
+  }
+  // The immediate dominator is the strict dominator with the most
+  // dominators of its own: strict dominators of a block form a chain,
+  // so the deepest one is unique. The entry roots itself, and a block
+  // nothing reached keeps the root the matrix gave it (every block
+  // "dominates" it there), which the walk below reads as its own tree
+  // rather than the entry's.
+  for (u32 b = 0; b < n; ++b) {
+    if (b == entry) {
+      a.idom[b] = static_cast<i32>(b);
+      continue;
+    }
+    i32 best = -1;
+    usize best_depth = 0;
+    for (u32 d = 0; d < n; ++d) {
+      if (d == b || !a.dom[b][d]) {
+        continue;
+      }
+      usize depth = 0;
+      for (u32 other = 0; other < n; ++other) {
+        if (a.dom[d][other]) {
+          ++depth;
+        }
+      }
+      if (best < 0 || depth > best_depth) {
+        best = static_cast<i32>(d);
+        best_depth = depth;
+      }
+    }
+    a.idom[b] = best < 0 ? static_cast<i32>(b) : best;
   }
   return a;
 }
@@ -575,13 +626,17 @@ bool commit_var(StorageState& state,
       // An edge with no reaching definition is always followed by a store
       // before any load (must_define proved that), so a constant is safe
       // here and, unlike another block's phi, dominates this predecessor.
-      Operand value = out[p].has_value() ? repl.resolve(*out[p])
-                                         : zero_operand(state, var.type);
+      Operand value = Operand::invalid();
+      if (out[p].has_value()) {
+        value = repl.resolve(*out[p]);
+      } else {
+        value = zero_operand(state, var.type);
+      }
       if (value.is<RegisterIdx>()) {
         const u32 reg = value.as_register().idx;
         const i32 def = reg < a.def_block.size() ? a.def_block[reg] : -1;
-        if (def < 0 || static_cast<u32>(def) >= a.dom.size() ||
-            !a.dom[p][static_cast<u32>(def)]) {
+        if (def < 0 || static_cast<u32>(def) >= a.blocks.size() ||
+            !dominates(a, static_cast<u32>(def), p)) {
           value = zero_operand(state, var.type);
         }
       }
