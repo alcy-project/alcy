@@ -493,6 +493,15 @@ void fold_copy_store(std::vector<MInst>& out, const BodyLiveness& liveness) {
 // those parameters live in registers, two moves can form a cycle (a <- b,
 // b <- a); one scratch register breaks every such chain.
 void lower_parallel_copies(std::vector<MInst>& out) {
+  // The runs to replace, recorded in source order: one rebuild at the
+  // end splices them all, where an erase and an insert per run shifted
+  // the whole tail twice per run.
+  struct Splice {
+    u32 at;
+    u32 end;
+    std::vector<MInst> lowered;
+  };
+  std::vector<Splice> splices;
   for (u32 at = 0; at < out.size();) {
     u32 end = at;
     while (end < out.size() && out[end].op == MOp::Mov && out[end].count == 2 &&
@@ -610,10 +619,26 @@ void lower_parallel_copies(std::vector<MInst>& out) {
         }
       }
     }
-    out.erase(out.begin() + at, out.begin() + end);
-    out.insert(out.begin() + at, lowered.begin(), lowered.end());
-    at += static_cast<u32>(lowered.size()) + 1;
+    splices.push_back(Splice{at, end, std::move(lowered)});
+    at = end + 1;
   }
+  if (splices.empty()) {
+    return;
+  }
+  u32 total = static_cast<u32>(out.size());
+  for (const Splice& s : splices) {
+    total += static_cast<u32>(s.lowered.size()) - (s.end - s.at);
+  }
+  std::vector<MInst> result;
+  result.reserve(total);
+  u32 copied = 0;
+  for (const Splice& s : splices) {
+    result.insert(result.end(), out.begin() + copied, out.begin() + s.at);
+    result.insert(result.end(), s.lowered.begin(), s.lowered.end());
+    copied = s.end;
+  }
+  result.insert(result.end(), out.begin() + copied, out.end());
+  out = std::move(result);
 }
 
 // A value loaded into a scratch register and immediately copied again can
