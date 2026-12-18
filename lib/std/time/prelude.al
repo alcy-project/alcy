@@ -3,9 +3,11 @@
 
 // Toolchain standard library, `alcy/std` suite, `time` package.
 //
-// This file is the package's root module and its implicit surface.
-//
-// Clocks, deadlines, and durations.
-//
-// Declared but empty: the package is part of the suite's shape and
-// carries no names yet..
+// This file is the package's facade: the re-exports below are the
+// package's implicit surface. The modules beside this one hold the
+// definitions and are reachable by path.
+
+pub use package::duration::Duration
+
+#[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
+pub use package::instant::Instant

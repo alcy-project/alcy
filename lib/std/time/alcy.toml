@@ -1,6 +1,6 @@
 # Part of the `alcy/std` suite.
 #
-# Clocks, deadlines, and durations.
+# The monotonic clock and time spans.
 
 [package]
 name = "time"
@@ -11,13 +11,17 @@ license = "Apache-2.0 WITH LLVM-exception"
 path = "prelude.al"
 
 [modules]
-include = ["prelude"]
+include = ["prelude", "duration", "instant"]
 # The public surface, spelled as the manifest package sees it.
 # Nothing
 # enforces it yet. Its `pub` items are also the implicit surface:
 # a program depending on this package sees them with no `use`.
-export = ["prelude"]
+export = ["prelude", "duration", "instant"]
 
 [dependencies]
 "alcy/std/core" = {}
-"alcy/std/arch" = {}
+"alcy/std/alloc" = {}
+"alcy/std/sort" = {}
+"alcy/std/text" = {}
+"alcy/std/unicode" = {}
+"alcy/std/fmt" = {}
