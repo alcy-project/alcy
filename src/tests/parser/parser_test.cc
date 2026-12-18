@@ -2436,4 +2436,83 @@ TEST_CASE(
   CHECK(f.bag.has_errors());
 }
 
+TEST_CASE("Parser builds an inline asm expression") {
+  Fixture f;
+  const ParseResult result = parse(
+      "fn main() {\n"
+      "  asm(\"syscall\",\n"
+      "      inout(\"rax\") 1,\n"
+      "      in(\"rdi\") 2,\n"
+      "      out(\"rsi\"),\n"
+      "      clobber(\"rdx\", \"rcx\", \"memory\"))\n"
+      "}\n",
+      f);
+  CHECK(result.ok);
+  if (!result.ok || result.items.size() != 1) {
+    return;
+  }
+  const ast::ItemFn& fn = as_fn(result.items[0], f);
+  const ast::Block& fn_body = f.ast.blocks[fn.body];
+  if (!fn_body.value.is_valid()) {
+    CHECK(fn_body.value.is_valid());
+    return;
+  }
+  const ast::ExprIdx asm_idx = fn_body.value;
+  const ast::ExprNode& asm_node = f.ast.exprs[asm_idx];
+  CHECK(asm_node.kind == ast::ExprKind::Asm);
+  if (asm_node.kind != ast::ExprKind::Asm) {
+    return;
+  }
+  const ast::ExprAsm& a = asm_node.payload.get<ast::ExprAsm>();
+  CHECK(a.templ == "\"syscall\"");
+  CHECK(a.operands.size() == 3);
+  CHECK(a.operands[0].kind == ast::AsmOperandKind::InOut);
+  CHECK(a.operands[0].reg == "rax");
+  CHECK(a.operands[1].kind == ast::AsmOperandKind::In);
+  CHECK(a.operands[1].reg == "rdi");
+  CHECK(a.operands[2].kind == ast::AsmOperandKind::Out);
+  CHECK(a.operands[2].reg == "rsi");
+  CHECK(!a.operands[2].value.is_valid());
+  CHECK(a.clobbers.size() == 3);
+  CHECK(a.clobbers[0].name == "rdx");
+  CHECK(a.clobbers[1].name == "rcx");
+  CHECK(a.clobbers[2].name == "memory");
+}
+
+TEST_CASE("Parser rejects an asm operand list without a template") {
+  Fixture f;
+  const ParseResult result =
+      parse("fn main() {\n  unsafe { asm(in(\"rax\") 1) }\n}\n", f);
+  CHECK(!result.ok);
+}
+
+TEST_CASE("Parser accepts operands without a comma after the template") {
+  Fixture f;
+  const ParseResult result = parse(
+      "fn main() {\n"
+      "  asm(\"nop\" in(\"rax\") 1, in(\"rbx\") 2)\n"
+      "}\n",
+      f);
+  CHECK(result.ok);
+  if (!result.ok || result.items.size() != 1) {
+    return;
+  }
+  const ast::ItemFn& fn = as_fn(result.items[0], f);
+  const ast::Block& fn_body = f.ast.blocks[fn.body];
+  if (!fn_body.value.is_valid()) {
+    CHECK(fn_body.value.is_valid());
+    return;
+  }
+  const ast::ExprIdx asm_idx = fn_body.value;
+  const ast::ExprNode& asm_node = f.ast.exprs[asm_idx];
+  CHECK(asm_node.kind == ast::ExprKind::Asm);
+  if (asm_node.kind != ast::ExprKind::Asm) {
+    return;
+  }
+  const ast::ExprAsm& a = asm_node.payload.get<ast::ExprAsm>();
+  CHECK(a.operands.size() == 2);
+  CHECK(a.operands[0].reg == "rax");
+  CHECK(a.operands[1].reg == "rbx");
+}
+
 }  // namespace parser

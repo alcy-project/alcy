@@ -763,6 +763,15 @@ class Desugarer {
         }
         break;
       }
+      case ast::ExprKind::Asm: {
+        const ast::ExprAsm& asm_expr = node.payload.get<ast::ExprAsm>();
+        for (const ast::AsmOperand& operand : asm_expr.operands) {
+          if (operand.value.is_valid()) {
+            visit_expr(operand.value);
+          }
+        }
+        break;
+      }
       case ast::ExprKind::Block: {
         visit_block(node.payload.get<ast::ExprBlock>().block);
         break;

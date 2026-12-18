@@ -122,6 +122,7 @@ bool Lowerer::terminated(ir::BlockIdx block) {
 
 Lowerer::Lowerer(analyzer::CheckedPackage package,
                  ir::PointerWidth width,
+                 std::string_view arch,
                  ast::AstArena& ast,
                  ir::SymbolTable& strings,
                  diag::DiagBag& bag,
@@ -130,6 +131,7 @@ Lowerer::Lowerer(analyzer::CheckedPackage package,
     : pkg(std::move(package)),
       builder(std::move(pkg.types).unwrap().take_state()),
       width(width),
+      arch(arch),
       max_functions(max_functions),
       ast(ast),
       strings(strings),
@@ -3747,6 +3749,7 @@ std::vector<ir::SummaryEntry> collect_summary(
 base::Result<LoweredPackage, diag::Reported> lower_package(
     analyzer::CheckedPackage package,
     ir::PointerWidth width,
+    std::string_view arch,
     ast::AstArena& ast,
     ir::SymbolTable& strings,
     diag::DiagBag& bag,
@@ -3755,8 +3758,8 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
     usize max_functions,
     std::optional<analyzer::CheckedPackage>* checked_out,
     ir::StorageState* recovered_types_out) {
-  Lowerer lowerer(std::move(package), width, ast, strings, bag, max_functions,
-                  profiler);
+  Lowerer lowerer(std::move(package), width, arch, ast, strings, bag,
+                  max_functions, profiler);
   lowerer.sources = sources;
   const auto give_back = [&] {
     if (checked_out != nullptr) {

@@ -33,6 +33,7 @@
 #include "ir/common.h"
 #include "ir/function.h"
 #include "ir/immutable.h"
+#include "ir/inline_asm.h"
 #include "ir/opcode.h"
 #include "ir/operand.h"
 #include "ir/parametric.h"
@@ -50,20 +51,7 @@
 
 namespace {
 
-// The width a shift count is taken modulo.
-u32 integer_bits(ir::TypeTag tag, ir::PointerWidth width) {
-  switch (tag) {
-    case ir::TypeTag::I8:
-    case ir::TypeTag::U8: return 8;
-    case ir::TypeTag::I16:
-    case ir::TypeTag::U16: return 16;
-    case ir::TypeTag::I32:
-    case ir::TypeTag::U32: return 32;
-    case ir::TypeTag::Isize:
-    case ir::TypeTag::Usize: return width == ir::PointerWidth::W64 ? 64 : 32;
-    default: return 64;
-  }
-}
+using ir::integer_bits;
 
 // The tags whose operator answer is one backend instruction: an integer
 // reaches every operator, a float the four rational ones.
@@ -77,6 +65,48 @@ bool is_scalar_operator_tag(ir::TypeTag tag) {
 constexpr usize NAME_WALK_LIMIT = 8;
 
 }  // namespace
+
+// The arch half of the inline asm checks. The template must be straight
+// line: the block runs with no branch of its own, so a label or a jump
+// out of the block would leave the surrounding function's control flow
+// undefined. The lists are denylists of the transfers each arch has;
+// anything not named here is assumed straight-line and emitted.
+bool asm_is_control_flow(std::string_view mnemonic, std::string_view arch) {
+  std::string lowered;
+  lowered.reserve(mnemonic.size());
+  for (char c : mnemonic) {
+    lowered.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c);
+  }
+  if (arch == "riscv64") {
+    std::string_view m = lowered;
+    // The compressed prefix `c.beq` is a branch.
+    if (m.size() > 2 && m[0] == 'c' && m[1] == '.') {
+      m.remove_prefix(2);
+    }
+    if (m == "j" || m == "jal" || m == "jalr" || m == "jr" || m == "call" ||
+        m == "tail") {
+      return true;
+    }
+    // RV64I branches and the `b*z` pseudo ops all start with `b`; no
+    // straight-line RV64I/C instruction does.
+    return !m.empty() && m[0] == 'b';
+  }
+  const std::string_view m = lowered;
+  // jcc/jmp and friends: every j-word on x86-64 is a control transfer.
+  if (!m.empty() && m[0] == 'j') {
+    return true;
+  }
+  static constexpr std::string_view CONTROL[] = {
+      "call",   "callq",   "lcall",   "lcallq",   "ret",    "retf",   "retfq",
+      "lret",   "lretq",   "iret",    "iretq",    "iretd",  "loop",   "loope",
+      "loopne", "loopcxz", "sysexit", "sysexitq", "sysret", "sysretq"};
+  for (const std::string_view word : CONTROL) {
+    if (m == word) {
+      return true;
+    }
+  }
+  return false;
+}
 
 namespace lowering {
 
@@ -6335,6 +6365,190 @@ Val Lowerer::lower_moved(ast::ExprIdx expr, const ir::TypeIdx* expected) {
   return place_addr(expr);
 }
 
+// The `asm(...)` expression. The checker settled the operands' shapes
+// and types; here the template meets the arch, and what the checker
+// could not know becomes a diagnostic.
+Val Lowerer::lower_asm(ast::ExprIdx expr) {
+  const ast::ExprNode& node = ast.exprs[expr];
+  const ast::ExprAsm& a = node.payload.get<ast::ExprAsm>();
+  const diag::Span span = node.span;
+
+  const bool arch_ok = arch == "x86_64" || arch == "riscv64";
+  if (!arch_ok) {
+    const u32 index = bag.emit<i18n::Key::LowerAsmTargetUnsupported>(
+        DiagCode::Unsupported, span, arch);
+    (void)index;
+    failed = true;
+    return Val{size_one, error_type(), false, false};
+  }
+  const u8 arch_bit =
+      arch == "x86_64" ? ir::ASM_ARCH_X86_64 : ir::ASM_ARCH_RISCV64;
+
+  const std::string templ = text::unescape_string(a.templ);
+  // A straight-line template only: no labels, no branches, no returns.
+  {
+    usize at = 0;
+    while (true) {
+      const usize eol = templ.find('\n', at);
+      const std::string_view raw = std::string_view(templ).substr(
+          at,
+          eol == std::string_view::npos ? std::string_view::npos : eol - at);
+      std::string_view line = raw;
+      if (const usize hash = line.find('#'); hash != std::string_view::npos) {
+        line = line.substr(0, hash);
+      }
+      const auto space = [](char c) {
+        return c == ' ' || c == '\t' || c == '\r';
+      };
+      while (!line.empty() && space(line.front())) {
+        line.remove_prefix(1);
+      }
+      while (!line.empty() && space(line.back())) {
+        line.remove_suffix(1);
+      }
+      if (!line.empty()) {
+        bool bad = false;
+        if (line.front() == '.') {
+          bad = true;
+        } else {
+          const usize at_space = line.find_first_of(" \t");
+          const std::string_view mnemonic = line.substr(0, at_space);
+          if (mnemonic.back() == ':') {
+            bad = true;
+          } else if (asm_is_control_flow(mnemonic, arch)) {
+            bad = true;
+          }
+        }
+        if (bad) {
+          const u32 index = bag.emit<i18n::Key::LowerAsmNotStraightLine>(
+              DiagCode::Unsupported, span, line);
+          (void)index;
+          failed = true;
+          return Val{size_one, error_type(), false, false};
+        }
+      }
+      if (eol == std::string_view::npos) {
+        break;
+      }
+      at = eol + 1;
+    }
+  }
+
+  // The register the frame lives on is off limits: the stack pointer is
+  // always reserved, and each backend's frame pointer with it.
+  const std::string_view target_arch = arch;
+  const std::string_view frame_base = target_arch == "x86_64" ? "rbp" : "s1";
+  const auto is_reserved = [target_arch,
+                            frame_base](std::string_view name) -> bool {
+    if (target_arch == "x86_64") {
+      return name == "rsp" || name == frame_base;
+    }
+    return name == "sp" || name == "x2" || name == frame_base || name == "x9";
+  };
+  const auto reject_reserved = [this, is_reserved](std::string_view name,
+                                                   diag::Span span) {
+    if (!is_reserved(name)) {
+      return false;
+    }
+    const u32 index = bag.emit<i18n::Key::LowerAsmReservedRegister>(
+        DiagCode::Unsupported, span, name);
+    (void)index;
+    return true;
+  };
+
+  std::vector<ir::InlineAsmOperand> rows;
+  std::vector<ir::OperandIdx> values;
+  for (const ast::AsmOperand& operand : a.operands) {
+    const ir::AsmRegister* known = ir::find_asm_register(operand.reg);
+    if (known == nullptr || (known->arch & arch_bit) == 0) {
+      const u32 index = bag.emit<i18n::Key::LowerAsmRegisterOnTarget>(
+          DiagCode::Unsupported, operand.span, operand.reg, arch);
+      (void)index;
+      failed = true;
+      return Val{size_one, error_type(), false, false};
+    }
+    if (reject_reserved(operand.reg, operand.span)) {
+      failed = true;
+      return Val{size_one, error_type(), false, false};
+    }
+    rows.push_back(ir::InlineAsmOperand{
+        .kind = operand.kind == ast::AsmOperandKind::In
+                    ? ir::InlineAsmOperandKind::In
+                : operand.kind == ast::AsmOperandKind::Out
+                    ? ir::InlineAsmOperandKind::Out
+                    : ir::InlineAsmOperandKind::InOut,
+        .reg = intern_copied(operand.reg),
+    });
+    if (operand.kind == ast::AsmOperandKind::Out) {
+      continue;
+    }
+    // An operand is a value, never a place: a variable reads as its
+    // bytes, not its slot.
+    const Val value = materialize(lower_expr(operand.value, nullptr));
+    if (failed) {
+      return Val{size_one, error_type(), false, false};
+    }
+    values.push_back(value.op);
+  }
+
+  std::vector<ir::InlineAsmClobber> clobbers;
+  for (const ast::Ident& clobber : a.clobbers) {
+    const std::string_view name = clobber.name;
+    if (name != "memory") {
+      const ir::AsmRegister* known = ir::find_asm_register(name);
+      if (known == nullptr || (known->arch & arch_bit) == 0) {
+        const u32 index = bag.emit<i18n::Key::LowerAsmRegisterOnTarget>(
+            DiagCode::Unsupported, clobber.span, name, arch);
+        (void)index;
+        failed = true;
+        return Val{size_one, error_type(), false, false};
+      }
+      if (reject_reserved(name, clobber.span)) {
+        failed = true;
+        return Val{size_one, error_type(), false, false};
+      }
+    }
+    clobbers.push_back(ir::InlineAsmClobber{intern_copied(name)});
+  }
+
+  const u32 operands_head =
+      static_cast<u32>(builder.state().inline_asm_operands.size());
+  for (const ir::InlineAsmOperand& row : rows) {
+    builder.inline_asm_operand(row);
+  }
+  const u32 clobbers_head =
+      static_cast<u32>(builder.state().inline_asm_clobbers.size());
+  for (const ir::InlineAsmClobber& clobber : clobbers) {
+    builder.inline_asm_clobber(clobber);
+  }
+  const str::StringPoolId templ_id = intern_copied(templ);
+  const ir::InlineAsmIdx asm_idx = builder.inline_asm(ir::InlineAsm{
+      .templ = templ_id,
+      .operands =
+          ir::InlineAsmOperandIdxRange(ir::InlineAsmOperandIdx(operands_head),
+                                       static_cast<u32>(rows.size())),
+      .clobbers =
+          ir::InlineAsmClobberIdxRange(ir::InlineAsmClobberIdx(clobbers_head),
+                                       static_cast<u32>(clobbers.size())),
+  });
+
+  std::vector<ir::OperandIdx> ops;
+  ops.reserve(values.size() + 1);
+  ops.push_back(builder.operand(ir::Operand::from_inline_asm(
+      asm_idx, builder.primitive(ir::TypeTag::Void))));
+  for (const ir::OperandIdx value : values) {
+    ops.push_back(value);
+  }
+
+  const ir::TypeIdx result = expr_type(expr);
+  if (tag_of(result) == ir::TypeTag::Void) {
+    emit_void(ir::Opcode::InlineAsm, ops);
+    return Val{size_one, result, false, false};
+  }
+  const ir::RegisterIdx dst = emit(ir::Opcode::InlineAsm, result, ops);
+  return Val{to_operand(dst, result), result, false, false};
+}
+
 Val Lowerer::lower_expr(ast::ExprIdx expr, const ir::TypeIdx* expected) {
   if (failed) {
     return Val{size_one, error_type(), false, false};
@@ -6361,6 +6575,9 @@ Val Lowerer::lower_expr(ast::ExprIdx expr, const ir::TypeIdx* expected) {
         hint = &checked;
       }
       return lower_literal(literal.value, hint);
+    }
+    case ast::ExprKind::Asm: {
+      return lower_asm(expr);
     }
     case ast::ExprKind::Path: {
       return lower_path(expr, expected);

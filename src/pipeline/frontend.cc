@@ -13,6 +13,7 @@
 #include "analyzer/types.h"
 #include "ast/ast.h"
 #include "borrow/borrow.h"
+#include "codegen/target.h"
 #include "diag/bag.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -56,7 +57,8 @@ base::Result<FrontendOutput, diag::Reported> finish_frontend(
   base::Result<lowering::LoweredPackage, diag::Reported> lowered = [&] {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "lower", "frontend");
     return lowering::lower_package(std::move(package), ctx.target.width,
-                                   ctx.ast, ctx.strings, ctx.bag, ctx.profiler,
+                                   codegen::arch_of(ctx.target.triple), ctx.ast,
+                                   ctx.strings, ctx.bag, ctx.profiler,
                                    &ctx.sources, lowering::MAX_FUNCTIONS,
                                    checked_out, recovered_types_out);
   }();

@@ -118,6 +118,10 @@ enum class DiagCode : u8 {
   MethodNeedsReceiver = 51,
   ConstInSpecImpl = 52,
   GenericAssociatedConst = 53,
+  // An `asm` operand, clobber, or template malformed for the target:
+  // an unknown register, a width the register cannot hold, a template
+  // that is not straight-line, or a constraint that duplicates another.
+  BadAsm = 54,
 };
 
 }  // namespace analyzer

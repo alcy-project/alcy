@@ -95,7 +95,7 @@ void CompilerFixture::lower() {
   }
   base::Result<lowering::LoweredPackage, diag::Reported> lowered =
       lowering::lower_package(std::move(*checked_), ir::PointerWidth::W64,
-                              ctx_.ast, ctx_.strings, ctx_.bag);
+                              "x86_64", ctx_.ast, ctx_.strings, ctx_.bag);
   checked_.reset();
   if (lowered.is_err() || failed()) {
     ok_ = false;

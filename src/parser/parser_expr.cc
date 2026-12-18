@@ -576,6 +576,9 @@ ast::ExprIdx Parser::parse_primary() {
     case lexer::TokenKind::Unsafe: {
       return parse_unsafe_block();
     }
+    case lexer::TokenKind::Asm: {
+      return parse_asm(mark);
+    }
     case lexer::TokenKind::If: return parse_if();
     case lexer::TokenKind::Match: return parse_match();
     case lexer::TokenKind::Loop: return parse_loop();
@@ -1430,6 +1433,164 @@ ast::ExprIdx Parser::parse_unsafe_block() {
       .block = block,
       .is_comp = false,
       .is_unsafe = true,
+  });
+  return ast_.exprs.push_back(node);
+}
+
+// The register name is a plain string; nothing about it is validated
+// here beyond the shape, so the checker can report on it with the
+// statement's span. `in` is the loop keyword reused in this position;
+// the rest are identifiers matched by name.
+static bool asm_operand_keyword(const lexer::Token& token,
+                                std::string_view bytes,
+                                std::string_view* out) {
+  const std::string_view text =
+      token.kind == lexer::TokenKind::In
+          ? std::string_view("in")
+          : (token.kind == lexer::TokenKind::Ident
+                 ? bytes.substr(token.span.offset, token.span.length)
+                 : std::string_view());
+  if (text == "in" || text == "out" || text == "inout" || text == "clobber") {
+    *out = text;
+    return true;
+  }
+  return false;
+}
+
+ast::ExprIdx Parser::parse_asm(usize mark) {
+  if (!match(lexer::TokenKind::Asm)) {
+    return ast::ExprIdx::invalid();
+  }
+  if (!expect(lexer::TokenKind::LParen, "`(`")) {
+    return ast::ExprIdx::invalid();
+  }
+  if (!check(lexer::TokenKind::String)) {
+    const u32 index = bag_.emit<i18n::Key::ParserAsmExpectedTemplate>(
+        DiagCode::UnexpectedToken, peek().span);
+    (void)index;
+    return ast::ExprIdx::invalid();
+  }
+  const lexer::Token template_token = peek();
+  const std::string_view template_spelling =
+      bytes_.substr(template_token.span.offset, template_token.span.length);
+  advance();
+  // The template leads the operand list; a comma after it is optional, so
+  // `asm("nop")` needs none. Newlines after a comma continue the list.
+  (void)match(lexer::TokenKind::Comma);
+
+  std::vector<ast::AsmOperand> operands;
+  std::vector<ast::Ident> clobbers;
+  bool seen_operand = false;
+  while (!check(lexer::TokenKind::RParen) && !at_end()) {
+    if (seen_operand) {
+      if (!match(lexer::TokenKind::Comma)) {
+        if (match(lexer::TokenKind::String) || check(lexer::TokenKind::Ident) ||
+            check(lexer::TokenKind::In)) {
+          const u32 index = bag_.emit<i18n::Key::ParserAsmUnexpectedOperand>(
+              DiagCode::UnexpectedToken, peek().span);
+          (void)index;
+          return ast::ExprIdx::invalid();
+        }
+        if (!expect(lexer::TokenKind::Comma, "`,`")) {
+          return ast::ExprIdx::invalid();
+        }
+      }
+      // A trailing comma is fine; the closing paren ends the list.
+      if (check(lexer::TokenKind::RParen)) {
+        break;
+      }
+      seen_operand = false;
+      continue;
+    }
+    std::string_view keyword;
+    if (!asm_operand_keyword(peek(), bytes_, &keyword)) {
+      const u32 index = bag_.emit<i18n::Key::ParserAsmUnexpectedOperand>(
+          DiagCode::UnexpectedToken, peek().span);
+      (void)index;
+      return ast::ExprIdx::invalid();
+    }
+    advance();
+    if (keyword == "clobber") {
+      if (!match(lexer::TokenKind::LParen)) {
+        const u32 index = bag_.emit<i18n::Key::ParserAsmUnexpectedOperand>(
+            DiagCode::UnexpectedToken, peek().span);
+        (void)index;
+        return ast::ExprIdx::invalid();
+      }
+      while (true) {
+        if (!check(lexer::TokenKind::String)) {
+          const u32 index = bag_.emit<i18n::Key::ParserAsmExpectedRegister>(
+              DiagCode::UnexpectedToken, peek().span);
+          (void)index;
+          return ast::ExprIdx::invalid();
+        }
+        const lexer::Token reg = peek();
+        const std::string_view bytes =
+            bytes_.substr(reg.span.offset, reg.span.length);
+        // The quotes are not part of the name.
+        clobbers.push_back(
+            ast::Ident{bytes.substr(1, bytes.size() - 2), reg.span});
+        advance();
+        if (!match(lexer::TokenKind::Comma)) {
+          break;
+        }
+      }
+      if (!expect(lexer::TokenKind::RParen, "`)`")) {
+        return ast::ExprIdx::invalid();
+      }
+      seen_operand = true;
+      continue;
+    }
+    // in / out / inout: `kind("reg")` plus a value for in and inout.
+    if (!match(lexer::TokenKind::LParen)) {
+      const u32 index = bag_.emit<i18n::Key::ParserAsmUnexpectedOperand>(
+          DiagCode::UnexpectedToken, peek().span);
+      (void)index;
+      return ast::ExprIdx::invalid();
+    }
+    if (!check(lexer::TokenKind::String)) {
+      const u32 index = bag_.emit<i18n::Key::ParserAsmExpectedRegister>(
+          DiagCode::UnexpectedToken, peek().span);
+      (void)index;
+      return ast::ExprIdx::invalid();
+    }
+    const lexer::Token reg = peek();
+    const std::string_view reg_bytes =
+        bytes_.substr(reg.span.offset, reg.span.length);
+    advance();
+    if (!expect(lexer::TokenKind::RParen, "`)`")) {
+      return ast::ExprIdx::invalid();
+    }
+    ast::AsmOperandKind kind = ast::AsmOperandKind::In;
+    if (keyword == "out") {
+      kind = ast::AsmOperandKind::Out;
+    } else if (keyword == "inout") {
+      kind = ast::AsmOperandKind::InOut;
+    }
+    ast::AsmOperand operand;
+    operand.kind = kind;
+    operand.reg = reg_bytes.substr(1, reg_bytes.size() - 2);
+    operand.span = reg.span;
+    if (kind != ast::AsmOperandKind::Out) {
+      const ast::ExprIdx value = parse_expr();
+      if (!value.is_valid()) {
+        return ast::ExprIdx::invalid();
+      }
+      operand.value = value;
+    }
+    operands.push_back(operand);
+    seen_operand = true;
+  }
+  if (!expect(lexer::TokenKind::RParen, "`)`")) {
+    return ast::ExprIdx::invalid();
+  }
+  ast::ExprNode node;
+  node.kind = ast::ExprKind::Asm;
+  node.span = span_from(mark);
+  node.payload.set(ast::ExprAsm{
+      .templ = template_spelling,
+      .operands = ast::copy_to_arena(ast_.spans, operands),
+      .clobbers = ast::copy_to_arena(ast_.spans, clobbers),
   });
   return ast_.exprs.push_back(node);
 }

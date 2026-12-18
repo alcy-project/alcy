@@ -2984,6 +2984,7 @@ bool Checker::check_const_dependencies(u32 module, ast::ExprIdx expr) {
     case ast::ExprKind::Return:
     case ast::ExprKind::Range:
     case ast::ExprKind::Closure: return true;
+    case ast::ExprKind::Asm: return false;
   }
 }
 

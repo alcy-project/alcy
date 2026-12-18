@@ -323,6 +323,7 @@ struct Keyword {
 constexpr Keyword KEYWORDS[] = {
     {"Self", TokenKind::SelfType},
     {"as", TokenKind::As},
+    {"asm", TokenKind::Asm},
     {"async", TokenKind::Async},
     {"await", TokenKind::Await},
     {"bool", TokenKind::Bool},

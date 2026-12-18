@@ -103,23 +103,6 @@ u8 float_compare_opcode(ir::Opcode op, bool wide) {
     default: return 0;
   }
 }
-// The width a shift count is checked against.
-u32 integer_bits(ir::TypeTag tag, ir::PointerWidth width) {
-  switch (tag) {
-    case ir::TypeTag::I8:
-    case ir::TypeTag::U8:
-    case ir::TypeTag::Char: return 8;
-    case ir::TypeTag::Rune: return 32;
-    case ir::TypeTag::I16:
-    case ir::TypeTag::U16: return 16;
-    case ir::TypeTag::I32:
-    case ir::TypeTag::U32: return 32;
-    case ir::TypeTag::Isize:
-    case ir::TypeTag::Usize: return width == ir::PointerWidth::W64 ? 64 : 32;
-    default: return 64;
-  }
-}
-
 // The signed minimum an i32 container holds for a narrowed tag.
 i32 signed_minimum(ir::TypeTag tag) {
   switch (tag) {
@@ -344,12 +327,12 @@ Emitter::EmitResult Emitter::emit_compute(ir::InstructionIdx instr_idx,
         if (!is_wide_int(dst_tag, target_.width) &&
             dst_tag != ir::TypeTag::I32 && dst_tag != ir::TypeTag::U32) {
           const bool is_signed = ir::is_signed_integer_type(dst_tag);
-          // Bool saturates at its one bit; `integer_bits` names the
+          // Bool saturates at its one bit; `ir::integer_bits` names the
           // width a shift count is checked against, where a `bool` is
           // a word.
           const u32 bits = dst_tag == ir::TypeTag::I1
                                ? 1u
-                               : integer_bits(dst_tag, target_.width);
+                               : ir::integer_bits(dst_tag, target_.width);
           const i32 low = is_signed ? -(1 << (bits - 1)) : 0;
           const i32 high = is_signed ? (1 << (bits - 1)) - 1
                                      : static_cast<i32>((1u << bits) - 1u);
@@ -668,7 +651,7 @@ Emitter::EmitResult Emitter::emit_check_prelude(const ir::Instruction& instr,
         i64_const(64);
         op(0x5A);  // i64.ge_u
       } else {
-        i32_const(static_cast<i32>(integer_bits(tag, target_.width)));
+        i32_const(static_cast<i32>(ir::integer_bits(tag, target_.width)));
         op(0x4F);  // i32.ge_u
       }
       emit_check_call(CHECK_SHIFT, entry.site);

@@ -84,6 +84,9 @@ class Lowerer {
   analyzer::CheckedPackage pkg;
   ir::StorageBuilder builder;
   ir::PointerWidth width;
+  // The target's architecture, as the triple names it (`x86_64`,
+  // `riscv64`, ...). Only the arch check for inline asm reads it.
+  std::string_view arch;
   // How many functions this run may reserve, the prelude's included.
   usize max_functions;
   ast::AstArena& ast;
@@ -314,6 +317,7 @@ class Lowerer {
   ir::OperandIdx zero_i32 = ir::OperandIdx(0);
   Lowerer(analyzer::CheckedPackage package,
           ir::PointerWidth width,
+          std::string_view arch,
           ast::AstArena& ast,
           ir::SymbolTable& strings,
           diag::DiagBag& bag,
@@ -1557,6 +1561,7 @@ class Lowerer {
   };
   Fmt fmt_lowering_{*this};
   Val lower_expr(ast::ExprIdx expr, const ir::TypeIdx* expected);
+  Val lower_asm(ast::ExprIdx expr);
   Val lower_literal_zero(ir::TypeIdx type, diag::Span span);
   void lower_stmt(ast::StmtIdx stmt);
   Val lower_block(ast::BlockIdx block,

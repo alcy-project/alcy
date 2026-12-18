@@ -131,12 +131,22 @@
   F(ParserTypedDeclarationSpelling, Error, Parser, "a typed declaration is `x: T := ...`; `=` only reassigns") \
   F(ParserUnsafeOnlyOnFunctions, Error, Parser, "`unsafe` applies to functions") \
   F(ParserUnsafeWithoutBlock, Error, Parser, "`unsafe` must open a block (`unsafe {{ ... }}`)") \
+  F(ParserAsmExpectedRegister, Error, Parser, "Expected a register name in quotes, like `\"rax\"`") \
+  F(ParserAsmExpectedTemplate, Error, Parser, "Expected the assembly template as a string literal") \
+  F(ParserAsmUnexpectedOperand, Error, Parser, "Expected `in`, `out`, `inout`, or `clobber` in an asm operand list") \
   F(ParserUseItemSpelling, Error, Parser, "`use` imports a path") \
   F(ParserVariadicParameter, Error, Parser, "a variadic parameter is a plain name and the last one (`args: ..`)") \
   F(ParserVarSpelling, Error, Parser, "`var` is not a keyword; declare with `x := ...`") \
   /* analyzer */ \
   F(AnalyzerAmbiguousMethod, Error, Analyzer, "Ambiguous method '{}'") \
   F(AnalyzerAmbiguousVariant, Error, Analyzer, "Ambiguous variant '{}'") \
+  F(AnalyzerAsmUnknownRegister, Error, Analyzer, "Unknown register '{}'") \
+  F(AnalyzerAsmWrongWidth, Error, Analyzer, "Register '{}' holds {} bits, but the operand is {} bits") \
+  F(AnalyzerAsmOperandNotInteger, Error, Analyzer, "An asm operand for register '{}' must be an integer or a pointer, got {}") \
+  F(AnalyzerAsmDuplicateRegister, Error, Analyzer, "Register '{}' is bound twice in the same asm") \
+  F(AnalyzerAsmClobberAlias, Error, Analyzer, "Clobber '{}' names a register an operand uses") \
+  F(AnalyzerAsmUnknownClobber, Error, Analyzer, "Unknown clobber '{}' (a register name, or `memory`)") \
+  F(AnalyzerAsmMultipleOutputs, Error, Analyzer, "An asm expression has at most one output operand") \
   F(AnalyzerArenaExhausted, Error, Analyzer, "The {} bytes of arena the compiler reserves for the syntax tree cannot hold this package") \
   F(AnalyzerArgumentsNotTuple, Error, Analyzer, "Arguments must be a tuple") \
   F(AnalyzerArityMismatch, Error, Analyzer, "The call to '{}' expects {} argument{}") \
@@ -394,6 +404,10 @@
   F(LowerUnreachableExpression, Warning, Lowering, "Unreachable expression") \
   F(LowerUnreachableStatement, Warning, Lowering, "Unreachable statement") \
   F(LowerUnsupportedConstruct, Error, Lowering, "Construct '{}' is not supported in this lowering slice") \
+  F(LowerAsmNotStraightLine, Error, Lowering, "inline asm template must be a straight-line sequence; found '{}'") \
+  F(LowerAsmRegisterOnTarget, Error, Lowering, "register '{}' does not exist on target '{}'") \
+  F(LowerAsmReservedRegister, Error, Lowering, "register '{}' is reserved by the runtime's frame and cannot be named in inline asm") \
+  F(LowerAsmTargetUnsupported, Error, Lowering, "inline asm is not supported on target '{}'") \
   F(LowerSummaryDropNotCarried, Error, Lowering, "The destructor of '{}' is defined in a dependency and its body did not cross with the summary; ending a value of this type here is not supported yet") \
   /* borrow */ \
   F(BorrowAssignWhileBorrowed, Error, Borrow, "Cannot assign to '{}' while borrowed") \

@@ -99,7 +99,8 @@ bool check_case(
   }
   base::Result<lowering::LoweredPackage, diag::Reported> lowered_result =
       lowering::lower_package(std::move(checked_result).unwrap(),
-                              ir::PointerWidth::W64, f.ast, f.strings, f.bag);
+                              ir::PointerWidth::W64, "x86_64", f.ast, f.strings,
+                              f.bag);
   if (lowered_result.is_err() || f.bag.has_errors()) {
     return false;
   }
@@ -869,7 +870,8 @@ TEST_CASE("Borrow error in a clone carries its instantiation path") {
   }
   base::Result<lowering::LoweredPackage, diag::Reported> lowered_result =
       lowering::lower_package(std::move(checked_result).unwrap(),
-                              ir::PointerWidth::W64, f.ast, f.strings, f.bag);
+                              ir::PointerWidth::W64, "x86_64", f.ast, f.strings,
+                              f.bag);
   CHECK(lowered_result.is_ok());
   if (lowered_result.is_err() || f.bag.has_errors()) {
     return;

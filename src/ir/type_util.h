@@ -109,6 +109,26 @@ inline constexpr TypeTag unsigned_integer_type(TypeTag tag) {
 // question is an array read.
 [[nodiscard]] bool type_names_param(const StorageState& state, TypeIdx type);
 
+// The width a shift count is taken modulo, and the width an asm operand
+// must have: the tag's own bits, with the pointer-width tags resolved
+// against the target.
+inline constexpr u32 integer_bits(TypeTag tag, PointerWidth width) {
+  switch (tag) {
+    case TypeTag::I1: return 1;
+    case TypeTag::I8:
+    case TypeTag::U8:
+    case TypeTag::Char: return 8;
+    case TypeTag::I16:
+    case TypeTag::U16: return 16;
+    case TypeTag::I32:
+    case TypeTag::U32:
+    case TypeTag::Rune: return 32;
+    case TypeTag::Isize:
+    case TypeTag::Usize: return width == PointerWidth::W64 ? 64 : 32;
+    default: return 64;
+  }
+}
+
 // The fixed width a pointer-width spelling is served by on `width`:
 // `usize` shares its layout with `u64` on a 64-bit target and with
 // `u32` on a 32-bit one; `isize` does the same with the signed

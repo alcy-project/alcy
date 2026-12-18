@@ -6945,4 +6945,166 @@ TEST_CASE(
   CHECK(result.package->parametric_bodies.empty());
 }
 
+namespace {
+
+bool has_diag_code(diag::DiagBag& bag, DiagCode code) {
+  for (u32 i = 0; i < bag.size(); ++i) {
+    const diag::Diagnostic* const diagnostic = bag.at(i);
+    if (diagnostic != nullptr &&
+        diagnostic->code ==
+            diag::Code{diag::Stage::Analyzer, static_cast<u8>(code)}) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+TEST_CASE("Check rejects asm outside unsafe") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  asm(\"nop\")\n"
+                                             "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  VirtualDir unsafe_dir;
+  const bool unsafe_setup =
+      tests::write_all(unsafe_dir, {{"main.al",
+                                     "fn main() {\n"
+                                     "  unsafe { asm(\"nop\") }\n"
+                                     "}\n"}});
+  CHECK(unsafe_setup);
+  if (!unsafe_setup) {
+    return;
+  }
+  Fixture outside;
+  const CheckOutcome outside_result =
+      check_case(dir, "main.al", {"main.al"}, outside);
+  CHECK(!outside_result.package.has_value());
+  CHECK(has_diag_code(outside.bag, DiagCode::UnsafeOperation));
+
+  Fixture inside;
+  const CheckOutcome inside_result =
+      check_case(unsafe_dir, "main.al", {"main.al"}, inside);
+  CHECK(inside_result.package.has_value());
+}
+
+TEST_CASE("Check rejects two outputs in one asm") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn main() {\n"
+                              "  unsafe {\n"
+                              "    asm(\"nop\", out(\"rax\"), out(\"rbx\"))\n"
+                              "  }\n"
+                              "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  CHECK(has_diag_code(f.bag, DiagCode::BadAsm));
+}
+
+TEST_CASE("Check rejects a register named twice in one asm") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn main() {\n"
+                              "  unsafe {\n"
+                              "    asm(\"nop\", in(\"rax\") 1, out(\"rax\"))\n"
+                              "  }\n"
+                              "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  CHECK(has_diag_code(f.bag, DiagCode::BadAsm));
+}
+
+TEST_CASE("Check rejects a clobber naming an operand register") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "fn main() {\n"
+             "  unsafe {\n"
+             "    asm(\"nop\", in(\"rax\") 1, clobber(\"rax\"))\n"
+             "  }\n"
+             "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  CHECK(has_diag_code(f.bag, DiagCode::BadAsm));
+}
+
+TEST_CASE("Check rejects an unknown register") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  unsafe {\n"
+                                             "    asm(\"nop\", in(\"r99\") 1)\n"
+                                             "  }\n"
+                                             "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  CHECK(has_diag_code(f.bag, DiagCode::BadAsm));
+}
+
+TEST_CASE("Check rejects a register narrower than its operand") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "fn main() {\n"
+                                             "  x: i32 := 7\n"
+                                             "  unsafe {\n"
+                                             "    asm(\"nop\", in(\"rax\") x)\n"
+                                             "  }\n"
+                                             "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  CHECK(has_diag_code(f.bag, DiagCode::BadAsm));
+}
+
+TEST_CASE("Check accepts an inout result bound and reused") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn main() {\n"
+                              "  unsafe {\n"
+                              "    n := asm(\"nop\", inout(\"rax\") 41)\n"
+                              "    if n == 42 {\n"
+                              "    }\n"
+                              "  }\n"
+                              "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(result.package.has_value());
+}
+
 }  // namespace analyzer

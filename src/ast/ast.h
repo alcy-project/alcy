@@ -464,10 +464,11 @@ enum class ExprKind : u8 {
   Continue,
   Range,
   Closure,
+  Asm,
 };
 
 // One past the last kind, for tables indexed by an expression's kind.
-constexpr u32 EXPR_KIND_COUNT = static_cast<u32>(ExprKind::Closure) + 1;
+constexpr u32 EXPR_KIND_COUNT = static_cast<u32>(ExprKind::Asm) + 1;
 
 struct Expr {
   ExprKind kind;
@@ -671,6 +672,27 @@ struct ExprClosure {
   ExprIdx body = ExprIdx::invalid();
 };
 
+// One operand of an `asm` expression: a register bound to a value or
+// captive to the block. `value` is invalid for `Out`.
+enum class AsmOperandKind : u8 { In, Out, InOut };
+
+struct AsmOperand {
+  AsmOperandKind kind = AsmOperandKind::In;
+  // The register name's bytes and span: the name includes no quotes.
+  std::string_view reg;
+  diag::Span span;
+  ExprIdx value = ExprIdx::invalid();
+};
+
+struct ExprAsm {
+  // The template literal's spelling, quotes included: the bytes are
+  // unescaped at the point the template is read.
+  std::string_view templ;
+  std::span<const AsmOperand> operands;
+  // Each clobber is the shared `memory` fence or a register name.
+  std::span<const Ident> clobbers;
+};
+
 struct ExprNode {
   ExprKind kind;
   diag::Span span;
@@ -699,7 +721,8 @@ struct ExprNode {
                                   ExprBlock,
                                   ExprReturn,
                                   ExprRange,
-                                  ExprClosure>;
+                                  ExprClosure,
+                                  ExprAsm>;
   ExprPayload payload;
 };
 
@@ -834,6 +857,8 @@ struct RangeExpr : Expr {
   // Meaningful only with an end bound: true for "..=", false for "..<".
   bool inclusive;
 };
+
+struct AsmExpr : Expr {};
 
 struct BreakExpr : Expr {};
 

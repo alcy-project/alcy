@@ -146,6 +146,7 @@ inline constexpr usize MAX_FUNCTIONS = 65536;
 base::Result<LoweredPackage, diag::Reported> lower_package(
     analyzer::CheckedPackage package,
     ir::PointerWidth width,
+    std::string_view arch,
     ast::AstArena& ast,
     ir::SymbolTable& strings,
     diag::DiagBag& bag,

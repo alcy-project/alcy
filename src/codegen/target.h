@@ -45,6 +45,11 @@ struct Target {
   [[nodiscard]] bool operator==(const Target&) const = default;
 };
 
+// The architecture component of a triple, as the toolchain names it in
+// `#[when]` gates and the inline asm checks: the first dash-separated
+// component (`x86_64-unknown-linux-gnu` -> `x86_64`).
+std::string_view arch_of(std::string_view triple);
+
 // The host's default triple, resolved once by whoever is deciding what to
 // build for. The width stays the caller's: this module answers what the
 // machine is called, not how wide a pointer is on it.

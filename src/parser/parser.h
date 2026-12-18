@@ -450,6 +450,7 @@ class Parser {
   ast::ExprIdx parse_block_expr();
   ast::ExprIdx parse_comp_block();
   ast::ExprIdx parse_unsafe_block();
+  ast::ExprIdx parse_asm(usize mark);
   ast::ExprIdx parse_array_literal();
   ast::BlockIdx parse_block();
   // A block whose `{` belongs to a header: the brace must sit on that

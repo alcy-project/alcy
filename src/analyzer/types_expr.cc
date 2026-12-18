@@ -23,6 +23,7 @@
 #include "fpag/base/numeric.h"
 #include "i18n/messages.h"
 #include "ir/common.h"
+#include "ir/inline_asm.h"
 #include "ir/seq_builder.h"
 #include "ir/storage.h"
 #include "ir/storage_builder.h"
@@ -789,7 +790,8 @@ bool Checker::expr_comp_known(u32 module,
     case ast::ExprKind::Continue: return true;
     case ast::ExprKind::Return:
     case ast::ExprKind::Range:
-    case ast::ExprKind::Closure: return false;
+    case ast::ExprKind::Closure:
+    case ast::ExprKind::Asm: return false;
   }
 }
 
@@ -3130,6 +3132,163 @@ ir::TypeIdx Checker::check_run_index(ir::TypeIdx receiver,
 // endpoints agree, with a bare integer literal adapting to the other
 // side exactly as it does in a binary operation. With neither endpoint
 // present (`..`) the language's unsuffixed default applies.
+
+namespace {
+
+// Unwrap `-x` and `~x` chains to the literal underneath, so an
+// unsuffixed `-1` typed against a register width is literal-checked
+// rather than defaulted to i32. Returns the root expression.
+const ast::ExprIdx asm_literal_root(const ast::AstArena& ast,
+                                    ast::ExprIdx expr) {
+  for (;;) {
+    const ast::ExprNode& node = ast.exprs[expr];
+    if (node.kind != ast::ExprKind::Unary) {
+      return expr;
+    }
+    const ast::ExprUnary& unary = node.payload.get<ast::ExprUnary>();
+    if (unary.op != ast::UnaryOp::Neg && unary.op != ast::UnaryOp::BitNot) {
+      return expr;
+    }
+    expr = unary.inner;
+  }
+}
+
+}  // namespace
+
+// The `asm(...)` expression. The opt-in check is the same one a raw
+// pointer dereference gets: the block's own rules apply to its value,
+// what the template does is the writer's to keep.
+ir::TypeIdx Checker::check_asm(u32 module,
+                               ast::ExprIdx expr,
+                               const ir::TypeIdx* expected) {
+  const ast::ExprNode& node = ast.exprs[expr];
+  const ast::ExprAsm& asm_expr = node.payload.get<ast::ExprAsm>();
+  require_unsafe(node.span, "an inline `asm` block");
+
+  // A register may be bound once across the whole operand list, and
+  // clobbers may not name one an operand uses.
+  std::vector<std::string_view> used;
+  used.reserve(asm_expr.operands.size() + asm_expr.clobbers.size());
+  const auto note_used = [&used](std::string_view reg) -> bool {
+    for (std::string_view seen : used) {
+      if (seen == reg) {
+        return false;
+      }
+    }
+    used.push_back(reg);
+    return true;
+  };
+  const auto duplicate = [this](std::string_view reg, diag::Span span) {
+    const u32 index = bag.emit<i18n::Key::AnalyzerAsmDuplicateRegister>(
+        DiagCode::BadAsm, span, reg);
+    (void)index;
+  };
+
+  const ir::PointerWidth width = this->width;
+  usize outputs = 0;
+  ir::TypeIdx output_type = ir::TypeIdx::invalid();
+
+  for (const ast::AsmOperand& operand : asm_expr.operands) {
+    const ir::AsmRegister* known = ir::find_asm_register(operand.reg);
+    if (known == nullptr) {
+      const u32 index = bag.emit<i18n::Key::AnalyzerAsmUnknownRegister>(
+          DiagCode::BadAsm, operand.span, operand.reg);
+      (void)index;
+    }
+    const u32 bits = known != nullptr ? known->bits : 64;
+    if (!note_used(operand.reg)) {
+      duplicate(operand.reg, operand.span);
+    }
+    const bool is_out = operand.kind == ast::AsmOperandKind::Out;
+    if (is_out) {
+      ++outputs;
+      output_type = builder.primitive(bits == 32   ? ir::TypeTag::I32
+                                      : bits == 16 ? ir::TypeTag::I16
+                                      : bits == 8  ? ir::TypeTag::I8
+                                                   : ir::TypeTag::I64);
+      continue;
+    }
+    if (operand.kind == ast::AsmOperandKind::InOut) {
+      ++outputs;
+    }
+    // An unsuffixed integer literal reads at the register's width, so
+    // `inout("rax") 1` needs no suffix; anything else is checked at
+    // its own type and validated against the width below.
+    const ast::ExprIdx root = asm_literal_root(ast, operand.value);
+    std::optional<ir::TypeIdx> literal_expected;
+    if (is_unsuffixed_int_literal(root)) {
+      const ir::TypeTag want = bits == 32   ? ir::TypeTag::I32
+                               : bits == 16 ? ir::TypeTag::I16
+                               : bits == 8  ? ir::TypeTag::I8
+                                            : ir::TypeTag::I64;
+      literal_expected = builder.primitive(want);
+    }
+    const ir::TypeIdx type = check_expr(
+        module, operand.value,
+        literal_expected.has_value() ? &literal_expected.value() : nullptr);
+    if (operand.kind == ast::AsmOperandKind::InOut && !is_error(type)) {
+      output_type = type;
+    }
+    if (is_error(type)) {
+      continue;
+    }
+    const ir::TypeTag tag = tag_of(type);
+    bool fits = false;
+    if (ir::is_integer_type(tag)) {
+      fits = ir::integer_bits(tag, width) == bits;
+      if (!fits) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerAsmWrongWidth>(
+            DiagCode::BadAsm, operand.span, operand.reg, static_cast<u32>(bits),
+            static_cast<u32>(ir::integer_bits(tag, width)));
+        (void)index;
+      }
+    } else if (ir::is_pointer_type(tag)) {
+      fits = bits == (width == ir::PointerWidth::W64 ? 64u : 32u);
+      if (!fits) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerAsmWrongWidth>(
+            DiagCode::BadAsm, operand.span, operand.reg, static_cast<u32>(bits),
+            width == ir::PointerWidth::W64 ? 64u : 32u);
+        (void)index;
+      }
+    } else {
+      const u32 index = bag.emit<i18n::Key::AnalyzerAsmOperandNotInteger>(
+          DiagCode::BadAsm, operand.span, operand.reg, pretty_tag(tag));
+      (void)index;
+    }
+  }
+  if (outputs > 1) {
+    const u32 index = bag.emit<i18n::Key::AnalyzerAsmMultipleOutputs>(
+        DiagCode::BadAsm, node.span);
+    (void)index;
+  }
+
+  for (const ast::Ident& clobber : asm_expr.clobbers) {
+    if (clobber.name == "memory") {
+      if (!note_used("memory")) {
+        duplicate("memory", clobber.span);
+      }
+      continue;
+    }
+    const ir::AsmRegister* known = ir::find_asm_register(clobber.name);
+    if (known == nullptr) {
+      const u32 index = bag.emit<i18n::Key::AnalyzerAsmUnknownClobber>(
+          DiagCode::BadAsm, clobber.span, clobber.name);
+      (void)index;
+      continue;
+    }
+    if (!note_used(clobber.name)) {
+      duplicate(clobber.name, clobber.span);
+    }
+  }
+
+  const ir::TypeIdx result =
+      outputs == 1 ? output_type : builder.primitive(ir::TypeTag::Void);
+  if (expected != nullptr) {
+    return unify(*expected, result, node.span, "asm");
+  }
+  return result;
+}
+
 ir::TypeIdx Checker::check_range(u32 module,
                                  ast::ExprIdx expr,
                                  const ir::TypeIdx* expected) {
@@ -4625,6 +4784,9 @@ ir::TypeIdx Checker::check_expr_inner(u32 module,
           DiagCode::InvalidOperation, node.span, pretty_tag(tag));
       (void)index;
       return error_type();
+    }
+    case ast::ExprKind::Asm: {
+      return check_asm(module, expr, expected);
     }
     case ast::ExprKind::Cast: {
       return check_cast(module, expr, expected);

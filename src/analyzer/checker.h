@@ -1760,6 +1760,9 @@ class Checker {
   ir::TypeIdx check_cast(u32 module,
                          ast::ExprIdx expr,
                          const ir::TypeIdx* expected);
+  ir::TypeIdx check_asm(u32 module,
+                        ast::ExprIdx expr,
+                        const ir::TypeIdx* expected);
   ir::TypeIdx check_index(u32 module,
                           ast::ExprIdx expr,
                           const ir::TypeIdx* expected);

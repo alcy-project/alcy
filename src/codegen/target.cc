@@ -26,6 +26,11 @@ bool Target::is_linux() const {
   return triple.find("linux") != std::string::npos;
 }
 
+std::string_view arch_of(std::string_view triple) {
+  const usize dash = triple.find('-');
+  return dash == std::string_view::npos ? triple : triple.substr(0, dash);
+}
+
 std::string host_triple() {
   // Spelled from the compiler's own platform macros rather than asked of
   // LLVM, because a build with no LLVM still answers this. The values are

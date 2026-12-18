@@ -239,6 +239,15 @@ struct NameCollector {
         visit_expr(unary.inner);
         break;
       }
+      case ast::ExprKind::Asm: {
+        const ast::ExprAsm& a = expr.payload.get<ast::ExprAsm>();
+        for (const ast::AsmOperand& operand : a.operands) {
+          if (operand.value.is_valid()) {
+            visit_expr(operand.value);
+          }
+        }
+        break;
+      }
       case ast::ExprKind::Binary: {
         const ast::ExprBinary& binary = expr.payload.get<ast::ExprBinary>();
         visit_expr(binary.lhs);

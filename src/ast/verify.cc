@@ -317,6 +317,15 @@ bool verify_expr_children(const ExprNode& node, const AstArena& arena) {
       return bound(while_expr.cond, arena.conds) &&
              bound(while_expr.body, arena.blocks);
     }
+    case ExprKind::Asm: {
+      const ExprAsm& asm_expr = node.payload.get<ExprAsm>();
+      for (const AsmOperand& operand : asm_expr.operands) {
+        if (operand.value.is_valid() && !bound(operand.value, arena.exprs)) {
+          return false;
+        }
+      }
+      return true;
+    }
     case ExprKind::Block: {
       const ExprBlock block = node.payload.get<ExprBlock>();
       return bound(block.block, arena.blocks);

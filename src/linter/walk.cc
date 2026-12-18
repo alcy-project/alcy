@@ -137,6 +137,13 @@ void walk_expr(LintContext& ctx, ast::ExprIdx expr, const Visitor& visitor) {
     case K::Unary:
       walk_expr(ctx, node.payload.get<ast::ExprUnary>().inner, visitor);
       break;
+    case K::Asm: {
+      const ast::ExprAsm& a = node.payload.get<ast::ExprAsm>();
+      for (const ast::AsmOperand& operand : a.operands) {
+        walk_expr(ctx, operand.value, visitor);
+      }
+      break;
+    }
     case K::Borrow:
       walk_expr(ctx, node.payload.get<ast::ExprBorrow>().inner, visitor);
       break;

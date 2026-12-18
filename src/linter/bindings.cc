@@ -287,6 +287,15 @@ class Analyzer {
         break;
       }
       case K::Unary: run_expr(node.payload.get<ast::ExprUnary>().inner); break;
+      case K::Asm: {
+        const ast::ExprAsm& a = node.payload.get<ast::ExprAsm>();
+        for (const ast::AsmOperand& operand : a.operands) {
+          if (operand.value.is_valid()) {
+            run_expr(operand.value);
+          }
+        }
+        break;
+      }
       case K::Borrow: {
         const ast::ExprBorrow& e = node.payload.get<ast::ExprBorrow>();
         run_expr(e.inner);

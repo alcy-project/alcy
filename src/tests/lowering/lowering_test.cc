@@ -146,8 +146,8 @@ TEST_CASE("Lowering hands back the checked package it consumed") {
 
   std::optional<analyzer::CheckedPackage> handed_back;
   base::Result<LoweredPackage, diag::Reported> lowered = lower_package(
-      std::move(*checked.checked), ir::PointerWidth::W64, f.ast, f.strings,
-      f.bag, nullptr, &f.sources, f.fn_budget, &handed_back);
+      std::move(*checked.checked), ir::PointerWidth::W64, "x86_64", f.ast,
+      f.strings, f.bag, nullptr, &f.sources, f.fn_budget, &handed_back);
   CHECK(lowered.is_ok());
   CHECK(handed_back.has_value());
   if (!handed_back.has_value()) {
