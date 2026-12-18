@@ -138,13 +138,13 @@ i32 run_test(const CliConfig& config,
     const pkg::Toolchain tool = std::move(toolchain).unwrap();
     // A test is a process the run starts and watches; a target that cannot
     // start one has nothing to report tests with. Freestanding ELF targets
-    // can: their entry reads argc and argv off the initial stack.
+    // can: their entry reads argc and argv off the initial stack, so a
+    // `--freestanding` run is allowed there and only there.
     shown_freestanding =
         shown_freestanding || config.freestanding || tool.freestanding;
-    ctx.freestanding = config.freestanding || tool.freestanding ||
-                       force_freestanding_elf(ctx.target.triple);
+    ctx.freestanding = config.freestanding || tool.freestanding;
     if (ctx.target.is_wasm() ||
-        (ctx.freestanding && !force_freestanding_elf(ctx.target.triple))) {
+        (ctx.freestanding && !freestanding_elf_runnable(ctx.target.triple))) {
       const u32 index = ctx.bag.emit<i18n::Key::CliTestTargetNotRunnable>(
           pipeline::DiagCode::TestTargetNotRunnable, ctx.target.triple);
       (void)index;

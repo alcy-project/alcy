@@ -246,16 +246,18 @@ struct CliConfig {
   constexpr bool operator==(const CliConfig&) const = default;
 };
 
+// Whether the target is a Linux triple the freestanding ELF entry can
+// serve: a test binary linked the kernel-only way starts on these, its
+// entry reading argc and argv off the initial stack. `alcy test` lets a
+// `--freestanding` choice stand on these triples and refuses it
+// elsewhere; everywhere else, the package's `freestanding` choice stands
+// alone.
+bool freestanding_elf_runnable(std::string_view triple);
+
 // What the link step gets for this invocation: the goal package's
 // toolchain file, overridden wherever the command named something. An
 // absent file is an empty Toolchain, which is what a command that reads
 // no file passes.
-// Whether the target is a Linux triple the freestanding ELF entry
-// can serve. `alcy test` links the test binary that way on those
-// triples, so the kernel-only link is exercised on every test run;
-// elsewhere the package's `freestanding` choice stands alone.
-bool force_freestanding_elf(std::string_view triple);
-
 pipeline::LinkOptions resolve_link_options(const CliConfig& config,
                                            const pkg::Toolchain& tool,
                                            std::string_view target = "");

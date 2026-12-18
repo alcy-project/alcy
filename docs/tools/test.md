@@ -125,9 +125,11 @@ start one, and neither can a freestanding target on a platform whose
 entry the runner cannot execute; the runner refuses either with
 `Cannot run tests for target` and exit code 4 before building. A
 freestanding target on Linux can start one: its entry reads `argc` and
-`argv` off the initial stack. `alcy test` always selects the kernel-only
-link for Linux ELF targets, so that path keeps its coverage even though a
-hosted build links the system C runtime by default.
+`argv` off the initial stack, and `alcy test --freestanding` selects the
+kernel-only link there. Like every other command, `alcy test` links the
+hosted way by default; the standard library's own runner asks for a
+kernel-only pass explicitly on Linux, which is how that path keeps its
+coverage.
 
 ## See also
 

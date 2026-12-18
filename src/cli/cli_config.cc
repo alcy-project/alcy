@@ -16,7 +16,7 @@
 
 namespace cli {
 
-bool force_freestanding_elf(std::string_view triple) {
+bool freestanding_elf_runnable(std::string_view triple) {
   if (triple.find("linux") == std::string_view::npos) {
     return false;
   }

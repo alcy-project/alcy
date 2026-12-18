@@ -22,6 +22,13 @@ it writes rather than from the sentences it prints for a reader.
 The suite runs from a copy under the repository's `out/`: the packages
 import their siblings by path, so the whole tree is staged at once and
 everything the compiler leaves behind stays in one removable directory.
+
+On Linux the check runs the suite a second time with `--freestanding`,
+where every package has to build for the kernel-only link and pass its
+tests without the C runtime in reach. The hosted-only packages named in
+HOSTED_ONLY cannot survive that link by design, so they are built with
+`alcy test --freestanding --no-run` instead: the gates close over their
+hosted code and the kernel-only link must still hold.
 """
 
 import argparse
@@ -51,7 +58,15 @@ UNTESTED = {
     "simd": "declares no items yet",
     "sync": "declares no items yet",
     "thread": "declares no items yet",
-    "time": "declares no items yet",
+}
+
+# The packages whose libc calls are the point: hosted-only code that a
+# kernel-only link cannot carry. On the freestanding pass they are checked
+# with `alcy check` instead of run.
+HOSTED_ONLY = {
+    "thread": "spawns with pthread_create(3)",
+    "sync": "locks with pthread mutexes and semaphores",
+    "process": "spawns with posix_spawn(3)",
 }
 
 
@@ -87,8 +102,8 @@ def read_stream(result):
     return (result.stdout + result.stderr).strip()
 
 
-def invoke(alcy, package, *options):
-    """Run `alcy test` on one package and read the document it wrote."""
+def invoke(alcy, command, package, *options):
+    """Run `alcy <command>` on one package and read the document it wrote."""
     temp = project_root_dir / "out" / "tmp"
     temp.mkdir(parents=True, exist_ok=True)
     env = run_environment(
@@ -100,7 +115,7 @@ def invoke(alcy, package, *options):
         }
     )
     tried = subprocess.run(
-        [str(alcy), "test", *options, "--json", str(package)],
+        [str(alcy), command, *options, "--json", str(package)],
         env=env,
         capture_output=True,
         text=True,
@@ -117,8 +132,26 @@ def stats_of(document):
     return figures if isinstance(figures, dict) else {}
 
 
-def check_package(alcy, package):
-    listed, document = invoke(alcy, package, "--list")
+def check_hosted_only(alcy, package):
+    """A hosted-only package under the kernel-only link: build it, run nothing.
+
+    The package's API is gated out at `freestanding`, so there is no
+    test to run; a clean `--freestanding` build proves the gates close
+    over the hosted code paths and the kernel-only link stays intact.
+    """
+    built = subprocess.run(
+        [str(alcy), "test", "--freestanding", "--no-run", str(package)],
+        capture_output=True,
+        text=True,
+    )
+    if built.returncode != 0:
+        return (package, 0, None, "the kernel-only build failed\n" + read_stream(built))
+    return (package, 0, ["hosted-only: " + HOSTED_ONLY[package.name]], None)
+
+
+def check_package(alcy, package, freestanding=False):
+    options = ("--freestanding",) if freestanding else ()
+    listed, document = invoke(alcy, "test", package, *options, "--list")
     if listed.returncode != 0 or document is None:
         return (package, 0, None, "listing the tests failed\n" + read_stream(listed))
     names = document.get("test_labels") or []
@@ -134,7 +167,7 @@ def check_package(alcy, package):
                 "UNTESTED with the reason it has nothing",
             )
         return (package, 0, [reason], None)
-    ran, document = invoke(alcy, package)
+    ran, document = invoke(alcy, "test", package, *options)
     output = read_stream(ran)
     if document is None:
         return (package, 0, None, "the run wrote no result\n" + output)
@@ -196,41 +229,63 @@ def main():
             sys.exit("no such package: " + ", ".join(sorted(missing)))
 
     jobs = args.jobs or min(8, os.cpu_count() or 1)
-    timing.mark("setup")
-    results = run_packages(alcy, selected, jobs)
-    timing.mark("run")
+    passes = [False]
+    # The kernel-only link keeps its suite coverage where it can run: on
+    # Linux ELF the toolchain can start the test process, so the suite
+    # runs a second time with `--freestanding`. The hosted-only packages
+    # are checked, not run, there.
+    if sys.platform.startswith("linux"):
+        passes.append(True)
 
-    logger = log.Logger(args.verbose)
+    failures = 0
     total = 0
-    for package, count, names, problem in results:
-        if problem is not None:
-            logger.case(package.name, False, problem)
-            continue
-        # A package that names no test passes by declaring why, so the
-        # reason rides the line the verbose report shows.
-        logger.case(
-            f"{package.name}: no test, and {names[0]}"
-            if count == 0
-            else f"{package.name}: {count} tests",
-            True,
-        )
-        total += count
+    passed_packages = 0
+    for freestanding in passes:
+        timing.mark("freestanding setup" if freestanding else "setup")
+        results = run_packages(alcy, selected, jobs, freestanding=freestanding)
+        timing.mark("freestanding run" if freestanding else "run")
+
+        logger = log.Logger(args.verbose)
+        label = "freestanding: " if freestanding else ""
+        for package, count, names, problem in results:
+            if problem is not None:
+                logger.case(label + package.name, False, problem)
+                continue
+            # A package that names no test passes by declaring why, so the
+            # reason rides the line the verbose report shows.
+            logger.case(
+                f"{label}{package.name}: no test, and {names[0]}"
+                if count == 0
+                else f"{label}{package.name}: {count} tests",
+                True,
+            )
+            if not freestanding:
+                total += count
+        failures += logger.failed
+        passed_packages += logger.passed
     # The suite's summary counts the tests the packages carry, not the
     # packages the check ran, so the line keeps its old shape.
-    ran = logger.passed + logger.failed
     print(
-        f"stdlib tests: {total} tests in {ran} packages passed"
-        if logger.failed == 0
-        else f"stdlib tests: {logger.passed}/{ran} packages passed"
+        f"stdlib tests: {total} tests passed"
+        if failures == 0
+        else f"stdlib tests: {passed_packages} packages passed, with failures"
     )
-    return 1 if logger.failed else 0
+    return 1 if failures else 0
 
 
-def run_packages(alcy, selected, jobs: int):
+def check_one(alcy, package, freestanding):
+    if freestanding and package.name in HOSTED_ONLY:
+        return check_hosted_only(alcy, package)
+    return check_package(alcy, package, freestanding=freestanding)
+
+
+def run_packages(alcy, selected, jobs: int, freestanding=False):
     """Checks every package and returns the verdicts, before printing."""
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-        futures = [pool.submit(check_package, alcy, path) for path in selected]
+        futures = [
+            pool.submit(check_one, alcy, path, freestanding) for path in selected
+        ]
         return [future.result() for future in futures]
 
 

@@ -78,15 +78,15 @@ TEST_CASE("A command that reads no file links from the command alone") {
   }
 }
 
-TEST_CASE("A Linux ELF target serves the kernel-only test link") {
-  CHECK(force_freestanding_elf("x86_64-unknown-linux-gnu"));
-  CHECK(force_freestanding_elf("aarch64-unknown-linux-gnu"));
-  CHECK(force_freestanding_elf("arm64-unknown-linux-gnu"));
-  CHECK(force_freestanding_elf("riscv64-unknown-linux-gnu"));
-  CHECK(!force_freestanding_elf("aarch64-apple-darwin"));
-  CHECK(!force_freestanding_elf("x86_64-pc-windows-msvc"));
-  CHECK(!force_freestanding_elf("wasm32-unknown-emscripten"));
-  CHECK(!force_freestanding_elf(""));
+TEST_CASE("A Linux ELF target can run a freestanding test process") {
+  CHECK(freestanding_elf_runnable("x86_64-unknown-linux-gnu"));
+  CHECK(freestanding_elf_runnable("aarch64-unknown-linux-gnu"));
+  CHECK(freestanding_elf_runnable("arm64-unknown-linux-gnu"));
+  CHECK(freestanding_elf_runnable("riscv64-unknown-linux-gnu"));
+  CHECK(!freestanding_elf_runnable("aarch64-apple-darwin"));
+  CHECK(!freestanding_elf_runnable("x86_64-pc-windows-msvc"));
+  CHECK(!freestanding_elf_runnable("wasm32-unknown-emscripten"));
+  CHECK(!freestanding_elf_runnable(""));
 }
 
 TEST_CASE("A Linux hosted target links the system C runtime by default") {

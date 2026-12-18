@@ -229,8 +229,9 @@ specification, not the history.
   freestanding one, but a libc-free hosted build cannot join a
   sanitizer runtime - so the hosted default moved to the host C
   toolchain, and the kernel-only link lives on as
-  `.alcy/toolchain.toml` `freestanding = true`, which is also what
-  `alcy test` selects on Linux ELF. For that link the compiler
+  `.alcy/toolchain.toml` `freestanding = true` or `--freestanding`;
+  the standard library's runner asks for a kernel-only pass explicitly
+  on Linux ELF. For that link the compiler
   emits `_start`, its naked trampoline reads argc and argv off the
   initial stack - and the environment pointer rides as a third
   argument - and the process ends through the exit syscall.
