@@ -296,15 +296,28 @@ LineColumn LineCursor::locate(std::string_view bytes, u32 offset) {
     offset_ = 0;
     line_ = 1;
     line_start_ = 0;
+    col_ = 1;
   }
+  // One walk answers both questions: the line and the column advance
+  // together, so a query on the line the last one stopped in reads only
+  // the bytes between the two offsets, and display_column's walk from
+  // the line's head disappears.
+  u32 col = col_;
   for (u32 i = offset_; i < offset; ++i) {
-    if (bytes[i] == '\n') {
+    const u8 b = static_cast<u8>(bytes[i]);
+    if (b == '\n') {
       ++line_;
       line_start_ = i + 1;
+      col = 1;
+    } else if ((b & 0xC0) == 0x80) {
+      continue;
+    } else {
+      col = b == '\t' ? ((col - 1) / TAB_WIDTH + 1) * TAB_WIDTH + 1 : col + 1;
     }
   }
   offset_ = offset;
-  return {.line = line_, .column = display_column(bytes, line_start_, offset)};
+  col_ = col;
+  return {.line = line_, .column = col};
 }
 
 SourceLine LineIndex::line_at(source::FileId file_id,

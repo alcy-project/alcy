@@ -52,6 +52,9 @@ class LineCursor {
   u32 offset_ = 0;
   u32 line_ = 1;
   u32 line_start_ = 0;
+  // The display column the scan reached: carried so a question on the
+  // line the last one stopped in does not re-read the line's head.
+  u32 col_ = 1;
 };
 
 // Returns the source text for a file id, or std::nullopt when the id does
