@@ -82,6 +82,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from utils.measure import instructions as measure_instructions
 from utils.paths import project_root_dir
 
 REPO_ROOT = project_root_dir
@@ -134,7 +135,6 @@ ARGS_WIDTH = 400
 # stays short, which is what the args shape holds fixed instead.
 FIND_WIDTH = 400
 
-INSTRUCTIONS = re.compile(r"^(\d+),,.*instructions")
 
 # The subcommand a measurement runs; the others are reachable through
 # --subcommand, so the formatter and the linter scale the same way as check.
@@ -565,38 +565,10 @@ def validate(binary: Path, corpus: Path, command: str = DEFAULT_COMMAND) -> None
 def instructions(
     binary: Path, corpus: Path, jobs: int, command: str = DEFAULT_COMMAND
 ) -> int:
-    """Retired instructions for one run, which is the same number every time."""
-    if shutil.which("perf") is None:
-        raise SystemExit("perf is not on PATH; instruction counts need it")
+    """Executed instructions for one run, which repeats exactly."""
     validate(binary, corpus, command)
-    argv = [
-        "perf",
-        "stat",
-        "-x,",
-        "-e",
-        "instructions",
-        str(binary),
-        *command.split(),
-        "-j",
-        str(jobs),
-        ".",
-    ]
-    done = subprocess.run(
-        argv, cwd=corpus, capture_output=True, text=True, timeout=3600
-    )
-    # A hybrid CPU reports one line per PMU; a count of <not supported> on one
-    # of them is a line without a number, so the numbers are summed.
-    counts = [
-        int(found.group(1))
-        for line in done.stderr.splitlines()
-        if (found := INSTRUCTIONS.match(line))
-    ]
-    if not counts:
-        raise SystemExit(
-            f"perf reported no instructions for {corpus}\n"
-            f"perf exited {done.returncode}; stderr:\n{done.stderr.strip()}"
-        )
-    return sum(counts)
+    argv = [str(binary), *command.split(), "-j", str(jobs), "."]
+    return measure_instructions(argv, cwd=corpus, reps=1)
 
 
 def check_json(binary: Path, corpus: Path, jobs: int) -> dict:

@@ -572,12 +572,10 @@ jobs:
           nix: "false"
           os: Linux
 
-      # The gate measures retired instructions with perf, which the
-      # runner's default perf_event_paranoid denies to unprivileged
-      # processes; github-hosted runners allow sudo, and the VM is
-      # single-tenant and ephemeral.
-      - name: Enable Performance Counters
-        run: sudo sysctl -w kernel.perf_event_paranoid=-1
+      # The gate measures executed instructions with callgrind, which
+      # needs no PMU but does need valgrind; the image may not carry it.
+      - name: Install Valgrind
+        run: command -v valgrind >/dev/null || { sudo apt-get update && sudo apt-get install -y valgrind; }
 
       - name: Check Compiler Instruction Count
         shell: bash

@@ -6,24 +6,27 @@
 """How a program is measured, shared by every performance gate.
 
 The tools decide *what* to run: a generated compiler corpus, an e2e
-program, a codegen case. This module decides *how*: retired instructions
-from `perf stat`, the reduction across repetitions, and a plain program
+program, a codegen case. This module decides *how*: executed instructions
+from callgrind, the reduction across repetitions, and a plain program
 run whose streams can be compared. Wall clock is deliberately absent;
 it moves with the machine and a timing is a report rather than a gate.
 
-A hybrid CPU prints one instruction line per PMU. The counts are summed,
-so a supported and an unsupported half do not silently halve the number.
+callgrind counts on every machine, with no PMU to be present, and the
+count it reports does not move between runs, so the gate repeats exactly
+rather than within noise.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-_INSTRUCTIONS = re.compile(r"^\s*([0-9]+)\s*,")
+_COLLECTED = re.compile(r"Collected\s*:\s*([\d,]+)")
 
 
 @dataclass(frozen=True)
@@ -63,33 +66,51 @@ def run_program(
 def instructions(
     argv: list[str], *, cwd: Path, reps: int = 1, reduce: str = "min"
 ) -> int:
-    """Retired instructions for one program run, reduced over `reps`.
+    """Instructions for one program run, reduced over `reps`.
 
-    `perf` is a Linux tool; a gate that needs a count and cannot get one
-    must say so rather than report a zero that reads as a perfect score.
+    callgrind reports the number of instructions executed; a gate that
+    needs a count and cannot get one must say so rather than report a
+    zero that reads as a perfect score.
     """
-    if shutil.which("perf") is None:
-        raise SystemExit("perf is not on PATH; instruction counts need it")
+    if shutil.which("valgrind") is None:
+        raise SystemExit(
+            "valgrind is not on PATH; instruction counts need callgrind "
+            "(it ships in the valgrind package)"
+        )
     counts = []
     for _ in range(reps):
-        done = subprocess.run(
-            ["perf", "stat", "-x,", "-e", "instructions", *argv],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            errors="replace",
-        )
-        found = [
-            int(match.group(1))
-            for line in done.stderr.splitlines()
-            if (match := _INSTRUCTIONS.match(line)) is not None
-        ]
-        if not found:
-            raise SystemExit(
-                f"perf reported no instructions for {argv!r}\n"
-                f"perf exited {done.returncode}; stderr:\n{done.stderr.strip()}"
+        with tempfile.NamedTemporaryFile(
+            prefix="alcy-callgrind-", suffix=".out", delete=False
+        ) as handle:
+            out_path = handle.name
+        try:
+            done = subprocess.run(
+                [
+                    "valgrind",
+                    "--tool=callgrind",
+                    "--cache-sim=no",
+                    "--branch-sim=no",
+                    f"--callgrind-out-file={out_path}",
+                    *argv,
+                ],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=1800,
             )
-        counts.append(sum(found))
+        finally:
+            try:
+                os.unlink(out_path)
+            except OSError:
+                pass
+        found = _COLLECTED.search(done.stderr)
+        if found is None:
+            raise SystemExit(
+                f"callgrind reported no instruction count for {argv!r}\n"
+                f"valgrind exited {done.returncode}; stderr:\n{done.stderr.strip()}"
+            )
+        counts.append(int(found.group(1).replace(",", "")))
     return min(counts) if reduce == "min" else sorted(counts)[len(counts) // 2]
 
 

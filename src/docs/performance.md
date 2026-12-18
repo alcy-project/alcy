@@ -19,7 +19,10 @@ Retired instructions. `perf stat -e instructions` prints the work a program
 did: the same number on every run, on a quiet machine and on a busy one, and a
 cache miss adds cycles to a run rather than instructions. Wall clock moves with
 the machine, so it answers the second question and not the first; a
-timing is a report rather than a check, and never a gate.
+timing is a report rather than a check, and never a gate. The CI gate
+counts them with callgrind instead (`--tool=callgrind`), because hosted
+runners expose no performance counters; callgrind needs no PMU and the
+count it reports does not move between runs anywhere.
 
 Two questions, two measurements:
 
@@ -717,7 +720,9 @@ perf_compiler.py instructions out/perf/print1200 out/opt/alcy \\
 compiler at a base revision and at the working tree, measures both on
 corpora the working tree's `perf_compiler.py` generates, and fails when the
 working tree retires more per corpus than `tools/check_perf.toml`
-allows, or when a shape's per-module cost grows across a size step. It
+allows, or when a shape's per-module cost grows across a size step. The
+counts come from callgrind, which needs no performance counters and
+repeats exactly; perf remains available for the manual tools above. It
 guards the count, not the decision: a change that trades instructions
 for something the trade is worth records its allowance there and
 states the reasons beside it.

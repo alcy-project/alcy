@@ -132,8 +132,9 @@ def main() -> int:
     parser.add_argument(
         "--reps",
         type=int,
-        default=3,
-        help="measurements per row, keeping the median (default: 3)",
+        default=1,
+        help="measurements per row, keeping the median (default: 1; "
+        "a callgrind count repeats exactly)",
     )
     parser.add_argument(
         "--keep-base",
