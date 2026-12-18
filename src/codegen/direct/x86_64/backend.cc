@@ -308,72 +308,52 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     const u32 environ_symbol = wrapper.symbols.size();
     wrapper.symbols.push_back("alcy_environ");
     if (request.options.freestanding) {
-      wrapper.insts.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rax},
-                                        Operand{Mem{.base = Reg::Rsp,
-                                                    .index = std::nullopt,
-                                                    .scale = 1,
-                                                    .disp = 0}}));
+      wrapper.insts.push_back(
+          make_inst(MOp::Mov, 8, Operand{Reg::Rax},
+                    Operand{make_mem(Reg::Rsp, std::nullopt, 1, 0)}));
       wrapper.insts.push_back(
           make_inst(MOp::Mov, 8, Operand{Reg::Rcx}, Operand{SymbolRef{argc}}));
       wrapper.insts.push_back(make_inst(
-          MOp::Mov, 8,
-          Operand{Mem{
-              .base = Reg::Rcx, .index = std::nullopt, .scale = 1, .disp = 0}},
+          MOp::Mov, 8, Operand{make_mem(Reg::Rcx, std::nullopt, 1, 0)},
           Operand{Reg::Rax}));
-      wrapper.insts.push_back(make_inst(MOp::Lea, 8, Operand{Reg::Rax},
-                                        Operand{Mem{.base = Reg::Rsp,
-                                                    .index = std::nullopt,
-                                                    .scale = 1,
-                                                    .disp = 8}}));
+      wrapper.insts.push_back(
+          make_inst(MOp::Lea, 8, Operand{Reg::Rax},
+                    Operand{make_mem(Reg::Rsp, std::nullopt, 1, 8)}));
       wrapper.insts.push_back(
           make_inst(MOp::Mov, 8, Operand{Reg::Rcx}, Operand{SymbolRef{argv}}));
       wrapper.insts.push_back(make_inst(
-          MOp::Mov, 8,
-          Operand{Mem{
-              .base = Reg::Rcx, .index = std::nullopt, .scale = 1, .disp = 0}},
+          MOp::Mov, 8, Operand{make_mem(Reg::Rcx, std::nullopt, 1, 0)},
           Operand{Reg::Rax}));
       // envp follows argv and its terminating null: rsp + 8 + (argc+1)*8.
       // argc was loaded into rax at the top of this branch and rsp still
       // points at the initial stack.
-      wrapper.insts.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rax},
-                                        Operand{Mem{.base = Reg::Rsp,
-                                                    .index = std::nullopt,
-                                                    .scale = 1,
-                                                    .disp = 0}}));
-      wrapper.insts.push_back(make_inst(MOp::Lea, 8, Operand{Reg::Rax},
-                                        Operand{Mem{.base = Reg::Rsp,
-                                                    .index = RegRef{Reg::Rax},
-                                                    .scale = 8,
-                                                    .disp = 16}}));
+      wrapper.insts.push_back(
+          make_inst(MOp::Mov, 8, Operand{Reg::Rax},
+                    Operand{make_mem(Reg::Rsp, std::nullopt, 1, 0)}));
+      wrapper.insts.push_back(
+          make_inst(MOp::Lea, 8, Operand{Reg::Rax},
+                    Operand{make_mem(Reg::Rsp, RegRef{Reg::Rax}, 8, 16)}));
       wrapper.insts.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rcx},
                                         Operand{SymbolRef{environ_symbol}}));
       wrapper.insts.push_back(make_inst(
-          MOp::Mov, 8,
-          Operand{Mem{
-              .base = Reg::Rcx, .index = std::nullopt, .scale = 1, .disp = 0}},
+          MOp::Mov, 8, Operand{make_mem(Reg::Rcx, std::nullopt, 1, 0)},
           Operand{Reg::Rax}));
     } else {
       wrapper.insts.push_back(
           make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{SymbolRef{argc}}));
       wrapper.insts.push_back(make_inst(
-          MOp::Mov, 4,
-          Operand{Mem{
-              .base = Reg::Rax, .index = std::nullopt, .scale = 1, .disp = 0}},
+          MOp::Mov, 4, Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)},
           Operand{Reg::Rdi}));
       wrapper.insts.push_back(
           make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{SymbolRef{argv}}));
       wrapper.insts.push_back(make_inst(
-          MOp::Mov, 8,
-          Operand{Mem{
-              .base = Reg::Rax, .index = std::nullopt, .scale = 1, .disp = 0}},
+          MOp::Mov, 8, Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)},
           Operand{Reg::Rsi}));
       // A hosted main receives envp as its third argument.
       wrapper.insts.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rax},
                                         Operand{SymbolRef{environ_symbol}}));
       wrapper.insts.push_back(make_inst(
-          MOp::Mov, 8,
-          Operand{Mem{
-              .base = Reg::Rax, .index = std::nullopt, .scale = 1, .disp = 0}},
+          MOp::Mov, 8, Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)},
           Operand{Reg::Rdx}));
     }
 
@@ -403,11 +383,9 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
       const std::string& message = rodata.name(rodata.intern(ERROR));
       const u32 message_id = static_cast<u32>(wrapper.symbols.size());
       wrapper.symbols.push_back(message);
-      wrapper.insts.push_back(make_inst(MOp::Mov, 4, Operand{Reg::Rax},
-                                        Operand{Mem{.base = Reg::Rsp,
-                                                    .index = std::nullopt,
-                                                    .scale = 1,
-                                                    .disp = 0}}));
+      wrapper.insts.push_back(
+          make_inst(MOp::Mov, 4, Operand{Reg::Rax},
+                    Operand{make_mem(Reg::Rsp, std::nullopt, 1, 0)}));
       wrapper.insts.push_back(
           make_inst(MOp::Cmp, 4, Operand{Reg::Rax}, Operand{Imm{0}}));
       const u32 is_ok = wrapper.label_count++;

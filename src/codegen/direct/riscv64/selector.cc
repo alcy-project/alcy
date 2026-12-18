@@ -144,8 +144,7 @@ class Selector {
         ++float_literal_count_;
         push(make_inst(MOp::LoadAddr, 8, Operand{addr}, Operand{symbol}));
         push(make_inst(bytes == 4 ? MOp::Flw : MOp::Fld, bytes,
-                       Operand{value_reg},
-                       Operand{Mem{.base = RegRef{addr}, .disp = 0}}));
+                       Operand{value_reg}, Operand{make_mem(RegRef{addr}, 0)}));
         return Operand{value_reg};
       }
     }
@@ -163,7 +162,7 @@ class Selector {
       return Operand{SlotRef{vreg, 0}};
     }
     // A pointer held in a register names memory through that register.
-    return Operand{Mem{.base = RegRef{VReg{vreg}}, .disp = 0}};
+    return Operand{make_mem(RegRef{VReg{vreg}}, 0)};
   }
 
   void push(MInst inst) {
@@ -233,7 +232,7 @@ class Selector {
       return Operand{SlotRef{s->vreg, s->offset + off}};
     }
     if (const Mem* m = std::get_if<Mem>(&place)) {
-      return Operand{Mem{.base = m->base, .disp = m->disp + off}};
+      return Operand{make_mem(m->base, m->disp + off)};
     }
     return place;
   }
@@ -279,9 +278,9 @@ class Selector {
     u64 off = 0;
     for (; off + 8 <= size; off += 8) {
       push(make_inst(MOp::Ld, 8, Operand{WORD},
-                     Operand{Mem{.base = RegRef{SRC_CURSOR}, .disp = 0}}));
+                     Operand{make_mem(RegRef{SRC_CURSOR}, 0)}));
       push(make_inst(MOp::Sd, 8, Operand{WORD},
-                     Operand{Mem{.base = RegRef{DST_CURSOR}, .disp = 0}}));
+                     Operand{make_mem(RegRef{DST_CURSOR}, 0)}));
       push(make_inst(MOp::Addi, 8, Operand{SRC_CURSOR}, Operand{SRC_CURSOR},
                      Operand{Imm{8}}));
       push(make_inst(MOp::Addi, 8, Operand{DST_CURSOR}, Operand{DST_CURSOR},
@@ -289,9 +288,9 @@ class Selector {
     }
     for (; off < size; ++off) {
       push(make_inst(MOp::Lbu, 1, Operand{WORD},
-                     Operand{Mem{.base = RegRef{SRC_CURSOR}, .disp = 0}}));
+                     Operand{make_mem(RegRef{SRC_CURSOR}, 0)}));
       push(make_inst(MOp::Sb, 1, Operand{WORD},
-                     Operand{Mem{.base = RegRef{DST_CURSOR}, .disp = 0}}));
+                     Operand{make_mem(RegRef{DST_CURSOR}, 0)}));
       push(make_inst(MOp::Addi, 8, Operand{SRC_CURSOR}, Operand{SRC_CURSOR},
                      Operand{Imm{1}}));
       push(make_inst(MOp::Addi, 8, Operand{DST_CURSOR}, Operand{DST_CURSOR},
@@ -307,12 +306,11 @@ class Selector {
       push(make_inst(MOp::Sd, 8, value,
                      Operand{SlotRef{slot->vreg, slot->offset + disp}}));
     } else if (const Mem* mem = std::get_if<Mem>(&place); mem != nullptr) {
-      push(
-          make_inst(MOp::Sd, 8, value,
-                    Operand{Mem{.base = mem->base, .disp = mem->disp + disp}}));
-    } else if (const VReg* vreg = std::get_if<VReg>(&place); vreg != nullptr) {
       push(make_inst(MOp::Sd, 8, value,
-                     Operand{Mem{.base = RegRef{*vreg}, .disp = disp}}));
+                     Operand{make_mem(mem->base, mem->disp + disp)}));
+    } else if (const VReg* vreg = std::get_if<VReg>(&place); vreg != nullptr) {
+      push(
+          make_inst(MOp::Sd, 8, value, Operand{make_mem(RegRef{*vreg}, disp)}));
     }
   }
 
@@ -470,8 +468,8 @@ base::Result<Body, EmitError> Selector::run() {
       // frame pointer; the word at [fp] is the previous fp and [fp+8] the
       // return address, so stack arguments begin at [fp+16].
       const auto from_stack = [&]() {
-        const Operand slot = Operand{Mem{
-            .base = RegRef{S1}, .disp = static_cast<i32>(16 + stack_offset)}};
+        const Operand slot =
+            Operand{make_mem(RegRef{S1}, static_cast<i32>(16 + stack_offset))};
         stack_offset += 8;
         return slot;
       };
@@ -487,7 +485,7 @@ base::Result<Body, EmitError> Selector::run() {
           const Operand source =
               arg >= ARG_REG_COUNT
                   ? from_stack()
-                  : Operand{Mem{.base = RegRef{ARG_REGS[arg]}, .disp = 0}};
+                  : Operand{make_mem(RegRef{ARG_REGS[arg]}, 0)};
           if (arg < ARG_REG_COUNT) {
             ++arg;
           }
@@ -505,7 +503,7 @@ base::Result<Body, EmitError> Selector::run() {
             push(make_inst(MOp::Addi, 8, Operand{ADDR}, Operand{S1},
                            Operand{Imm{disp}}));
             push(make_inst(w == 4 ? MOp::Flw : MOp::Fld, w, Operand{Reg::F0},
-                           Operand{Mem{.base = RegRef{ADDR}, .disp = 0}}));
+                           Operand{make_mem(RegRef{ADDR}, 0)}));
             push(make_inst(w == 4 ? MOp::Fsw : MOp::Fsd, w, Operand{Reg::F0},
                            Operand{SlotRef{vreg, 0}}));
             stack_offset += 8;
@@ -842,8 +840,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
             at(instr, 0).is<ir::RegisterIdx>()) {
           const u32 vreg =
               vreg_of(at(instr, 0).as_register(), at(instr, 0).type);
-          emit_copy(Operand{Mem{.base = RegRef{S0}, .disp = 0}},
-                    Operand{SlotRef{vreg, 0}},
+          emit_copy(Operand{make_mem(RegRef{S0}, 0)}, Operand{SlotRef{vreg, 0}},
                     storage_.layout_of(at(instr, 0).type, width_).size);
         } else if (ret_tag == ir::TypeTag::Str &&
                    at(instr, 0).is<ir::ImmutableIdx>()) {
@@ -1249,8 +1246,8 @@ bool Selector::emit_inner(const ir::Instruction& instr,
                      Operand{SlotRef{base_vreg, static_cast<i32>(offset)}}));
     } else {
       push(make_inst(MOp::Ld, 8, dst_of(instr),
-                     Operand{Mem{.base = RegRef{VReg{base_vreg}},
-                                 .disp = static_cast<i32>(offset)}}));
+                     Operand{make_mem(RegRef{VReg{base_vreg}},
+                                      static_cast<i32>(offset))}));
     }
     return true;
   }
@@ -1672,9 +1669,9 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     push(make_inst(MOp::Beq, 8, Operand{LEN_REG}, Operand{ZERO},
                    Operand{Label{done}}));
     push(make_inst(MOp::Lb, 1, Operand{A0},
-                   Operand{Mem{.base = RegRef{SRC_REG}, .disp = 0}}));
+                   Operand{make_mem(RegRef{SRC_REG}, 0)}));
     push(make_inst(MOp::Sb, 1, Operand{A0},
-                   Operand{Mem{.base = RegRef{DST_REG}, .disp = 0}}));
+                   Operand{make_mem(RegRef{DST_REG}, 0)}));
     push(make_inst(MOp::Addi, 8, Operand{DST_REG}, Operand{DST_REG},
                    Operand{Imm{1}}));
     push(make_inst(MOp::Addi, 8, Operand{SRC_REG}, Operand{SRC_REG},
@@ -1714,7 +1711,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     push(make_inst(MOp::Beq, 8, Operand{REMAINING}, Operand{ZERO},
                    Operand{Label{done}}));
     push(make_inst(MOp::Sb, 1, Operand{BYTE_VALUE},
-                   Operand{Mem{.base = RegRef{CURSOR}, .disp = 0}}));
+                   Operand{make_mem(RegRef{CURSOR}, 0)}));
     push(make_inst(MOp::Addi, 8, Operand{CURSOR}, Operand{CURSOR},
                    Operand{Imm{1}}));
     push(make_inst(MOp::Addi, 8, Operand{REMAINING}, Operand{REMAINING},
@@ -1815,16 +1812,16 @@ bool Selector::emit_call(const ir::Instruction& instr, const diag::Span span) {
   // A value that did not fit a register is written into the frame's
   // outgoing area; the callee reads it at [fp+16+offset].
   const auto spill = [&](const Operand& value) {
-    push(make_inst(MOp::Sd, 8, value,
-                   Operand{Mem{.base = RegRef{SP},
-                               .disp = static_cast<i32>(stack_offset)}}));
+    push(make_inst(
+        MOp::Sd, 8, value,
+        Operand{make_mem(RegRef{SP}, static_cast<i32>(stack_offset))}));
     stack_offset += 8;
     body_.outgoing = std::max(body_.outgoing, stack_offset);
   };
   const auto spill_float = [&](const Operand& value, const u8 width) {
-    push(make_inst(width == 4 ? MOp::Fsw : MOp::Fsd, width, value,
-                   Operand{Mem{.base = RegRef{SP},
-                               .disp = static_cast<i32>(stack_offset)}}));
+    push(make_inst(
+        width == 4 ? MOp::Fsw : MOp::Fsd, width, value,
+        Operand{make_mem(RegRef{SP}, static_cast<i32>(stack_offset))}));
     stack_offset += 8;
     body_.outgoing = std::max(body_.outgoing, stack_offset);
   };

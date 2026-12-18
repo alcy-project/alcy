@@ -108,7 +108,7 @@ constexpr Reg READ_SCRATCHES[] = {Reg::Rax, Reg::Rcx, Reg::Rdx, Reg::R10,
 constexpr Reg DIVISOR_SCRATCHES[] = {Reg::Rcx};
 
 constexpr Mem slot(const i32 disp) {
-  return Mem{.base = Reg::Rbp, .index = std::nullopt, .scale = 1, .disp = disp};
+  return make_mem(Reg::Rbp, std::nullopt, 1, disp);
 }
 
 // Whether a value of this many bytes rides in one register, which is
@@ -793,17 +793,13 @@ void allocate(Body& body, const Frame& frame) {
   // the bottom of the frame (the last 32 bytes below rbp).
   if (frame.uses_xmm) {
     out.push_back(make_inst(MOp::Movdqu, 16,
-                            Operand{Mem{.base = Reg::Rbp,
-                                        .index = std::nullopt,
-                                        .scale = 1,
-                                        .disp = -static_cast<i32>(frame.size)}},
+                            Operand{make_mem(Reg::Rbp, std::nullopt, 1,
+                                             -static_cast<i32>(frame.size))},
                             Operand{Reg::Xmm14}));
     out.push_back(
         make_inst(MOp::Movdqu, 16,
-                  Operand{Mem{.base = Reg::Rbp,
-                              .index = std::nullopt,
-                              .scale = 1,
-                              .disp = -static_cast<i32>(frame.size - 16)}},
+                  Operand{make_mem(Reg::Rbp, std::nullopt, 1,
+                                   -static_cast<i32>(frame.size - 16))},
                   Operand{Reg::Xmm15}));
   }
 
@@ -947,16 +943,12 @@ void allocate(Body& body, const Frame& frame) {
       // The exit, where the IR ended: restore the borrowed XMM scratch
       // and give the frame back to the caller.
       if (frame.uses_xmm) {
-        push_labeled(make_inst(MOp::Movdqu, 16, Operand{Reg::Xmm14},
-                               Operand{Mem{.base = Reg::Rbp,
-                                           .index = std::nullopt,
-                                           .scale = 1,
-                                           .disp = frame.xmm_save_disp}}));
+        push_labeled(make_inst(
+            MOp::Movdqu, 16, Operand{Reg::Xmm14},
+            Operand{make_mem(Reg::Rbp, std::nullopt, 1, frame.xmm_save_disp)}));
         push_labeled(make_inst(MOp::Movdqu, 16, Operand{Reg::Xmm15},
-                               Operand{Mem{.base = Reg::Rbp,
-                                           .index = std::nullopt,
-                                           .scale = 1,
-                                           .disp = frame.xmm_save_disp + 16}}));
+                               Operand{make_mem(Reg::Rbp, std::nullopt, 1,
+                                                frame.xmm_save_disp + 16)}));
       }
       // The prologue pushed the saved registers in increasing index
       // order just below `rbp`, before reserving the rest of the frame.
@@ -971,10 +963,8 @@ void allocate(Body& body, const Frame& frame) {
               std::popcount(frame.allocatable_mask & ((1u << i) - 1u)));
           push_labeled(make_inst(
               MOp::Mov, 8, Operand{ALLOCATABLE[i]},
-              Operand{Mem{.base = Reg::Rbp,
-                          .index = std::nullopt,
-                          .scale = 1,
-                          .disp = -static_cast<i32>((earlier + 1) * 8)}}));
+              Operand{make_mem(Reg::Rbp, std::nullopt, 1,
+                               -static_cast<i32>((earlier + 1) * 8))}));
         }
       }
       push_labeled(
@@ -1009,10 +999,7 @@ void allocate(Body& body, const Frame& frame) {
           const Reg addr = pool[next_scratch++];
           push_labeled(make_inst(MOp::Mov, 8, Operand{addr}, Operand{*sym}));
           push_labeled(make_inst(load_op, w, Operand{into},
-                                 Operand{Mem{.base = addr,
-                                             .index = std::nullopt,
-                                             .scale = 1,
-                                             .disp = 0}}));
+                                 Operand{make_mem(addr, std::nullopt, 1, 0)}));
         } else if (const Mem* mem = std::get_if<Mem>(&src); mem != nullptr) {
           push_labeled(make_inst(load_op, w, Operand{into}, resolve(*mem)));
         } else if (const Reg* from = std::get_if<Reg>(&src); from != nullptr) {

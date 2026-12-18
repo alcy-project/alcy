@@ -30,30 +30,24 @@ void emit_write(Body& body,
   body.insts.push_back(
       make_inst(MOp::Sub, 8, Operand{Reg::Rsp}, Operand{Imm{16}}));
   body.insts.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rax}, buf));
-  body.insts.push_back(make_inst(
-      MOp::Mov, 8,
-      Operand{
-          Mem{.base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 0}},
-      Operand{Reg::Rax}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{make_mem(Reg::Rsp, std::nullopt, 1, 0)},
+                Operand{Reg::Rax}));
   body.insts.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rax}, len));
-  body.insts.push_back(make_inst(
-      MOp::Mov, 8,
-      Operand{
-          Mem{.base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 8}},
-      Operand{Reg::Rax}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{make_mem(Reg::Rsp, std::nullopt, 1, 8)},
+                Operand{Reg::Rax}));
   const u32 loop = body.label_count++;
   const u32 done = body.label_count++;
   MInst at_loop = make_inst(MOp::Nop, 8);
   at_loop.label = loop;
   body.insts.push_back(at_loop);
-  body.insts.push_back(make_inst(
-      MOp::Mov, 8, Operand{Reg::Rsi},
-      Operand{Mem{
-          .base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 0}}));
-  body.insts.push_back(make_inst(
-      MOp::Mov, 8, Operand{Reg::Rdx},
-      Operand{Mem{
-          .base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 8}}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::Rsi},
+                Operand{make_mem(Reg::Rsp, std::nullopt, 1, 0)}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::Rdx},
+                Operand{make_mem(Reg::Rsp, std::nullopt, 1, 8)}));
   body.insts.push_back(
       make_inst(MOp::Mov, 4, Operand{Reg::Rdi}, Operand{Imm{fd}}));
   body.insts.push_back(
@@ -64,32 +58,25 @@ void emit_write(Body& body,
   body.insts.push_back(make_jcc(Cond::Le, Operand{Label{done}}));
   // Rax holds the byte count returned by the syscall. Move the stack
   // slots through r11: the ALU forms need register operands.
-  body.insts.push_back(make_inst(
-      MOp::Mov, 8, Operand{Reg::R11},
-      Operand{Mem{
-          .base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 0}}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::R11},
+                Operand{make_mem(Reg::Rsp, std::nullopt, 1, 0)}));
   body.insts.push_back(
       make_inst(MOp::Add, 8, Operand{Reg::R11}, Operand{Reg::Rax}));
-  body.insts.push_back(make_inst(
-      MOp::Mov, 8,
-      Operand{
-          Mem{.base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 0}},
-      Operand{Reg::R11}));
-  body.insts.push_back(make_inst(
-      MOp::Mov, 8, Operand{Reg::R11},
-      Operand{Mem{
-          .base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 8}}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{make_mem(Reg::Rsp, std::nullopt, 1, 0)},
+                Operand{Reg::R11}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::R11},
+                Operand{make_mem(Reg::Rsp, std::nullopt, 1, 8)}));
   body.insts.push_back(
       make_inst(MOp::Sub, 8, Operand{Reg::R11}, Operand{Reg::Rax}));
-  body.insts.push_back(make_inst(
-      MOp::Mov, 8,
-      Operand{
-          Mem{.base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 8}},
-      Operand{Reg::R11}));
-  body.insts.push_back(make_inst(
-      MOp::Mov, 8, Operand{Reg::Rax},
-      Operand{Mem{
-          .base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 8}}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{make_mem(Reg::Rsp, std::nullopt, 1, 8)},
+                Operand{Reg::R11}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::Rax},
+                Operand{make_mem(Reg::Rsp, std::nullopt, 1, 8)}));
   body.insts.push_back(
       make_inst(MOp::Test, 8, Operand{Reg::Rax}, Operand{Reg::Rax}));
   body.insts.push_back(make_jcc(Cond::G, Operand{Label{loop}}));
@@ -178,8 +165,7 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
     const u32 done = label();
     at_label(scan);
     push(MOp::Mov, 8, Operand{Reg::Rdx},
-         Operand{Mem{
-             .base = Reg::R11, .index = std::nullopt, .scale = 1, .disp = 0}});
+         Operand{make_mem(Reg::R11, std::nullopt, 1, 0)});
     push(MOp::Test, 8, Operand{Reg::Rdx}, Operand{Reg::Rdx});
     jcc(Cond::E, done);
     push(MOp::Cmp, 8, Operand{Reg::Rdx}, Operand{Reg::Rcx});
@@ -188,8 +174,7 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
     // contain the return address, not merely start below it.
     const u32 has_size = label();
     push(MOp::Mov, 8, Operand{Reg::Rax},
-         Operand{Mem{
-             .base = Reg::R11, .index = std::nullopt, .scale = 1, .disp = 24}});
+         Operand{make_mem(Reg::R11, std::nullopt, 1, 24)});
     push(MOp::Test, 8, Operand{Reg::Rax}, Operand{Reg::Rax});
     jcc(Cond::E, has_size);
     push(MOp::Add, 8, Operand{Reg::Rax}, Operand{Reg::Rdx});
@@ -200,11 +185,9 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
     jcc(Cond::Be, next);
     push(MOp::Mov, 8, Operand{Reg::R8}, Operand{Reg::Rdx});
     push(MOp::Mov, 8, Operand{Reg::R9},
-         Operand{Mem{
-             .base = Reg::R11, .index = std::nullopt, .scale = 1, .disp = 8}});
+         Operand{make_mem(Reg::R11, std::nullopt, 1, 8)});
     push(MOp::Mov, 8, Operand{Reg::R10},
-         Operand{Mem{
-             .base = Reg::R11, .index = std::nullopt, .scale = 1, .disp = 16}});
+         Operand{make_mem(Reg::R11, std::nullopt, 1, 16)});
     at_label(next);
     push(MOp::Add, 8, Operand{Reg::R11}, Operand{Imm{32}});
     push(MOp::Jmp, 8, Operand{Label{scan}});
@@ -218,8 +201,7 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
   const u32 finish = label();
   at_label(frame);
   push(MOp::Mov, 8, Operand{Reg::Rcx},
-       Operand{Mem{
-           .base = Reg::R15, .index = std::nullopt, .scale = 1, .disp = 8}});
+       Operand{make_mem(Reg::R15, std::nullopt, 1, 8)});
   push(MOp::Test, 8, Operand{Reg::Rcx}, Operand{Reg::Rcx});
   jcc(Cond::E, finish);
 
@@ -231,8 +213,7 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
   // A syscall clobbers rcx, which held the return address; the frame
   // still holds it, so load it again before the second lookup.
   push(MOp::Mov, 8, Operand{Reg::Rcx},
-       Operand{Mem{
-           .base = Reg::R15, .index = std::nullopt, .scale = 1, .disp = 8}});
+       Operand{make_mem(Reg::R15, std::nullopt, 1, 8)});
 
   lookup(sites);
   const u32 print_newline = label();
@@ -247,8 +228,7 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
 
   at_label(next_frame);
   push(MOp::Mov, 8, Operand{Reg::Rdx},
-       Operand{Mem{
-           .base = Reg::R15, .index = std::nullopt, .scale = 1, .disp = 0}});
+       Operand{make_mem(Reg::R15, std::nullopt, 1, 0)});
   push(MOp::Cmp, 8, Operand{Reg::Rdx}, Operand{Reg::R15});
   jcc(Cond::Be, finish);
   push(MOp::Mov, 8, Operand{Reg::R15}, Operand{Reg::Rdx});
@@ -442,10 +422,9 @@ Body build_alloc(RoData& rodata) {
   // sequence made is what the exit restores.
   body.insts.push_back(
       make_inst(MOp::Sub, 8, Operand{Reg::Rsp}, Operand{Imm{16}}));
-  body.insts.push_back(make_inst(
-      MOp::Lea, 8, Operand{Reg::Rdi},
-      Operand{Mem{
-          .base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 0}}));
+  body.insts.push_back(
+      make_inst(MOp::Lea, 8, Operand{Reg::Rdi},
+                Operand{make_mem(Reg::Rsp, std::nullopt, 1, 0)}));
   const SymbolRef memalign = callee(body, "posix_memalign");
   body.insts.push_back(
       make_inst(MOp::Call, 8, Operand{SymbolRef{memalign.id}}));
@@ -460,10 +439,8 @@ Body build_alloc(RoData& rodata) {
   at_failed.label = failed;
   body.insts.push_back(at_failed);
   emit_alloc_failure(body, rodata);
-  MInst at_ok = make_inst(
-      MOp::Mov, 8, Operand{Reg::Rax},
-      Operand{
-          Mem{.base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 0}});
+  MInst at_ok = make_inst(MOp::Mov, 8, Operand{Reg::Rax},
+                          Operand{make_mem(Reg::Rsp, std::nullopt, 1, 0)});
   at_ok.label = ok;
   body.insts.push_back(at_ok);
   body.insts.push_back(make_inst(MOp::Ret, 8));
@@ -537,9 +514,7 @@ Body build_alloc_fs(RoData& rodata) {
   body.insts.push_back(joined);
   // A syscall clobbers rcx and r11; the length survives in rsi, where
   // it was handed to mmap as the mapping size.
-  mov(MOp::Mov,
-      Operand{
-          Mem{.base = Reg::Rax, .index = std::nullopt, .scale = 1, .disp = 0}},
+  mov(MOp::Mov, Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)},
       Operand{Reg::Rsi});
   mov(MOp::Add, Operand{Reg::Rax}, Operand{Imm{16}});
   body.insts.push_back(make_inst(MOp::Ret, 8));
@@ -560,10 +535,9 @@ Body build_dealloc_fs() {
   body.insts.push_back(has_bytes);
   body.insts.push_back(
       make_inst(MOp::Sub, 8, Operand{Reg::Rdi}, Operand{Imm{16}}));
-  body.insts.push_back(make_inst(
-      MOp::Mov, 8, Operand{Reg::Rsi},
-      Operand{Mem{
-          .base = Reg::Rdi, .index = std::nullopt, .scale = 1, .disp = 0}}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::Rsi},
+                Operand{make_mem(Reg::Rdi, std::nullopt, 1, 0)}));
   body.insts.push_back(
       make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{Imm{11}}));
   body.insts.push_back(make_inst(MOp::Syscall, 8));
@@ -578,10 +552,9 @@ Body build_arg_count() {
   const SymbolRef argc = callee(body, "alcy_argc");
   body.insts.push_back(
       make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{argc}));
-  body.insts.push_back(make_inst(
-      MOp::Mov, 8, Operand{Reg::Rax},
-      Operand{Mem{
-          .base = Reg::Rax, .index = std::nullopt, .scale = 1, .disp = 0}}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::Rax},
+                Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)}));
   body.insts.push_back(make_inst(MOp::Ret, 8));
   return body;
 }
@@ -594,21 +567,17 @@ Body build_arg() {
   const SymbolRef argv = callee(body, "alcy_argv");
   mov(MOp::Mov, 8, Operand{Reg::Rax}, Operand{argv});
   mov(MOp::Mov, 8, Operand{Reg::Rax},
-      Operand{
-          Mem{.base = Reg::Rax, .index = std::nullopt, .scale = 1, .disp = 0}});
+      Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)});
   mov(MOp::Mov, 8, Operand{Reg::Rcx}, Operand{Reg::Rdi});
   mov(MOp::Lea, 8, Operand{Reg::Rdx},
-      Operand{Mem{.base = Reg::Rax, .index = Reg::Rcx, .scale = 8, .disp = 0}});
+      Operand{make_mem(Reg::Rax, Reg::Rcx, 8, 0)});
   mov(MOp::Mov, 8, Operand{Reg::Rdx},
-      Operand{
-          Mem{.base = Reg::Rdx, .index = std::nullopt, .scale = 1, .disp = 0}});
+      Operand{make_mem(Reg::Rdx, std::nullopt, 1, 0)});
   mov(MOp::Mov, 8, Operand{Reg::Rsi}, Operand{Reg::Rdx});
   const u32 scan = body.label_count++;
   const u32 done = body.label_count++;
-  MInst at_scan = make_inst(
-      MOp::Movzx, 1, Operand{Reg::Rcx},
-      Operand{
-          Mem{.base = Reg::Rsi, .index = std::nullopt, .scale = 1, .disp = 0}});
+  MInst at_scan = make_inst(MOp::Movzx, 1, Operand{Reg::Rcx},
+                            Operand{make_mem(Reg::Rsi, std::nullopt, 1, 0)});
   at_scan.label = scan;
   body.insts.push_back(at_scan);
   body.insts.push_back(
@@ -654,10 +623,9 @@ void path_buffer(Body& body, u8 width) {
   mov(MOp::Mov, Operand{Reg::Rsi}, Operand{Reg::Rdi});
   mov(MOp::Mov, Operand{Reg::Rdi}, Operand{Reg::Rsp});
   body.insts.push_back(make_inst(MOp::RepMovsb, 8));
-  body.insts.push_back(make_inst(
-      MOp::Mov, 1,
-      Operand{Mem{.base = Reg::Rsp, .index = Reg::Rdx, .scale = 1, .disp = 0}},
-      Operand{Imm{0}}));
+  body.insts.push_back(make_inst(MOp::Mov, 1,
+                                 Operand{make_mem(Reg::Rsp, Reg::Rdx, 1, 0)},
+                                 Operand{Imm{0}}));
   mov(MOp::Mov, Operand{Reg::Rsi}, Operand{Reg::Rsp});
   (void)width;
 }
@@ -706,11 +674,9 @@ Body build_file_size() {
   body.insts.push_back(make_jcc(Cond::B, Operand{Label{ok}}));
   // Restore the saved callee registers before the early return.
   mov(MOp::Mov, Operand{Reg::R13},
-      Operand{Mem{
-          .base = Reg::Rbp, .index = std::nullopt, .scale = 1, .disp = -16}});
+      Operand{make_mem(Reg::Rbp, std::nullopt, 1, -16)});
   mov(MOp::Mov, Operand{Reg::R12},
-      Operand{Mem{
-          .base = Reg::Rbp, .index = std::nullopt, .scale = 1, .disp = -8}});
+      Operand{make_mem(Reg::Rbp, std::nullopt, 1, -8)});
   body.insts.push_back(make_inst(MOp::Ret, 8));
   MInst joined = make_inst(MOp::Nop, 8);
   joined.label = ok;
@@ -724,8 +690,7 @@ Body build_file_size() {
   mov(MOp::Mov, Operand{Reg::Rax}, Operand{Imm{5}});
   body.insts.push_back(make_inst(MOp::Syscall, 8));
   mov(MOp::Mov, Operand{Reg::Rax},
-      Operand{Mem{
-          .base = Reg::Rsp, .index = std::nullopt, .scale = 1, .disp = 48}});
+      Operand{make_mem(Reg::Rsp, std::nullopt, 1, 48)});
   mov(MOp::Mov, Operand{Reg::R13}, Operand{Reg::Rax});  // keep size
   // close(fd)
   mov(MOp::Mov, Operand{Reg::Rdi}, Operand{Reg::R12});
@@ -736,11 +701,9 @@ Body build_file_size() {
   // pointer has moved twice since then, so a pop would read the stat
   // buffer instead; load the saved words by their fixed addresses.
   mov(MOp::Mov, Operand{Reg::R13},
-      Operand{Mem{
-          .base = Reg::Rbp, .index = std::nullopt, .scale = 1, .disp = -16}});
+      Operand{make_mem(Reg::Rbp, std::nullopt, 1, -16)});
   mov(MOp::Mov, Operand{Reg::R12},
-      Operand{Mem{
-          .base = Reg::Rbp, .index = std::nullopt, .scale = 1, .disp = -8}});
+      Operand{make_mem(Reg::Rbp, std::nullopt, 1, -8)});
   body.insts.push_back(make_inst(MOp::Ret, 8));
   return body;
 }
@@ -753,8 +716,7 @@ Body build_file_io(bool write) {
     body.insts.push_back(make_inst(op, 8, dst, src));
   };
   const auto slot = [](i32 disp) {
-    return Operand{
-        Mem{.base = Reg::Rbp, .index = std::nullopt, .scale = 1, .disp = disp}};
+    return Operand{make_mem(Reg::Rbp, std::nullopt, 1, disp)};
   };
   // Source args: rdi=path, rsi=len, rdx=buffer, rcx=count. Keep the
   // latter two in the frame: r10/r11 do not survive a syscall.
@@ -814,8 +776,7 @@ Body build_env_find() {
   mov(MOp::Mov, 8, Operand{Reg::R11}, Operand{Reg::Rsi});
   mov(MOp::Mov, 8, Operand{Reg::Rax}, Operand{environ_symbol});
   mov(MOp::Mov, 8, Operand{Reg::Rax},
-      Operand{
-          Mem{.base = Reg::Rax, .index = std::nullopt, .scale = 1, .disp = 0}});
+      Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)});
   const u32 walk = label();
   const u32 compare = label();
   const u32 next_entry = label();
@@ -828,8 +789,7 @@ Body build_env_find() {
   at_label(walk);
   // rcx = *envp; null terminates the table.
   mov(MOp::Mov, 8, Operand{Reg::Rcx},
-      Operand{
-          Mem{.base = Reg::Rax, .index = std::nullopt, .scale = 1, .disp = 0}});
+      Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)});
   mov(MOp::Test, 8, Operand{Reg::Rcx}, Operand{Reg::Rcx});
   jcc(Cond::E, missing);
   // Compare name bytes. rdx indexes within this entry.
@@ -839,9 +799,9 @@ Body build_env_find() {
   mov(MOp::Cmp, 8, Operand{Reg::R8}, Operand{Reg::R11});
   jcc(Cond::Ae, at_equals);
   mov(MOp::Movzx, 1, Operand{Reg::R8},
-      Operand{Mem{.base = Reg::Rcx, .index = Reg::R8, .scale = 1, .disp = 0}});
+      Operand{make_mem(Reg::Rcx, Reg::R8, 1, 0)});
   mov(MOp::Movzx, 1, Operand{Reg::R9},
-      Operand{Mem{.base = Reg::R10, .index = Reg::Rdx, .scale = 1, .disp = 0}});
+      Operand{make_mem(Reg::R10, Reg::Rdx, 1, 0)});
   mov(MOp::Cmp, 1, Operand{Reg::R8}, Operand{Reg::R9});
   jcc(Cond::Ne, entry_mismatch);
   mov(MOp::Add, 8, Operand{Reg::Rdx}, Operand{Imm{1}});
@@ -850,17 +810,17 @@ Body build_env_find() {
   at_label(at_equals);
   // entry[name_len] must be '='.
   mov(MOp::Movzx, 1, Operand{Reg::R8},
-      Operand{Mem{.base = Reg::Rcx, .index = Reg::R11, .scale = 1, .disp = 0}});
+      Operand{make_mem(Reg::Rcx, Reg::R11, 1, 0)});
   mov(MOp::Cmp, 1, Operand{Reg::R8}, Operand{Imm{'='}});
   jcc(Cond::Ne, entry_mismatch);
   // VALUE starts at name_len + 1; find its NUL for the length.
   mov(MOp::Lea, 8, Operand{Reg::R9},
-      Operand{Mem{.base = Reg::Rcx, .index = Reg::R11, .scale = 1, .disp = 1}});
+      Operand{make_mem(Reg::Rcx, Reg::R11, 1, 1)});
   mov(MOp::Mov, 8, Operand{Reg::Rdx}, Operand{Imm{0}});
   const u32 found_value = label();
   at_label(value_scan);
   mov(MOp::Movzx, 1, Operand{Reg::R8},
-      Operand{Mem{.base = Reg::R9, .index = Reg::Rdx, .scale = 1, .disp = 0}});
+      Operand{make_mem(Reg::R9, Reg::Rdx, 1, 0)});
   body.insts.push_back(
       make_inst(MOp::Test, 1, Operand{Reg::R8}, Operand{Reg::R8}));
   jcc(Cond::E, found_value);

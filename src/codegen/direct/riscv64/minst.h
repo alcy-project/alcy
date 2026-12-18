@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -29,6 +30,19 @@ struct Mem {
   std::optional<RegRef> base;
   i32 disp = 0;
 };
+
+// Builds a Mem with every byte defined. A caller writing `Mem{...}`
+// designates only the fields it names, leaving the optionals' interior
+// padding bytes indeterminate; zeroing first keeps Mem comparable by
+// byte everywhere. Accepts a Reg, a VReg, a RegRef, an optional<RegRef>,
+// or std::nullopt for the base.
+template <typename Base>
+Mem make_mem(Base&& base, i32 disp) {
+  Mem value{};
+  value.base = std::optional<RegRef>(std::forward<Base>(base));
+  value.disp = disp;
+  return value;
+}
 
 struct Label {
   u32 id = 0;

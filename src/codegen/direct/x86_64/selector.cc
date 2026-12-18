@@ -378,8 +378,7 @@ Operand Selector::place_of(const ir::Operand& place, const i32 offset) {
   if (alloca_storage_.count(vreg) != 0) {
     return Operand{SlotRef{vreg, offset}};
   }
-  return Operand{Mem{
-      .base = VReg{vreg}, .index = std::nullopt, .scale = 1, .disp = offset}};
+  return Operand{make_mem(VReg{vreg}, std::nullopt, 1, offset)};
 }
 
 SymbolRef Selector::string_ref(const std::string& symbol) {
@@ -653,11 +652,8 @@ bool Selector::receive_parameters(const ir::Block& entry) {
   // An argument that did not fit a register arrives on the stack, just
   // past the return address the call pushed.
   const auto from_stack = [&]() {
-    const Operand slot =
-        Operand{Mem{.base = Reg::Rbp,
-                    .index = std::nullopt,
-                    .scale = 1,
-                    .disp = static_cast<i32>(16 + stack_offset)}};
+    const Operand slot = Operand{make_mem(Reg::Rbp, std::nullopt, 1,
+                                          static_cast<i32>(16 + stack_offset))};
     stack_offset += 8;
     return slot;
   };
@@ -1203,21 +1199,17 @@ std::optional<bool> Selector::emit_memory(const ir::Instruction& instr,
         push(make_inst(
             MOp::Mov, static_cast<u8>(layout.size > 8 ? 8 : layout.size),
             Operand{VReg{vreg}},
-            Operand{Mem{.base = VReg{vreg_of(operand_at(instr, 0).as_register(),
-                                             operand_at(instr, 0).type)},
-                        .index = std::nullopt,
-                        .scale = 1,
-                        .disp = 0}}));
+            Operand{make_mem(VReg{vreg_of(operand_at(instr, 0).as_register(),
+                                          operand_at(instr, 0).type)},
+                             std::nullopt, 1, 0)}));
         return true;
       }
       push(make_inst(
           MOp::Mov, static_cast<u8>(layout.size > 8 ? 8 : layout.size),
           dst_reg_operand(instr),
-          Operand{Mem{.base = VReg{vreg_of(operand_at(instr, 0).as_register(),
-                                           operand_at(instr, 0).type)},
-                      .index = std::nullopt,
-                      .scale = 1,
-                      .disp = 0}}));
+          Operand{make_mem(VReg{vreg_of(operand_at(instr, 0).as_register(),
+                                        operand_at(instr, 0).type)},
+                           std::nullopt, 1, 0)}));
       return true;
     }
     case O::Store: {
@@ -1241,16 +1233,10 @@ std::optional<bool> Selector::emit_memory(const ir::Instruction& instr,
             const SymbolRef bytes =
                 string_ref(rodata_.name(rodata_.intern(text)));
             push(make_inst(MOp::Mov, 8,
-                           Operand{Mem{.base = VReg{dst},
-                                       .index = std::nullopt,
-                                       .scale = 1,
-                                       .disp = 0}},
+                           Operand{make_mem(VReg{dst}, std::nullopt, 1, 0)},
                            Operand{bytes}));
             push(make_inst(MOp::Mov, 8,
-                           Operand{Mem{.base = VReg{dst},
-                                       .index = std::nullopt,
-                                       .scale = 1,
-                                       .disp = 8}},
+                           Operand{make_mem(VReg{dst}, std::nullopt, 1, 8)},
                            Operand{Imm{static_cast<i64>(text.size())}}));
             return true;
           }
@@ -1262,10 +1248,7 @@ std::optional<bool> Selector::emit_memory(const ir::Instruction& instr,
         // must not write a whole word past its slot.
         push(make_inst(
             MOp::Mov, static_cast<u8>(layout.size > 8 ? 8 : layout.size),
-            Operand{Mem{.base = VReg{dst},
-                        .index = std::nullopt,
-                        .scale = 1,
-                        .disp = 0}},
+            Operand{make_mem(VReg{dst}, std::nullopt, 1, 0)},
             Operand{VReg{vreg_of(value.as_register(), value.type)}}));
         return true;
       }
@@ -1274,11 +1257,9 @@ std::optional<bool> Selector::emit_memory(const ir::Instruction& instr,
         return false;
       }
       const Operand dst =
-          Operand{Mem{.base = VReg{vreg_of(operand_at(instr, 1).as_register(),
-                                           operand_at(instr, 1).type)},
-                      .index = std::nullopt,
-                      .scale = 1,
-                      .disp = 0}};
+          Operand{make_mem(VReg{vreg_of(operand_at(instr, 1).as_register(),
+                                        operand_at(instr, 1).type)},
+                           std::nullopt, 1, 0)};
       if (is_float(tag)) {
         push(make_inst(tag == ir::TypeTag::F32 ? MOp::Movss : MOp::Movsd,
                        width_of(tag), dst, *src));
@@ -1397,10 +1378,9 @@ std::optional<bool> Selector::emit_memory(const ir::Instruction& instr,
           vreg_of(instr.dst, ir::primitive_idx(ir::TypeTag::Ptr));
       push(make_inst(
           MOp::Lea, 8, Operand{VReg{address}},
-          Operand{Mem{.base = VReg{vreg_of(base, operand_at(instr, 0).type)},
-                      .index = regref_of(index),
-                      .scale = static_cast<u8>(scale),
-                      .disp = static_cast<i32>(offset)}}));
+          Operand{make_mem(VReg{vreg_of(base, operand_at(instr, 0).type)},
+                           regref_of(index), static_cast<u8>(scale),
+                           static_cast<i32>(offset))}));
       note_pointee(instr.dst, *ty);
       return true;
     }
@@ -1450,11 +1430,10 @@ std::optional<bool> Selector::emit_memory(const ir::Instruction& instr,
       // A zero-sized element strides by zero; the address is the base.
       push(make_inst(
           MOp::Lea, 8, dst_reg_operand(instr),
-          Operand{Mem{.base = VReg{vreg_of(operand_at(instr, 0).as_register(),
-                                           operand_at(instr, 0).type)},
-                      .index = scaled,
-                      .scale = static_cast<u8>(layout.size),
-                      .disp = static_cast<i32>(disp)}}));
+          Operand{make_mem(VReg{vreg_of(operand_at(instr, 0).as_register(),
+                                        operand_at(instr, 0).type)},
+                           scaled, static_cast<u8>(layout.size),
+                           static_cast<i32>(disp))}));
       note_pointee(instr.dst, element);
       return true;
     }
@@ -2153,10 +2132,8 @@ bool Selector::emit_call(const ir::Instruction& instr,
   // An argument that did not fit a register is written into the frame's
   // outgoing area, just above the current stack pointer.
   const auto spill = [&](const Operand& value) {
-    const Operand slot = Operand{Mem{.base = Reg::Rsp,
-                                     .index = std::nullopt,
-                                     .scale = 1,
-                                     .disp = static_cast<i32>(stack_offset)}};
+    const Operand slot = Operand{
+        make_mem(Reg::Rsp, std::nullopt, 1, static_cast<i32>(stack_offset))};
     push(make_inst(MOp::Mov, 8, Operand{Reg::Rax}, value));
     push(make_inst(MOp::Mov, 8, slot, Operand{Reg::Rax}));
     stack_offset += 8;
@@ -2190,11 +2167,8 @@ bool Selector::emit_call(const ir::Instruction& instr,
         // SysV passes the ninth and later float arguments on the stack.
         // Store the scalar through a GPR, then hand the slot to the
         // callee; a float cannot be stored to memory directly here.
-        const Operand slot =
-            Operand{Mem{.base = Reg::Rsp,
-                        .index = std::nullopt,
-                        .scale = 1,
-                        .disp = static_cast<i32>(stack_offset)}};
+        const Operand slot = Operand{make_mem(Reg::Rsp, std::nullopt, 1,
+                                              static_cast<i32>(stack_offset))};
         push(make_inst(load, width_of(tag), slot, *side));
         stack_offset += 8;
         body_.outgoing = std::max(body_.outgoing, stack_offset);

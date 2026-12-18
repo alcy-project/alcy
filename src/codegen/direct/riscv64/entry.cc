@@ -37,7 +37,7 @@ EntryBody build_entry(const ir::Function& function,
   std::vector<MInst>& wrapper = entry.insts;
   // Read the entry stack before any reservation moves sp.
   wrapper.push_back(make_inst(MOp::Ld, 8, Operand{Reg::X21},
-                              Operand{Mem{.base = RegRef{SP}, .disp = 0}}));
+                              Operand{make_mem(RegRef{SP}, 0)}));
   wrapper.push_back(
       make_inst(MOp::Addi, 8, Operand{Reg::X4}, Operand{SP}, Operand{Imm{8}}));
   if (entry.sret_bytes > 0) {
@@ -63,8 +63,8 @@ EntryBody build_entry(const ir::Function& function,
                      : width == 2 ? MOp::Lhu
                      : width == 4 ? MOp::Lwu
                                   : MOp::Ld;
-    wrapper.push_back(make_inst(load, width, Operand{T1},
-                                Operand{Mem{.base = RegRef{SP}, .disp = 0}}));
+    wrapper.push_back(
+        make_inst(load, width, Operand{T1}, Operand{make_mem(RegRef{SP}, 0)}));
     const u32 ok = entry.labels++;
     const u32 exit_label = entry.labels++;
     MInst branch =

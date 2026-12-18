@@ -57,7 +57,7 @@ void allocate(Body& body, const Frame& frame) {
   const auto fits = fits_i12;
   const auto address = [&](i64 disp) -> Mem {
     if (fits(disp)) {
-      return Mem{.base = RegRef{Reg::X2}, .disp = static_cast<i32>(disp)};
+      return make_mem(RegRef{Reg::X2}, static_cast<i32>(disp));
     }
     const i64 hi = upper20(disp);
     const i64 lo = lower12(disp);
@@ -66,7 +66,7 @@ void allocate(Body& body, const Frame& frame) {
                    Operand{Imm{lo}}));
     push(
         make_inst(MOp::Add, 8, Operand{ADDR}, Operand{Reg::X2}, Operand{ADDR}));
-    return Mem{.base = RegRef{ADDR}, .disp = 0};
+    return make_mem(RegRef{ADDR}, 0);
   };
   const auto slot = [&](const VReg vreg) {
     return address(frame.vreg_disp[vreg.index]);
