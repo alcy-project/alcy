@@ -20,11 +20,14 @@ the tree is the only place it is true and the tools reproduce it from there.
 
 ## The number that decides
 
-Retired instructions. `perf stat -e instructions` prints the work a program
+Retired instructions. callgrind prints the work a program
 did: the same number on every run, on a quiet machine and on a busy one, and a
 cache miss adds cycles to a run rather than instructions. Wall clock moves with
 the machine, so it answers the second question and not the first; a
-timing is a report rather than a check, and never a gate.
+timing is a report rather than a check, and never a gate. The CI gate
+counts them with callgrind instead (`--tool=callgrind`), because hosted
+runners expose no performance counters; callgrind needs no PMU and the
+count it reports does not move between runs anywhere.
 
 Two questions, two measurements:
 
@@ -338,7 +341,7 @@ generator command away, and the measurement names the subcommand it ran.
 | cost | the question it was answering | the fix | measured |
 | --- | --- | --- | --- |
 | a diagnostic's position | where a finding sits, asked by counting newlines from the first byte, once per finding | `diag::LineIndex` counts a text's line starts once, on the second question, and a question on the same line resumes where the last stopped | 6400 findings on one line: `4.80G` -> `179.7M`, `-96.25%` |
-| a finding's suppression | whether a lint-ignore comment stands above, answered by scanning the finding's line and the one above | the context answers once per file; a file whose bytes hold no directive silences nothing | part of the `-96.25%` |
+| a finding's suppression | whether a lint-ignore comment stands above, answered by scanning the finding's line and the one above | the context answers once per file; a file whose bytes hold no directive silences nothing. Suppression is the item's `#[allow]` entries now, carried in the AST, so the question is answered from the walk's active entries | part of the `-96.25%` |
 | a diagnostic's text | every emission parsed a format string | the renderer writes its fixed text and numbers straight into the buffer | `9.2%` of the same run |
 | specialization seeding | which addresses an alloca owns, asked by reading every alloca the package had recorded, once per clone | the rewrite state reads its source's allocas through a register index built once for the phase | `generic1200`: `5.22G` -> `864M`, `-83.4%` |
 | per-instruction package lookups | whether a type names a parameter, which module a summary item came from, which entry a closure nominal resolves to, which slice a shape interns as - each answered by walking the package | one per-run table per question; the memory is one byte per type and one word per index entry | `plain1200` `-21.4%`, `generic1200` `-28.8%`, `drop1200` `-28.2%`, `adapt1200` `-22.8%`, `closure1200` `-20.8%`, `arms2` `-77.1%` |
@@ -564,7 +567,9 @@ perf_compiler.py instructions out/perf/print1200 out/opt/alcy \\
 compiler at a base revision and at the working tree, measures both on
 corpora the working tree's `perf_compiler.py` generates, and fails when the
 working tree retires more per corpus than `tools/check_perf.toml`
-allows, or when a shape's per-module cost grows across a size step. It
+allows, or when a shape's per-module cost grows across a size step. The
+counts come from callgrind, which needs no performance counters and
+reproduces on any runner. It
 guards the count, not the decision: a change that trades instructions
 for something the trade is worth records its allowance there and
 states the reasons beside it.
