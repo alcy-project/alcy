@@ -502,6 +502,16 @@ out that commit.
   entries on build and on probe, which is more than the saved hashing
   returns.
 
+- **A table for the liveness switch over the fixed register effects.**
+  `BodyLiveness::use_def` switches over the nine opcodes with fixed
+  register effects (calls, division, the string instructions), and a
+  table over the opcode range looks like the free half of the trade. It
+  costs `+0.65%` on `generic300` over the callgrind pair (`691.1M` to
+  `695.6M`): nine of roughly forty-five opcodes carry fixed effects, so
+  most instructions reach the switch's default arm, which a jump table
+  answers in one compare, while the lookup table is paid on every
+  instruction and read by none of them. The switch stays.
+
 - **A missing-static memo in the lookup.** `lookup_static` re-asks
   `ensure_static_named` on every miss, and a miss walks the module's
   whole item list, so remembering the names a scan did not find looks
