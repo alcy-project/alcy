@@ -1,0 +1,8 @@
+[program.expect]
+exit = 0
+
+[program.sweep.wasm]
+skip = "no threads on wasm"
+
+[program.sweep.qemu]
+skip = "no threads under the freestanding qemu build"

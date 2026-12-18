@@ -11,12 +11,18 @@ license = "Apache-2.0 WITH LLVM-exception"
 path = "prelude.al"
 
 [modules]
-include = ["prelude"]
+include = ["prelude", "mutex", "rwlock", "condvar", "once", "channel"]
 # The public surface, spelled as the manifest package sees it.
 # Nothing
 # enforces it yet. Its `pub` items are also the implicit surface:
 # a program depending on this package sees them with no `use`.
-export = ["prelude"]
+export = ["prelude", "mutex", "rwlock", "condvar", "once", "channel"]
 
 [dependencies]
+"alcy/std/alloc" = {}
 "alcy/std/core" = {}
+"alcy/std/fmt" = {}
+"alcy/std/sort" = {}
+"alcy/std/text" = {}
+"alcy/std/time" = {}
+"alcy/std/unicode" = {}
