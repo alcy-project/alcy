@@ -474,6 +474,15 @@ from the idea.
   is built ahead of a question, and a line no finding asks about is
   never read.
 
+- **A stored hash in the resolver's name key.** The prelude injection
+  asks one key about every module in the package, and each ask hashed
+  the name's bytes, so hashing once at construction and storing the
+  digest in the key looks like the free half of the trade. It costs
+  `+1.85%` on `generic300` over three interleaved pairs: the key grows
+  from 24 to 32 bytes, and every set that holds it pays the wider
+  entries on build and on probe, which is more than the saved hashing
+  returns.
+
 ## Tracing
 
 `alcy check --time-trace` (and `build`) records what the compiler's scopes did

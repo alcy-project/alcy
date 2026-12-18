@@ -55,15 +55,21 @@ struct NameEntry {
 struct NameKey {
   std::string_view name;
   Namespace ns = Namespace::Value;
+  // The name's hash, computed once at construction: the injection asks
+  // one key about every module in the package, and a hash per ask is a
+  // hash per module for bytes that never change.
+  u64 hash = 0;
 
   bool operator==(const NameKey&) const = default;
 };
 
+NameKey make_name_key(std::string_view name, Namespace ns) {
+  const hash::Xxh3Hasher64 hash;
+  return NameKey{name, ns, hash(name) * 31u + static_cast<usize>(ns)};
+}
+
 struct NameKeyHash {
-  usize operator()(const NameKey& key) const {
-    const hash::Xxh3Hasher64 hash;
-    return hash(key.name) * 31u + static_cast<usize>(key.ns);
-  }
+  usize operator()(const NameKey& key) const { return key.hash; }
 };
 
 // Whether a name is one of the generic items a summary named but could
@@ -557,19 +563,19 @@ class Resolver {
         modules.size());
     for (u32 m = 0; m < static_cast<u32>(modules.size()); ++m) {
       for (const NameEntry& entry : local_types[m]) {
-        own_names[m].insert(NameKey{entry.name, Namespace::Type});
+        own_names[m].insert(make_name_key(entry.name, Namespace::Type));
       }
       for (const NameEntry& entry : local_specs[m]) {
-        own_names[m].insert(NameKey{entry.name, Namespace::Spec});
+        own_names[m].insert(make_name_key(entry.name, Namespace::Spec));
       }
       for (const NameEntry& entry : local_values[m]) {
-        own_names[m].insert(NameKey{entry.name, Namespace::Value});
+        own_names[m].insert(make_name_key(entry.name, Namespace::Value));
       }
       for (const NameEntry& entry : local_modules[m]) {
-        own_names[m].insert(NameKey{entry.name, Namespace::Module});
+        own_names[m].insert(make_name_key(entry.name, Namespace::Module));
       }
       for (const Import& import : module_imports[m]) {
-        own_names[m].insert(NameKey{import.name, import.ns});
+        own_names[m].insert(make_name_key(import.name, import.ns));
       }
     }
     std::unordered_set<NameKey, NameKeyHash> injected;
@@ -628,7 +634,7 @@ class Resolver {
       std::unordered_set<NameKey, NameKeyHash>& injected) {
     // A name is injected once: the first facade to offer it wins, which is
     // what every module finding the import already there decided too.
-    const NameKey key{name, ns};
+    const NameKey key = make_name_key(name, ns);
     if (!injected.insert(key).second) {
       return;
     }
