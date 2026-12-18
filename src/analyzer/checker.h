@@ -1169,6 +1169,10 @@ class Checker {
   // The same for a const or static item, so an array length can name
   // one declared later in the module.
   bool ensure_static_named(u32 module, std::string_view name);
+  // The names each module's item list was scanned for and did not hold.
+  // The list never grows, so a miss stays a miss, and a lookup that
+  // misses twice for one name walks the items once.
+  std::vector<std::unordered_set<std::string_view>> static_missing_;
   // Registers one non-generic function signature, once.
   void register_fn_signature(u32 module, ast::ItemIdx item);
   // Registers one const or static declaration, once.

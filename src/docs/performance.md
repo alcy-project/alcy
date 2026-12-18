@@ -483,6 +483,15 @@ from the idea.
   entries on build and on probe, which is more than the saved hashing
   returns.
 
+- **A missing-static memo in the lookup.** `lookup_static` re-asks
+  `ensure_static_named` on every miss, and a miss walks the module's
+  whole item list, so remembering the names a scan did not find looks
+  like the free half of the trade. It costs `+2.65%` on `generic300`
+  over three interleaved pairs: the walk it saves was one branch for
+  most asks - the signature sweep registers the statics before the
+  bodies run - and the memo adds a hash probe and a node per miss on
+  the path that still pays it.
+
 ## Tracing
 
 `alcy check --time-trace` (and `build`) records what the compiler's scopes did

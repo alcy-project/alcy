@@ -2961,6 +2961,12 @@ bool Checker::ensure_static_named(u32 module, std::string_view name) {
   if (signatures_swept_) {
     return false;
   }
+  if (static_missing_.size() <= module) {
+    static_missing_.resize(module + 1);
+  }
+  if (static_missing_[module].contains(name)) {
+    return false;
+  }
   for (ast::ItemIdx item : tree.modules[module]->items) {
     const ast::ItemNode& node = ast.items[item];
     std::string_view declared;
@@ -2977,6 +2983,7 @@ bool Checker::ensure_static_named(u32 module, std::string_view name) {
     register_static(module, item);
     return true;
   }
+  static_missing_[module].insert(name);
   return false;
 }
 
