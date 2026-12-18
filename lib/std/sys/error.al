@@ -3,6 +3,16 @@
 
 // `alcy/std/sys`: what a failed call reported.
 
+#[when(!target.freestanding && target.os == "linux")]
+extern "C" {
+  fn __errno_location() -> *mut i32
+}
+
+#[when(!target.freestanding && target.os == "darwin")]
+extern "C" {
+  fn __error() -> *mut i32
+}
+
 // The kind of a failed call: the portable half of the error. The
 // runtime answers a stable kind code for the number it reported, so
 // the table is the target's own.
@@ -75,6 +85,19 @@ pub fn from_errno(code: u32) -> Option<OsError> {
     ret Option::None
   }
   ret Option::Some(OsError { code: code as i32, kind: kind_of(code as i32) })
+}
+
+// The errno of the last library call on this thread. The C runtime
+// keeps it per thread; reading it after a failed call is how a
+// caller learns which failure the kernel reported.
+#[when(!target.freestanding && target.os == "linux")]
+pub fn errno() -> i32 {
+  ret unsafe { *__errno_location() }
+}
+
+#[when(!target.freestanding && target.os == "darwin")]
+pub fn errno() -> i32 {
+  ret unsafe { *__error() }
 }
 
 #[when(testing)] {

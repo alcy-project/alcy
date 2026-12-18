@@ -33,21 +33,13 @@ use core::mem::read
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::error::OsError
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
+use sys::error::errno
+#[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::error::from_errno
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use time::duration::Duration
 #[when(testing && !target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::vec::Vec
-
-#[when(!target.freestanding && target.os == "linux")]
-extern "C" {
-  fn __errno_location() -> *mut i32
-}
-
-#[when(!target.freestanding && target.os == "darwin")]
-extern "C" {
-  fn __error() -> *mut i32
-}
 
 // pthread_create is the one creation entry point on both platforms;
 // the attributes pointer stays null for the defaults. A pthread_t is
@@ -66,16 +58,6 @@ extern "C" {
   fn pthread_equal(a: u64, b: u64) -> i32
   fn sched_yield() -> i32
   fn nanosleep(req: *Timespec, rem: *mut Timespec) -> i32
-}
-
-#[when(!target.freestanding && target.os == "linux")]
-fn errno() -> i32 {
-  ret unsafe { *__errno_location() }
-}
-
-#[when(!target.freestanding && target.os == "darwin")]
-fn errno() -> i32 {
-  ret unsafe { *__error() }
 }
 
 // EINTR on both Linux and macOS; a signal landing in nanosleep does

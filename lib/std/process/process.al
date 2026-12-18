@@ -14,16 +14,6 @@
 // with, which is what the kernel hands a spawned child anyway), and
 // through _NSGetEnviron on macOS (the live table, current values).
 
-#[when(!target.freestanding && target.os == "linux")]
-extern "C" {
-  fn __errno_location() -> *mut i32
-}
-
-#[when(!target.freestanding && target.os == "darwin")]
-extern "C" {
-  fn __error() -> *mut i32
-}
-
 // The actions list is 4 KiB: far beyond what either libc writes.
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 extern "C" {
@@ -67,16 +57,6 @@ extern "C" {
   fn _NSGetEnviron() -> *mut *u8
 }
 
-#[when(!target.freestanding && target.os == "linux")]
-fn errno() -> i32 {
-  ret unsafe { *__errno_location() }
-}
-
-#[when(!target.freestanding && target.os == "darwin")]
-fn errno() -> i32 {
-  ret unsafe { *__error() }
-}
-
 // EINTR on both Linux and macOS; a signal landing in waitpid or read
 // is not a failure of the call.
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
@@ -107,6 +87,8 @@ use ffi::cstring::CString
 use sys::error::ErrorKind
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::error::OsError
+#[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
+use sys::error::errno
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::error::from_errno
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
