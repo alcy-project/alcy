@@ -9,4 +9,4 @@ not_contains = ["error"]
 exit = 0
 
 [program.sweep.wasm]
-skip = "`alcy_file_size`, which the backend declines"
+skip = "file io has no WASI path here"

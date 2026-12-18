@@ -1,0 +1,14 @@
+[package]
+name = "exe-freestanding-file"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[modules]
+include = ["main"]
+
+[[bin]]
+name = "exe-freestanding-file"
+path = "main.al"
+
+[dependencies]
+"alcy/std/*" = {}

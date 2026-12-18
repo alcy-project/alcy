@@ -183,7 +183,7 @@ TEST_CASE("Two 64-bit targets lower one source to the same IR") {
 
   PipelineContext cross_ctx{i18n::Language::EnUs};
   cross_ctx.target =
-      codegen::Target{"aarch64-unknown-linux-gnu", ir::PointerWidth::W64};
+      codegen::Target{"x86_64-unknown-linux-musl", ir::PointerWidth::W64};
   const base::Result<std::string, diag::Reported> cross_built =
       build_single_file(cross_ctx, dir.join("main.al"), "", BuildPlan{},
                         EmitMode::Ir, full_std_selection());
@@ -241,7 +241,7 @@ TEST_CASE("The identity does not follow the named machine") {
       codegen::Target{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64});
   const std::optional<base::Digest128> cross = identity_of(
       dir, PROGRAM,
-      codegen::Target{"aarch64-unknown-linux-gnu", ir::PointerWidth::W64});
+      codegen::Target{"x86_64-unknown-linux-musl", ir::PointerWidth::W64});
   CHECK(host.has_value());
   CHECK(cross.has_value());
   CHECK(host == cross);

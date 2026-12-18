@@ -1571,10 +1571,8 @@ bool Checker::is_known_intrinsic(std::string_view name) {
          name == "ptr_offset_mut" || name == "drop_in_place" ||
          name == "slice_at" || name == "slice_at_mut" || name == "read" ||
          name == "wrapping_add" || name == "wrapping_sub" ||
-         name == "wrapping_mul" || name == "file_size" ||
-         name == "read_file_into" || name == "write_file_all" ||
-         name == "write_file_all_bytes" || name == "arg_count" ||
-         name == "arg" || name == "environ_exists" || name == "environ_value" ||
+         name == "wrapping_mul" || name == "arg_count" || name == "arg" ||
+         name == "environ_exists" || name == "environ_value" ||
          name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked";
 }
 
@@ -1589,10 +1587,8 @@ static bool intrinsic_is_unsafe(std::string_view name) {
          name == "slice_from_parts_mut" || name == "ptr_offset" ||
          name == "ptr_offset_mut" || name == "drop_in_place" ||
          name == "slice_at" || name == "slice_at_mut" || name == "read" ||
-         name == "sys_read" || name == "file_size" ||
-         name == "read_file_into" || name == "write_file_all" ||
-         name == "write_file_all_bytes" || name == "arg_count" ||
-         name == "arg" || name == "environ_exists" || name == "environ_value" ||
+         name == "sys_read" || name == "arg_count" || name == "arg" ||
+         name == "environ_exists" || name == "environ_value" ||
          name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked";
 }
 
@@ -1950,22 +1946,6 @@ bool Checker::check_intrinsic_signature(u32 module,
   } else if (name == "rune_from_u32_unchecked") {
     expected.push_back(builder.primitive(ir::TypeTag::U32));
     expected_ret = builder.primitive(ir::TypeTag::Rune);
-  } else if (name == "file_size") {
-    expected.push_back(slice_ref);
-    expected_ret = builder.primitive(ir::TypeTag::I64);
-  } else if (name == "read_file_into") {
-    expected.push_back(slice_ref);
-    expected.push_back(builder.reference_type(u8, true));
-    expected.push_back(usize_ty);
-    expected_ret = builder.primitive(ir::TypeTag::I64);
-  } else if (name == "write_file_all") {
-    expected.push_back(slice_ref);
-    expected.push_back(str);
-    expected_ret = builder.primitive(ir::TypeTag::I64);
-  } else if (name == "write_file_all_bytes") {
-    expected.push_back(slice_ref);
-    expected.push_back(slice_ref);
-    expected_ret = builder.primitive(ir::TypeTag::I64);
   } else if (name == "arg_count") {
     expected_ret = builder.primitive(ir::TypeTag::I64);
   } else if (name == "arg") {

@@ -265,35 +265,6 @@ TEST_CASE("Runtime follows the target width") {
                    signature(pointer, {usize, usize}));
 }
 
-TEST_CASE("The file helpers answer i64 on a 32-bit target") {
-  ::llvm::LLVMContext context;
-  ::llvm::Module module("runtime_ir_test", context);
-  const auto i64 = ::llvm::Type::getInt64Ty(context);
-  const auto usize32 = ::llvm::Type::getInt32Ty(context);
-  const auto pointer = opaque_pointer(context);
-
-  // The lowering declares these with the intrinsic's own i64 shape,
-  // and the answer cannot follow the pointer's width: the usize a
-  // 32-bit fread/fwrite answers is widened inside the runtime.
-  declare(module, "alcy_file_size", signature(i64, {pointer, usize32}));
-  declare(module, "alcy_read_file_into",
-          signature(i64, {pointer, usize32, pointer, usize32}));
-  declare(module, "alcy_write_file",
-          signature(i64, {pointer, usize32, pointer, usize32}));
-
-  const codegen::llvm::Target target = target_of(ir::PointerWidth::W32);
-  add_runtime_definitions(module, target);
-
-  CHECK(!::llvm::verifyModule(module));
-
-  check_definition(module, target, "alcy_file_size",
-                   signature(i64, {pointer, usize32}));
-  check_definition(module, target, "alcy_read_file_into",
-                   signature(i64, {pointer, usize32, pointer, usize32}));
-  check_definition(module, target, "alcy_write_file",
-                   signature(i64, {pointer, usize32, pointer, usize32}));
-}
-
 TEST_CASE("A freestanding runtime calls no libc") {
   ::llvm::LLVMContext context;
   ::llvm::Module module("runtime_ir_test", context);
@@ -550,11 +521,6 @@ TEST_CASE("A Windows COFF runtime carries the kernel and nothing else") {
   declare(module, "alcy_error_kind", signature(i32, {i32}));
   declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
   declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
-  declare(module, "alcy_file_size", signature(usize, {pointer, usize}));
-  declare(module, "alcy_read_file_into",
-          signature(usize, {pointer, usize, pointer, usize}));
-  declare(module, "alcy_write_file",
-          signature(usize, {pointer, usize, pointer, usize}));
   declare(module, "alcy_arg_count", signature(usize, {}));
   declare(module, "alcy_arg", signature(view, {usize}));
   declare(module, "alcy_env_exists", signature(i32, {view}));
@@ -566,26 +532,12 @@ TEST_CASE("A Windows COFF runtime carries the kernel and nothing else") {
 
   CHECK(!::llvm::verifyModule(module, &::llvm::errs()));
   const std::string text = module_text(module);
-  for (const char* needle : {"GetStdHandle",
-                             "WriteFile",
-                             "ReadFile",
-                             "CreateFileW",
-                             "GetFileSizeEx",
-                             "CloseHandle",
-                             "VirtualAlloc",
-                             "VirtualFree",
-                             "ExitProcess",
-                             "GetLastError",
-                             "SetLastError",
-                             "GetCommandLineW",
-                             "WideCharToMultiByte",
-                             "MultiByteToWideChar",
-                             "GetEnvironmentStringsW",
-                             "alcy_env_exists",
-                             "alcy_env_get",
-                             "__chkstk",
-                             "_fltused",
-                             "alcy_init_args"}) {
+  for (const char* needle :
+       {"GetStdHandle", "WriteFile", "ReadFile", "VirtualAlloc", "VirtualFree",
+        "ExitProcess", "GetLastError", "SetLastError", "GetCommandLineW",
+        "WideCharToMultiByte", "MultiByteToWideChar", "GetEnvironmentStringsW",
+        "alcy_env_exists", "alcy_env_get", "__chkstk", "_fltused",
+        "alcy_init_args"}) {
     CHECK(text.find(needle) != std::string::npos);
   }
   // Nothing from the C runtime, and nothing from the Linux syscall ABI
@@ -604,9 +556,8 @@ TEST_CASE("A Windows COFF runtime carries the kernel and nothing else") {
   // discardable definition answers through a comdat: the format
   // resolves a weak definition without one into a conflicting pair the
   // linker refuses.
-  for (const char* name :
-       {"alcy_env_buf", "alcy_env_name", "alcy_wide_path", "alcy_args_arena",
-        "alcy_args_table", "alcy_args_temp"}) {
+  for (const char* name : {"alcy_env_buf", "alcy_env_name", "alcy_args_arena",
+                           "alcy_args_table", "alcy_args_temp"}) {
     const ::llvm::GlobalVariable* global = module.getNamedGlobal(name);
     CHECK(global != nullptr);
     if (global != nullptr) {
@@ -650,11 +601,6 @@ TEST_CASE("A 32-bit Windows runtime carries the same kernel set") {
   declare(module, "alcy_error_kind", signature(i32, {i32}));
   declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
   declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
-  declare(module, "alcy_file_size", signature(i64, {pointer, usize}));
-  declare(module, "alcy_read_file_into",
-          signature(i64, {pointer, usize, pointer, usize}));
-  declare(module, "alcy_write_file",
-          signature(i64, {pointer, usize, pointer, usize}));
   declare(module, "alcy_arg_count", signature(i64, {}));
   declare(module, "alcy_arg", signature(view, {i64}));
   declare(module, "alcy_env_exists", signature(i32, {view}));
@@ -667,10 +613,10 @@ TEST_CASE("A 32-bit Windows runtime carries the same kernel set") {
   CHECK(!::llvm::verifyModule(module, &::llvm::errs()));
   const std::string text = module_text(module);
   for (const char* needle :
-       {"GetStdHandle", "WriteFile", "ReadFile", "CreateFileW", "GetFileSizeEx",
-        "CloseHandle", "VirtualAlloc", "VirtualFree", "ExitProcess",
-        "GetCommandLineW", "WideCharToMultiByte", "MultiByteToWideChar",
-        "GetEnvironmentStringsW", "__chkstk", "_fltused", "alcy_init_args"}) {
+       {"GetStdHandle", "WriteFile", "ReadFile", "VirtualAlloc", "VirtualFree",
+        "ExitProcess", "GetCommandLineW", "WideCharToMultiByte",
+        "MultiByteToWideChar", "GetEnvironmentStringsW", "__chkstk", "_fltused",
+        "alcy_init_args"}) {
     CHECK(text.find(needle) != std::string::npos);
   }
   for (const char* forbidden :

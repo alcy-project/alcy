@@ -15,26 +15,13 @@
 namespace codegen::direct::riscv64::runtime {
 namespace {
 
-constexpr i64 SYS_OPENAT = 56;
-constexpr i64 SYS_CLOSE = 57;
 constexpr i64 SYS_WRITE = 64;
 constexpr i64 SYS_READ = 63;
-constexpr i64 SYS_FSTAT = 80;
 constexpr i64 SYS_EXIT = 93;
 constexpr i64 SYS_MUNMAP = 215;
 constexpr i64 SYS_MMAP = 222;
 
-enum class FileOp : u8 { Size, Read, Write };
-
 constexpr i64 MAP_PRIVATE_ANON = 0x22;
-constexpr i64 FILE_FRAME_BYTES = 768;
-constexpr i64 FILE_RA_SLOT = 760;
-constexpr i64 FILE_ARG0_SLOT = 752;
-constexpr i64 FILE_ARG1_SLOT = 744;
-constexpr i64 FILE_PATH_MAX = 511;
-constexpr i64 STAT_SIZE_OFFSET = 560;
-constexpr i64 FILE_MODE = 0644;
-constexpr i64 O_WRONLY_CREAT_TRUNC = 0x241;
 constexpr i64 PROT_READ_WRITE = 3;
 
 void ecall(Body& body, const i64 number) {
@@ -455,117 +442,6 @@ Body build_syscall(const i64 number) {
   return body;
 }
 
-// op: 0=file size, 1=read into, 2=write. The path arrives as (ptr, len)
-// in a0/a1 and the buffer as (ptr, len) in a2/a3. A small frame holds a
-// NUL-terminated path copy, a stat buffer and the saved buffer arguments;
-// every displacement stays inside a signed 12-bit immediate.
-Body build_file(const FileOp op) {
-  Body body;
-  constexpr Reg CURSOR = Reg::X22;
-  constexpr Reg BOUND = Reg::X23;
-  constexpr Reg FD = Reg::X25;
-  constexpr Reg RESULT = Reg::X26;
-  constexpr Reg TEMP = Reg::X27;
-  const auto addi = [&](Reg dst, Reg src, i64 value) {
-    body.insts.push_back(make_inst(MOp::Addi, 8, Operand{dst}, Operand{src},
-                                   Operand{Imm{value}}));
-  };
-  const auto add = [&](Reg dst, Reg a, Reg b) {
-    body.insts.push_back(
-        make_inst(MOp::Add, 8, Operand{dst}, Operand{a}, Operand{b}));
-  };
-  const auto ld = [&](Reg dst, i32 disp) {
-    body.insts.push_back(make_inst(MOp::Ld, 8, Operand{dst},
-                                   Operand{make_mem(RegRef{SP}, disp)}));
-  };
-  const auto sd = [&](Reg src, i32 disp) {
-    body.insts.push_back(make_inst(MOp::Sd, 8, Operand{src},
-                                   Operand{make_mem(RegRef{SP}, disp)}));
-  };
-  const auto at = [&](const u32 label) {
-    MInst inst = make_inst(MOp::Nop, 8);
-    inst.label = label;
-    body.insts.push_back(inst);
-  };
-
-  addi(SP, SP, -FILE_FRAME_BYTES);
-  sd(RA, FILE_RA_SLOT);
-  sd(A2, FILE_ARG0_SLOT);
-  sd(A3, FILE_ARG1_SLOT);
-  // Clamp the path to the FILE_PATH_MAX bytes the frame leaves for it.
-  addi(BOUND, ZERO, FILE_PATH_MAX);
-  const u32 fits = body.label_count++;
-  MInst too_long = make_inst(MOp::Bltu, 8, Operand{A1}, Operand{BOUND},
-                             Operand{Label{fits}});
-  too_long.cond = Cond::Ltu;
-  body.insts.push_back(too_long);
-  addi(A1, ZERO, FILE_PATH_MAX);
-  at(fits);
-
-  const u32 copy = body.label_count++;
-  const u32 copied = body.label_count++;
-  addi(CURSOR, ZERO, 0);
-  at(copy);
-  MInst end_copy = make_inst(MOp::Beq, 8, Operand{CURSOR}, Operand{A1},
-                             Operand{Label{copied}});
-  end_copy.cond = Cond::Eq;
-  body.insts.push_back(end_copy);
-  add(TEMP, A0, CURSOR);
-  body.insts.push_back(make_inst(MOp::Lbu, 1, Operand{RESULT},
-                                 Operand{make_mem(RegRef{TEMP}, 0)}));
-  add(TEMP, SP, CURSOR);
-  body.insts.push_back(make_inst(MOp::Sb, 1, Operand{RESULT},
-                                 Operand{make_mem(RegRef{TEMP}, 0)}));
-  addi(CURSOR, CURSOR, 1);
-  body.insts.push_back(
-      make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{copy}}));
-  at(copied);
-  add(TEMP, SP, CURSOR);
-  body.insts.push_back(
-      make_inst(MOp::Sb, 1, Operand{ZERO}, Operand{make_mem(RegRef{TEMP}, 0)}));
-
-  addi(A7, ZERO, SYS_OPENAT);
-  addi(A0, ZERO, -100);  // AT_FDCWD
-  addi(A1, SP, 0);       // the path copy
-  addi(A2, ZERO, op == FileOp::Write ? O_WRONLY_CREAT_TRUNC : 0);
-  addi(A3, ZERO, FILE_MODE);
-  body.insts.push_back(make_inst(MOp::Ecall, 8));
-  addi(FD, A0, 0);
-  const u32 failed = body.label_count++;
-  addi(RESULT, ZERO, -4095);
-  MInst is_error = make_inst(MOp::Bgeu, 8, Operand{FD}, Operand{RESULT},
-                             Operand{Label{failed}});
-  is_error.cond = Cond::Geu;
-  body.insts.push_back(is_error);
-
-  if (op == FileOp::Size) {
-    addi(A7, ZERO, SYS_FSTAT);
-    addi(A0, FD, 0);
-    addi(A1, SP, 512);
-    body.insts.push_back(make_inst(MOp::Ecall, 8));
-    ld(RESULT, STAT_SIZE_OFFSET);
-  } else {
-    addi(A7, ZERO, op == FileOp::Read ? SYS_READ : SYS_WRITE);
-    addi(A0, FD, 0);
-    ld(A1, FILE_ARG0_SLOT);
-    ld(A2, FILE_ARG1_SLOT);
-    body.insts.push_back(make_inst(MOp::Ecall, 8));
-    addi(RESULT, A0, 0);
-  }
-  addi(A7, ZERO, SYS_CLOSE);
-  addi(A0, FD, 0);
-  body.insts.push_back(make_inst(MOp::Ecall, 8));
-  addi(A0, RESULT, 0);
-  const u32 finish = body.label_count++;
-  body.insts.push_back(
-      make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{finish}}));
-  at(failed);
-  at(finish);
-  // allocate() owns the entry prologue/epilogue; only undo this frame.
-  addi(SP, SP, FILE_FRAME_BYTES);
-  return body;
-}
-
 Body build_memcpy() {
   Body body;
   constexpr Reg RESULT = Reg::X25;
@@ -739,11 +615,6 @@ constexpr RuntimeEntry RUNTIME[] = {
     {"alcy_sys_write", [](RoData&, bool) { return build_syscall(SYS_WRITE); }},
     {"alcy_sys_read", [](RoData&, bool) { return build_syscall(SYS_READ); }},
     {"alcy_error_kind", [](RoData&, bool) { return build_error_kind(); }},
-    {"alcy_file_size", [](RoData&, bool) { return build_file(FileOp::Size); }},
-    {"alcy_read_file_into",
-     [](RoData&, bool) { return build_file(FileOp::Read); }},
-    {"alcy_write_file",
-     [](RoData&, bool) { return build_file(FileOp::Write); }},
     {"memcpy", [](RoData&, bool) { return build_memcpy(); }},
 };
 

@@ -1,4 +1,4 @@
-// A failed file_size path returns early. Registers the backend borrows
+// A failed open returns early. Registers the backend borrows
 // across the call must still hold the caller's values afterwards.
 fn main() -> i32 {
   guard := 12345
