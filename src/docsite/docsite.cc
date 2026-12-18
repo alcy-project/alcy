@@ -767,27 +767,91 @@ std::string audit_link(std::string_view url, void* ctx) {
 
 }  // namespace
 
+// A fence's mode is its info string. `alcy` is a complete program and
+// gets the playground compiler, so it has to compile all the way down.
+// `alcy check` is a fragment and stops at the frontend: it is for
+// examples that show a construct without a suitable `main`.
+// `alcy compile_fail` is a program that must not compile: it documents
+// an error, and the fence fails if the compiler ever accepts it.
+// Anything else spelled with `alcy` is an error, not a skipped fence.
 FenceResult fence_validate_all(const std::vector<ssg::DocSource>& sources) {
   FenceResult result;
   for (const ssg::DocSource& source : sources) {
     for (const ssg::Block& block : source.blocks) {
-      if (block.type != ssg::BlockType::Code || block.language != "alcy") {
+      if (block.type != ssg::BlockType::Code) {
+        continue;
+      }
+      const std::string_view info = block.language;
+      const bool is_program = info == "alcy";
+      const bool is_fragment = info == "alcy check";
+      const bool is_failing = info == "alcy compile_fail";
+      if (!is_program && !is_fragment && !is_failing) {
+        if (info.starts_with("alcy")) {
+          result.errors.push_back(
+              source.source_rel + ":" + std::to_string(block.line) +
+              ": unknown alcy fence mode '" + std::string(info) +
+              "'; use `alcy` for a complete program, `alcy check` for a"
+              " fragment, `alcy compile_fail` for an example that must not"
+              " compile");
+          result.count++;
+        }
         continue;
       }
       result.count++;
+      const u8* text = reinterpret_cast<const u8*>(block.text.data());
+      const usize text_size = block.text.size();
+      const std::string location =
+          source.source_rel + ":" + std::to_string(block.line);
       AlcyResult compiled{};
-      alcy_compile(reinterpret_cast<const u8*>(block.text.data()),
-                   block.text.size(), &compiled);
-      if (compiled.ok == 1) {
+      if (is_fragment) {
+        alcy_check(text, text_size, &compiled);
+      } else {
+        alcy_compile(text, text_size, &compiled);
+      }
+      // alcy_release zeroes the result, so the outcome is read now.
+      const bool compiled_ok = compiled.ok == 1;
+      const std::string diagnostics =
+          compiled.diagnostics_len > 0
+              ? std::string(reinterpret_cast<const char*>(compiled.diagnostics),
+                            compiled.diagnostics_len)
+              : std::string();
+      if (is_failing) {
+        const bool rejected =
+            !compiled_ok &&
+            diagnostics.find("\"severity\":\"error\"") != std::string::npos;
+        alcy_release(&compiled);
+        if (rejected) {
+          continue;
+        }
+        result.errors.push_back(
+            compiled_ok
+                ? location +
+                      ": tagged `alcy compile_fail`, but the snippet compiles;"
+                      " if the language now accepts this, retag the fence "
+                      "`alcy`"
+                : location +
+                      ": tagged `alcy compile_fail`, but the compiler"
+                      " reported no error at all");
+        continue;
+      }
+      if (compiled_ok) {
         alcy_release(&compiled);
         continue;
       }
-      const std::string diagnostics(
-          reinterpret_cast<const char*>(compiled.diagnostics),
-          compiled.diagnostics_len);
-      result.errors.push_back(source.source_rel + ":" +
-                              std::to_string(block.line) + ": " +
-                              first_error_message(diagnostics));
+      // An `alcy` program that fails the compiler may be a fragment in a
+      // disguise; a fragment passes the check, so the message can name
+      // the fence mode the example wants.
+      std::string message = location + ": " + first_error_message(diagnostics);
+      if (is_program) {
+        AlcyResult checked{};
+        alcy_check(text, text_size, &checked);
+        const bool fragment_ok = checked.ok == 1;
+        alcy_release(&checked);
+        if (fragment_ok) {
+          message += "; if this is a fragment, tag the fence `alcy check`";
+        }
+      }
+      result.errors.push_back(std::move(message));
       alcy_release(&compiled);
     }
   }

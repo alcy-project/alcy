@@ -121,13 +121,19 @@ std::string block_html(
     case BlockType::Table:
       return render_table(block, link, options.resolve_context);
     case BlockType::Code: {
-      const bool is_alcy = block.language == "alcy";
+      // Fragments of the same language highlight like an `alcy` fence
+      // but get no playground buttons: `alcy check` is a fragment and
+      // `alcy compile_fail` is an example that must not run.
+      const bool is_alcy = block.language == "alcy" ||
+                           block.language == "alcy check" ||
+                           block.language == "alcy compile_fail";
+      const bool is_program = block.language == "alcy";
       const std::string code = is_alcy && options.highlight
                                    ? options.highlight(block.text)
                                    : escape_html(block.text);
       std::string actions = "<button type=\"button\" data-action=\"copy\">" +
                             t("guide.copy") + "</button>";
-      if (is_alcy) {
+      if (is_program) {
         actions +=
             "\n          <button type=\"button\" data-action=\"edit\" "
             "aria-pressed=\"false\">" +

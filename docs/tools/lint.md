@@ -68,9 +68,9 @@ file. With `--json`, the same table is one JSON document with a
 A rule can be set to the allow level for one item with the `#[allow]`
 attribute, which names the rules and says why each is silent there:
 
-```alcy
+```alcy check
 #[allow("unused-variable", reason = "held for the debugger")]
-fn main() -> i32 {
+fn example() -> i32 {
   unused := 1
   ret 0
 }

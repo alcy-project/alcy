@@ -51,6 +51,32 @@ TEST_CASE("only a runnable block loads the compiler half of the guide") {
   CHECK(runnable.find("shared/guide.js") != std::string::npos);
 }
 
+TEST_CASE("a fragment block highlights but is not runnable") {
+  const std::string fragment = render("en", {ssg_test::fragment_block()});
+  CHECK(fragment.find("data-language=\"alcy\"") != std::string::npos);
+  CHECK(fragment.find("data-action=\"run\"") == std::string::npos);
+  CHECK(fragment.find("shared/guide.js") == std::string::npos);
+  CHECK(fragment.find("shared/guide-copy.js") != std::string::npos);
+}
+
+TEST_CASE("an alcy compile_fail block highlights but is not runnable") {
+  const std::string fail = render("en", {ssg_test::fail_block()});
+  CHECK(fail.find("data-language=\"alcy\"") != std::string::npos);
+  CHECK(fail.find("data-action=\"run\"") == std::string::npos);
+  CHECK(fail.find("shared/guide.js") == std::string::npos);
+  CHECK(fail.find("shared/guide-copy.js") != std::string::npos);
+}
+
+TEST_CASE("the outline counts only complete programs, not fragments") {
+  const std::string html = render(
+      "en", {ssg_test::heading_block(1, "Title", 1),
+             ssg_test::heading_block(2, "Values", 3),
+             ssg_test::fragment_block(), ssg_test::alcy_block(),
+             ssg_test::heading_block(2, "Notes", 6), ssg_test::prose_block()});
+  CHECK(html.find("Values <span class=\"outline-tally\">1 program</span>") !=
+        std::string::npos);
+}
+
 TEST_CASE("the outline says how much each section asks of the reader") {
   const std::string html = render(
       "en", {ssg_test::heading_block(1, "Title", 1),

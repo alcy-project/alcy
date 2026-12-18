@@ -172,6 +172,28 @@ inline ssg::Block alcy_block() {
   return block;
 }
 
+// A fence for a fragment that only has to parse and type-check; the
+// fence carries `alcy check` instead of `alcy`.
+inline ssg::Block fragment_block() {
+  ssg::Block block;
+  block.type = ssg::BlockType::Code;
+  block.line = 1;
+  block.language = "alcy check";
+  block.text = "fn example() -> i32 {\n  ret 0\n}";
+  return block;
+}
+
+// A fence for an example that must not compile; the fence carries
+// `alcy compile_fail` instead of `alcy`.
+inline ssg::Block fail_block() {
+  ssg::Block block;
+  block.type = ssg::BlockType::Code;
+  block.line = 1;
+  block.language = "alcy compile_fail";
+  block.text = "fn main() -> i32 {\n  ret \"nope\"\n}";
+  return block;
+}
+
 // Renders one article page with the defaults the tests assert
 // against: the catalog the site ships, an inline boot, a stamp the
 // tests can match, and the fence untouched by the compiler.

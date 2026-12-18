@@ -18,7 +18,9 @@ namespace ssg {
 //   - paragraphs, wrapped over any number of lines and joined with a space
 //   - ATX headings `#` through `######`
 //   - fenced code blocks with an info string; `alcy` fences are complete
-//     programs and are compiled at build time
+//     programs compiled at build time, `alcy check` fences are fragments
+//     checked without code generation, and `alcy compile_fail` fences are
+//     programs that must not compile
 //   - unordered and ordered lists, one level; an indented continuation
 //     line belongs to the item above it
 //   - blockquotes, one paragraph per quote
