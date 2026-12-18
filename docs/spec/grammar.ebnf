@@ -232,7 +232,7 @@ method        = "." , IDENT , [ turbofish ] , "(" , [ expr , { "," , expr } ] , 
 index         = "[" , expr , "]" ;
 primary       = literal | path | struct_expr | tuple_expr | array_expr
               | paren_expr | block_like | comp_block | unsafe_block
-              | closure_expr | ret_expr | break_expr | continue_expr ;
+              | asm_expr | closure_expr | ret_expr | break_expr | continue_expr ;
               (* `?` is a postfix operator, so it may be followed by a
                  field or method access: `f()?.x` reads as `(f()?).x`.
                  See docs/spec/grammar.md, "Expressions". *)
@@ -267,6 +267,16 @@ unsafe_block  = "unsafe" , block ;
                  is the block's. The rule is lexical: an operation
                  the opt-in covers may appear only inside such a block.
                  See docs/spec/ffi.md. *)
+asm_expr      = "asm" , "(" , STRING , [ "," ] ,
+                [ asm_operand , { "," , asm_operand } ] , [ "," ] , ")" ;
+              (* Inline assembly: a straight-line template and the
+                 registers and values bound to it. The opt-in sits on the
+                 expression, so the block around it must be `unsafe`. *)
+asm_operand   = asm_input | asm_output | asm_inout | asm_clobbers ;
+asm_input     = "in" , "(" , STRING , ")" , expr ;
+asm_output    = "out" , "(" , STRING , ")" ;
+asm_inout     = "inout" , "(" , STRING , ")" , expr ;
+asm_clobbers  = "clobber" , "(" , STRING , { "," , STRING } , ")" ;
 
 (* Statements and blocks *)
 

@@ -234,6 +234,15 @@ Declaration left-hand sides use this grammar with `:=`
   it was outside. The rule is lexical, so an `unsafe fn` body uses
   a block too, and using an unsafe function in value position is
   refused until unsafe function types land. See `ffi.md`.
+- `asm("template", in("r") x, inout("r") e, clobber("r", "memory"))` is an
+  inline asm expression; it is only allowed inside an `unsafe` block.
+  The first operand is the template; a comma after it is optional, so
+  `asm("nop")` needs none. The operand list is comma-separated with an
+  optional trailing comma; newlines are not allowed inside it unless a
+  comma came first. Registers are arch registers named in double
+  quotes; the rest of the syntax is `in`, `out`, `inout`, and
+  `clobber`, where `in` is the loop keyword reused in this position and
+  `out`, `inout` and `clobber` are contextual in it. See `ffi.md`.
 - A closure is an anonymous function: `[captures] (params) -> body`,
   where each parameter is `[mut] (name|_) [: type]` and the body is
   one expression, or a block whose value is its last expression.

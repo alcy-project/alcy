@@ -49,7 +49,7 @@ In one place, what the opt-in covers and what it leaves intact:
 
 | | |
 | --- | --- |
-| Allows, only inside the opt-in | dereferencing a raw pointer, for a read and for a write; offsetting one, as a `ptr_offset`/`ptr_offset_mut` call; calling an `unsafe fn`; calling an `extern "C"` function or a value of C function pointer type; calling a precondition-carrying intrinsic |
+| Allows, only inside the opt-in | dereferencing a raw pointer, for a read and for a write; offsetting one, as a `ptr_offset`/`ptr_offset_mut` call; calling an `unsafe fn`; calling an `extern "C"` function or a value of C function pointer type; calling a precondition-carrying intrinsic; an `asm(...)` block |
 | Leaves unchanged | everything else is checked as it was outside: inference, borrowing (exclusivity, the shared read-only promise), the move rules, and regions. An `unsafe fn` body is not an unsafe block implicitly |
 | The caller must keep | a dereference names a live, aligned, initialized object; `&mut` exclusivity holds through raw pointers as through references, and a reference built from one accepts the reference's promise; an `extern "C"` call satisfies the callee's C contract; `uninit_assume` reads storage that was written |
 
@@ -122,6 +122,70 @@ In one place, what the opt-in covers and what it leaves intact:
 - The staged `ffi` package supplies `CStr` and `CString` for the bytes
   an extern declaration reads through a pointer. Their termination,
   borrowing, and UTF-8 decoding contracts are in `types.md`.
+
+## Inline asm (Bootstrap)
+
+- `asm("template", operands...)` is an expression whose value is the
+  value the template leaves in the output register; it only appears
+  inside an `unsafe` block. The template is a string of target
+  instructions, one per line; `#` starts a comment and blank lines are
+  ignored. A template names a straight-line sequence: a branch, a
+  label, `call`, `ret`, or a directive is a diagnostic, as is a target
+  the backend does not know how to assemble.
+- The first line of the operand list is the template; a comma after it
+  is optional, so `asm("nop")` needs none. The operand list is
+  comma-separated with an optional trailing comma; newlines are not
+  allowed inside it unless a comma came first.
+- An operand is `in("reg") expr` (a value the template reads), `out("reg")`
+  (a register the template writes, no input), or `inout("reg") expr`
+  (a value read into the register and written back out). `in` is the
+  loop keyword reused in this position; `out`, `inout` and `clobber` are
+  contextual keywords of this expression. At most one operand names an
+  output (one `out` or one `inout`); more is a diagnostic. The value of
+  the expression is that output: the register's width as a signed
+  integer for `out` (the widest the register holds), or the input
+  operand's type for `inout`. With no output the expression's value
+  is `()`.
+- Registers are named by arch-specific spellings: the x86-64 GPRs
+  `rax` … `r15`, the riscv64 GPRs `zero`, `ra`, `sp`, `gp`, `tp`,
+  `t0`–`t6`, `s0`–`s11`, `a0`–`a7`, and the `x0`–`x31` aliases. A
+  register the target does not have is a diagnostic; a register the
+  program's syntax reserves for the frame (`rsp` and `rbp` on x86-64,
+  `sp`/`x2` and `s1`/`x9` on riscv64) is rejected even where it is
+  spelled differently on the other target. Every register named in an
+  operand or a `clobber` list may be named once across the whole list.
+- `clobber("reg", ...)` names registers the template may write beyond
+  its output. `clobber("memory")` is the memory clobber: the template
+  may read or write memory the compiler cannot see, which is the
+  ordinary way to keep memory accesses on both sides of the asm in
+  order. Without it the compiler is free to move memory accesses
+  across the block.
+- The operands are ordinary expressions: they are evaluated before the
+  template runs, and the `inout` operand's slot is where the result
+  comes back. The template sees the registers, the compiler sees the
+  operand expressions, and neither sees the other's machinery. The
+  compiler moves values into and out of the named registers around the
+  template, and the register allocator treats the named registers and
+  the clobbers as busy for the template's duration.
+- The target of the host instruction set decides what the template
+  means; Alcy does not interpret it. The LLVM backend hands the text
+  to LLVM's inline asm for x86-64 and riscv64. The direct backend
+  assembles a whitelist of instructions (`syscall` and `nop` on
+  x86-64, `ecall` and `nop` on riscv64) and refuses anything else
+  with a diagnostic that names the offending line. `aarch64` and
+  `wasm32` are refused outright with a diagnostic naming the target.
+- The ABI the compiler applies around the block is the ordinary one:
+  the frame is intact, the stack pointer is unchanged by the template,
+  and a register the template does not name and is not declared in
+  `clobber` keeps its value. The template must be straight-line, must
+  not change the stack pointer, and must not touch the frame register;
+  breaking any of these is undefined behavior with no diagnostic.
+- The block is not a general escape hatch: it cannot name a label,
+  jump anywhere, or change control flow, and it cannot carry a value
+  wider than a single machine word. A pointer may be passed, but the
+  compiler keeps no provenance for it across the block — passing a
+  pointer to `unsafe` code that keeps it alive past the block is the
+  block's own contract, like any other `unsafe` operation.
 
 ## Freestanding (Bootstrap)
 

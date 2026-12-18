@@ -33,16 +33,20 @@ identifier and reports an unknown name.
 
 ## Contextual
 
-`comp`, `intrinsic`, `spec`, `for`, and `in` are keywords rather than
-reserved words, because each means something in one position and nothing
-outside it: `comp` in a signature, a function item, or a block;
+`comp`, `intrinsic`, `spec`, `for`, `in`, and `asm` are keywords rather
+than reserved words, because each means something in one position and
+nothing outside it: `comp` in a signature, a function item, or a block;
 `intrinsic` and `spec` in item position; `for` in a loop head and in an
-`impl` header; `in` in a `for` head. Using one outside its position is an
+`impl` header; `in` in a `for` head and in an asm operand list; `asm` in
+an `asm(...)` expression. Using one outside its position is an
 ordinary parse error, not a reserved-name diagnostic.
 
 `for` introduces a loop and separates the spec from the target in
 `impl S for T` headers (see `items.md`); `in` is read only between a
-`for` pattern and its head (see `control.md`).
+`for` pattern and its head (see `control.md`) and in an asm operand
+list; `asm` introduces an inline asm expression; `out`, `inout` and
+`clobber` spell the operands of that expression and are read as
+ordinary identifiers everywhere else.
 
 ## Bootstrap
 
