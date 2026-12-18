@@ -874,8 +874,10 @@ void allocate(Body& body, const Frame& frame) {
   out.reserve(body.insts.size() * 8 + 16);
 
   // The entry sequence. A frame pointer stands on every function so a
-  // panic walk reads the chain, and `rsp` lands 16-aligned: the call
-  // pushed a return address, the push undid it.
+  // panic walk reads the chain. The call that entered left rsp at 8 mod
+  // 16, and every `call` below needs rsp at 0 mod 16: the frame pointer
+  // is one push, so the total number of pushes must be odd. Pushing one
+  // more when the count so far is even keeps it odd.
   out.push_back(make_inst(MOp::Push, 8, Operand{Reg::Rbp}));
   out.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rbp}, Operand{Reg::Rsp}));
   // Save the borrowed registers into the slots the epilogue reads. Pushing
@@ -888,7 +890,7 @@ void allocate(Body& body, const Frame& frame) {
       ++saved;
     }
   }
-  if (saved % 2 == 1) {
+  if (saved % 2 == 0) {
     out.push_back(make_inst(MOp::Push, 8, Operand{Reg::Rax}));
   }
   if (frame.size != 0) {
