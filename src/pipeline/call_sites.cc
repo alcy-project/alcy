@@ -4,6 +4,8 @@
 #include "pipeline/call_sites.h"
 
 #include <algorithm>
+#include <charconv>
+#include <cstring>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -11,7 +13,6 @@
 
 #include "diag/render.h"
 #include "diag/span.h"
-#include "fmt/format.h"
 #include "fpag/base/numeric.h"
 #include "fpag/str/string_pool_id.h"
 #include "pipeline/pipeline_context.h"
@@ -50,8 +51,20 @@ std::vector<str::StringPoolId> render_instr_sites(
       continue;
     }
     const diag::LineColumn position = cursor.locate(*bytes, span.offset);
+    // The site spelling is always "name:line:column": assembled in a
+    // stack buffer, with the numbers through to_chars, so a span costs
+    // no allocation and no format call.
+    char site[256];
+    char* into = site;
+    const usize name_len = std::min(name->size(), sizeof(site) - 32);
+    into = static_cast<char*>(std::memcpy(into, name->data(), name_len)) +
+           name_len;
+    *into++ = ':';
+    into = std::to_chars(into, site + sizeof(site), position.line).ptr;
+    *into++ = ':';
+    into = std::to_chars(into, site + sizeof(site), position.column).ptr;
     const std::optional<str::StringPoolId> id = ctx.strings.intern_copied(
-        fmt::format("{}:{}:{}", *name, position.line, position.column));
+        std::string_view(site, static_cast<usize>(into - site)));
     out[at] = id.value_or(str::EMPTY_STRING_ID);
   }
   return out;
