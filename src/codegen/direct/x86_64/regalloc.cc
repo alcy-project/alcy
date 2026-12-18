@@ -45,11 +45,9 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     return result;
   }
   // The registers this function touches, in first-touch order, with the
-  // per-register facts the single-def decision needs, gathered by the one
-  // walk over the function's instructions: no pass re-scans blocks per
-  // register, and nothing is sized by the package's register count.
-  const u32 nregs = static_cast<u32>(state.registers.size());
-  std::vector<u32> use_counts(nregs, 0);
+  // per-register facts and flags the single-def decision needs, gathered
+  // by the one walk over the function's instructions. Nothing is sized by
+  // the package's register count.
   std::vector<RegisterIdx> touched;
   std::unordered_map<u32, u32> local_of_register;
   struct RegFacts {
@@ -61,6 +59,11 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     bool crosses_blocks = false;
   };
   std::vector<RegFacts> facts;
+  std::vector<u32> use_counts;
+  std::vector<bool> selected;
+  std::vector<bool> crosses_call;
+  std::vector<bool> entry_param;
+  std::vector<bool> block_param;
   const auto touch = [&](const RegisterIdx reg) -> RegFacts& {
     const auto found = local_of_register.find(reg.idx);
     if (found != local_of_register.end()) {
@@ -68,16 +71,27 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     }
     const u32 local = static_cast<u32>(touched.size());
     local_of_register.emplace(reg.idx, local);
+    const usize reserve_hint = 64;
+    if (touched.size() == 0) {
+      touched.reserve(reserve_hint);
+      facts.reserve(reserve_hint);
+      use_counts.reserve(reserve_hint);
+      selected.reserve(reserve_hint);
+      crosses_call.reserve(reserve_hint);
+      entry_param.reserve(reserve_hint);
+      block_param.reserve(reserve_hint);
+    }
     touched.push_back(reg);
     facts.emplace_back();
+    use_counts.push_back(0);
+    selected.push_back(false);
+    crosses_call.push_back(false);
+    entry_param.push_back(false);
+    block_param.push_back(false);
     return facts.back();
   };
   u32 position = 0;
   u32 block_count = 0;
-  std::vector<bool> selected(nregs, false);
-  std::vector<bool> crosses_call(nregs, false);
-  std::vector<bool> entry_param(nregs, false);
-  std::vector<bool> block_param(nregs, false);
   struct Block {
     u32 begin, end;
   };
@@ -89,18 +103,16 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
                            blk.instrs.head().idx + blk.instrs.size()});
     for (ir::BlockParamIdx p : blk.block_params) {
       auto r = state.block_params[p].reg;
-      if (r.idx < nregs) {
-        RegFacts& fact = touch(r);
-        ++fact.def_count;
-        if (fact.def_at == UINT32_MAX) {
-          fact.def_at = position;
-          fact.def_block = block_count;
-        }
+      RegFacts& fact = touch(r);
+      ++fact.def_count;
+      if (fact.def_at == UINT32_MAX) {
+        fact.def_at = position;
+        fact.def_block = block_count;
       }
     }
     for (InstructionIdx i : blk.instrs) {
       const auto& inst = state.instrs[i];
-      if (inst.dst.is_valid() && inst.dst.idx < nregs) {
+      if (inst.dst.is_valid()) {
         RegFacts& fact = touch(inst.dst);
         ++fact.def_count;
         if (fact.def_at == UINT32_MAX) {
@@ -110,11 +122,11 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
       }
       for (ir::OperandIdx o : inst.operands) {
         const auto& op = state.operands[o];
-        if (!op.is<RegisterIdx>() || op.as_register().idx >= nregs) {
+        if (!op.is<RegisterIdx>()) {
           continue;
         }
         RegFacts& fact = touch(op.as_register());
-        ++use_counts[op.as_register().idx];
+        ++use_counts[local_of_register.at(op.as_register().idx)];
         if (fact.use_at == UINT32_MAX) {
           fact.use_at = position;
         }
@@ -127,16 +139,28 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     }
     ++block_count;
   }
+  for (ir::BlockParamIdx p : state.blocks[fn.blocks.head()].block_params) {
+    auto r = state.block_params[p].reg;
+    const u32 local = local_of_register.at(r.idx);
+    selected[local] = true;
+    entry_param[local] = true;
+  }
+  for (u32 b = 0; b < blocks.size(); ++b) {
+    for (ir::BlockParamIdx p :
+         state.blocks[fn.blocks.head() + b].block_params) {
+      const auto r = state.block_params[p].reg;
+      const u32 local = local_of_register.at(r.idx);
+      selected[local] = true;
+      block_param[local] = true;
+    }
+  }
   // values with one def and arithmetic uses
   for (u32 local = 0; local < touched.size(); ++local) {
-    const RegisterIdx r = touched[local];
-    if (selected[r.idx]) {
+    if (selected[local]) {
       continue;
     }
     const RegFacts& fact = facts[local];
     if (fact.def_count == 1) {
-      // The single def dominates every use in well-formed SSA. Find its
-      // position and the span the value stays live across.
       bool arithmetic = false;
       if (fact.def_at != UINT32_MAX) {
         switch (state.instrs[InstructionIdx{fact.def_at}].op) {
@@ -146,7 +170,6 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
           case ir::Opcode::IntDiv:
           case ir::Opcode::UintDiv:
           case ir::Opcode::IntRem:
-          case ir::Opcode::UintRem:
           case ir::Opcode::And:
           case ir::Opcode::Or:
           case ir::Opcode::Xor:
@@ -164,34 +187,33 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
       }
       if (arithmetic && fact.def_at <= fact.use_at &&
           fact.use_at != UINT32_MAX) {
-        // A use in another block may be reached through a loop that
-        // passes a call after the last use in layout order.
-        crosses_call[r.idx] = fact.crosses_blocks;
+        crosses_call[local] = fact.crosses_blocks;
         for (u32 i = fact.def_at; i <= fact.last_use; ++i) {
           if (state.instrs[InstructionIdx{i}].op == ir::Opcode::Call) {
-            crosses_call[r.idx] = true;
+            crosses_call[local] = true;
             break;
           }
         }
-        selected[r.idx] = true;
+        selected[local] = true;
       }
     }
   }
   std::vector<std::pair<u32, u32>> candidates;
-  for (const RegisterIdx r : touched) {
-    if (!selected[r.idx]) {
+  for (u32 local = 0; local < touched.size(); ++local) {
+    if (!selected[local]) {
       continue;
     }
+    const RegisterIdx r = touched[local];
     const auto found = vreg_of_register.find(r.idx);
     if (found == vreg_of_register.end() || found->second >= vreg_count) {
       continue;
     }
-    const auto type = state.registers[RegisterIdx{r}].type;
+    const auto type = state.registers[r].type;
     const auto tag = state.types[type.idx].tag;
     if (storage.layout_of(type, width).size != 8 || ir::is_float_type(tag)) {
       continue;
     }
-    candidates.emplace_back(use_counts[r.idx], r.idx);
+    candidates.emplace_back(use_counts[local], r.idx);
   }
   std::sort(candidates.rbegin(), candidates.rend());
   u32 next = 0;
@@ -200,7 +222,8 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
       break;
     }
     const u32 r = candidate.second;
-    if ((entry_param[r] || block_param[r] || crosses_call[r]) &&
+    const u32 local = local_of_register.at(r);
+    if ((entry_param[local] || block_param[local] || crosses_call[local]) &&
         is_caller_saved(ALLOCATABLE[next])) {
       continue;
     }
