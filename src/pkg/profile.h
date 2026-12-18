@@ -59,7 +59,7 @@ struct Profiles {
 // keys are both errors.
 base::Result<Profiles, diag::Reported> parse_profile(std::string_view bytes,
                                                      std::string_view filename,
-                                                     source::FileId /*file*/,
+                                                     source::FileId file,
                                                      diag::DiagBag& bag,
                                                      mem::Arena& arena);
 

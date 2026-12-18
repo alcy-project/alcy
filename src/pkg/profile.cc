@@ -17,12 +17,14 @@
 #include "opt/features.h"
 #include "opt/options.h"
 #include "pkg/arena_copy.h"
+#include "pkg/toml_span.h"
 #include "source/source.h"
 
 // clang-format off
 // Umbrella header provides the .inl implementations; keep it whole.
 #include "toml++/toml.hpp"  // IWYU pragma: keep
 // Other headers must be included after toml.hpp
+#include "toml++/impl/key.hpp"
 #include "toml++/impl/node.hpp"
 #include "toml++/impl/parse_error.hpp"
 #include "toml++/impl/parse_result.hpp"
@@ -35,10 +37,43 @@ namespace pkg {
 
 namespace {
 
+template <i18n::Key K, typename Id, typename... Args>
+u32 emit_profile(diag::DiagBag& bag,
+                 std::string_view bytes,
+                 source::FileId file,
+                 const toml::node& node,
+                 Id id,
+                 Args&&... args) {
+  diag::DiagnosticBuilder builder =
+      bag.build<K>(id, std::forward<Args>(args)...);
+  if (file != source::UNKNOWN_FILE) {
+    builder.primary(toml_span(bytes, file, node.source()));
+  }
+  return builder.emit();
+}
+
+template <i18n::Key K, typename Id, typename... Args>
+u32 emit_profile_key(diag::DiagBag& bag,
+                     std::string_view bytes,
+                     source::FileId file,
+                     const toml::key& key,
+                     const toml::node& node,
+                     Id id,
+                     Args&&... args) {
+  diag::DiagnosticBuilder builder =
+      bag.build<K>(id, std::forward<Args>(args)...);
+  if (file != source::UNKNOWN_FILE) {
+    builder.primary(toml_key_span(bytes, file, key, node));
+  }
+  return builder.emit();
+}
+
 // Reads one table's keys. Unknown keys and mistyped known keys are both
 // errors, as in every other configuration file.
 base::Result<ProfileSettings, diag::Reported> parse_settings(
     const toml::table& table,
+    std::string_view bytes,
+    source::FileId file,
     std::string_view filename,
     diag::DiagBag& bag,
     mem::Arena& arena) {
@@ -49,8 +84,8 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
     if (name == "optimize") {
       const auto flag = node.value<bool>();
       if (!flag.has_value()) {
-        const u32 index = bag.emit<i18n::Key::PkgProfileOptimizeNotBool>(
-            DiagCode::ProfileSemanticError, filename);
+        const u32 index = emit_profile<i18n::Key::PkgProfileOptimizeNotBool>(
+            bag, bytes, file, node, DiagCode::ProfileSemanticError, filename);
         (void)index;
         return base::make_err(diag::Reported{});
       }
@@ -60,8 +95,8 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
       const std::optional<OnPanic> value =
           text.has_value() ? on_panic_from_name(*text) : std::nullopt;
       if (!value.has_value()) {
-        const u32 index = bag.emit<i18n::Key::PkgProfileOnPanicUnknown>(
-            DiagCode::ProfileSemanticError, filename);
+        const u32 index = emit_profile<i18n::Key::PkgProfileOnPanicUnknown>(
+            bag, bytes, file, node, DiagCode::ProfileSemanticError, filename);
         (void)index;
         return base::make_err(diag::Reported{});
       }
@@ -69,16 +104,18 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
     } else if (name == "overflow-checks") {
       const auto flag = node.value<bool>();
       if (!flag.has_value()) {
-        const u32 index = bag.emit<i18n::Key::PkgProfileOverflowChecksNotBool>(
-            DiagCode::ProfileSemanticError, filename);
+        const u32 index =
+            emit_profile<i18n::Key::PkgProfileOverflowChecksNotBool>(
+                bag, bytes, file, node, DiagCode::ProfileSemanticError,
+                filename);
         (void)index;
         return base::make_err(diag::Reported{});
       }
       settings.overflow_checks = *flag;
     } else if (name == "opt") {
       if (!node.is_table()) {
-        bag.emit<i18n::Key::PkgProfileOptNotTable>(
-            DiagCode::ProfileSemanticError, filename);
+        (void)emit_profile<i18n::Key::PkgProfileOptNotTable>(
+            bag, bytes, file, node, DiagCode::ProfileSemanticError, filename);
         return base::make_err(diag::Reported{});
       }
       for (const auto& [feature_key, feature_node] : *node.as_table()) {
@@ -86,22 +123,25 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
         const std::optional<opt::Feature> feature =
             opt::feature_from_name(feature_name);
         if (!feature.has_value()) {
-          bag.emit<i18n::Key::PkgProfileUnknownKey>(
+          (void)emit_profile_key<i18n::Key::PkgProfileUnknownKey>(
+              bag, bytes, file, feature_key, feature_node,
               DiagCode::ProfileSemanticError, filename, feature_name);
           return base::make_err(diag::Reported{});
         }
         const std::optional<bool> flag = feature_node.value<bool>();
         if (!flag.has_value()) {
-          bag.emit<i18n::Key::PkgProfileOptNotBool>(
-              DiagCode::ProfileSemanticError, filename, feature_name);
+          (void)emit_profile<i18n::Key::PkgProfileOptNotBool>(
+              bag, bytes, file, feature_node, DiagCode::ProfileSemanticError,
+              filename, feature_name);
           return base::make_err(diag::Reported{});
         }
         opt_overrides.push_back(
             opt::OptOverride{.feature = *feature, .on = *flag});
       }
     } else {
-      bag.emit<i18n::Key::PkgProfileUnknownKey>(DiagCode::ProfileSemanticError,
-                                                filename, name);
+      (void)emit_profile_key<i18n::Key::PkgProfileUnknownKey>(
+          bag, bytes, file, key, node, DiagCode::ProfileSemanticError, filename,
+          name);
       return base::make_err(diag::Reported{});
     }
   }
@@ -141,17 +181,19 @@ std::optional<OnOff> on_off_from_name(std::string_view name) {
 
 base::Result<Profiles, diag::Reported> parse_profile(std::string_view bytes,
                                                      std::string_view filename,
-                                                     source::FileId /*file*/,
+                                                     source::FileId file,
                                                      diag::DiagBag& bag,
                                                      mem::Arena& arena) {
   toml::parse_result result = toml::parse(bytes, filename);
   if (!result) {
-    // The profile file is read without a source location, so the
-    // message names the file rather than pointing into it.
     const toml::parse_error& error = result.error();
-    const u32 index = bag.emit<i18n::Key::PkgProfileTomlSyntaxError>(
-        DiagCode::ProfileSyntaxError, filename, error.description());
-    (void)index;
+    diag::DiagnosticBuilder builder =
+        bag.build<i18n::Key::PkgProfileTomlSyntaxError>(
+            DiagCode::ProfileSyntaxError, filename, error.description());
+    if (file != source::UNKNOWN_FILE) {
+      builder.primary(toml_span(bytes, file, error.source()));
+    }
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   const toml::table& root = result.table();
@@ -163,13 +205,14 @@ base::Result<Profiles, diag::Reported> parse_profile(std::string_view bytes,
   u32 filled = 0;
   for (const auto& [key, node] : root) {
     if (!node.is_table()) {
-      const u32 index = bag.emit<i18n::Key::PkgProfileKeyNotTable>(
-          DiagCode::ProfileSemanticError, filename, key.str());
+      const u32 index = emit_profile<i18n::Key::PkgProfileKeyNotTable>(
+          bag, bytes, file, node, DiagCode::ProfileSemanticError, filename,
+          key.str());
       (void)index;
       return base::make_err(diag::Reported{});
     }
     base::Result<ProfileSettings, diag::Reported> settings =
-        parse_settings(*node.as_table(), filename, bag, arena);
+        parse_settings(*node.as_table(), bytes, file, filename, bag, arena);
     if (settings.is_err()) {
       return base::make_err(diag::Reported{});
     }

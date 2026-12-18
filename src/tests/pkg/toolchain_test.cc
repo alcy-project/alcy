@@ -3,10 +3,13 @@
 
 #include "pkg/toolchain.h"
 
+#include <optional>
 #include <string_view>
 #include <utility>
 
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
+#include "diag/span.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -145,6 +148,25 @@ TEST_CASE("Toolchain rejects broken TOML") {
   Fixture f;
   CHECK(parse(f, "[[unclosed\n").is_err());
   CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Toolchain unknown keys point at the key") {
+  Fixture f;
+  constexpr std::string_view BYTES = "frobnicator = 3\n";
+  CHECK(parse_toolchain(BYTES, ".alcy/toolchain.toml", 3, f.bag, f.arena)
+            .is_err());
+  const diag::Diagnostic* const diagnostic = f.bag.at(0);
+  CHECK(diagnostic != nullptr);
+  if (diagnostic == nullptr) {
+    return;
+  }
+  const std::optional<diag::Span> primary = diagnostic->primary_text_span();
+  CHECK(primary.has_value());
+  if (!primary.has_value()) {
+    return;
+  }
+  CHECK(primary->offset == BYTES.find("frobnicator"));
+  CHECK(primary->length == std::string_view("frobnicator").size());
 }
 
 }  // namespace pkg

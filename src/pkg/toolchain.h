@@ -36,7 +36,7 @@ struct Toolchain {
 base::Result<Toolchain, diag::Reported> parse_toolchain(
     std::string_view bytes,
     std::string_view filename,
-    source::FileId /*file*/,
+    source::FileId file,
     diag::DiagBag& bag,
     mem::Arena& arena);
 

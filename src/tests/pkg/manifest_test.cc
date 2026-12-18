@@ -950,4 +950,43 @@ TEST_CASE("Manifest warns about a pre-1.0 version range") {
   CHECK(warnings_for("1.2.x") == 0);
 }
 
+TEST_CASE("Manifest unknown keys point at the key") {
+  Fixture f;
+  constexpr std::string_view BYTES =
+      "[package]\nname = \"app\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
+      "frobnicator = 3\n";
+  CHECK(parse_with_modules(BYTES, "alcy.toml", 3, f.bag, f.arena).is_err());
+  const diag::Diagnostic* const diagnostic = f.bag.at(0);
+  CHECK(diagnostic != nullptr);
+  if (diagnostic == nullptr) {
+    return;
+  }
+  const std::optional<diag::Span> primary = diagnostic->primary_text_span();
+  CHECK(primary.has_value());
+  if (!primary.has_value()) {
+    return;
+  }
+  CHECK(primary->offset == BYTES.find("frobnicator"));
+  CHECK(primary->length == std::string_view("frobnicator").size());
+}
+
+TEST_CASE("Manifest missing names point at the package table") {
+  Fixture f;
+  constexpr std::string_view BYTES =
+      "[package]\nversion = \"0.1.0\"\nlicense = \"\"\n";
+  CHECK(parse_with_modules(BYTES, "alcy.toml", 3, f.bag, f.arena).is_err());
+  const diag::Diagnostic* const diagnostic = f.bag.at(0);
+  CHECK(diagnostic != nullptr);
+  if (diagnostic == nullptr) {
+    return;
+  }
+  const std::optional<diag::Span> primary = diagnostic->primary_text_span();
+  CHECK(primary.has_value());
+  if (!primary.has_value()) {
+    return;
+  }
+  CHECK(primary->offset == 0);
+  CHECK(primary->length == std::string_view("[package]").size());
+}
+
 }  // namespace pkg

@@ -13,12 +13,13 @@
 #include <utility>
 
 #include "diag/bag.h"
-#include "diag/span.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
 #include "i18n/messages.h"
 #include "pkg/arena_copy.h"
+#include "pkg/toml_span.h"
 #include "pkg/version.h"
 #include "pkg/version_req.h"
 #include "source/source.h"
@@ -28,6 +29,7 @@
 #include "toml++/toml.hpp"  // IWYU pragma: keep
 // Other headers must be included after toml.hpp
 #include "toml++/impl/array.hpp"
+#include "toml++/impl/key.hpp"
 #include "toml++/impl/node.hpp"
 #include "toml++/impl/parse_error.hpp"
 #include "toml++/impl/parse_result.hpp"
@@ -42,52 +44,10 @@ namespace pkg {
 
 namespace {
 
-// Converts a 1-based toml line/column into a byte offset, clamped.
-// toml++ counts columns in code points, so the column is walked over
-// the line rather than added as a byte count; otherwise any non-ASCII
-// character before the error shifts the reported position right.
-u32 line_col_to_offset(std::string_view bytes, u32 line, u32 column) {
-  u32 offset = 0;
-  for (u32 current = 1; current < line && offset < bytes.size(); ++offset) {
-    if (bytes[offset] == '\n') {
-      ++current;
-    }
-  }
-  if (column <= 1) {
-    return offset;
-  }
-  u32 line_end = offset;
-  while (line_end < bytes.size() && bytes[line_end] != '\n') {
-    ++line_end;
-  }
-  // Step over `column - 1` characters, each beginning at a byte that is
-  // not a continuation. Running off the end clamps to the line end, so
-  // a span past the last character still points inside the file.
-  for (u32 remaining = column - 1; remaining > 0; --remaining) {
-    while (offset < line_end &&
-           (static_cast<u8>(bytes[offset]) & 0xC0) == 0x80) {
-      ++offset;
-    }
-    if (offset >= line_end) {
-      return line_end;
-    }
-    ++offset;
-  }
-  return offset;
-}
-
-diag::Span toml_span(std::string_view bytes,
-                     source::FileId file,
-                     const toml::source_region& region) {
-  const u32 begin =
-      line_col_to_offset(bytes, region.begin.line, region.begin.column);
-  const u32 end = line_col_to_offset(bytes, region.end.line, region.end.column);
-  const u32 length = end > begin ? end - begin : 0;
-  return {.file = file, .offset = begin, .length = length};
-}
-
 base::Result<Dependency, diag::Reported> parse_dependency(
     diag::DiagBag& bag,
+    std::string_view bytes,
+    source::FileId file,
     std::string_view filename,
     mem::Arena& arena,
     std::string_view spec,
@@ -95,19 +55,28 @@ base::Result<Dependency, diag::Reported> parse_dependency(
 
 base::Result<PackageManifest, diag::Reported> semantic_error(
     diag::DiagBag& bag,
+    std::string_view bytes,
+    source::FileId file,
     std::string_view filename,
-    std::string_view message) {
-  // Semantic errors name the manifest in the message and carry no span;
-  // only syntax errors have a position to report.
-  const u32 index = bag.emit<i18n::Key::PkgManifestInvalid>(
+    std::string_view message,
+    const toml::node* node = nullptr,
+    bool whole_file = false) {
+  diag::DiagnosticBuilder builder = bag.build<i18n::Key::PkgManifestInvalid>(
       DiagCode::ManifestSemanticError, filename, message);
-  (void)index;
+  if (node != nullptr && file != source::UNKNOWN_FILE) {
+    builder.primary(toml_span(bytes, file, node->source()));
+  } else if (whole_file && file != source::UNKNOWN_FILE) {
+    builder.primary(diag::file_origin(file));
+  }
+  (void)builder.emit();
   return base::make_err(diag::Reported{});
 }
 
 bool known_keys(const toml::table& table,
                 std::span<const std::string_view> known,
                 diag::DiagBag& bag,
+                std::string_view bytes,
+                source::FileId file,
                 std::string_view filename) {
   bool unknown = false;
   for (const auto& [key, node] : table) {
@@ -121,8 +90,13 @@ bool known_keys(const toml::table& table,
     }
     if (!found) {
       unknown = true;
-      bag.emit<i18n::Key::PkgManifestUnknownKey>(
-          DiagCode::ManifestSemanticError, filename, name);
+      diag::DiagnosticBuilder builder =
+          bag.build<i18n::Key::PkgManifestUnknownKey>(
+              DiagCode::ManifestSemanticError, filename, name);
+      if (file != source::UNKNOWN_FILE) {
+        builder.primary(toml_key_span(bytes, file, key, node));
+      }
+      (void)builder.emit();
     }
   }
   return !unknown;
@@ -132,6 +106,8 @@ bool known_keys(const toml::table& table,
 // non-string values are both errors, since neither can name a source.
 base::Result<std::string_view, diag::Reported> dep_string(
     diag::DiagBag& bag,
+    std::string_view bytes,
+    source::FileId file,
     std::string_view filename,
     std::string_view dep,
     const toml::table& table,
@@ -145,8 +121,13 @@ base::Result<std::string_view, diag::Reported> dep_string(
   *present = true;
   const auto value = it->second.value<std::string_view>();
   if (!value.has_value() || value->empty()) {
-    bag.emit<i18n::Key::PkgDependencyEmptyString>(
-        DiagCode::ManifestSemanticError, filename, dep, field);
+    diag::DiagnosticBuilder builder =
+        bag.build<i18n::Key::PkgDependencyEmptyString>(
+            DiagCode::ManifestSemanticError, filename, dep, field);
+    if (file != source::UNKNOWN_FILE) {
+      builder.primary(toml_span(bytes, file, it->second.source()));
+    }
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   return base::make_ok(*value);
@@ -155,12 +136,19 @@ base::Result<std::string_view, diag::Reported> dep_string(
 // Emits one manifest semantic error and returns it; the return type is
 // the caller's, so a field parser can fail directly.
 template <typename T>
-base::Result<T, diag::Reported> manifest_field_error(diag::DiagBag& bag,
-                                                     std::string_view filename,
-                                                     std::string_view message) {
-  const u32 index = bag.emit<i18n::Key::PkgManifestInvalid>(
+base::Result<T, diag::Reported> manifest_field_error(
+    diag::DiagBag& bag,
+    std::string_view bytes,
+    source::FileId file,
+    std::string_view filename,
+    std::string_view message,
+    const toml::node* node = nullptr) {
+  diag::DiagnosticBuilder builder = bag.build<i18n::Key::PkgManifestInvalid>(
       DiagCode::ManifestSemanticError, filename, message);
-  (void)index;
+  if (node != nullptr && file != source::UNKNOWN_FILE) {
+    builder.primary(toml_span(bytes, file, node->source()));
+  }
+  (void)builder.emit();
   return base::make_err(diag::Reported{});
 }
 
@@ -191,6 +179,8 @@ struct InheritedString {
 
 base::Result<InheritedString, diag::Reported> inherited_string(
     diag::DiagBag& bag,
+    std::string_view bytes,
+    source::FileId file,
     std::string_view filename,
     mem::Arena& arena,
     const toml::table& table,
@@ -212,7 +202,8 @@ base::Result<InheritedString, diag::Reported> inherited_string(
     out.from_suite = true;
     return base::make_ok(out);
   }
-  return manifest_field_error<InheritedString>(bag, filename, bad_message);
+  return manifest_field_error<InheritedString>(bag, bytes, file, filename,
+                                               bad_message, &it->second);
 }
 
 // The `version` field of a manifest: a string, or `{ suite = true }`
@@ -225,6 +216,8 @@ struct ManifestVersionField {
 
 base::Result<ManifestVersionField, diag::Reported> manifest_version(
     diag::DiagBag& bag,
+    std::string_view bytes,
+    source::FileId file,
     std::string_view filename,
     const toml::table& table,
     std::string_view bad_shape_message,
@@ -238,8 +231,8 @@ base::Result<ManifestVersionField, diag::Reported> manifest_version(
       text.has_value()) {
     base::Result<Version, VersionError> parsed = parse_version(*text);
     if (parsed.is_err()) {
-      return manifest_field_error<ManifestVersionField>(bag, filename,
-                                                        bad_version_message);
+      return manifest_field_error<ManifestVersionField>(
+          bag, bytes, file, filename, bad_version_message, &it->second);
     }
     out.version = std::move(parsed).unwrap();
     out.present = true;
@@ -249,19 +242,53 @@ base::Result<ManifestVersionField, diag::Reported> manifest_version(
     out.from_suite = true;
     return base::make_ok(out);
   }
-  return manifest_field_error<ManifestVersionField>(bag, filename,
-                                                    bad_shape_message);
+  return manifest_field_error<ManifestVersionField>(
+      bag, bytes, file, filename, bad_shape_message, &it->second);
+}
+
+template <i18n::Key K, typename Id, typename... Args>
+void emit_dependency(diag::DiagBag& bag,
+                     std::string_view bytes,
+                     source::FileId file,
+                     const toml::node& node,
+                     Id id,
+                     Args&&... args) {
+  diag::DiagnosticBuilder builder =
+      bag.build<K>(id, std::forward<Args>(args)...);
+  if (file != source::UNKNOWN_FILE) {
+    builder.primary(toml_span(bytes, file, node.source()));
+  }
+  (void)builder.emit();
+}
+
+template <i18n::Key K, typename Id, typename... Args>
+void emit_dependency(diag::DiagBag& bag,
+                     std::string_view bytes,
+                     source::FileId file,
+                     const toml::key& key,
+                     const toml::node& node,
+                     Id id,
+                     Args&&... args) {
+  diag::DiagnosticBuilder builder =
+      bag.build<K>(id, std::forward<Args>(args)...);
+  if (file != source::UNKNOWN_FILE) {
+    builder.primary(toml_key_span(bytes, file, key, node));
+  }
+  (void)builder.emit();
 }
 
 base::Result<Dependency, diag::Reported> parse_dependency(
     diag::DiagBag& bag,
+    std::string_view bytes,
+    source::FileId file,
     std::string_view filename,
     mem::Arena& arena,
     std::string_view spec,
     const toml::node& node) {
   if (!node.is_table()) {
-    bag.emit<i18n::Key::PkgDependencyNotATable>(DiagCode::ManifestSemanticError,
-                                                filename, spec);
+    emit_dependency<i18n::Key::PkgDependencyNotATable>(
+        bag, bytes, file, node, DiagCode::ManifestSemanticError, filename,
+        spec);
     return base::make_err(diag::Reported{});
   }
   const toml::table& table = *node.as_table();
@@ -284,15 +311,17 @@ base::Result<Dependency, diag::Reported> parse_dependency(
     start = slash + 1;
   }
   if (parts < 1 || parts > 3) {
-    bag.emit<i18n::Key::PkgDependencyBadSpecifier>(
-        DiagCode::ManifestSemanticError, filename, spec);
+    emit_dependency<i18n::Key::PkgDependencyBadSpecifier>(
+        bag, bytes, file, node, DiagCode::ManifestSemanticError, filename,
+        spec);
     return base::make_err(diag::Reported{});
   }
   for (u32 i = 0; i < parts; ++i) {
     const bool glob_here = segments[i] == "*";
     if (segments[i].empty() || (glob_here && !(i == 2 && parts == 3))) {
-      bag.emit<i18n::Key::PkgDependencyBadSpecifier>(
-          DiagCode::ManifestSemanticError, filename, spec);
+      emit_dependency<i18n::Key::PkgDependencyBadSpecifier>(
+          bag, bytes, file, node, DiagCode::ManifestSemanticError, filename,
+          spec);
       return base::make_err(diag::Reported{});
     }
   }
@@ -300,13 +329,14 @@ base::Result<Dependency, diag::Reported> parse_dependency(
     // The old shape, unchanged: a local directory under an alias.
     bool has_path = false;
     base::Result<std::string_view, diag::Reported> path =
-        dep_string(bag, filename, spec, table, "path", &has_path);
+        dep_string(bag, bytes, file, filename, spec, table, "path", &has_path);
     if (path.is_err()) {
       return base::make_err(diag::Reported{});
     }
     if (!has_path) {
-      bag.emit<i18n::Key::PkgDependencyNeedsPath>(
-          DiagCode::ManifestSemanticError, filename, spec);
+      emit_dependency<i18n::Key::PkgDependencyNeedsPath>(
+          bag, bytes, file, node, DiagCode::ManifestSemanticError, filename,
+          spec);
       return base::make_err(diag::Reported{});
     }
     return base::make_ok(Dependency{
@@ -334,19 +364,19 @@ base::Result<Dependency, diag::Reported> parse_dependency(
   bool has_rev = false;
   bool has_registry = false;
   base::Result<std::string_view, diag::Reported> path =
-      dep_string(bag, filename, spec, table, "path", &has_path);
-  base::Result<std::string_view, diag::Reported> version =
-      dep_string(bag, filename, spec, table, "version", &has_version);
+      dep_string(bag, bytes, file, filename, spec, table, "path", &has_path);
+  base::Result<std::string_view, diag::Reported> version = dep_string(
+      bag, bytes, file, filename, spec, table, "version", &has_version);
   base::Result<std::string_view, diag::Reported> git =
-      dep_string(bag, filename, spec, table, "git", &has_git);
-  base::Result<std::string_view, diag::Reported> branch =
-      dep_string(bag, filename, spec, table, "branch", &has_branch);
+      dep_string(bag, bytes, file, filename, spec, table, "git", &has_git);
+  base::Result<std::string_view, diag::Reported> branch = dep_string(
+      bag, bytes, file, filename, spec, table, "branch", &has_branch);
   base::Result<std::string_view, diag::Reported> tag =
-      dep_string(bag, filename, spec, table, "tag", &has_tag);
+      dep_string(bag, bytes, file, filename, spec, table, "tag", &has_tag);
   base::Result<std::string_view, diag::Reported> rev =
-      dep_string(bag, filename, spec, table, "rev", &has_rev);
-  base::Result<std::string_view, diag::Reported> registry =
-      dep_string(bag, filename, spec, table, "registry", &has_registry);
+      dep_string(bag, bytes, file, filename, spec, table, "rev", &has_rev);
+  base::Result<std::string_view, diag::Reported> registry = dep_string(
+      bag, bytes, file, filename, spec, table, "registry", &has_registry);
   if (path.is_err() || version.is_err() || git.is_err() || branch.is_err() ||
       tag.is_err() || rev.is_err() || registry.is_err()) {
     return base::make_err(diag::Reported{});
@@ -363,8 +393,9 @@ base::Result<Dependency, diag::Reported> parse_dependency(
     if (field != "path" && field != "version" && field != "git" &&
         field != "branch" && field != "tag" && field != "rev" &&
         field != "registry") {
-      bag.emit<i18n::Key::PkgDependencyUnknownField>(
-          DiagCode::ManifestSemanticError, filename, spec, field);
+      emit_dependency<i18n::Key::PkgDependencyUnknownField>(
+          bag, bytes, file, key, node, DiagCode::ManifestSemanticError,
+          filename, spec, field);
       return base::make_err(diag::Reported{});
     }
     (void)node;
@@ -372,20 +403,23 @@ base::Result<Dependency, diag::Reported> parse_dependency(
   const u32 refs =
       (has_branch ? 1u : 0u) + (has_tag ? 1u : 0u) + (has_rev ? 1u : 0u);
   if (refs > 1) {
-    bag.emit<i18n::Key::PkgDependencyTooManyRefs>(
-        DiagCode::ManifestSemanticError, filename, spec);
+    emit_dependency<i18n::Key::PkgDependencyTooManyRefs>(
+        bag, bytes, file, node, DiagCode::ManifestSemanticError, filename,
+        spec);
     return base::make_err(diag::Reported{});
   }
   if (refs > 0 && !has_git) {
-    bag.emit<i18n::Key::PkgDependencyRefWithoutRemote>(
-        DiagCode::ManifestSemanticError, filename, spec);
+    emit_dependency<i18n::Key::PkgDependencyRefWithoutRemote>(
+        bag, bytes, file, node, DiagCode::ManifestSemanticError, filename,
+        spec);
     return base::make_err(diag::Reported{});
   }
   // A `path` beside `git` is the subpath inside the repository; beside
   // `version` it would be two sources at once.
   if (has_version && (has_git || has_path)) {
-    bag.emit<i18n::Key::PkgDependencyTooManySources>(
-        DiagCode::ManifestSemanticError, filename, spec);
+    emit_dependency<i18n::Key::PkgDependencyTooManySources>(
+        bag, bytes, file, node, DiagCode::ManifestSemanticError, filename,
+        spec);
     return base::make_err(diag::Reported{});
   }
   VersionReq version_req;
@@ -393,8 +427,9 @@ base::Result<Dependency, diag::Reported> parse_dependency(
     base::Result<VersionReq, VersionReqError> parsed =
         parse_version_req(version_text);
     if (parsed.is_err()) {
-      bag.emit<i18n::Key::PkgDependencyBadVersion>(
-          DiagCode::ManifestSemanticError, filename, spec);
+      emit_dependency<i18n::Key::PkgDependencyBadVersion>(
+          bag, bytes, file, node, DiagCode::ManifestSemanticError, filename,
+          spec);
       return base::make_err(diag::Reported{});
     }
     version_req = std::move(parsed).unwrap();
@@ -413,8 +448,9 @@ base::Result<Dependency, diag::Reported> parse_dependency(
       }
     }
     if (!pinned && pre_minor) {
-      bag.emit<i18n::Key::PkgDependencyPreMinor>(DiagCode::PreMinorRequirement,
-                                                 filename, spec);
+      emit_dependency<i18n::Key::PkgDependencyPreMinor>(
+          bag, bytes, file, node, DiagCode::PreMinorRequirement, filename,
+          spec);
     }
   }
   Dependency dep{
@@ -783,8 +819,7 @@ void report_inherit_error(InheritError error,
   (void)index;
 }
 
-// Reports a TOML syntax failure with its source span; only syntax errors
-// have a position to report.
+// Reports a TOML syntax failure with its source span.
 diag::Reported toml_syntax_error(diag::DiagBag& bag,
                                  std::string_view bytes,
                                  source::FileId file,
@@ -798,13 +833,20 @@ diag::Reported toml_syntax_error(diag::DiagBag& bag,
 
 base::Result<SuiteManifest, diag::Reported> suite_semantic_error(
     diag::DiagBag& bag,
+    std::string_view bytes,
+    source::FileId file,
     std::string_view filename,
-    std::string_view message) {
-  // Same shape as semantic_error, for the suite parser: semantic errors
-  // name the manifest in the message and carry no span.
-  const u32 index = bag.emit<i18n::Key::PkgManifestInvalid>(
+    std::string_view message,
+    const toml::node* node = nullptr,
+    bool whole_file = false) {
+  diag::DiagnosticBuilder builder = bag.build<i18n::Key::PkgManifestInvalid>(
       DiagCode::ManifestSemanticError, filename, message);
-  (void)index;
+  if (node != nullptr && file != source::UNKNOWN_FILE) {
+    builder.primary(toml_span(bytes, file, node->source()));
+  } else if (whole_file && file != source::UNKNOWN_FILE) {
+    builder.primary(diag::file_origin(file));
+  }
+  (void)builder.emit();
   return base::make_err(diag::Reported{});
 }
 
@@ -826,34 +868,37 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     // parser names the kind it found rather than just the table absent.
     const auto suite_it = root.find("suite");
     if (suite_it != root.end() && suite_it->second.is_table()) {
-      return semantic_error(bag, filename,
+      return semantic_error(bag, bytes, file, filename,
                             "is a suite manifest, not a package manifest");
     }
-    return semantic_error(bag, filename, "missing [package] table");
+    return semantic_error(bag, bytes, file, filename, "missing [package] table",
+                          nullptr, true);
   }
   constexpr std::string_view ROOT_KEYS[] = {
       "package", "modules", "dependencies", "bin", "lib", "spec"};
-  if (!known_keys(root, ROOT_KEYS, bag, filename)) {
+  if (!known_keys(root, ROOT_KEYS, bag, bytes, file, filename)) {
     return base::make_err(diag::Reported{});
   }
   const toml::table* const pkg_table = pkg_it->second.as_table();
   constexpr std::string_view PACKAGE_KEYS[] = {"name",    "version", "owner",
                                                "license", "edition", "targets"};
-  if (!known_keys(*pkg_table, PACKAGE_KEYS, bag, filename)) {
+  if (!known_keys(*pkg_table, PACKAGE_KEYS, bag, bytes, file, filename)) {
     return base::make_err(diag::Reported{});
   }
 
   const auto name_it = pkg_table->find("name");
   if (name_it == pkg_table->end()) {
-    return semantic_error(bag, filename, "missing [package] name");
+    return semantic_error(bag, bytes, file, filename, "missing [package] name",
+                          &pkg_it->second);
   }
   const auto name = name_it->second.value<std::string_view>();
   if (!name.has_value() || name->empty()) {
-    return semantic_error(bag, filename, "[package] name must be a string");
+    return semantic_error(bag, bytes, file, filename,
+                          "[package] name must be a string", &name_it->second);
   }
 
   base::Result<ManifestVersionField, diag::Reported> version_field =
-      manifest_version(bag, filename, *pkg_table,
+      manifest_version(bag, bytes, file, filename, *pkg_table,
                        "[package] version must be a string or { suite = true }",
                        "invalid [package] version");
   if (version_field.is_err()) {
@@ -861,11 +906,12 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   }
   const ManifestVersionField version = std::move(version_field).unwrap();
   if (!version.present && !version.from_suite) {
-    return semantic_error(bag, filename, "missing [package] version");
+    return semantic_error(bag, bytes, file, filename,
+                          "missing [package] version", &pkg_it->second);
   }
 
   base::Result<InheritedString, diag::Reported> owner_field =
-      inherited_string(bag, filename, arena, *pkg_table, "owner",
+      inherited_string(bag, bytes, file, filename, arena, *pkg_table, "owner",
                        "[package] owner must be a string or { suite = true }");
   if (owner_field.is_err()) {
     return base::make_err(diag::Reported{});
@@ -874,14 +920,15 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
 
   base::Result<InheritedString, diag::Reported> license_field =
       inherited_string(
-          bag, filename, arena, *pkg_table, "license",
+          bag, bytes, file, filename, arena, *pkg_table, "license",
           "[package] license must be a string or { suite = true }");
   if (license_field.is_err()) {
     return base::make_err(diag::Reported{});
   }
   const InheritedString license = std::move(license_field).unwrap();
   if (!license.present && !license.from_suite) {
-    return semantic_error(bag, filename, "missing [package] license");
+    return semantic_error(bag, bytes, file, filename,
+                          "missing [package] license", &pkg_it->second);
   }
 
   std::string_view edition;
@@ -889,8 +936,9 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   if (edition_it != pkg_table->end()) {
     const auto edition_text = edition_it->second.value<std::string_view>();
     if (!edition_text.has_value()) {
-      return semantic_error(bag, filename,
-                            "[package] edition must be a string");
+      return semantic_error(bag, bytes, file, filename,
+                            "[package] edition must be a string",
+                            &edition_it->second);
     }
     edition = copy_str(arena, *edition_text);
   }
@@ -901,15 +949,16 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   if (targets_it != pkg_table->end()) {
     const auto triples = targets_it->second.as_array();
     if (!triples) {
-      return semantic_error(bag, filename,
-                            "[package] targets must be an array of strings");
+      return semantic_error(bag, bytes, file, filename,
+                            "[package] targets must be an array of strings",
+                            &targets_it->second);
     }
     for (const auto& entry : *triples) {
       const auto triple = entry.value<std::string_view>();
       if (!triple.has_value() || triple->empty()) {
         return semantic_error(
-            bag, filename,
-            "[package] targets must be an array of non-empty strings");
+            bag, bytes, file, filename,
+            "[package] targets must be an array of non-empty strings", &entry);
       }
       if (target::find(*triple) == nullptr) {
         std::string known;
@@ -920,10 +969,11 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
           known += d.triple;
         }
         return semantic_error(
-            bag, filename,
+            bag, bytes, file, filename,
             std::string("[package] targets: entry '") + std::string(*triple) +
                 "' is not a target the toolchain knows; known targets: " +
-                known);
+                known,
+            &entry);
       }
       ++target_count;
     }
@@ -944,7 +994,8 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   const auto deps_it = root.find("dependencies");
   if (deps_it != root.end()) {
     if (!deps_it->second.is_table()) {
-      return semantic_error(bag, filename, "[dependencies] must be a table");
+      return semantic_error(bag, bytes, file, filename,
+                            "[dependencies] must be a table", &deps_it->second);
     }
     deps_table = deps_it->second.as_table();
     for (const auto& [key, node] : *deps_table) {
@@ -964,7 +1015,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     for (const auto& [key, node] : *deps_table) {
       const std::string_view dep_name = key.str();
       base::Result<Dependency, diag::Reported> parsed =
-          parse_dependency(bag, filename, arena, dep_name, node);
+          parse_dependency(bag, bytes, file, filename, arena, dep_name, node);
       if (parsed.is_err()) {
         return base::make_err(diag::Reported{});
       }
@@ -977,8 +1028,9 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   const auto bins_it = root.find("bin");
   if (bins_it != root.end()) {
     if (!bins_it->second.is_array()) {
-      return semantic_error(bag, filename,
-                            "[[bin]] must be an array of tables");
+      return semantic_error(bag, bytes, file, filename,
+                            "[[bin]] must be an array of tables",
+                            &bins_it->second);
     }
     bins_array = bins_it->second.as_array();
     bin_count = static_cast<u32>(bins_array->size());
@@ -992,27 +1044,33 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   if (bins_array != nullptr) {
     for (const toml::node& node : *bins_array) {
       if (!node.is_table()) {
-        return semantic_error(bag, filename, "[[bin]] entries must be tables");
+        return semantic_error(bag, bytes, file, filename,
+                              "[[bin]] entries must be tables", &node);
       }
       const toml::table* const bin_table = node.as_table();
       constexpr std::string_view TARGET_KEYS[] = {"path", "name"};
-      if (!known_keys(*bin_table, TARGET_KEYS, bag, filename)) {
+      if (!known_keys(*bin_table, TARGET_KEYS, bag, bytes, file, filename)) {
         return base::make_err(diag::Reported{});
       }
       const auto path_it = bin_table->find("path");
       if (path_it == bin_table->end()) {
-        return semantic_error(bag, filename, "[[bin]] entry needs a path");
+        return semantic_error(bag, bytes, file, filename,
+                              "[[bin]] entry needs a path", &node);
       }
       const auto bin_path = path_it->second.value<std::string_view>();
       if (!bin_path.has_value() || bin_path->empty()) {
-        return semantic_error(bag, filename, "[[bin]] path must be a string");
+        return semantic_error(bag, bytes, file, filename,
+                              "[[bin]] path must be a string",
+                              &path_it->second);
       }
       std::string_view bin_name;
       const auto name_it = bin_table->find("name");
       if (name_it != bin_table->end()) {
         const auto name_value = name_it->second.value<std::string_view>();
         if (!name_value.has_value() || name_value->empty()) {
-          return semantic_error(bag, filename, "[[bin]] name must be a string");
+          return semantic_error(bag, bytes, file, filename,
+                                "[[bin]] name must be a string",
+                                &name_it->second);
         }
         bin_name = copy_str(arena, *name_value);
       }
@@ -1029,23 +1087,29 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   const auto lib_it = root.find("lib");
   if (lib_it != root.end()) {
     if (!lib_it->second.is_table()) {
-      return semantic_error(bag, filename, "[lib] must be a table");
+      return semantic_error(bag, bytes, file, filename, "[lib] must be a table",
+                            &lib_it->second);
     }
     const toml::table* const lib_table = lib_it->second.as_table();
     const auto lib_path_it = lib_table->find("path");
     if (lib_path_it == lib_table->end()) {
-      return semantic_error(bag, filename, "[lib] entry needs a path");
+      return semantic_error(bag, bytes, file, filename,
+                            "[lib] entry needs a path", &lib_it->second);
     }
     const auto lib_path = lib_path_it->second.value<std::string_view>();
     if (!lib_path.has_value() || lib_path->empty()) {
-      return semantic_error(bag, filename, "[lib] path must be a string");
+      return semantic_error(bag, bytes, file, filename,
+                            "[lib] path must be a string",
+                            &lib_path_it->second);
     }
     std::string_view lib_name;
     const auto lib_name_it = lib_table->find("name");
     if (lib_name_it != lib_table->end()) {
       const auto lib_name_value = lib_name_it->second.value<std::string_view>();
       if (!lib_name_value.has_value() || lib_name_value->empty()) {
-        return semantic_error(bag, filename, "[lib] name must be a string");
+        return semantic_error(bag, bytes, file, filename,
+                              "[lib] name must be a string",
+                              &lib_name_it->second);
       }
       lib_name = copy_str(arena, *lib_name_value);
     }
@@ -1065,19 +1129,21 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     modules.wildcard = true;
   } else {
     if (!modules_it->second.is_table()) {
-      return semantic_error(bag, filename, "[modules] must be a table");
+      return semantic_error(bag, bytes, file, filename,
+                            "[modules] must be a table", &modules_it->second);
     }
     modules.present = true;
     const toml::table* const modules_table = modules_it->second.as_table();
     constexpr std::string_view MODULE_KEYS[] = {"include", "export"};
-    if (!known_keys(*modules_table, MODULE_KEYS, bag, filename)) {
+    if (!known_keys(*modules_table, MODULE_KEYS, bag, bytes, file, filename)) {
       return base::make_err(diag::Reported{});
     }
     const auto include_it = modules_table->find("include");
     if (include_it != modules_table->end()) {
       if (!include_it->second.is_array()) {
-        return semantic_error(bag, filename,
-                              "[modules] include must be an array");
+        return semantic_error(bag, bytes, file, filename,
+                              "[modules] include must be an array",
+                              &include_it->second);
       }
       const toml::array* const include_array = include_it->second.as_array();
       const u32 include_count = static_cast<u32>(include_array->size());
@@ -1091,8 +1157,9 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       for (const toml::node& node : *include_array) {
         const auto entry = node.value<std::string_view>();
         if (!entry.has_value() || entry->empty()) {
-          return semantic_error(bag, filename,
-                                "[modules] include entries must be strings");
+          return semantic_error(bag, bytes, file, filename,
+                                "[modules] include entries must be strings",
+                                &node);
         }
         if (*entry == "*") {
           // Repeating the wildcard says nothing new, so it is not a
@@ -1101,8 +1168,8 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
           continue;
         }
         if (!include_seen.insert(*entry).second) {
-          return semantic_error(bag, filename,
-                                "duplicate [modules] include entry");
+          return semantic_error(bag, bytes, file, filename,
+                                "duplicate [modules] include entry", &node);
         }
         include[include_filled++] = copy_str(arena, *entry);
       }
@@ -1114,8 +1181,9 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     const auto export_it = modules_table->find("export");
     if (export_it != modules_table->end()) {
       if (!export_it->second.is_array()) {
-        return semantic_error(bag, filename,
-                              "[modules] export must be an array");
+        return semantic_error(bag, bytes, file, filename,
+                              "[modules] export must be an array",
+                              &export_it->second);
       }
       const toml::array* const export_array = export_it->second.as_array();
       const u32 export_count = static_cast<u32>(export_array->size());
@@ -1128,8 +1196,9 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       for (const toml::node& node : *export_array) {
         const auto entry = node.value<std::string_view>();
         if (!entry.has_value() || entry->empty()) {
-          return semantic_error(bag, filename,
-                                "[modules] export entries must be strings");
+          return semantic_error(bag, bytes, file, filename,
+                                "[modules] export entries must be strings",
+                                &node);
         }
         exports[export_filled++] = copy_str(arena, *entry);
       }
@@ -1149,16 +1218,21 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   const auto spec_it = root.find("spec");
   if (spec_it != root.end()) {
     if (!spec_it->second.is_table()) {
-      return semantic_error(bag, filename, "[spec] must be a table");
+      return semantic_error(bag, bytes, file, filename,
+                            "[spec] must be a table", &spec_it->second);
     }
     const toml::table* const spec_table = spec_it->second.as_table();
     for (const auto& [key, node] : *spec_table) {
       const std::string_view field = key.str();
       if (field == "suite-only") {
         if (!node.is_array()) {
-          const u32 index = bag.emit<i18n::Key::PkgSpecSuiteOnlyNotStrings>(
-              DiagCode::ManifestSemanticError, filename);
-          (void)index;
+          diag::DiagnosticBuilder builder =
+              bag.build<i18n::Key::PkgSpecSuiteOnlyNotStrings>(
+                  DiagCode::ManifestSemanticError, filename);
+          if (file != source::UNKNOWN_FILE) {
+            builder.primary(toml_span(bytes, file, node.source()));
+          }
+          (void)builder.emit();
           return base::make_err(diag::Reported{});
         }
         const toml::array* const array = node.as_array();
@@ -1173,15 +1247,23 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
         for (const toml::node& entry : *array) {
           const auto text = entry.value<std::string_view>();
           if (!text.has_value() || text->empty()) {
-            const u32 index = bag.emit<i18n::Key::PkgSpecSuiteOnlyNotStrings>(
-                DiagCode::ManifestSemanticError, filename);
-            (void)index;
+            diag::DiagnosticBuilder builder =
+                bag.build<i18n::Key::PkgSpecSuiteOnlyNotStrings>(
+                    DiagCode::ManifestSemanticError, filename);
+            if (file != source::UNKNOWN_FILE) {
+              builder.primary(toml_span(bytes, file, entry.source()));
+            }
+            (void)builder.emit();
             return base::make_err(diag::Reported{});
           }
           if (!seen.insert(*text).second) {
-            const u32 index = bag.emit<i18n::Key::PkgSpecSuiteOnlyDuplicate>(
-                DiagCode::ManifestSemanticError, filename, *text);
-            (void)index;
+            diag::DiagnosticBuilder builder =
+                bag.build<i18n::Key::PkgSpecSuiteOnlyDuplicate>(
+                    DiagCode::ManifestSemanticError, filename, *text);
+            if (file != source::UNKNOWN_FILE) {
+              builder.primary(toml_span(bytes, file, entry.source()));
+            }
+            (void)builder.emit();
             return base::make_err(diag::Reported{});
           }
           names[filled++] = copy_str(arena, *text);
@@ -1194,9 +1276,13 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
         // The implementing side: specs this package's own seal lets it
         // implement (`implement = ["PartialEq"]`).
         if (!node.is_array()) {
-          const u32 index = bag.emit<i18n::Key::PkgSpecImplementNotStrings>(
-              DiagCode::ManifestSemanticError, filename);
-          (void)index;
+          diag::DiagnosticBuilder builder =
+              bag.build<i18n::Key::PkgSpecImplementNotStrings>(
+                  DiagCode::ManifestSemanticError, filename);
+          if (file != source::UNKNOWN_FILE) {
+            builder.primary(toml_span(bytes, file, node.source()));
+          }
+          (void)builder.emit();
           return base::make_err(diag::Reported{});
         }
         const toml::array* const array = node.as_array();
@@ -1211,15 +1297,23 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
         for (const toml::node& entry : *array) {
           const auto text = entry.value<std::string_view>();
           if (!text.has_value() || text->empty()) {
-            const u32 index = bag.emit<i18n::Key::PkgSpecImplementNotStrings>(
-                DiagCode::ManifestSemanticError, filename);
-            (void)index;
+            diag::DiagnosticBuilder builder =
+                bag.build<i18n::Key::PkgSpecImplementNotStrings>(
+                    DiagCode::ManifestSemanticError, filename);
+            if (file != source::UNKNOWN_FILE) {
+              builder.primary(toml_span(bytes, file, entry.source()));
+            }
+            (void)builder.emit();
             return base::make_err(diag::Reported{});
           }
           if (!seen.insert(*text).second) {
-            const u32 index = bag.emit<i18n::Key::PkgSpecImplementDuplicate>(
-                DiagCode::ManifestSemanticError, filename, *text);
-            (void)index;
+            diag::DiagnosticBuilder builder =
+                bag.build<i18n::Key::PkgSpecImplementDuplicate>(
+                    DiagCode::ManifestSemanticError, filename, *text);
+            if (file != source::UNKNOWN_FILE) {
+              builder.primary(toml_span(bytes, file, entry.source()));
+            }
+            (void)builder.emit();
             return base::make_err(diag::Reported{});
           }
           names[filled++] = copy_str(arena, *text);
@@ -1228,9 +1322,12 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
         implement_count = filled;
         continue;
       }
-      const u32 index = bag.emit<i18n::Key::PkgSpecUnknownKey>(
+      diag::DiagnosticBuilder builder = bag.build<i18n::Key::PkgSpecUnknownKey>(
           DiagCode::ManifestSemanticError, filename, field);
-      (void)index;
+      if (file != source::UNKNOWN_FILE) {
+        builder.primary(toml_span(bytes, file, node.source()));
+      }
+      (void)builder.emit();
       return base::make_err(diag::Reported{});
     }
   }
@@ -1273,38 +1370,41 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
 
   const toml::table& root = result.table();
   if (root.find("package") != root.end()) {
-    return suite_semantic_error(bag, filename,
-                                "is a package manifest, not a suite manifest");
+    return suite_semantic_error(bag, bytes, file, filename,
+                                "is a package manifest, not a suite manifest",
+                                nullptr, true);
   }
   constexpr std::string_view SUITE_ROOT_KEYS[] = {"suite"};
-  if (!known_keys(root, SUITE_ROOT_KEYS, bag, filename) || bag.has_errors()) {
+  if (!known_keys(root, SUITE_ROOT_KEYS, bag, bytes, file, filename) ||
+      bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }
   const auto suite_it = root.find("suite");
   if (suite_it == root.end() || !suite_it->second.is_table()) {
-    return suite_semantic_error(bag, filename, "missing [suite] table");
+    return suite_semantic_error(bag, bytes, file, filename,
+                                "missing [suite] table", nullptr, true);
   }
   const toml::table* const suite_table = suite_it->second.as_table();
   constexpr std::string_view SUITE_KEYS[] = {
       "name", "owner", "version", "license", "packages", "default_run"};
-  if (!known_keys(*suite_table, SUITE_KEYS, bag, filename)) {
+  if (!known_keys(*suite_table, SUITE_KEYS, bag, bytes, file, filename)) {
     return base::make_err(diag::Reported{});
   }
 
   base::Result<InheritedString, diag::Reported> owner_field =
-      inherited_string(bag, filename, arena, *suite_table, "owner",
+      inherited_string(bag, bytes, file, filename, arena, *suite_table, "owner",
                        "[suite] owner must be a string");
   if (owner_field.is_err()) {
     return base::make_err(diag::Reported{});
   }
   const InheritedString owner = std::move(owner_field).unwrap();
   if (owner.from_suite) {
-    return suite_semantic_error(bag, filename,
+    return suite_semantic_error(bag, bytes, file, filename,
                                 "[suite] owner cannot be inherited");
   }
 
   base::Result<ManifestVersionField, diag::Reported> version_field =
-      manifest_version(bag, filename, *suite_table,
+      manifest_version(bag, bytes, file, filename, *suite_table,
                        "[suite] version must be a string",
                        "[suite] version is not a version");
   if (version_field.is_err()) {
@@ -1312,42 +1412,48 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
   }
   const ManifestVersionField version = std::move(version_field).unwrap();
   if (version.from_suite) {
-    return suite_semantic_error(bag, filename,
+    return suite_semantic_error(bag, bytes, file, filename,
                                 "[suite] version cannot be inherited");
   }
 
   base::Result<InheritedString, diag::Reported> license_field =
-      inherited_string(bag, filename, arena, *suite_table, "license",
-                       "[suite] license must be a string");
+      inherited_string(bag, bytes, file, filename, arena, *suite_table,
+                       "license", "[suite] license must be a string");
   if (license_field.is_err()) {
     return base::make_err(diag::Reported{});
   }
   const InheritedString license = std::move(license_field).unwrap();
   if (license.from_suite) {
-    return suite_semantic_error(bag, filename,
+    return suite_semantic_error(bag, bytes, file, filename,
                                 "[suite] license cannot be inherited");
   }
 
   const auto name_it = suite_table->find("name");
   if (name_it == suite_table->end()) {
-    return suite_semantic_error(bag, filename, "missing [suite] name");
+    return suite_semantic_error(bag, bytes, file, filename,
+                                "missing [suite] name", &suite_it->second);
   }
   const auto name = name_it->second.value<std::string_view>();
   if (!name.has_value() || name->empty()) {
-    return suite_semantic_error(bag, filename, "[suite] name must be a string");
+    return suite_semantic_error(bag, bytes, file, filename,
+                                "[suite] name must be a string",
+                                &name_it->second);
   }
 
   if (!license.present) {
-    return suite_semantic_error(bag, filename, "missing [suite] license");
+    return suite_semantic_error(bag, bytes, file, filename,
+                                "missing [suite] license", &suite_it->second);
   }
 
   const auto packages_it = suite_table->find("packages");
   if (packages_it == suite_table->end()) {
-    return suite_semantic_error(bag, filename, "missing [suite] packages");
+    return suite_semantic_error(bag, bytes, file, filename,
+                                "missing [suite] packages", &suite_it->second);
   }
   if (!packages_it->second.is_array()) {
-    return suite_semantic_error(bag, filename,
-                                "[suite] packages must be an array");
+    return suite_semantic_error(bag, bytes, file, filename,
+                                "[suite] packages must be an array",
+                                &packages_it->second);
   }
   const toml::array* const packages_array = packages_it->second.as_array();
   const u32 package_count = static_cast<u32>(packages_array->size());
@@ -1360,13 +1466,14 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
   for (const toml::node& node : *packages_array) {
     const auto entry = node.value<std::string_view>();
     if (!entry.has_value() || entry->empty()) {
-      return suite_semantic_error(bag, filename,
-                                  "[suite] package entries must be strings");
+      return suite_semantic_error(bag, bytes, file, filename,
+                                  "[suite] package entries must be strings",
+                                  &node);
     }
     for (u32 i = 0; i < filled; ++i) {
       if (packages[i] == *entry) {
-        return suite_semantic_error(bag, filename,
-                                    "duplicate [suite] package entry");
+        return suite_semantic_error(bag, bytes, file, filename,
+                                    "duplicate [suite] package entry", &node);
       }
     }
     packages[filled++] = copy_str(arena, *entry);
@@ -1378,8 +1485,9 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
   bool has_default_run = default_run_it != suite_table->end();
   if (has_default_run) {
     if (!default_run_it->second.is_array()) {
-      return suite_semantic_error(bag, filename,
-                                  "[suite] default_run must be an array");
+      return suite_semantic_error(bag, bytes, file, filename,
+                                  "[suite] default_run must be an array",
+                                  &default_run_it->second);
     }
     const toml::array* const run_array = default_run_it->second.as_array();
     default_run_count = static_cast<u32>(run_array->size());
@@ -1394,12 +1502,14 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
       const auto entry = node.value<std::string_view>();
       if (!entry.has_value() || entry->empty()) {
         return suite_semantic_error(
-            bag, filename, "[suite] default_run entries must be strings");
+            bag, bytes, file, filename,
+            "[suite] default_run entries must be strings", &node);
       }
       for (u32 i = 0; i < run_filled; ++i) {
         if (run_entries[i] == *entry) {
-          return suite_semantic_error(bag, filename,
-                                      "duplicate [suite] default_run entry");
+          return suite_semantic_error(bag, bytes, file, filename,
+                                      "duplicate [suite] default_run entry",
+                                      &node);
         }
       }
       run_entries[run_filled++] = copy_str(arena, *entry);
@@ -1487,8 +1597,8 @@ base::Result<Dependency, diag::Reported> parse_dependency_flag(
     return base::make_err(diag::Reported{});
   }
   const auto entry = deps->begin();
-  return parse_dependency(bag, FILENAME, arena, entry->first.str(),
-                          entry->second);
+  return parse_dependency(bag, std::string_view{}, source::UNKNOWN_FILE,
+                          FILENAME, arena, entry->first.str(), entry->second);
 }
 
 }  // namespace pkg

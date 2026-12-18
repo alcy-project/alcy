@@ -1,10 +1,13 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+#include <optional>
 #include <string_view>
 #include <utility>
 
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
+#include "diag/span.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -218,6 +221,24 @@ TEST_CASE("Profile names the on/off spellings the flags take") {
   CHECK(on_off_from_name("on") == OnOff::On);
   CHECK(on_off_from_name("off") == OnOff::Off);
   CHECK(!on_off_from_name("yes").has_value());
+}
+
+TEST_CASE("Profile type errors point at the value") {
+  Fixture f;
+  constexpr std::string_view BYTES = "[debug]\noptimize = \"yes\"\n";
+  CHECK(parse_profile(BYTES, ".alcy/profile.toml", 3, f.bag, f.arena).is_err());
+  const diag::Diagnostic* const diagnostic = f.bag.at(0);
+  CHECK(diagnostic != nullptr);
+  if (diagnostic == nullptr) {
+    return;
+  }
+  const std::optional<diag::Span> primary = diagnostic->primary_text_span();
+  CHECK(primary.has_value());
+  if (!primary.has_value()) {
+    return;
+  }
+  CHECK(primary->offset == BYTES.find("\"yes\""));
+  CHECK(primary->length == 5);
 }
 
 }  // namespace pkg

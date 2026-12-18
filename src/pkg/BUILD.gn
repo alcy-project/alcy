@@ -11,6 +11,8 @@ source_set("pkg") {
     "manifest.h",
     "profile.cc",
     "profile.h",
+    "toml_span.cc",
+    "toml_span.h",
     "toolchain.cc",
     "toolchain.h",
     "version.cc",
@@ -25,6 +27,7 @@ source_set("pkg") {
     "//src/opt",
     "//src/source",
     "//src/target",
+    "//src/text",
     "//third_party/toml",
   ]
   configs += [ "//src:alcy_config" ]

@@ -11,12 +11,14 @@
 #include "fpag/mem/arena.h"
 #include "i18n/messages.h"
 #include "pkg/arena_copy.h"
+#include "pkg/toml_span.h"
 #include "source/source.h"
 
 // clang-format off
 // Umbrella header provides the .inl implementations; keep it whole.
 #include "toml++/toml.hpp"  // IWYU pragma: keep
 // Other headers must be included after toml.hpp
+#include "toml++/impl/key.hpp"
 #include "toml++/impl/node.hpp"
 #include "toml++/impl/parse_error.hpp"
 #include "toml++/impl/parse_result.hpp"
@@ -27,20 +29,57 @@
 
 namespace pkg {
 
+namespace {
+
+template <i18n::Key K, typename Id, typename... Args>
+u32 emit_toolchain(diag::DiagBag& bag,
+                   std::string_view bytes,
+                   source::FileId file,
+                   const toml::node& node,
+                   Id id,
+                   Args&&... args) {
+  diag::DiagnosticBuilder builder =
+      bag.build<K>(id, std::forward<Args>(args)...);
+  if (file != source::UNKNOWN_FILE) {
+    builder.primary(toml_span(bytes, file, node.source()));
+  }
+  return builder.emit();
+}
+
+template <i18n::Key K, typename Id, typename... Args>
+u32 emit_toolchain(diag::DiagBag& bag,
+                   std::string_view bytes,
+                   source::FileId file,
+                   const toml::key& key,
+                   const toml::node& node,
+                   Id id,
+                   Args&&... args) {
+  diag::DiagnosticBuilder builder =
+      bag.build<K>(id, std::forward<Args>(args)...);
+  if (file != source::UNKNOWN_FILE) {
+    builder.primary(toml_key_span(bytes, file, key, node));
+  }
+  return builder.emit();
+}
+
+}  // namespace
+
 base::Result<Toolchain, diag::Reported> parse_toolchain(
     std::string_view bytes,
     std::string_view filename,
-    source::FileId /*file*/,
+    source::FileId file,
     diag::DiagBag& bag,
     mem::Arena& arena) {
   toml::parse_result result = toml::parse(bytes, filename);
   if (!result) {
-    // The toolchain file is read without a source location, so the
-    // message names the file rather than pointing into it.
     const toml::parse_error& error = result.error();
-    const u32 index = bag.emit<i18n::Key::PkgToolchainTomlSyntaxError>(
-        DiagCode::ToolchainSyntaxError, filename, error.description());
-    (void)index;
+    diag::DiagnosticBuilder builder =
+        bag.build<i18n::Key::PkgToolchainTomlSyntaxError>(
+            DiagCode::ToolchainSyntaxError, filename, error.description());
+    if (file != source::UNKNOWN_FILE) {
+      builder.primary(toml_span(bytes, file, error.source()));
+    }
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   const toml::table& root = result.table();
@@ -52,8 +91,10 @@ base::Result<Toolchain, diag::Reported> parse_toolchain(
     if (name == "freestanding") {
       const auto flag = node.value<bool>();
       if (!flag.has_value()) {
-        const u32 index = bag.emit<i18n::Key::PkgToolchainFreestandingNotBool>(
-            DiagCode::ToolchainSemanticError, filename);
+        const u32 index =
+            emit_toolchain<i18n::Key::PkgToolchainFreestandingNotBool>(
+                bag, bytes, file, node, DiagCode::ToolchainSemanticError,
+                filename);
         (void)index;
         return base::make_err(diag::Reported{});
       }
@@ -62,8 +103,10 @@ base::Result<Toolchain, diag::Reported> parse_toolchain(
     } else if (name == "linker") {
       const auto text = node.value<std::string_view>();
       if (!text.has_value()) {
-        const u32 index = bag.emit<i18n::Key::PkgToolchainLinkerNotAString>(
-            DiagCode::ToolchainSemanticError, filename);
+        const u32 index =
+            emit_toolchain<i18n::Key::PkgToolchainLinkerNotAString>(
+                bag, bytes, file, node, DiagCode::ToolchainSemanticError,
+                filename);
         (void)index;
         return base::make_err(diag::Reported{});
       }
@@ -71,15 +114,18 @@ base::Result<Toolchain, diag::Reported> parse_toolchain(
       continue;
     } else if (name == "link-args") {
       if (!node.is_array()) {
-        const u32 index = bag.emit<i18n::Key::PkgToolchainLinkArgsNotStrings>(
-            DiagCode::ToolchainSemanticError, filename);
+        const u32 index =
+            emit_toolchain<i18n::Key::PkgToolchainLinkArgsNotStrings>(
+                bag, bytes, file, node, DiagCode::ToolchainSemanticError,
+                filename);
         (void)index;
         return base::make_err(diag::Reported{});
       }
       link_args = node.as_array();
     } else {
-      bag.emit<i18n::Key::PkgToolchainUnknownKey>(
-          DiagCode::ToolchainSemanticError, filename, name);
+      (void)emit_toolchain<i18n::Key::PkgToolchainUnknownKey>(
+          bag, bytes, file, key, node, DiagCode::ToolchainSemanticError,
+          filename, name);
       return base::make_err(diag::Reported{});
     }
   }
@@ -97,8 +143,10 @@ base::Result<Toolchain, diag::Reported> parse_toolchain(
     for (const toml::node& entry : *link_args) {
       const auto text = entry.value<std::string_view>();
       if (!text.has_value()) {
-        const u32 index = bag.emit<i18n::Key::PkgToolchainLinkArgsNotStrings>(
-            DiagCode::ToolchainSemanticError, filename);
+        const u32 index =
+            emit_toolchain<i18n::Key::PkgToolchainLinkArgsNotStrings>(
+                bag, bytes, file, entry, DiagCode::ToolchainSemanticError,
+                filename);
         (void)index;
         return base::make_err(diag::Reported{});
       }
