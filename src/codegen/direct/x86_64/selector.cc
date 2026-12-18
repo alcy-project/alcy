@@ -573,14 +573,15 @@ base::Result<Body, codegen::EmitError> Selector::run() {
     }
   }
   if (borrowed) {
-    for (ir::FunctionIdx f : storage_.functions().idx_range()) {
-      if (&storage_.functions()[f] == &function_) {
-        body_.vreg_reg = allocate_ssa_registers(
-            storage_, f, vreg_of_register_,
-            static_cast<u32>(body_.vreg_types.size()), width_);
-        break;
-      }
-    }
+    // The function this selector was built for: its index is the address
+    // distance in the functions vector, which the scan it replaced
+    // re-derived by comparing addresses up to the match per borrowed
+    // body.
+    const ir::FunctionIdx f{
+        static_cast<u32>(&function_ - storage_.functions().data())};
+    body_.vreg_reg = allocate_ssa_registers(
+        storage_, f, vreg_of_register_,
+        static_cast<u32>(body_.vreg_types.size()), width_);
     std::vector<bool> addressed(body_.vreg_reg.size(), false);
     for (const MInst& inst : body_.insts) {
       for (u32 k = 0; k < inst.count; ++k) {
