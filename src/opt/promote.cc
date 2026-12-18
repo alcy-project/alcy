@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -35,7 +34,6 @@ using ir::StorageState;
 using ir::TypeIdx;
 using ir::TypeTag;
 
-constexpr u32 MAX_ROUNDS = 64;
 // The most resolve-chain hops before assuming a cycle: the chain is
 // short in practice, and the cap bounds the walk if a store/load cycle
 // the def/use analysis missed would spin it.
@@ -68,46 +66,76 @@ bool promotable(TypeTag tag) {
   }
 }
 
-bool same_value(const Operand& a, const Operand& b) {
-  if (a.tag() != b.tag()) {
-    return false;
-  }
-  switch (a.tag()) {
-    case Operand::TAG_OF<RegisterIdx>:
-      return a.as_register() == b.as_register();
-    case Operand::TAG_OF<ir::ImmutableIdx>:
-      return a.as_immutable() == b.as_immutable();
-    case Operand::TAG_OF<ir::BlockIdx>: return a.as_block() == b.as_block();
-    case Operand::TAG_OF<ir::FunctionIdx>:
-      return a.as_function() == b.as_function();
-    case Operand::TAG_OF<ir::ExternalFunctionIdx>:
-      return a.as_external_function() == b.as_external_function();
-    case Operand::TAG_OF<ir::ParametricCalleeIdx>:
-      return a.as_parametric_callee() == b.as_parametric_callee();
-    default: return false;
-  }
-}
-
-bool same_optional(const std::optional<Operand>& a,
-                   const std::optional<Operand>& b) {
-  if (!a.has_value() || !b.has_value()) {
-    return a.has_value() == b.has_value();
-  }
-  return same_value(*a, *b);
-}
-
 struct Var {
   RegisterIdx slot;
   TypeIdx type;
   InstructionIdx alloca;
-  std::vector<InstructionIdx> loads;
-  std::vector<InstructionIdx> stores;
+  // Each load and store with the local block that holds it.
+  std::vector<std::pair<InstructionIdx, u32>> loads;
+  std::vector<std::pair<InstructionIdx, u32>> stores;
   bool ok = true;
 };
 
 // One function's CFG and promotable slots. Indexes into `blocks` are local;
 // `pred_is_br` records whether an incoming edge can carry block parameters,
 // which the verifier only permits for Br.
+// One value the rename walk carries: an operand as it stood, or the
+// phi a block opens with one for. Placeholders name their phi by the
+// variable and block that own it and resolve to a register at commit,
+// when register numbers are handed out in one fixed order.
+struct SsaValue {
+  bool undef = true;
+  bool is_phi = false;
+  Operand op = Operand::invalid();
+  u32 phi_var = 0;
+  u32 phi_block = 0;
+};
+
+// Register-keyed tables shared by every function in one promotion
+// run. Each carries a generation stamp: an entry counts only when
+// its stamp is the current function's, so a function's facts cost
+// the registers it touches rather than the whole program's table -
+// the tables used to be assigned (zeroed) at their full size for
+// every function, which on a large program dwarfed the promotion
+// itself.
+struct PromoteScratch {
+  std::vector<Operand> values;
+  std::vector<i32> def_block;
+  std::vector<i32> var_of_slot;
+  std::vector<SsaValue> reg_value;
+  std::vector<u32> value_stamp;
+  std::vector<u32> def_stamp;
+  std::vector<u32> slot_stamp;
+  std::vector<u32> reg_stamp;
+  u32 generation = 0;
+
+  void ensure(usize registers) {
+    if (registers <= values.size()) {
+      return;
+    }
+    values.resize(registers, Operand::invalid());
+    def_block.resize(registers, -1);
+    var_of_slot.resize(registers, -1);
+    reg_value.resize(registers);
+    value_stamp.resize(registers, 0);
+    def_stamp.resize(registers, 0);
+    slot_stamp.resize(registers, 0);
+    reg_stamp.resize(registers, 0);
+  }
+
+  u32 begin() {
+    ++generation;
+    if (generation == 0) {
+      std::fill(value_stamp.begin(), value_stamp.end(), 0);
+      std::fill(def_stamp.begin(), def_stamp.end(), 0);
+      std::fill(slot_stamp.begin(), slot_stamp.end(), 0);
+      std::fill(reg_stamp.begin(), reg_stamp.end(), 0);
+      generation = 1;
+    }
+    return generation;
+  }
+};
+
 struct Analysis {
   std::vector<ir::BlockIdx> blocks;
   std::vector<u32> local_of;
@@ -121,18 +149,72 @@ struct Analysis {
   std::vector<std::vector<std::pair<TypeIdx, RegisterIdx>>> phis;
   std::vector<std::vector<Operand>> br_args;
   std::vector<InstructionIdx> br_instrs;
-  // Every load result replaced so far. Br arguments are held as values until
-  // materialization, so later promotions must be applied to them too.
-  std::vector<Operand> values;
-  std::vector<bool> valid;
+  // Every load result replaced so far, in the scratch tables: Br
+  // arguments are held as values until materialization, so later
+  // promotions must be applied to them too. Entries count only under
+  // this function's generation.
+  PromoteScratch* scratch = nullptr;
+  u32 generation = 0;
+
+  [[nodiscard]] bool has_value(u32 reg) const {
+    return reg < scratch->values.size() &&
+           scratch->value_stamp[reg] == generation;
+  }
+  [[nodiscard]] Operand value_of(u32 reg) const { return scratch->values[reg]; }
+  void set_value(u32 reg, Operand value) {
+    scratch->ensure(reg + 1);
+    scratch->values[reg] = std::move(value);
+    scratch->value_stamp[reg] = generation;
+  }
   // reg -> defining block (local index), -1 when unknown or a constant.
-  std::vector<i32> def_block;
-  // dom[b][d]: block d dominates block b.
-  std::vector<std::vector<bool>> dom;
-  // The immediate dominator of each block, derived from `dom`: the
-  // entry and blocks nothing reaches are their own roots. Dominance
-  // questions walk this chain instead of reading the matrix.
+  [[nodiscard]] i32 def_of(u32 reg) const {
+    return reg < scratch->def_block.size() &&
+                   scratch->def_stamp[reg] == generation
+               ? scratch->def_block[reg]
+               : -1;
+  }
+  void set_def(u32 reg, i32 block) {
+    scratch->ensure(reg + 1);
+    scratch->def_block[reg] = block;
+    scratch->def_stamp[reg] = generation;
+  }
+  [[nodiscard]] i32 slot_of(u32 reg) const {
+    return reg < scratch->var_of_slot.size() &&
+                   scratch->slot_stamp[reg] == generation
+               ? scratch->var_of_slot[reg]
+               : -1;
+  }
+  void set_slot(u32 reg, i32 var) {
+    scratch->ensure(reg + 1);
+    scratch->var_of_slot[reg] = var;
+    scratch->slot_stamp[reg] = generation;
+  }
+  [[nodiscard]] bool has_reg_value(u32 reg) const {
+    return reg < scratch->reg_value.size() &&
+           scratch->reg_stamp[reg] == generation;
+  }
+  [[nodiscard]] SsaValue reg_value_of(u32 reg) const {
+    return reg < scratch->reg_value.size() ? scratch->reg_value[reg]
+                                           : SsaValue{};
+  }
+  void set_reg_value(u32 reg, SsaValue value) {
+    scratch->ensure(reg + 1);
+    scratch->reg_value[reg] = std::move(value);
+    scratch->reg_stamp[reg] = generation;
+  }
+  std::vector<std::vector<u32>> succ;
+  // The immediate dominator of each block: the entry and blocks
+  // nothing reaches are their own roots. Dominance questions walk
+  // this chain.
   std::vector<i32> idom;
+  // Immediate-dominator children in local block order, the walk the
+  // rename pass makes.
+  std::vector<std::vector<u32>> dom_children;
+  // The dominance frontier of each block: the joins a value defined
+  // here may reach a second definition at.
+  std::vector<std::vector<u32>> dom_frontier;
+  std::vector<char> reachable;
+  u32 entry = 0;
 };
 
 i32 local_of_block(const Analysis& a, ir::BlockIdx block) {
@@ -163,6 +245,7 @@ void add_edge(Analysis& a,
               u32 to,
               bool via_br,
               InstructionIdx terminator) {
+  a.succ[from].push_back(to);
   a.pred[to].push_back(from);
   a.pred_is_br[to].push_back(via_br);
   a.pred_edge[to].push_back(terminator);
@@ -179,8 +262,12 @@ i32 edge_slot(Analysis& a, InstructionIdx terminator) {
   return static_cast<i32>(a.br_instrs.size() - 1);
 }
 
-Analysis analyze(const StorageState& state, ir::FunctionIdx fn) {
+Analysis analyze(const StorageState& state,
+                 ir::FunctionIdx fn,
+                 PromoteScratch& scratch) {
   Analysis a;
+  a.scratch = &scratch;
+  a.generation = scratch.begin();
   const ir::Function& function = state.functions[fn];
   if (function.blocks.empty()) {
     return a;
@@ -196,6 +283,7 @@ Analysis analyze(const StorageState& state, ir::FunctionIdx fn) {
   a.pred.resize(n);
   a.pred_is_br.resize(n);
   a.pred_edge.resize(n);
+  a.succ.assign(n, {});
 
   for (u32 i = 0; i < n; ++i) {
     const ir::Block& block = state.blocks[a.blocks[i]];
@@ -238,7 +326,6 @@ Analysis analyze(const StorageState& state, ir::FunctionIdx fn) {
     }
   }
 
-  a.var_of_slot.assign(state.registers.size(), -1);
   for (u32 i = 0; i < n; ++i) {
     for (InstructionIdx idx : state.blocks[a.blocks[i]].instrs) {
       const ir::Instruction& inst = state.instrs[idx];
@@ -249,7 +336,7 @@ Analysis analyze(const StorageState& state, ir::FunctionIdx fn) {
       if (!type.is_valid() || !promotable(state.types[type.idx].tag)) {
         continue;
       }
-      a.var_of_slot[inst.dst.idx] = static_cast<i32>(a.vars.size());
+      a.set_slot(inst.dst.idx, static_cast<i32>(a.vars.size()));
       a.vars.push_back(Var{inst.dst, type, idx, {}, {}, true});
     }
   }
@@ -264,37 +351,31 @@ Analysis analyze(const StorageState& state, ir::FunctionIdx fn) {
           continue;
         }
         const RegisterIdx reg = op.as_register();
-        if (reg.idx >= a.var_of_slot.size() || a.var_of_slot[reg.idx] < 0) {
+        if (a.slot_of(reg.idx) < 0) {
           continue;
         }
         const bool direct = (inst.op == Opcode::Load && offset == 0) ||
                             (inst.op == Opcode::Store && offset == 1);
-        Var& var = a.vars[static_cast<u32>(a.var_of_slot[reg.idx])];
+        Var& var = a.vars[static_cast<u32>(a.slot_of(reg.idx))];
         if (!direct) {
           var.ok = false;
         } else if (inst.op == Opcode::Load) {
-          var.loads.push_back(idx);
+          var.loads.emplace_back(idx, i);
         } else {
-          var.stores.push_back(idx);
+          var.stores.emplace_back(idx, i);
         }
       }
     }
   }
   a.phis.resize(n);
-  a.values.assign(state.registers.size(), Operand::invalid());
-  a.valid.assign(state.registers.size(), false);
-  a.def_block.assign(state.registers.size(), -1);
   for (u32 i = 0; i < n; ++i) {
     for (ir::BlockParamIdx p : state.blocks[a.blocks[i]].block_params) {
-      const RegisterIdx reg = state.block_params[p].reg;
-      if (reg.idx < a.def_block.size()) {
-        a.def_block[reg.idx] = static_cast<i32>(i);
-      }
+      a.set_def(state.block_params[p].reg.idx, static_cast<i32>(i));
     }
     for (InstructionIdx idx : state.blocks[a.blocks[i]].instrs) {
       const ir::RegisterIdx dst = state.instrs[idx].dst;
-      if (dst.is_valid() && dst.idx < a.def_block.size()) {
-        a.def_block[dst.idx] = static_cast<i32>(i);
+      if (dst.is_valid()) {
+        a.set_def(dst.idx, static_cast<i32>(i));
       }
     }
   }
@@ -305,73 +386,103 @@ Analysis analyze(const StorageState& state, ir::FunctionIdx fn) {
       break;
     }
   }
-  a.dom.assign(n, std::vector<bool>(n, false));
-  for (u32 d = 0; d < n; ++d) {
-    a.dom[entry][d] = d == entry;
-    for (u32 b = 0; b < n; ++b) {
-      if (b != entry) {
-        a.dom[b][d] = true;
+  a.entry = entry;
+  // Reverse postorder from the entry, the order the immediate
+  // dominators are intersected in (Cooper's simple iterative
+  // algorithm). Blocks nothing reaches keep their own root and take
+  // no part in the walk.
+  std::vector<u32> postorder;
+  std::vector<char> seen(n, 0);
+  std::vector<std::pair<u32, usize>> stack;
+  seen[entry] = 1;
+  stack.emplace_back(entry, 0);
+  while (!stack.empty()) {
+    auto& [block, next] = stack.back();
+    if (next < a.succ[block].size()) {
+      const u32 succ = a.succ[block][next++];
+      if (!seen[succ]) {
+        seen[succ] = 1;
+        stack.emplace_back(succ, 0);
       }
+    } else {
+      postorder.push_back(block);
+      stack.pop_back();
     }
   }
+  a.reachable = seen;
+  const std::vector<u32> rpo(postorder.rbegin(), postorder.rend());
+  std::vector<i32> rpo_index(n, -1);
+  for (u32 i = 0; i < rpo.size(); ++i) {
+    rpo_index[rpo[i]] = static_cast<i32>(i);
+  }
+  const auto intersect = [&](i32 b1, i32 b2) {
+    while (b1 != b2) {
+      while (rpo_index[static_cast<u32>(b1)] >
+             rpo_index[static_cast<u32>(b2)]) {
+        b1 = a.idom[static_cast<u32>(b1)];
+      }
+      while (rpo_index[static_cast<u32>(b2)] >
+             rpo_index[static_cast<u32>(b1)]) {
+        b2 = a.idom[static_cast<u32>(b2)];
+      }
+    }
+    return b1;
+  };
   a.idom.assign(n, -1);
+  a.idom[entry] = static_cast<i32>(entry);
   bool changed = true;
   while (changed) {
     changed = false;
-    for (u32 b = 0; b < n; ++b) {
-      if (b == entry || a.pred[b].empty()) {
+    for (usize i = 1; i < rpo.size(); ++i) {
+      const u32 b = rpo[i];
+      i32 fresh = -1;
+      for (u32 pred : a.pred[b]) {
+        if (a.idom[pred] >= 0) {
+          fresh = static_cast<i32>(pred);
+          break;
+        }
+      }
+      if (fresh < 0) {
         continue;
       }
-      for (u32 d = 0; d < n; ++d) {
-        if (d == b) {
-          continue;
+      for (u32 pred : a.pred[b]) {
+        if (a.idom[pred] >= 0 && static_cast<i32>(pred) != fresh) {
+          fresh = intersect(static_cast<i32>(pred), fresh);
         }
-        bool all = true;
-        for (u32 p : a.pred[b]) {
-          if (!a.dom[p][d]) {
-            all = false;
-            break;
-          }
-        }
-        if (all && !a.dom[b][d]) {
-          a.dom[b][d] = true;
-          changed = true;
-        } else if (!all && a.dom[b][d]) {
-          a.dom[b][d] = false;
-          changed = true;
-        }
+      }
+      if (a.idom[b] != fresh) {
+        a.idom[b] = fresh;
+        changed = true;
       }
     }
   }
-  // The immediate dominator is the strict dominator with the most
-  // dominators of its own: strict dominators of a block form a chain,
-  // so the deepest one is unique. The entry roots itself, and a block
-  // nothing reached keeps the root the matrix gave it (every block
-  // "dominates" it there), which the walk below reads as its own tree
-  // rather than the entry's.
   for (u32 b = 0; b < n; ++b) {
-    if (b == entry) {
+    if (a.idom[b] < 0) {
       a.idom[b] = static_cast<i32>(b);
+    }
+  }
+  a.dom_children.assign(n, {});
+  for (u32 b = 0; b < n; ++b) {
+    if (b == entry || !a.reachable[b]) {
       continue;
     }
-    i32 best = -1;
-    usize best_depth = 0;
-    for (u32 d = 0; d < n; ++d) {
-      if (d == b || !a.dom[b][d]) {
-        continue;
-      }
-      usize depth = 0;
-      for (u32 other = 0; other < n; ++other) {
-        if (a.dom[d][other]) {
-          ++depth;
-        }
-      }
-      if (best < 0 || depth > best_depth) {
-        best = static_cast<i32>(d);
-        best_depth = depth;
+    const i32 parent = a.idom[b];
+    if (parent >= 0 && static_cast<u32>(parent) != b) {
+      a.dom_children[static_cast<u32>(parent)].push_back(b);
+    }
+  }
+  a.dom_frontier.assign(n, {});
+  for (u32 b = 0; b < n; ++b) {
+    if (!a.reachable[b] || a.pred[b].size() < 2) {
+      continue;
+    }
+    for (const u32 pred : a.pred[b]) {
+      u32 runner = pred;
+      while (runner != static_cast<u32>(a.idom[b])) {
+        a.dom_frontier[runner].push_back(b);
+        runner = static_cast<u32>(a.idom[runner]);
       }
     }
-    a.idom[b] = best < 0 ? static_cast<i32>(b) : best;
   }
   return a;
 }
@@ -380,201 +491,61 @@ Operand resolve_all(const Analysis& a, Operand op) {
   u32 guard = 0;
   while (op.is<RegisterIdx>() && guard++ < MAX_RESOLVE_STEPS) {
     const RegisterIdx reg = op.as_register();
-    if (reg.idx >= a.valid.size() || !a.valid[reg.idx]) {
+    if (!a.has_value(reg.idx)) {
       break;
     }
-    op = a.values[reg.idx];
+    op = a.value_of(reg.idx);
   }
   return op;
 }
 
-bool stores_slot(const StorageState& state,
-                 const ir::Block& block,
-                 RegisterIdx slot) {
-  for (InstructionIdx idx : block.instrs) {
-    const ir::Instruction& inst = state.instrs[idx];
-    if (inst.op == Opcode::Store && inst.operands.size() == 2 &&
-        state.operands[inst.operands.head() + 1].is<RegisterIdx>() &&
-        state.operands[inst.operands.head() + 1].as_register() == slot) {
-      return true;
-    }
-  }
-  return false;
+SsaValue operand_value(Operand op) {
+  return SsaValue{false, false, std::move(op), 0, 0};
 }
 
-bool must_define(const StorageState& state, const Analysis& a, const Var& var) {
-  const u32 n = static_cast<u32>(a.blocks.size());
-  std::vector<bool> must(n, false), next(n, false);
-  for (u32 round = 0; round < MAX_ROUNDS; ++round) {
-    for (u32 i = 0; i < n; ++i) {
-      bool all_preds = true;
-      for (u32 p : a.pred[i]) {
-        if (!must[p]) {
-          all_preds = false;
-          break;
-        }
-      }
-      const bool entry = a.pred[i].empty();
-      next[i] = stores_slot(state, state.blocks[a.blocks[i]], var.slot) ||
-                (entry ? false : all_preds);
-    }
-    if (next == must) {
-      break;
-    }
-    must = next;
-  }
-  // A load needs a definition on every path reaching that point, not merely
-  // one somewhere in its block.
-  for (u32 i = 0; i < n; ++i) {
-    bool reached = !a.pred[i].empty();
-    for (u32 p : a.pred[i]) {
-      if (!must[p]) {
-        reached = false;
-        break;
-      }
-    }
-    for (InstructionIdx idx : state.blocks[a.blocks[i]].instrs) {
-      const ir::Instruction& inst = state.instrs[idx];
-      if (inst.op == Opcode::Store && inst.operands.size() == 2 &&
-          state.operands[inst.operands.head() + 1].is<RegisterIdx>() &&
-          state.operands[inst.operands.head() + 1].as_register() == var.slot) {
-        reached = true;
-      } else if (inst.op == Opcode::Load && inst.operands.size() == 1 &&
-                 state.operands[inst.operands.head()].is<RegisterIdx>() &&
-                 state.operands[inst.operands.head()].as_register() ==
-                     var.slot &&
-                 !reached) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-struct Replacement {
-  std::unordered_map<u32, Operand> values;
-
-  Operand resolve(Operand op) const {
-    u32 guard = 0;
-    while (op.is<RegisterIdx>() && guard++ < MAX_RESOLVE_STEPS) {
-      const auto found = values.find(op.as_register().idx);
-      if (found == values.end()) {
-        break;
-      }
-      op = found->second;
-    }
-    return op;
-  }
+// Per-variable state for one promotion: where its phis sit, and
+// whether the walk killed it.
+struct VarState {
+  std::vector<char> phi_at;
+  std::vector<u32> phi_blocks;
+  bool dead = false;
 };
 
-bool run_dataflow(StorageState& state,
-                  Analysis& a,
-                  const Var& var,
-                  Replacement& repl,
-                  std::vector<std::optional<Operand>>& in,
-                  std::vector<std::optional<Operand>>& out,
-                  std::vector<std::optional<RegisterIdx>>& phi) {
+// Where this variable's phis sit: the iterated dominance frontier of
+// its store blocks. A phi is recorded for a successor whose immediate
+// dominator is not the block the value arrives from, and propagates
+// from there. The set is all the placement decides; the walk below
+// fills it.
+void place_phis(const Analysis& a, const Var& var, VarState& work) {
   const u32 n = static_cast<u32>(a.blocks.size());
-  for (u32 round = 0; round < MAX_ROUNDS; ++round) {
-    bool changed = false;
-    for (u32 i = 0; i < n; ++i) {
-      std::optional<Operand> entry;
-      bool conflict = false;
-      if (!a.pred[i].empty()) {
-        for (u32 p : a.pred[i]) {
-          if (!out[p].has_value()) {
-            continue;
-          }
-          const Operand value = repl.resolve(*out[p]);
-          if (!entry.has_value()) {
-            entry = value;
-          } else if (!same_value(*entry, value)) {
-            conflict = true;
-          }
-        }
-      }
-      std::optional<Operand> at_entry;
-      if (conflict) {
-        if (!phi[i].has_value()) {
-          for (bool via_br : a.pred_is_br[i]) {
-            if (!via_br) {
-              return false;
-            }
-          }
-          const RegisterIdx created = state.registers.emplace_back(ir::Register{
-              .type = var.type, .def_idx = InstructionIdx(base::INVALID_IDX)});
-          if (created.idx >= a.def_block.size()) {
-            a.def_block.resize(created.idx + 1, -1);
-          }
-          a.def_block[created.idx] = static_cast<i32>(i);
-          phi[i] = created;
-        }
-        at_entry = Operand::from_register(*phi[i], var.type);
-      } else {
-        at_entry = entry;
-      }
-      if (!same_optional(in[i], at_entry)) {
-        in[i] = at_entry;
-        changed = true;
-      }
-
-      std::optional<Operand> cur = at_entry;
-      for (InstructionIdx idx : state.blocks[a.blocks[i]].instrs) {
-        const ir::Instruction& inst = state.instrs[idx];
-        if (inst.op == Opcode::Store && inst.operands.size() == 2 &&
-            state.operands[inst.operands.head() + 1].is<RegisterIdx>() &&
-            state.operands[inst.operands.head() + 1].as_register() ==
-                var.slot) {
-          cur = repl.resolve(state.operands[inst.operands.head()]);
-        } else if (inst.op == Opcode::Load && inst.operands.size() == 1 &&
-                   state.operands[inst.operands.head()].is<RegisterIdx>() &&
-                   state.operands[inst.operands.head()].as_register() ==
-                       var.slot &&
-                   cur.has_value()) {
-          repl.values.insert_or_assign(inst.dst.idx, *cur);
-        }
-      }
-      if (!same_optional(out[i], cur)) {
-        out[i] = cur;
-        changed = true;
-      }
-    }
-    if (!changed) {
-      // A phi with a predecessor that has no reaching definition would
-      // need a made-up incoming value. Leave such a slot in memory.
-      for (u32 i = 0; i < n; ++i) {
-        if (!phi[i].has_value()) {
-          continue;
-        }
-        for (u32 p : a.pred[i]) {
-          if (!out[p].has_value()) {
-            return false;
-          }
-        }
-      }
-      // A final ordered walk confirms every load has a reaching definition.
-      for (u32 i = 0; i < n; ++i) {
-        std::optional<Operand> cur = in[i];
-        for (InstructionIdx idx : state.blocks[a.blocks[i]].instrs) {
-          const ir::Instruction& inst = state.instrs[idx];
-          if (inst.op == Opcode::Store && inst.operands.size() == 2 &&
-              state.operands[inst.operands.head() + 1].is<RegisterIdx>() &&
-              state.operands[inst.operands.head() + 1].as_register() ==
-                  var.slot) {
-            cur = repl.resolve(state.operands[inst.operands.head()]);
-          } else if (inst.op == Opcode::Load && inst.operands.size() == 1 &&
-                     state.operands[inst.operands.head()].is<RegisterIdx>() &&
-                     state.operands[inst.operands.head()].as_register() ==
-                         var.slot &&
-                     !cur.has_value()) {
-            return false;
-          }
-        }
-      }
-      return true;
+  work.phi_at.assign(n, 0);
+  std::vector<char> defined(n, 0);
+  for (const auto& [idx, block] : var.stores) {
+    defined[block] = 1;
+  }
+  std::vector<u32> queue;
+  for (u32 b = 0; b < n; ++b) {
+    if (defined[b]) {
+      queue.push_back(b);
     }
   }
-  return false;
+  std::vector<char> has_phi(n, 0);
+  for (usize head = 0; head < queue.size(); ++head) {
+    const u32 block = queue[head];
+    for (const u32 join : a.dom_frontier[block]) {
+      if (has_phi[join]) {
+        continue;
+      }
+      has_phi[join] = 1;
+      queue.push_back(join);
+    }
+  }
+  for (u32 b = 0; b < n; ++b) {
+    if (has_phi[b]) {
+      work.phi_at[b] = 1;
+      work.phi_blocks.push_back(b);
+    }
+  }
 }
 
 Operand zero_operand(StorageState& state, TypeIdx type) {
@@ -609,74 +580,116 @@ void noop(ir::Instruction& inst) {
   inst.operands = {};
 }
 
-bool commit_var(StorageState& state,
-                Analysis& a,
-                const Var& var,
-                const Replacement& repl,
-                const std::vector<std::optional<Operand>>& out,
-                const std::vector<std::optional<RegisterIdx>>& phi) {
+struct RenameState {
+  std::vector<std::vector<SsaValue>> stacks;
+  std::vector<std::vector<SsaValue>> block_out;
+  std::vector<char> phi_used;
+};
+
+// The single rename walk: dominator-tree order, one stack per
+// variable. A store replaces the variable's current value with its
+// (already resolved) operand; a load takes the stack top. Leaving a
+// block records every variable's exit value, which is what the phis
+// at its successors are filled from. A load with an empty stack kills
+// its variable - there is no reaching definition on that path.
+void rename_walk(const StorageState& state,
+                 Analysis& a,
+                 const std::vector<Var>& vars,
+                 std::vector<VarState>& works,
+                 RenameState& rs) {
   const u32 n = static_cast<u32>(a.blocks.size());
-  for (u32 i = 0; i < n; ++i) {
-    if (!phi[i].has_value()) {
-      continue;
-    }
-    a.phis[i].emplace_back(var.type, *phi[i]);
-    for (u32 k = 0; k < a.pred[i].size(); ++k) {
-      const u32 p = a.pred[i][k];
-      // An edge with no reaching definition is always followed by a store
-      // before any load (must_define proved that), so a constant is safe
-      // here and, unlike another block's phi, dominates this predecessor.
-      Operand value = Operand::invalid();
-      if (out[p].has_value()) {
-        value = repl.resolve(*out[p]);
-      } else {
-        value = zero_operand(state, var.type);
+  const u32 var_count = static_cast<u32>(vars.size());
+  rs.stacks.assign(var_count, {});
+  rs.block_out.assign(n, std::vector<SsaValue>(var_count));
+  rs.phi_used.assign(static_cast<usize>(var_count) * n, 0);
+  const auto value_of = [&](const Operand& op) -> SsaValue {
+    if (op.is<RegisterIdx>()) {
+      const u32 reg = op.as_register().idx;
+      if (a.has_reg_value(reg)) {
+        return a.reg_value_of(reg);
       }
-      if (value.is<RegisterIdx>()) {
-        const u32 reg = value.as_register().idx;
-        const i32 def = reg < a.def_block.size() ? a.def_block[reg] : -1;
-        if (def < 0 || static_cast<u32>(def) >= a.blocks.size() ||
-            !dominates(a, static_cast<u32>(def), p)) {
-          value = zero_operand(state, var.type);
+    }
+    return operand_value(op);
+  };
+  const auto enter = [&](u32 block, std::vector<usize>& saved) {
+    saved.assign(var_count, 0);
+    for (u32 v = 0; v < var_count; ++v) {
+      saved[v] = rs.stacks[v].size();
+      if (!works[v].dead && block < works[v].phi_at.size() &&
+          works[v].phi_at[block]) {
+        rs.stacks[v].push_back(
+            SsaValue{false, true, Operand::invalid(), v, block});
+      }
+    }
+    for (const InstructionIdx idx : state.blocks[a.blocks[block]].instrs) {
+      const ir::Instruction& inst = state.instrs[idx];
+      const auto slot_var = [&](usize offset) -> i32 {
+        if (offset >= inst.operands.size()) {
+          return -1;
+        }
+        const Operand& op = state.operands[inst.operands.head() + offset];
+        if (!op.is<RegisterIdx>()) {
+          return -1;
+        }
+        return a.slot_of(op.as_register().idx);
+      };
+      if (inst.op == Opcode::Store && inst.operands.size() == 2) {
+        const i32 v = slot_var(1);
+        if (v >= 0 && !works[static_cast<u32>(v)].dead) {
+          rs.stacks[static_cast<u32>(v)].push_back(
+              value_of(state.operands[inst.operands.head()]));
+        }
+      } else if (inst.op == Opcode::Load && inst.operands.size() == 1 &&
+                 inst.dst.is_valid()) {
+        const i32 v = slot_var(0);
+        if (v < 0 || works[static_cast<u32>(v)].dead) {
+          continue;
+        }
+        auto& stack = rs.stacks[static_cast<u32>(v)];
+        if (stack.empty()) {
+          works[static_cast<u32>(v)].dead = true;
+          continue;
+        }
+        const SsaValue top = stack.back();
+        a.set_reg_value(inst.dst.idx, top);
+        if (top.is_phi) {
+          rs.phi_used[static_cast<usize>(v) * n + top.phi_block] = 1;
         }
       }
-      value.type = var.type;
-      const i32 slot = edge_slot(a, a.pred_edge[i][k]);
-      a.br_args[static_cast<u32>(slot)].push_back(value);
+    }
+    for (u32 v = 0; v < var_count; ++v) {
+      rs.block_out[block][v] =
+          rs.stacks[v].empty() ? SsaValue{} : rs.stacks[v].back();
+    }
+  };
+  struct Frame {
+    u32 block;
+    usize child;
+    std::vector<usize> saved;
+  };
+  std::vector<Frame> stack;
+  {
+    std::vector<usize> saved;
+    enter(a.entry, saved);
+    stack.push_back(Frame{a.entry, 0, std::move(saved)});
+  }
+  while (!stack.empty()) {
+    Frame& frame = stack.back();
+    if (frame.child < a.dom_children[frame.block].size()) {
+      const u32 child = a.dom_children[frame.block][frame.child++];
+      std::vector<usize> saved;
+      enter(child, saved);
+      stack.push_back(Frame{child, 0, std::move(saved)});
+    } else {
+      // Leaving the block restores every stack to its entry size:
+      // the stores a block made are visible only to the blocks it
+      // dominates, and a sibling subtree must not read them.
+      for (u32 v = 0; v < var_count; ++v) {
+        rs.stacks[v].resize(frame.saved[v]);
+      }
+      stack.pop_back();
     }
   }
-
-  // Registers are single-definition, so substituting every use of a load's
-  // result is valid for the whole function.
-  for (Operand& op : state.operands) {
-    if (!op.is<RegisterIdx>()) {
-      continue;
-    }
-    const auto found = repl.values.find(op.as_register().idx);
-    if (found == repl.values.end()) {
-      continue;
-    }
-    Operand value = found->second;
-    value.type = op.type;
-    op = value;
-  }
-  for (InstructionIdx idx : var.loads) {
-    const RegisterIdx dst = state.instrs[idx].dst;
-    const auto found =
-        dst.is_valid() ? repl.values.find(dst.idx) : repl.values.end();
-    if (found != repl.values.end() && dst.idx < a.valid.size()) {
-      a.values[dst.idx] = found->second;
-      a.valid[dst.idx] = true;
-    }
-  }
-  noop(state.instrs[var.alloca]);
-  for (InstructionIdx idx : var.stores) {
-    noop(state.instrs[idx]);
-  }
-  for (InstructionIdx idx : var.loads) {
-    noop(state.instrs[idx]);
-  }
-  return true;
 }
 
 void materialize(StorageState& state, Analysis& a) {
@@ -721,38 +734,182 @@ void materialize(StorageState& state, Analysis& a) {
   }
 }
 
-void promote_function(StorageState& state, ir::FunctionIdx fn) {
-  Analysis a = analyze(state, fn);
+void promote_function(StorageState& state,
+                      ir::FunctionIdx fn,
+                      PromoteScratch& scratch) {
+  Analysis a = analyze(state, fn, scratch);
   if (a.vars.empty()) {
     return;
   }
-  std::vector<bool> promoted(a.vars.size(), false);
-  for (u32 v = 0; v < a.vars.size(); ++v) {
+  const u32 n = static_cast<u32>(a.blocks.size());
+  const u32 var_count = static_cast<u32>(a.vars.size());
+  std::vector<VarState> works(var_count);
+  for (u32 v = 0; v < var_count; ++v) {
     const Var& var = a.vars[v];
-    if (!var.ok || var.loads.empty() || !must_define(state, a, var)) {
+    place_phis(a, var, works[v]);
+    bool dead = !var.ok || var.loads.empty();
+    for (const auto& [idx, block] : var.loads) {
+      dead = dead || !a.reachable[block];
+    }
+    for (const auto& [idx, block] : var.stores) {
+      dead = dead || !a.reachable[block];
+    }
+    // A phi is only materializable on Br edges: the other terminators
+    // carry no block parameters for the join to read.
+    for (const u32 block : works[v].phi_blocks) {
+      for (const bool via_br : a.pred_is_br[block]) {
+        dead = dead || !via_br;
+      }
+    }
+    works[v].dead = dead;
+  }
+
+  RenameState rs;
+  rename_walk(state, a, a.vars, works, rs);
+
+  // A value that flows through a dead variable's phi is not a value
+  // the survivor may take: propagate death along load results and
+  // used phi incomings until it settles.
+  bool changed = true;
+  while (changed) {
+    changed = false;
+    for (u32 v = 0; v < var_count; ++v) {
+      if (works[v].dead) {
+        continue;
+      }
+      bool dies = false;
+      for (const auto& [idx, block] : a.vars[v].loads) {
+        const RegisterIdx dst = state.instrs[idx].dst;
+        const SsaValue value = a.reg_value_of(dst.idx);
+        dies = dies || (value.is_phi && works[value.phi_var].dead);
+      }
+      for (const u32 block : works[v].phi_blocks) {
+        for (const u32 pred : a.pred[block]) {
+          const SsaValue& incoming = rs.block_out[pred][v];
+          dies = dies || incoming.undef ||
+                 (incoming.is_phi && works[incoming.phi_var].dead);
+        }
+      }
+      if (dies) {
+        works[v].dead = true;
+        changed = true;
+      }
+    }
+  }
+
+  // Phi registers are handed out in one fixed order - variable,
+  // then block - so the numbers a later pass reads are a function of
+  // the program, not of the walk that found them.
+  std::vector<i32> phi_reg(static_cast<usize>(var_count) * n, -1);
+  bool any = false;
+  for (u32 v = 0; v < var_count; ++v) {
+    if (works[v].dead) {
       continue;
     }
-    Replacement repl;
-    std::vector<std::optional<Operand>> in(a.blocks.size()),
-        out(a.blocks.size());
-    std::vector<std::optional<RegisterIdx>> phi(a.blocks.size());
-    if (!run_dataflow(state, a, var, repl, in, out, phi)) {
+    any = true;
+    const Var& var = a.vars[v];
+    for (const u32 block : works[v].phi_blocks) {
+      const RegisterIdx created = state.registers.emplace_back(ir::Register{
+          .type = var.type, .def_idx = InstructionIdx(base::INVALID_IDX)});
+      a.set_def(created.idx, static_cast<i32>(block));
+      phi_reg[static_cast<usize>(v) * n + block] =
+          static_cast<i32>(created.idx);
+      a.phis[block].emplace_back(var.type, created);
+    }
+  }
+  if (!any) {
+    return;
+  }
+
+  const auto resolve_value = [&](const SsaValue& value,
+                                 TypeIdx type) -> Operand {
+    if (value.undef) {
+      return zero_operand(state, type);
+    }
+    if (value.is_phi) {
+      const i32 reg =
+          phi_reg[static_cast<usize>(value.phi_var) * n + value.phi_block];
+      if (reg < 0) {
+        return zero_operand(state, type);
+      }
+      return Operand::from_register(RegisterIdx(static_cast<u32>(reg)), type);
+    }
+    return value.op;
+  };
+
+  for (u32 v = 0; v < var_count; ++v) {
+    if (works[v].dead) {
       continue;
     }
-    commit_var(state, a, var, repl, out, phi);
-    promoted[v] = true;
+    const Var& var = a.vars[v];
+    for (const u32 block : works[v].phi_blocks) {
+      for (u32 k = 0; k < a.pred[block].size(); ++k) {
+        const u32 pred = a.pred[block][k];
+        // An edge with no reaching definition is always followed by a
+        // store before any load (the walk proved that for used phis),
+        // so a constant is safe here and, unlike another block's phi,
+        // dominates this predecessor.
+        Operand value = resolve_value(rs.block_out[pred][v], var.type);
+        if (value.is<RegisterIdx>()) {
+          const u32 reg = value.as_register().idx;
+          const i32 def = a.def_of(reg);
+          if (def < 0 || static_cast<u32>(def) >= a.blocks.size() ||
+              !dominates(a, static_cast<u32>(def), pred)) {
+            value = zero_operand(state, var.type);
+          }
+        }
+        value.type = var.type;
+        const i32 slot = edge_slot(a, a.pred_edge[block][k]);
+        a.br_args[static_cast<u32>(slot)].push_back(value);
+      }
+    }
+    for (const auto& [idx, block] : var.loads) {
+      const RegisterIdx dst = state.instrs[idx].dst;
+      if (dst.is_valid()) {
+        a.set_value(dst.idx, resolve_value(a.reg_value_of(dst.idx), var.type));
+      }
+    }
+    noop(state.instrs[var.alloca]);
+    for (const auto& [idx, block] : var.stores) {
+      noop(state.instrs[idx]);
+    }
+    for (const auto& [idx, block] : var.loads) {
+      noop(state.instrs[idx]);
+    }
   }
-  if (std::find(promoted.begin(), promoted.end(), true) != promoted.end()) {
-    materialize(state, a);
+
+  // Registers are single-definition, so substituting every use of a
+  // load's result is valid for the whole function. Only this
+  // function's own instructions can use them, so only they are read.
+  for (const ir::BlockIdx block_id : a.blocks) {
+    for (const InstructionIdx idx : state.blocks[block_id].instrs) {
+      ir::Instruction& inst = state.instrs[idx];
+      for (u32 offset = 0; offset < inst.operands.size(); ++offset) {
+        Operand& op = state.operands[inst.operands.head() + offset];
+        if (!op.is<RegisterIdx>()) {
+          continue;
+        }
+        const u32 reg = op.as_register().idx;
+        if (!a.has_value(reg)) {
+          continue;
+        }
+        Operand value = resolve_all(a, a.value_of(reg));
+        value.type = op.type;
+        op = value;
+      }
+    }
   }
+  materialize(state, a);
 }
 
 }  // namespace
 
 void promote_allocas(StorageState& state) {
+  PromoteScratch scratch;
+  scratch.ensure(state.registers.size());
   const u32 count = static_cast<u32>(state.functions.size());
   for (u32 fn = 0; fn < count; ++fn) {
-    promote_function(state, ir::FunctionIdx(fn));
+    promote_function(state, ir::FunctionIdx(fn), scratch);
   }
 }
 
