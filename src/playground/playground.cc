@@ -17,6 +17,7 @@
 #include "debug/dcheck.h"
 #include "diag/bag.h"
 #include "diag/json.h"
+#include "diag/render.h"
 #include "fmt/formatter.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -88,7 +89,16 @@ void reset(AlcyResult* out) {
 
 void fill_diagnostics(pipeline::PipelineContext& ctx, AlcyResult* out) {
   std::string json;
-  diag::append_diagnostics_json(json, &ctx.bag, &ctx.sources, LANGUAGE);
+  const diag::RenderOptions options{
+      .configuration = {.target = ctx.target.triple,
+                        .backend = codegen::backend_name(ctx.backend),
+                        .output_kind = "module",
+                        .profile = {},
+                        .linker = {},
+                        .output = {}},
+  };
+  diag::append_diagnostics_json(json, &ctx.bag, &ctx.sources, LANGUAGE, nullptr,
+                                options);
   out->diagnostics = copy_bytes(json.data(), json.size());
   out->diagnostics_len = json.size();
 }

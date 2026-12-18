@@ -42,6 +42,14 @@ if (!rejected.diagnostics.some((entry) => entry.severity === "error")) {
   console.error("check rejected without an error diagnostic");
   process.exit(5);
 }
+const finding = rejected.diagnostics.find((entry) => entry.severity === "error");
+if (finding?.primary?.origin?.kind !== "text" ||
+    finding.primary.origin.range === null ||
+    !Array.isArray(finding.related) || !Array.isArray(finding.notes) ||
+    !Array.isArray(finding.suggestions)) {
+  console.error("check returned a diagnostic outside schema v2");
+  process.exit(5);
+}
 if (rejected.wasm !== null) {
   console.error("check produced a module");
   process.exit(6);

@@ -79,3 +79,23 @@ sources such as standard input, embedded standard-library files, generated
 sources, and the playground keep their logical names. The CLI captures the
 working directory once and passes it to the renderer; the renderer does not
 read the environment or resolve symlinks.
+
+## JSON version 2
+
+The `--json` envelope and the playground's diagnostics array use the same
+version 2 diagnostic objects. Each object always contains `severity`, `code`,
+`check_name`, `message`, `primary`, `related`, `notes`, `suggestions`,
+`details`, and `incomplete`. A missing code, check name, primary, or details is
+`null`; the three collections are arrays even when empty.
+
+`code` contains `component` and `id`, so a consumer never parses the displayed
+code or message. `primary` and each related annotation contain an `origin` and
+optional message. Related annotations also have a `role` of `context` or
+`evaluation`. Text origins and edits carry `byte_offset` and `byte_length`,
+plus derived start and end line/column objects when the source is available.
+Process output records its byte count and whether it was truncated.
+
+Consumers match on codes, origins, and edits rather than localized text. JSON
+does not duplicate a rendered text form, and there is no separate agent-only
+format. Argument-parse failures also produce version 2 when `--json` is
+recognized; help and version output remain text.

@@ -17,13 +17,14 @@ export type {
   CompilerStatusMessage,
   CompilerStatusName,
   Diagnostic,
+  DiagnosticAnnotation,
   DiagnosticCode,
-  DiagnosticLabel,
+  Origin,
   RunErrorMessage,
   RunResultMessage,
   RunnerMessage,
   Severity,
-  SourceSpan,
+  TextRange,
 } from "../shared/compiler-client.js";
 
 // A piece of text kept as a catalog key, so the status line and the run

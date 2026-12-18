@@ -90,6 +90,7 @@ interleaved with it:
 
 ```json
 {
+  "version": 2,
   "status": "ok",
   "outcome": "built",
   "args": ["--release"],
@@ -97,6 +98,7 @@ interleaved with it:
   "link_sdk": null,
   "subject": "package app (1 target)",
   "cache": "miss",
+  "configuration": null,
   "diagnostics": [],
   "stats": {
     "wall_ns": 147300000,

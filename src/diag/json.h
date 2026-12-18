@@ -7,6 +7,7 @@
 
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/render.h"
 #include "fpag/base/numeric.h"
 #include "i18n/language.h"
 
@@ -16,27 +17,24 @@ class SourceManager;
 
 namespace diag {
 
-// The note a bag that dropped diagnostics gets: how many were lost and
-// why, in the reader's language.
 [[nodiscard]] std::string dropped_diagnostics_note(u32 dropped,
                                                    i18n::Language language);
 
-// Appends one diagnostic as the JSON object the `--json` envelope's
-// "diagnostics" array carries. `sources` resolves the span's file name; a
-// null manager writes every span as null, which is what a diagnostic
-// outside a file wants.
+// Appends the version 2 diagnostic object shared by the CLI and playground.
 void append_diagnostic_json(std::string& out,
                             const Diagnostic& diagnostic,
-                            const source::SourceManager* sources);
+                            const source::SourceManager* sources,
+                            const RenderOptions& options = {},
+                            LineIndex* lines = nullptr);
 
-// Appends the whole array: every diagnostic in `bag`, the dropped note
-// when the bag overflowed, and `extra` last when the caller has one more
-// failure to report (the CLI's envelope does). This is the array the CLI
-// writes, for a host that has no envelope to put around it.
+// Appends the whole version 2 array, including the dropped note and an
+// optional command-level failure.
 void append_diagnostics_json(std::string& out,
                              const DiagBag* bag,
                              const source::SourceManager* sources,
                              i18n::Language language,
-                             const Diagnostic* extra = nullptr);
+                             const Diagnostic* extra = nullptr,
+                             const RenderOptions& options = {},
+                             LineIndex* lines = nullptr);
 
 }  // namespace diag

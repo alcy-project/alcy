@@ -13,28 +13,136 @@
 
 export type Severity = "error" | "warning" | "note";
 
-export interface SourceSpan {
-  file: string | null;
-  offset: number;
-  length: number;
+export interface SourcePosition {
+  line: number;
+  column: number;
 }
+
+export interface TextRange {
+  byte_offset: number;
+  byte_length: number;
+  start: SourcePosition | null;
+  end: SourcePosition | null;
+}
+
+export interface TextOrigin {
+  kind: "text";
+  file: string | null;
+  range: TextRange | null;
+}
+
+export interface ArgumentOrigin {
+  kind: "argument";
+  argv_index: number;
+  value_index: number | null;
+  name: string | null;
+  token: string;
+  value: string | null;
+}
+
+export interface PathOrigin {
+  kind: "path";
+  path: string;
+  operation: string | null;
+  error: {
+    kind: string;
+    system_code: number | null;
+    system_message: string | null;
+  } | null;
+}
+
+export interface ConfigurationOrigin {
+  kind: "configuration";
+  field: string;
+  reason: string;
+  value: string | null;
+}
+
+export interface CapturedOutput {
+  prefix: string;
+  suffix: string;
+  total_bytes: number;
+  truncated: boolean;
+}
+
+export interface ProcessOrigin {
+  kind: "process";
+  tool: string;
+  program: string;
+  argv: string[];
+  status: { kind: string; code: number | null };
+  output_path: string | null;
+  stdout: CapturedOutput;
+  stderr: CapturedOutput;
+}
+
+export type Origin =
+  | TextOrigin
+  | ArgumentOrigin
+  | PathOrigin
+  | ConfigurationOrigin
+  | ProcessOrigin;
 
 export interface DiagnosticCode {
-  stage: string;
-  local_id: number;
+  component: string;
+  id: number;
 }
 
-export interface DiagnosticLabel {
-  span: SourceSpan | null;
+export interface DiagnosticAnnotation {
+  origin: Origin;
+  message: string | null;
+  role?: "context" | "evaluation";
+}
+
+export interface DiagnosticNote {
+  kind: "note" | "help";
   message: string;
+}
+
+export interface DiagnosticEdit {
+  file: string | null;
+  range: TextRange;
+  replacement: string;
+}
+
+export interface DiagnosticSuggestion {
+  message: string;
+  kind: "quick_fix" | "refactor";
+  applicability: "machine_applicable" | "maybe_incorrect";
+  edits: DiagnosticEdit[];
+}
+
+export interface DiagnosticDetails {
+  kind: "std_dependency";
+  member: string;
 }
 
 export interface Diagnostic {
   severity: Severity;
   code: DiagnosticCode | null;
+  check_name: string | null;
   message: string;
-  span: SourceSpan | null;
-  labels: DiagnosticLabel[];
+  primary: DiagnosticAnnotation | null;
+  related: DiagnosticAnnotation[];
+  notes: DiagnosticNote[];
+  suggestions: DiagnosticSuggestion[];
+  details: DiagnosticDetails | null;
+  incomplete: boolean;
+}
+
+export function makeDiagnostic(severity: Severity, message: string): Diagnostic {
+  return {
+    severity,
+    code: null,
+    check_name: null,
+    message,
+    primary: null,
+    related: [],
+    notes: [],
+    suggestions: [],
+    details: null,
+    incomplete: false,
+  };
 }
 
 export type CompilerStatusName = "idle" | "loading" | "ready" | "error";

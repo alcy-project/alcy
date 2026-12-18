@@ -5,13 +5,14 @@
 // compiler's availability, and the Run button's busy state. Messages are
 // kept as catalog keys so switching the language re-renders them.
 
+import { makeDiagnostic } from "../shared/compiler-client.js";
 import { elements } from "./elements.js";
 import type { MessageKey, MessageParams } from "../shared/i18n.en.js";
 import { t } from "../shared/site.js";
 import { renderDiagnostics } from "./problems.js";
 import { state } from "./state.js";
 import { showTab } from "./tabs.js";
-import type { CompilerStatusName, Diagnostic } from "./types.js";
+import type { CompilerStatusName } from "./types.js";
 
 export function renderStatus(): void {
   elements.status.textContent = t(state.status.key, state.status.params);
@@ -35,13 +36,10 @@ export function setCompilerState(status: CompilerStatusName, detail = ""): void 
 }
 
 export function showCompilerError(detail: string): void {
-  const error: Diagnostic = {
-    severity: "error",
-    code: null,
-    message: t("compiler.missing", { detail: detail ? `: ${detail}` : "" }),
-    span: null,
-    labels: [],
-  };
+  const error = makeDiagnostic(
+    "error",
+    t("compiler.missing", { detail: detail ? `: ${detail}` : "" }),
+  );
   state.lastDiagnostics = [error];
   renderDiagnostics(state.lastDiagnostics);
   // The message is this module's own text, so a language switch has to

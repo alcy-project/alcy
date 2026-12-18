@@ -1008,11 +1008,15 @@ void report(const Logger& out,
       .color = term::console_color_style(term::Stream::Stderr, color_mode) !=
                term::ColorStyle::Off,
       .language = language,
+      .path_base = envelope.path_base,
+      .configuration = envelope.configuration,
   };
   const diag::RenderOptions for_out{
       .color = term::console_color_style(term::Stream::Stdout, color_mode) !=
                term::ColorStyle::Off,
       .language = language,
+      .path_base = envelope.path_base,
+      .configuration = envelope.configuration,
   };
   // Diagnostics first, so a reader watching a terminal reads the
   // complaints before the summary that follows them.
@@ -1026,10 +1030,45 @@ void report(const Logger& out,
   }
 }
 
+void append_configuration_json(std::string& out,
+                               const diag::ConfigurationView& configuration) {
+  const auto append_field = [&out](std::string_view name,
+                                   std::string_view value) {
+    out += ',';
+    out += '"';
+    out += name;
+    out += R"(":)";
+    if (value.empty()) {
+      out += "null";
+    } else {
+      append_json_string(out, value);
+    }
+  };
+  out += '{';
+  out += R"("target":)";
+  if (configuration.target.empty()) {
+    out += "null";
+  } else {
+    append_json_string(out, configuration.target);
+  }
+  append_field("backend", configuration.backend);
+  append_field("output_kind", configuration.output_kind);
+  append_field("profile", configuration.profile);
+  append_field("linker", configuration.linker);
+  append_field("output", configuration.output);
+  out += '}';
+}
+
+bool has_configuration(const diag::ConfigurationView& configuration) {
+  return !configuration.target.empty() || !configuration.backend.empty() ||
+         !configuration.output_kind.empty() || !configuration.profile.empty() ||
+         !configuration.linker.empty() || !configuration.output.empty();
+}
+
 std::string render_configs_json(const Envelope& envelope,
                                 i18n::Language language) {
   std::string out;
-  out += R"({"version":1,"command":)";
+  out += R"({"version":2,"command":)";
   append_json_string(out, envelope.command);
   out += R"(,"status":)";
   append_json_string(out, envelope.status == Status::Ok ? "ok" : "error");
@@ -1050,9 +1089,17 @@ std::string render_configs_json(const Envelope& envelope,
     append_json_number(out, config.module_count);
     out += R"(,"functions":)";
     append_json_number(out, config.function_count);
-    out += R"(},"diagnostics":)";
+    out += R"(},"configuration":)";
+    diag::ConfigurationView configuration = envelope.configuration;
+    configuration.target = config.target;
+    append_configuration_json(out, configuration);
+    out += R"(,"diagnostics":)";
+    const diag::RenderOptions options{
+        .path_base = envelope.path_base,
+        .configuration = configuration,
+    };
     diag::append_diagnostics_json(out, config.bag, config.sources, language,
-                                  nullptr);
+                                  nullptr, options);
     out += '}';
   }
   out += "]}\n";
@@ -1064,7 +1111,7 @@ std::string render_json(const Envelope& envelope, i18n::Language language) {
     return render_configs_json(envelope, language);
   }
   std::string out;
-  out += R"({"version":1,"command":)";
+  out += R"({"version":2,"command":)";
   append_json_string(out, envelope.command);
   out += R"(,"status":)";
   append_json_string(out, envelope.status == Status::Ok ? "ok" : "error");
@@ -1137,13 +1184,24 @@ std::string render_json(const Envelope& envelope, i18n::Language language) {
   out += R"(,"peak_memory_bytes":)";
   append_json_number(out, envelope.peak_memory_bytes);
   out += '}';
+  out += R"(,"configuration":)";
+  if (has_configuration(envelope.configuration)) {
+    append_configuration_json(out, envelope.configuration);
+  } else {
+    out += "null";
+  }
   out += R"(,"diagnostics":)";
   // A reader of the document wants every error in one array, so a
   // failure the envelope carries counts as one more rather than as a
   // summary that no other failure has.
+  const diag::RenderOptions diagnostic_options{
+      .path_base = envelope.path_base,
+      .configuration = envelope.configuration,
+  };
   diag::append_diagnostics_json(
       out, envelope.bag, envelope.sources, language,
-      envelope.failure.has_value() ? &*envelope.failure : nullptr);
+      envelope.failure.has_value() ? &*envelope.failure : nullptr,
+      diagnostic_options);
   // A listing names its tests, so a tool reads them from the document
   // rather than from the lines a human reads. A run reports them one
   // verdict at a time on standard error instead.

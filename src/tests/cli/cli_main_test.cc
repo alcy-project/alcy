@@ -1189,8 +1189,8 @@ TEST_CASE("Json result carries diagnostics as data") {
   CHECK(document.find("\"code\":") != std::string::npos);
   CHECK(document.find("\"file\":\"") != std::string::npos);
   CHECK(document.find("bad.al") != std::string::npos);
-  CHECK(document.find("\"offset\":") != std::string::npos);
-  CHECK(document.find("\"length\":") != std::string::npos);
+  CHECK(document.find("\"byte_offset\":") != std::string::npos);
+  CHECK(document.find("\"byte_length\":") != std::string::npos);
   CHECK(document.find("error[E") == std::string::npos);
 }
 

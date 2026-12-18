@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "fmt/format.h"
 #include "fpag/base/numeric.h"
 #include "i18n/language.h"
@@ -96,6 +97,16 @@ struct RenderOptions {
   std::string_view path_base = "";
   ConfigurationView configuration = {};
 };
+
+// Spells a source path the way the output layer presents it: a mapped file
+// relative to the invocation's working directory, anything else as-is.
+std::string display_path(std::string_view name,
+                         bool mapped,
+                         const RenderOptions& options);
+
+// The value a configuration origin reports, resolved against the options.
+std::string_view configuration_value(ConfigurationField field,
+                                     const RenderOptions& options);
 
 // One line of a source text as the renderer reads it: the line the offset
 // falls on, the column it sits at, where the line starts, and the line's

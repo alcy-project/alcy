@@ -169,9 +169,14 @@ interface WorkerGlobalScope {
               {
                 severity: "error",
                 code: null,
+                check_name: null,
                 message: `diagnostics were not valid JSON: ${text.slice(0, 200)}`,
-                span: null,
-                labels: [],
+                primary: null,
+                related: [],
+                notes: [],
+                suggestions: [],
+                details: null,
+                incomplete: false,
               },
             ];
           }

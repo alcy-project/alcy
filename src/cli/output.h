@@ -112,6 +112,9 @@ struct Envelope {
   // failure, so a path that returns early without saying what it reached
   // says it reached nothing.
   Outcome outcome = Outcome::Failed;
+  // Presentation context resolved by the CLI rather than by the renderer.
+  std::string path_base;
+  diag::ConfigurationView configuration;
   // Why a command failed, for a failure raised before any context existed
   // to hold a bag: a rejected flag combination is the only kind left. It
   // is a diagnostic all the same, so it renders through the marker every

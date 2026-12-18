@@ -4,7 +4,7 @@ A code identifies a check: the letter says which component of the
 compiler found it, and the number says which of that component's checks.
 It reads `error[EC016]` — error, analyzer, check 16 — and it is what a
 tool matches on, what a bug report quotes, and what `--json` carries as
-`{"stage": "analyzer", "local_id": 16}` so a reader never has to parse a
+`{"component": "analyzer", "id": 16}` so a reader never has to parse a
 letter.
 
 ## Why a letter and not a number

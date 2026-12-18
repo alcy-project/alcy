@@ -79,7 +79,7 @@ Checking  package hello
 x86_64-unknown-linux-gnu (3.46 ms)
 Summary   1 check passed  (1 file, 1 module, 1 function, debug profile, 3.46 ms, 71.8 MiB peak)
 $ alcy check --json
-{"version":1,"command":"check","status":"ok","outcome":"checked","cache":"off","summary":"Summary   1 check passed  (1 file, 1 module, 1 function, debug profile, 2.92 ms, 71.7 MiB peak)","output_path":null,"subject":"1 check passed","stats":{"files":1,"modules":1,"functions":1,"findings":0,"fixes":0,"tests":0,"test_failures":0,"test_ended_early":false,"output_bytes":0,"wall_ns":2916373,"peak_memory_bytes":75165696},"diagnostics":[]}
+{"version":2,"command":"check","status":"ok","outcome":"checked","cache":"off","configuration":{"target":"host","backend":"direct","output_kind":"executable","profile":"debug","linker":null,"output":null},"summary":"Summary   1 check passed  (1 file, 1 module, 1 function, debug profile, 2.92 ms, 71.7 MiB peak)","output_path":null,"subject":"1 check passed","stats":{"files":1,"modules":1,"functions":1,"findings":0,"fixes":0,"tests":0,"test_failures":0,"test_ended_early":false,"output_bytes":0,"wall_ns":2916373,"peak_memory_bytes":75165696},"diagnostics":[]}
 ```
 
 Diagnostics of the form `error[ECxxx]`/`warning[WCxxx]` are the same

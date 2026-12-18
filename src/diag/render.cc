@@ -28,6 +28,48 @@
 
 namespace diag {
 
+std::string display_path(std::string_view name,
+                         bool mapped,
+                         const RenderOptions& options) {
+  if (!mapped || options.path_base.empty()) {
+    return std::string(name);
+  }
+  auto path = path::Path::from_native(name);
+  auto base = path::Path::from_native(options.path_base);
+  if (path.is_err() || base.is_err()) {
+    return std::string(name);
+  }
+  const path::Path normalized = std::move(path).unwrap();
+  const path::Path root = std::move(base).unwrap();
+  if (!normalized.is_absolute() || !root.is_absolute()) {
+    return std::string(normalized.as_view());
+  }
+  const std::string_view path_text = normalized.as_view();
+  const std::string_view root_text = root.as_view();
+  if (path_text == root_text) {
+    return ".";
+  }
+  const bool root_has_slash = root_text.size() == 1 && root_text[0] == '/';
+  const std::string prefix =
+      root_has_slash ? "/" : std::string(root_text) + "/";
+  if (path_text.starts_with(prefix)) {
+    return std::string(path_text.substr(prefix.size()));
+  }
+  return std::string(path_text);
+}
+
+std::string_view configuration_value(ConfigurationField field,
+                                     const RenderOptions& options) {
+  switch (field) {
+    case ConfigurationField::Target: return options.configuration.target;
+    case ConfigurationField::Backend: return options.configuration.backend;
+    case ConfigurationField::OutputKind:
+      return options.configuration.output_kind;
+    case ConfigurationField::Profile: return options.configuration.profile;
+    case ConfigurationField::Linker: return options.configuration.linker;
+    case ConfigurationField::Output: return options.configuration.output;
+  }
+}
 
 namespace {
 
@@ -349,31 +391,7 @@ class Renderer {
   }
 
   std::string display_path(std::string_view name, bool mapped) {
-    if (!mapped || options_.path_base.empty()) {
-      return std::string(name);
-    }
-    auto path = path::Path::from_native(name);
-    auto base = path::Path::from_native(options_.path_base);
-    if (path.is_err() || base.is_err()) {
-      return std::string(name);
-    }
-    const path::Path normalized = std::move(path).unwrap();
-    const path::Path root = std::move(base).unwrap();
-    if (!normalized.is_absolute() || !root.is_absolute()) {
-      return std::string(normalized.as_view());
-    }
-    const std::string_view path_text = normalized.as_view();
-    const std::string_view root_text = root.as_view();
-    if (path_text == root_text) {
-      return ".";
-    }
-    const bool root_has_slash = root_text.size() == 1 && root_text[0] == '/';
-    const std::string prefix =
-        root_has_slash ? "/" : std::string(root_text) + "/";
-    if (path_text.starts_with(prefix)) {
-      return std::string(path_text.substr(prefix.size()));
-    }
-    return std::string(path_text);
+    return diag::display_path(name, mapped, options_);
   }
 
   std::string source_name(const SourceText& source) {
@@ -629,15 +647,7 @@ class Renderer {
   }
 
   std::string_view configuration_value(ConfigurationField field) {
-    switch (field) {
-      case ConfigurationField::Target: return options_.configuration.target;
-      case ConfigurationField::Backend: return options_.configuration.backend;
-      case ConfigurationField::OutputKind:
-        return options_.configuration.output_kind;
-      case ConfigurationField::Profile: return options_.configuration.profile;
-      case ConfigurationField::Linker: return options_.configuration.linker;
-      case ConfigurationField::Output: return options_.configuration.output;
-    }
+    return diag::configuration_value(field, options_);
   }
 
   std::string_view selection_reason(SelectionReason reason) {

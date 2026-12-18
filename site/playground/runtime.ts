@@ -7,7 +7,7 @@
 import { assetBase } from "./assets.js";
 import { elements } from "./elements.js";
 import { normalizedSource, replaceBuffer } from "./editor.js";
-import { openCompiler, runProgram } from "../shared/compiler-client.js";
+import { makeDiagnostic, openCompiler, runProgram } from "../shared/compiler-client.js";
 import type { CompilerClient } from "../shared/compiler-client.js";
 import { t } from "../shared/site.js";
 import { setRunMeta, setRunMetaSuffix } from "./output.js";
@@ -225,13 +225,10 @@ export async function run(): Promise<void> {
   } catch (error) {
     showTab("problems");
     renderDiagnostics([
-      {
-        severity: "error",
-        code: null,
-        message: error instanceof Error ? error.message : String(error),
-        span: null,
-        labels: [],
-      },
+      makeDiagnostic(
+        "error",
+        error instanceof Error ? error.message : String(error),
+      ),
     ]);
     setStatus("status.compilerError");
   } finally {

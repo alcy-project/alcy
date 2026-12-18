@@ -30,6 +30,7 @@
 #include "cli/test_command.h"
 #include "cli/validate.h"
 #include "cli/version.h"
+#include "codegen/backend.h"
 #include "debug/fatal.h"
 #include "diag/diagnostic.h"
 #include "fmt/format.h"
@@ -39,6 +40,7 @@
 #include "fpag/io/io_util.h"
 #include "i18n/language.h"
 #include "opt/features.h"
+#include "pipeline/emit_mode.h"
 #include "pipeline/pipeline_context.h"
 
 namespace cli {
@@ -86,6 +88,34 @@ std::string_view command_name(Subcommand subcommand) {
     case Subcommand::None: break;
   }
   UNREACHABLE();
+}
+
+std::string_view emit_mode_name(pipeline::EmitMode mode) {
+  switch (mode) {
+    case pipeline::EmitMode::Executable: return "executable";
+    case pipeline::EmitMode::Object: return "object";
+    case pipeline::EmitMode::Asm: return "assembly";
+    case pipeline::EmitMode::LlvmIr: return "llvm_ir";
+    case pipeline::EmitMode::LlvmBitcode: return "llvm_bitcode";
+    case pipeline::EmitMode::Ir: return "ir";
+    case pipeline::EmitMode::IrBinary: return "ir_binary";
+  }
+  return "executable";
+}
+
+void configure_envelope(Envelope& envelope,
+                        const CliConfig& config,
+                        const pipeline::PipelineContext* ctx) {
+  envelope.path_base = io::current_working_directory();
+  envelope.configuration.target =
+      ctx == nullptr ? config.target.triple : ctx->target.triple;
+  envelope.configuration.backend = ctx == nullptr
+                                       ? codegen::backend_name(config.backend)
+                                       : codegen::backend_name(ctx->backend);
+  envelope.configuration.output_kind = emit_mode_name(config.emit);
+  envelope.configuration.profile = config.profile;
+  envelope.configuration.linker = config.linker;
+  envelope.configuration.output = config.output;
 }
 
 ResultCode run_interruption(const arg::Parser& parser,
@@ -161,6 +191,7 @@ i32 cli_main(i32 argc, char** argv) {
           std::move(validated).unwrap_err(), config.language);
       Envelope envelope;
       envelope.command = command_name(config.subcommand);
+      configure_envelope(envelope, config, nullptr);
       envelope.status = Status::Error;
       envelope.failure = diag::message(diag::Severity::Error, failure);
       envelope.wall_ns = elapsed_ns_since(started);
@@ -182,6 +213,7 @@ i32 cli_main(i32 argc, char** argv) {
       Envelope envelope;
       envelope.command = command_name(config.subcommand);
       exit_code = dispatch(config, ctx, envelope);
+      configure_envelope(envelope, config, &ctx);
       envelope.wall_ns = elapsed_ns_since(started);
       envelope.peak_memory_bytes = base::peak_memory_bytes();
       report(out, err, envelope, config.color_mode, config.language, json,
