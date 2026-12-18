@@ -16,6 +16,7 @@
 #include "ast/ast.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
@@ -117,12 +118,17 @@ bool has_origin_label(const diag::DiagBag& bag, std::string_view message) {
     if (diag == nullptr) {
       continue;
     }
-    for (u32 j = 0; j < diag->label_count; ++j) {
-      const diag::Label& label = diag->labels[j];
-      const diag::Span& primary = diag->primary_span;
-      if (label.message == message && !(label.span.file == primary.file &&
-                                        label.span.offset == primary.offset &&
-                                        label.span.length == primary.length)) {
+    const std::optional<diag::Span> primary = diag->primary_text_span();
+    for (u32 j = 0; j < diag->related_count; ++j) {
+      const diag::Annotation& label = diag->related[j];
+      if (label.origin.kind != diag::OriginKind::Text ||
+          !label.origin.storage.text.has_range) {
+        continue;
+      }
+      const diag::TextOrigin& text = label.origin.storage.text;
+      const diag::Span span{text.file, text.offset, text.length};
+      if (label.message == message &&
+          (!primary.has_value() || !(span == *primary))) {
         return true;
       }
     }

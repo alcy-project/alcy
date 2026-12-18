@@ -10,6 +10,8 @@
 
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
+#include "diag/span.h"
 #include "diag/stage.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -72,16 +74,15 @@ text::JsonValue diagnostics_for(const Document& document,
     if (diagnostic == nullptr) {
       continue;
     }
-    // A finding without a primary span has no position in any document;
-    // reporting it at offset zero would put it on every open file's
-    // first line.
-    if (!diagnostic->has_primary_span ||
-        (file != source::UNKNOWN_FILE &&
-         diagnostic->primary_span.file != file)) {
+    // A finding without a primary text range has no position in any document;
+    // reporting it at offset zero would put it on every open file's first line.
+    const std::optional<diag::Span> primary = diagnostic->primary_text_span();
+    if (!primary.has_value() ||
+        (file != source::UNKNOWN_FILE && primary->file != file)) {
       continue;
     }
-    const u32 offset = diagnostic->primary_span.offset;
-    const u32 length = diagnostic->primary_span.length;
+    const u32 offset = primary->offset;
+    const u32 length = primary->length;
     text::JsonValue entry = text::JsonValue::make_object();
     entry.set("range", range_json(document, offset, length));
     entry.set("severity", text::JsonValue::make_number(
@@ -93,19 +94,25 @@ text::JsonValue diagnostics_for(const Document& document,
     }
     entry.set("message",
               text::JsonValue::make_string(std::string(diagnostic->message)));
-    if (diagnostic->hint != nullptr) {
+    if (diagnostic->details != nullptr) {
       text::JsonValue data = text::JsonValue::make_object();
       data.set("kind", text::JsonValue::make_string("std-dependency"));
       data.set("member", text::JsonValue::make_string(
-                             std::string(diagnostic->hint->text)));
+                             std::string(diagnostic->details->text)));
       entry.set("data", std::move(data));
     }
-    if (diagnostic->labels != nullptr && diagnostic->label_count != 0) {
+    if (diagnostic->related_count != 0) {
       text::JsonValue related = text::JsonValue::make_array();
-      for (u32 j = 0; j < diagnostic->label_count; ++j) {
-        const diag::Label& label = diagnostic->labels[j];
-        auto location = location_json(analysis, label.span.file, label.span,
-                                      owner.encoding, &positions);
+      for (u32 j = 0; j < diagnostic->related_count; ++j) {
+        const diag::Annotation& label = diagnostic->related[j];
+        if (label.origin.kind != diag::OriginKind::Text ||
+            !label.origin.storage.text.has_range) {
+          continue;
+        }
+        const diag::TextOrigin& text = label.origin.storage.text;
+        const diag::Span span{text.file, text.offset, text.length};
+        auto location = location_json(analysis, span.file, span, owner.encoding,
+                                      &positions);
         if (!location.has_value()) {
           continue;
         }

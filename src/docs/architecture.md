@@ -208,7 +208,7 @@ state between stages beyond the data explicitly passed along.
 | `codegen/direct/wasm32`   | Alcy's own wasm emitter: verified IR in, a final WASI module out, no LLVM or linker behind it. Reached with `--backend=direct` on a wasm target.      | The module is built in memory, one pass.                                        |
 | `codegen/direct/x86_64`   | Alcy's own x86_64 emitter: verified IR in, an ELF64 object out, no LLVM behind it. The native debug default on Linux.                                | One object in memory, emitted in one pass.                                      |
 | `codegen/direct/riscv64`  | Alcy's own riscv64 emitter: verified IR in, an ELF64 object or assembly out, no LLVM behind it. The riscv64 debug default on Linux.                  | One object in memory, emitted in one pass.                                      |
-| `diag`                    | Stands for `diagnostic`. Source spans, diagnostics, arena-backed bags, and the fmtlib renderer.                                                       | Zero heap allocation on hot paths; message bytes use an injected arena.         |
+| `diag`                    | Stands for `diagnostic`. Source spans and richer origins, structured diagnostics and builders, arena-backed bags, and text/JSON renderers.            | Zero heap allocation on hot paths; diagnostic payloads use an injected arena, with cold builder staging. |
 | `i18n`                    | Stands for `internationalization`. The languages the compiler reports in, and the catalog that holds every message it can print.                      | Catalog strings are static; the cli owns the composed copies.                   |
 | `text`                    | Text primitives shared across stages: escape decoding for string literals, and JSON reading and writing.                                              | Owned strings; cold paths only.                                                 |
 | `symbol`                  | Mangling and demangling for linker-visible names, so a source name cannot collide with another package's symbol.                                      | Owned name strings; cold paths only.                                            |
@@ -223,9 +223,19 @@ options and never probes the terminal or the environment; the shared `term`
 facility owns terminal capability detection and the base ANSI sequences. A
 `DiagBag` is constructed with the invocation's language and composes each
 message from the `i18n` catalog as it is emitted, so a diagnostic carries the
-text the user was told rather than a recipe for telling them. The `pipeline`
-module owns diagnostic production and storage, while the `cli` module owns
-diagnostic emission.
+text the user was told rather than a recipe for telling them.
+
+A diagnostic has an optional primary annotation, ordered related annotations,
+notes, atomic suggestions, and a closed structured payload. An annotation's
+`Origin` names a text document and optional range, an argument, a path, a
+configuration choice, or an external process; absence of an origin is explicit
+rather than an empty source span. `DiagnosticBuilder` preflights one complete
+payload and commits it to the injected arena at its explicit `emit()`. If the
+rich payload cannot fit, the bag retains the core finding and marks it
+`incomplete`; it never exposes a partial suggestion. Merge and deduplication
+preserve and compare the complete payload. The `pipeline` module owns
+diagnostic production and storage, while the `cli` module owns diagnostic
+emission.
 
 ```mermaid
 flowchart TD

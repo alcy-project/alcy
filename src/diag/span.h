@@ -16,6 +16,8 @@ struct Span {
   u32 offset = 0;
   u32 length = 0;
 
+  friend bool operator==(const Span&, const Span&) = default;
+
   // Whether `at` falls inside this half-open range.
   bool contains(usize at) const { return offset <= at && at < offset + length; }
 

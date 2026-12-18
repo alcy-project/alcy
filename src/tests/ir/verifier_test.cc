@@ -1052,7 +1052,7 @@ TEST_CASE("VerificationError converts to diagnostic") {
   // Ids start at 1, so the first kind is 1 and none is ever 0.
   CHECK(diag.code->id >= 1);
   CHECK(diag.message == "UndefinedRegister");
-  CHECK(!diag.has_primary_span);
+  CHECK(!diag.has_primary);
 
   // Codes are stable per kind.
   const VerificationError other{

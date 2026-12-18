@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "diag/stage.h"
 #include "fmt/core.h"
@@ -390,13 +391,14 @@ void render(const Diagnostic& diag,
             LineIndex* lines) {
   append_marker(out, diag, options);
 
-  if (!diag.has_primary_span) {
+  const std::optional<Span> primary_span = diag.primary_text_span();
+  if (!primary_span.has_value()) {
     return;
   }
 
   std::optional<SourceText> fetched;
   if (fetch != nullptr) {
-    fetched = fetch(diag.primary_span.file, ctx);
+    fetched = fetch(primary_span->file, ctx);
   }
   const SourceText source = fetched.value_or(SourceText{});
   const std::string_view name =
@@ -408,17 +410,17 @@ void render(const Diagnostic& diag,
   append_colored(out, options.color, term::FG_CYAN, name);
   // No bytes, or a span past the end of the file: show the raw offset
   // rather than fabricate a line/column the text cannot support.
-  if (source.bytes.empty() || diag.primary_span.offset > source.bytes.size()) {
+  if (source.bytes.empty() || primary_span->offset > source.bytes.size()) {
     out.push_back(':');
-    append_number(out, diag.primary_span.offset);
+    append_number(out, primary_span->offset);
     out.push_back('\n');
     return;
   }
 
-  const SourceLine info =
-      lines != nullptr ? lines->line_at(diag.primary_span.file, source.bytes,
-                                        diag.primary_span.offset)
-                       : scan_line(source.bytes, diag.primary_span.offset);
+  const SourceLine info = lines != nullptr
+                              ? lines->line_at(primary_span->file, source.bytes,
+                                               primary_span->offset)
+                              : scan_line(source.bytes, primary_span->offset);
   out.push_back(':');
   append_number(out, info.number);
   out.push_back(':');
@@ -427,7 +429,7 @@ void render(const Diagnostic& diag,
 
   // Caret run clipped to the rendered snippet. The locators clamp
   // out-of-range offsets; mirror that here.
-  u32 line_offset = diag.primary_span.offset;
+  u32 line_offset = primary_span->offset;
   if (line_offset > source.bytes.size()) {
     line_offset = static_cast<u32>(source.bytes.size());
   }
@@ -462,7 +464,7 @@ void render(const Diagnostic& diag,
   const u32 start_col =
       display_column(source.bytes, base_offset, line_offset) + snippet_shift;
   const u32 snippet_end = info.start + static_cast<u32>(window.end);
-  u32 caret_end = line_offset + diag.primary_span.length;
+  u32 caret_end = line_offset + primary_span->length;
   if (caret_end > snippet_end) {
     caret_end = snippet_end;
   }
@@ -490,11 +492,17 @@ void render(const Diagnostic& diag,
   end_style(out, options.color);
   out.push_back('\n');
 
-  for (u32 i = 0; i < diag.label_count; ++i) {
-    const Label& label = diag.labels[i];
+  for (u32 i = 0; i < diag.related_count; ++i) {
+    const Annotation& label = diag.related[i];
+    if (label.origin.kind != OriginKind::Text ||
+        !label.origin.storage.text.has_range) {
+      continue;
+    }
+    const TextOrigin& text = label.origin.storage.text;
+    const Span label_span{text.file, text.offset, text.length};
     std::optional<SourceText> fetched_label;
     if (fetch != nullptr) {
-      fetched_label = fetch(label.span.file, ctx);
+      fetched_label = fetch(label_span.file, ctx);
     }
     const SourceText label_source = fetched_label.value_or(SourceText{});
     const std::string_view label_name =
@@ -511,16 +519,16 @@ void render(const Diagnostic& diag,
     append_text(out, " --> ");
     append_colored(out, options.color, term::FG_CYAN, label_name);
     if (label_source.bytes.empty() ||
-        label.span.offset > label_source.bytes.size()) {
+        label_span.offset > label_source.bytes.size()) {
       out.push_back(':');
-      append_number(out, label.span.offset);
+      append_number(out, label_span.offset);
       out.push_back('\n');
       continue;
     }
     const SourceLine label_info =
-        lines != nullptr ? lines->line_at(label.span.file, label_source.bytes,
-                                          label.span.offset)
-                         : scan_line(label_source.bytes, label.span.offset);
+        lines != nullptr ? lines->line_at(label_span.file, label_source.bytes,
+                                          label_span.offset)
+                         : scan_line(label_source.bytes, label_span.offset);
     out.push_back(':');
     append_number(out, label_info.number);
     out.push_back(':');

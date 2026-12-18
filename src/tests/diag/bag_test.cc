@@ -3,9 +3,11 @@
 
 #include "diag/bag.h"
 
+#include <optional>
 #include <string>
 
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "diag/stage.h"
 #include "doctest/doctest.h"
@@ -63,14 +65,18 @@ TEST_CASE("DiagBag spans and labels") {
   const Span span{.file = 3, .offset = 8, .length = 3};
   const u32 i = f.bag.emit_untranslated(Severity::Error, Stage::Lexer, 1, span,
                                         "bad call from {}", "here");
-  CHECK(f.bag.at(i)->has_primary_span);
-  CHECK(f.bag.at(i)->primary_span.offset == 8);
-  CHECK(f.bag.at(i)->label_count == 0);
+  const std::optional<Span> primary = f.bag.at(i)->primary_text_span();
+  CHECK(primary.has_value());
+  if (!primary.has_value()) {
+    return;
+  }
+  CHECK(primary->offset == 8);
+  CHECK(f.bag.at(i)->related_count == 0);
 
   CHECK(f.bag.label(i, {{{.file = 3, .offset = 23, .length = 1}, "used here"}})
             .is_ok());
-  CHECK(f.bag.at(i)->label_count == 1);
-  CHECK(f.bag.at(i)->labels[0].message == "used here");
+  CHECK(f.bag.at(i)->related_count == 1);
+  CHECK(f.bag.at(i)->related[0].message == "used here");
 }
 
 TEST_CASE("Reported result smoke test") {
@@ -112,11 +118,12 @@ TEST_CASE("DiagBag keeps a repair's kind") {
   if (stored == nullptr) {
     return;
   }
-  CHECK(stored->fix != nullptr);
-  if (stored->fix == nullptr) {
+  const Suggestion* fix = stored->first_suggestion();
+  CHECK(fix != nullptr);
+  if (fix == nullptr) {
     return;
   }
-  CHECK(stored->fix->kind == FixKind::Refactor);
+  CHECK(fix->kind == FixKind::Refactor);
 }
 
 TEST_CASE("DiagBag keeps a structured hint") {
@@ -130,12 +137,12 @@ TEST_CASE("DiagBag keeps a structured hint") {
   if (stored == nullptr) {
     return;
   }
-  CHECK(stored->hint != nullptr);
-  if (stored->hint == nullptr) {
+  CHECK(stored->details != nullptr);
+  if (stored->details == nullptr) {
     return;
   }
-  CHECK(stored->hint->kind == Hint::Kind::StdDependency);
-  CHECK(stored->hint->text == "text");
+  CHECK(stored->details->kind == Hint::Kind::StdDependency);
+  CHECK(stored->details->text == "text");
 }
 
 TEST_CASE("A message longer than the cap is clipped") {
@@ -175,11 +182,11 @@ TEST_CASE("DiagBag merge keeps a hint on its own entry") {
   if (existing == nullptr || merged == nullptr) {
     return;
   }
-  CHECK(existing->hint == nullptr);
-  CHECK(merged->hint != nullptr);
-  if (merged->hint != nullptr) {
-    CHECK(merged->hint->kind == diag::Hint::Kind::StdDependency);
-    CHECK(merged->hint->text == "sort");
+  CHECK(existing->details == nullptr);
+  CHECK(merged->details != nullptr);
+  if (merged->details != nullptr) {
+    CHECK(merged->details->kind == diag::Hint::Kind::StdDependency);
+    CHECK(merged->details->text == "sort");
   }
 }
 
@@ -202,10 +209,10 @@ TEST_CASE("DiagBag merge keeps a repair on its own entry") {
   if (existing == nullptr || merged == nullptr) {
     return;
   }
-  CHECK(existing->fix == nullptr);
-  CHECK(merged->fix != nullptr);
-  if (merged->fix != nullptr) {
-    CHECK(merged->fix->kind == diag::FixKind::Refactor);
+  CHECK(existing->first_suggestion() == nullptr);
+  CHECK(merged->first_suggestion() != nullptr);
+  if (merged->first_suggestion() != nullptr) {
+    CHECK(merged->first_suggestion()->kind == diag::FixKind::Refactor);
   }
 }
 
@@ -279,7 +286,7 @@ TEST_CASE("DiagBag dedup labels are part of identity") {
   f.bag.dedup();
   CHECK(f.bag.size() == 2);
   CHECK(f.bag.warning_count() == 2);
-  CHECK(f.bag.at(0)->label_count == 1);
+  CHECK(f.bag.at(0)->related_count == 1);
 }
 
 TEST_CASE("DiagBag merge keeps every entry whole") {
@@ -311,10 +318,14 @@ TEST_CASE("DiagBag merge keeps every entry whole") {
   CHECK(merged->code->stage == Stage::Parser);
   CHECK(merged->code->id == 3);
   CHECK(merged->message == "bad node");
-  CHECK(merged->has_primary_span);
-  CHECK(merged->primary_span.offset == 4);
-  CHECK(merged->label_count == 1);
-  CHECK(merged->labels[0].message == "here");
+  const std::optional<Span> primary = merged->primary_text_span();
+  CHECK(primary.has_value());
+  if (!primary.has_value()) {
+    return;
+  }
+  CHECK(primary->offset == 4);
+  CHECK(merged->related_count == 1);
+  CHECK(merged->related[0].message == "here");
 }
 
 // The arena rounds its cursor up to an allocation's alignment before it
@@ -368,6 +379,142 @@ TEST_CASE("A message that misses the alignment padding is dropped") {
   // Nothing stored can have lost its message to the padding.
   bag.for_each(
       [](const Diagnostic& stored) { CHECK(!stored.message.empty()); });
+}
+
+TEST_CASE("DiagnosticBuilder stores a rich diagnostic") {
+  BagFixture f;
+  const Span primary_span{.file = 3, .offset = 8, .length = 3};
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Error, Stage::Analyzer, 4, primary_span, "bad {}", "call");
+  builder.related(Span{.file = 4, .offset = 2, .length = 1}, "declared here")
+      .related(Span{.file = 5, .offset = 7, .length = 2}, "required here",
+               AnnotationRole::Evaluation)
+      .note("a note")
+      .help("a repair follows")
+      .suggestion(Suggestion{.message = "replace it",
+                             .kind = FixKind::QuickFix,
+                             .applicability = Applicability::MachineApplicable},
+                  {TextEdit{primary_span, "better"}})
+      .details(Hint{Hint::Kind::StdDependency, "text"});
+  const u32 index = builder.emit();
+  const Diagnostic* const stored = f.bag.at(index);
+  CHECK(stored != nullptr);
+  if (stored == nullptr) {
+    return;
+  }
+  CHECK(stored->message == "bad call");
+  CHECK(stored->primary_text_span().has_value());
+  CHECK(stored->related_count == 2);
+  CHECK(stored->related[0].message == "declared here");
+  CHECK(stored->related[1].role == AnnotationRole::Evaluation);
+  CHECK(stored->note_count == 2);
+  CHECK(stored->notes[0].kind == NoteKind::Note);
+  CHECK(stored->notes[1].kind == NoteKind::Help);
+  CHECK(stored->suggestion_count == 1);
+  if (stored->suggestion_count != 1) {
+    return;
+  }
+  CHECK(stored->suggestions[0].message == "replace it");
+  CHECK(stored->suggestions[0].edit_count == 1);
+  if (stored->suggestions[0].edit_count != 1) {
+    return;
+  }
+  CHECK(stored->suggestions[0].edits[0].replacement == "better");
+  CHECK(stored->details != nullptr);
+  if (stored->details == nullptr) {
+    return;
+  }
+  CHECK(stored->details->text == "text");
+  CHECK(!stored->incomplete);
+}
+
+TEST_CASE("A rich payload falls back without a partial suggestion") {
+  mem::Arena arena;
+  arena.reserve(mem::page_size());
+  DiagBag bag{arena, i18n::Language::EnUs};
+  const std::string replacement(mem::page_size(), 'x');
+  DiagnosticBuilder builder = bag.build_untranslated(
+      Severity::Error, Stage::Parser, 2,
+      Span{.file = 1, .offset = 2, .length = 1}, "bad syntax");
+  builder.suggestion(
+      Suggestion{.message = "replace",
+                 .kind = FixKind::QuickFix,
+                 .applicability = Applicability::MachineApplicable},
+      {TextEdit{Span{.file = 1, .offset = 2, .length = 1}, replacement}});
+  const u32 index = builder.emit();
+  const Diagnostic* const stored = bag.at(index);
+  CHECK(stored != nullptr);
+  if (stored == nullptr) {
+    return;
+  }
+  CHECK(stored->message == "bad syntax");
+  CHECK(stored->incomplete);
+  CHECK(stored->suggestion_count == 0);
+  CHECK(stored->has_primary);
+  CHECK(bag.has_errors());
+}
+
+TEST_CASE("DiagBag appends labels") {
+  BagFixture f;
+  const u32 index =
+      f.bag.emit_untranslated(Severity::Error, Stage::Parser, 1, "bad");
+  CHECK(f.bag.label(index, {{{.file = 1, .offset = 1, .length = 1}, "first"}})
+            .is_ok());
+  CHECK(f.bag.label(index, {{{.file = 2, .offset = 2, .length = 1}, "second"}})
+            .is_ok());
+  const Diagnostic* const stored = f.bag.at(index);
+  CHECK(stored != nullptr);
+  if (stored == nullptr) {
+    return;
+  }
+  CHECK(stored->related_count == 2);
+  CHECK(stored->related[0].message == "first");
+  CHECK(stored->related[1].message == "second");
+}
+
+TEST_CASE("DiagBag dedup distinguishes repairs and details") {
+  BagFixture f;
+  const u32 first =
+      f.bag.emit_untranslated(Severity::Warning, Stage::Lint, 1, "same");
+  const u32 second =
+      f.bag.emit_untranslated(Severity::Warning, Stage::Lint, 1, "same");
+  CHECK(f.bag.attach_fix(first, Fix{Span{}, "one", FixKind::QuickFix}).is_ok());
+  CHECK(
+      f.bag.attach_fix(second, Fix{Span{}, "two", FixKind::QuickFix}).is_ok());
+  const u32 third =
+      f.bag.emit_untranslated(Severity::Warning, Stage::Lint, 1, "same");
+  CHECK(f.bag.attach_hint(third, Hint{Hint::Kind::StdDependency, "text"})
+            .is_ok());
+  f.bag.dedup();
+  CHECK(f.bag.size() == 3);
+}
+
+TEST_CASE("DiagBag merge marks context it cannot retain") {
+  BagFixture from;
+  const Span span{.file = 2, .offset = 4, .length = 5};
+  DiagnosticBuilder builder = from.bag.build_untranslated(
+      Severity::Error, Stage::Parser, 3, span, "bad");
+  const std::string replacement(mem::page_size(), 'x');
+  builder.suggestion(
+      Suggestion{.message = "replace",
+                 .kind = FixKind::QuickFix,
+                 .applicability = Applicability::MachineApplicable},
+      {TextEdit{span, replacement}});
+  (void)builder.emit();
+
+  mem::Arena arena;
+  arena.reserve(mem::page_size());
+  DiagBag into{arena, i18n::Language::EnUs};
+  into.merge(from.bag);
+  bool found = false;
+  into.for_each([&](const Diagnostic& diagnostic) {
+    if (diagnostic.message == "bad") {
+      found = true;
+      CHECK(diagnostic.incomplete);
+      CHECK(diagnostic.suggestion_count == 0);
+    }
+  });
+  CHECK(found);
 }
 
 }  // namespace diag

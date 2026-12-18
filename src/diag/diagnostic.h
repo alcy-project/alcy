@@ -5,7 +5,9 @@
 
 #include <optional>
 #include <string_view>
+#include <type_traits>
 
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "diag/stage.h"
 #include "fpag/base/numeric.h"
@@ -18,87 +20,96 @@ enum class Severity : u8 {
   Error,
 };
 
-// A secondary labeled span attached to a Diagnostic (e.g. "defined here",
-// "expected because of this call"). Message may be empty.
+// Legacy producer input. Stored annotations use Origin instead.
 struct Label {
   Span span;
   std::string_view message;
 };
 
-// What a repair is for, so an editor can group quick fixes apart from
-// refactors from a plain fix.
 enum class FixKind : u8 { QuickFix, Refactor };
 
-// A machine-applicable repair to the source: replace the bytes the span
-// covers with the replacement, which is empty to delete them. A producer
-// attaches one only when it is sure of the repair, because a client
-// applies it without asking.
+enum class Applicability : u8 {
+  MachineApplicable,
+  MaybeIncorrect,
+};
+
+struct TextEdit {
+  Span span;
+  std::string_view replacement;
+
+  friend bool operator==(const TextEdit&, const TextEdit&) = default;
+};
+
+struct Suggestion {
+  std::string_view message;
+  const TextEdit* edits = nullptr;
+  u32 edit_count = 0;
+  FixKind kind = FixKind::QuickFix;
+  Applicability applicability = Applicability::MachineApplicable;
+
+  friend bool operator==(const Suggestion& a, const Suggestion& b);
+};
+
+// Legacy producer input for one machine-applicable edit.
 struct Fix {
   Span span;
   std::string_view replacement;
   FixKind kind = FixKind::QuickFix;
 };
 
-// A structured payload a reader acts on without parsing the message.
-// The compiler renders nothing for it; the LSP copies it into
-// `Diagnostic.data`, where a quick fix reads the name it carries.
+enum class NoteKind : u8 {
+  Note,
+  Help,
+};
+
+struct Note {
+  NoteKind kind = NoteKind::Note;
+  std::string_view message;
+
+  friend bool operator==(const Note&, const Note&) = default;
+};
+
+// A closed, structured payload a reader acts on without parsing the message.
 struct Hint {
   enum class Kind : u8 {
-    // The finding is about a standard-library member `text` names, so a
-    // manifest without the dependency can add it.
     StdDependency,
   };
   Kind kind = Kind::StdDependency;
   std::string_view text;
+
+  friend bool operator==(const Hint&, const Hint&) = default;
 };
 
-// A single diagnostic: severity, numeric code, message, one
-// primary span, and any number of secondary labels. All strings are views;
-// message bytes live in arena storage owned by DiagBag (or are static), and
-// spans locate views into source storage owned by SourceManager. Copying a
-// Diagnostic is always cheap and never allocates.
+// All pointers refer to arena-owned arrays and all strings to arena storage or
+// static storage. Copying a Diagnostic is cheap and never allocates.
 struct Diagnostic {
   Severity severity = Severity::Error;
-  // Which check produced this, as a component and one of its ids. Empty
-  // for a message from outside a check area - a rejected command line, a
-  // configuration the check turned down - which renders as `error: `
-  // rather than inventing a code nobody allocated. See `stage.h` for the
-  // letter each component is written as, and
-  // `src/docs/diagnostics.md` for what each check means.
   std::optional<Code> code;
-  // A lint rule's name, or empty for a compiler diagnostic. A lint
-  // finding reads by name (unused-variable) where a compiler diagnostic
-  // reads by code; the code stays for the machine audience and this for
-  // the human one. The view must outlive the diagnostic and is always
-  // static storage, which is what lets a rule registry name its rules
-  // once.
   std::string_view check_name;
   std::string_view message;
-  bool has_primary_span = false;
-  Span primary_span;
-  // Arena-owned array, possibly empty (labels == nullptr when empty).
-  const Label* labels = nullptr;
-  u32 label_count = 0;
-  // A machine-applicable repair, or null when the finding offers none.
-  // Arena-owned, like a label's message.
-  const Fix* fix = nullptr;
-  // A structured hint, or null when the message alone says it all.
-  // Arena-owned, like a fix's replacement.
-  const Hint* hint = nullptr;
+  bool has_primary = false;
+  Annotation primary = {};
+  const Annotation* related = nullptr;
+  u32 related_count = 0;
+  const Note* notes = nullptr;
+  u32 note_count = 0;
+  const Suggestion* suggestions = nullptr;
+  u32 suggestion_count = 0;
+  const Hint* details = nullptr;
+  bool incomplete = false;
+
+  [[nodiscard]] std::optional<Span> primary_text_span() const;
+  [[nodiscard]] const Suggestion* first_suggestion() const;
 };
 
-// A message with no span and no code: a complaint about a command line, a
-// configuration, or a process, where there is no source to point at and no
-// check area allocated a number. The severity is then all a reader has to
-// go on, which is why the marker says `error: ` rather than inventing a
-// code. Most of what a command line reports is one of these.
+static_assert(std::is_trivially_copyable_v<Diagnostic>);
+
 constexpr Diagnostic message(Severity severity, std::string_view text) {
   return Diagnostic{
       .severity = severity,
       .code = std::nullopt,
       .check_name = {},
       .message = text,
-      .primary_span = {},
   };
 }
 

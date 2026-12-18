@@ -3,6 +3,7 @@
 
 #include "parser/parser.h"
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -12,6 +13,7 @@
 #include "ast/ast.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/span.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -637,8 +639,9 @@ TEST_CASE("Parser refuses two statements on one line without a semicolon") {
   for (u32 i = 0; i < f.bag.size(); ++i) {
     const diag::Diagnostic* const diagnostic = f.bag.at(i);
     if (diagnostic != nullptr && diagnostic->message == "Expected `;`") {
-      named = diagnostic->primary_span.offset == 16 &&
-              diagnostic->primary_span.length == 1;
+      const std::optional<diag::Span> primary = diagnostic->primary_text_span();
+      named =
+          primary.has_value() && primary->offset == 16 && primary->length == 1;
     }
   }
   CHECK(named);

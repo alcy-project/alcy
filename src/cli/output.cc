@@ -67,7 +67,7 @@ void append_diagnostic_text(std::string& out,
 void append_diagnostic_text(std::string& out,
                             const diag::Diagnostic& diagnostic,
                             const diag::RenderOptions& options) {
-  DCHECK(!diagnostic.has_primary_span);
+  DCHECK(!diagnostic.has_primary);
   out += diag::render(diagnostic, options);
 }
 

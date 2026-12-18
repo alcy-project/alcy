@@ -124,21 +124,27 @@ text::JsonValue code_actions(const Document& document,
   std::vector<std::pair<usize, usize>> seen;
   for (u32 i = 0; i < bag.size(); ++i) {
     const diag::Diagnostic* diagnostic = bag.at(i);
-    if (diagnostic == nullptr || diagnostic->fix == nullptr ||
-        diagnostic->fix->span.file != analysis.root()) {
+    if (diagnostic == nullptr) {
       continue;
     }
-    const diag::Fix& fix = *diagnostic->fix;
+    const diag::Suggestion* fix = diagnostic->first_suggestion();
+    if (fix == nullptr || fix->edit_count != 1 ||
+        fix->edits[0].span.file != analysis.root()) {
+      continue;
+    }
+    const diag::TextEdit& replacement = fix->edits[0];
+    const std::optional<diag::Span> primary = diagnostic->primary_text_span();
     const bool in_range =
-        (diagnostic->has_primary_span &&
-         intersects(start_offset, end_offset, diagnostic->primary_span)) ||
-        intersects(start_offset, end_offset, fix.span);
+        (primary.has_value() &&
+         intersects(start_offset, end_offset, *primary)) ||
+        intersects(start_offset, end_offset, replacement.span);
     if (!in_range) {
       continue;
     }
     bool duplicate = false;
     for (const std::pair<usize, usize>& key : seen) {
-      if (key.first == fix.span.offset && key.second == fix.span.length) {
+      if (key.first == replacement.span.offset &&
+          key.second == replacement.span.length) {
         duplicate = true;
         break;
       }
@@ -146,12 +152,13 @@ text::JsonValue code_actions(const Document& document,
     if (duplicate) {
       continue;
     }
-    seen.emplace_back(fix.span.offset, fix.span.length);
+    seen.emplace_back(replacement.span.offset, replacement.span.length);
 
     text::JsonValue edit = text::JsonValue::make_object();
-    edit.set("range", range_json(document, fix.span.offset, fix.span.length));
-    edit.set("newText",
-             text::JsonValue::make_string(std::string(fix.replacement)));
+    edit.set("range", range_json(document, replacement.span.offset,
+                                 replacement.span.length));
+    edit.set("newText", text::JsonValue::make_string(
+                            std::string(replacement.replacement)));
     text::JsonValue edits = text::JsonValue::make_array();
     edits.push(std::move(edit));
     text::JsonValue changes = text::JsonValue::make_object();
@@ -163,7 +170,7 @@ text::JsonValue code_actions(const Document& document,
     action.set("title",
                text::JsonValue::make_string(std::string(diagnostic->message)));
     action.set("kind", text::JsonValue::make_string(
-                           std::string(code_action_kind_name(fix.kind))));
+                           std::string(code_action_kind_name(fix->kind))));
     action.set("edit", std::move(workspace_edit));
     actions.push(std::move(action));
   }
@@ -172,10 +179,13 @@ text::JsonValue code_actions(const Document& document,
   std::unordered_set<std::string> emitted_dependencies;
   for (u32 i = 0; i < bag.size(); ++i) {
     const diag::Diagnostic* diagnostic = bag.at(i);
-    if (diagnostic == nullptr || !diagnostic->has_primary_span ||
-        diagnostic->primary_span.file != analysis.root() ||
-        diagnostic->hint == nullptr ||
-        diagnostic->hint->kind != diag::Hint::Kind::StdDependency) {
+    if (diagnostic == nullptr) {
+      continue;
+    }
+    const std::optional<diag::Span> primary = diagnostic->primary_text_span();
+    if (!primary.has_value() || primary->file != analysis.root() ||
+        diagnostic->details == nullptr ||
+        diagnostic->details->kind != diag::Hint::Kind::StdDependency) {
       continue;
     }
     if (!manifest_checked) {
@@ -186,11 +196,11 @@ text::JsonValue code_actions(const Document& document,
       continue;
     }
     const std::optional<ManifestFix> fix =
-        std_dependency_fix(diagnostic->hint->text, manifest->text);
+        std_dependency_fix(diagnostic->details->text, manifest->text);
     if (!fix.has_value()) {
       continue;
     }
-    if (!intersects(start_offset, end_offset, diagnostic->primary_span)) {
+    if (!intersects(start_offset, end_offset, *primary)) {
       continue;
     }
     if (!emitted_dependencies.insert(fix->replacement).second) {

@@ -20,6 +20,7 @@
 #include "config/build_config.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/span.h"
 #include "diag/stage.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
@@ -850,8 +851,12 @@ TEST_CASE("Lowering refuses a package past its function budget") {
             diag::Code{diag::Stage::Lowering,
                        static_cast<u8>(DiagCode::FunctionBudgetExhausted)}) {
       reported = true;
-      CHECK(diag->has_primary_span);
-      CHECK(diag->primary_span.offset == source.find("fn main"));
+      const std::optional<diag::Span> primary = diag->primary_text_span();
+      CHECK(primary.has_value());
+      if (!primary.has_value()) {
+        return;
+      }
+      CHECK(primary->offset == source.find("fn main"));
     }
   }
   CHECK(reported);
@@ -880,9 +885,13 @@ TEST_CASE("Comp failure span points at the failing expression") {
         diag->code == diag::Code{diag::Stage::Lowering,
                                  static_cast<u8>(DiagCode::CompDivZero)}) {
       reported = true;
-      CHECK(diag->has_primary_span);
-      CHECK(diag->primary_span.offset == source.find("x / y"));
-      CHECK(diag->primary_span.length == 5);
+      const std::optional<diag::Span> primary = diag->primary_text_span();
+      CHECK(primary.has_value());
+      if (!primary.has_value()) {
+        return;
+      }
+      CHECK(primary->offset == source.find("x / y"));
+      CHECK(primary->length == 5);
     }
   }
   CHECK(reported);
@@ -917,9 +926,13 @@ TEST_CASE("Compound reassign overflow keeps its code and span") {
         diag->code == diag::Code{diag::Stage::Lowering,
                                  static_cast<u8>(DiagCode::CompOverflow)}) {
       reported = true;
-      CHECK(diag->has_primary_span);
-      CHECK(diag->primary_span.offset == source.find("s.x += 10u8"));
-      CHECK(diag->primary_span.length == 11);
+      const std::optional<diag::Span> primary = diag->primary_text_span();
+      CHECK(primary.has_value());
+      if (!primary.has_value()) {
+        return;
+      }
+      CHECK(primary->offset == source.find("s.x += 10u8"));
+      CHECK(primary->length == 11);
     }
   }
   CHECK(reported);

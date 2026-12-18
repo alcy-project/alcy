@@ -68,4 +68,28 @@ struct Digest128 {
                                      text.size()));
 }
 
+// Incremental form of hash64 for callers whose fields do not form one
+// contiguous byte range.
+class Hash64Stream {
+ public:
+  Hash64Stream() { (void)XXH3_64bits_reset(&state_); }
+
+  Hash64Stream(const Hash64Stream&) = delete;
+  Hash64Stream& operator=(const Hash64Stream&) = delete;
+
+  void update(std::span<const u8> data) {
+    (void)XXH3_64bits_update(&state_, data.data(), data.size());
+  }
+
+  void update(std::string_view text) {
+    update(std::span<const u8>(reinterpret_cast<const u8*>(text.data()),
+                               text.size()));
+  }
+
+  [[nodiscard]] u64 digest() const { return XXH3_64bits_digest(&state_); }
+
+ private:
+  XXH3_state_t state_;
+};
+
 }  // namespace base

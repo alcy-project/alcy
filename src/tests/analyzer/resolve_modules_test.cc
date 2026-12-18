@@ -16,6 +16,7 @@
 #include "ast/ast.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/span.h"
 #include "diag/stage.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
@@ -140,11 +141,13 @@ ResolveOutcome resolve_with(VirtualDir& dir, u32 jobs) {
       code = std::string(1, diag::stage_letter(d.code->stage)) +
              std::to_string(d.code->id);
     }
+    const std::optional<diag::Span> primary = d.primary_text_span();
     outcome.diagnostics.push_back(
         std::to_string(static_cast<u32>(d.severity)) + "/" + code + "/" +
         std::string(d.message) + "@" +
-        std::to_string(static_cast<u32>(d.primary_span.file)) + ":" +
-        std::to_string(d.primary_span.offset));
+        std::to_string(static_cast<u32>(
+            primary.has_value() ? primary->file : source::UNKNOWN_FILE)) +
+        ":" + std::to_string(primary.has_value() ? primary->offset : 0));
   });
   return outcome;
 }

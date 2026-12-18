@@ -10,6 +10,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "diag/builder.h"
 #include "diag/diagnostic.h"
 #include "diag/message_meta.h"
 #include "diag/span.h"
@@ -23,6 +24,8 @@
 #include "i18n/messages.h"
 
 namespace diag {
+
+class DiagnosticBuilder;
 
 // The id half of a code, as whatever enumerator the reporting component
 // wrote. A scoped enum does not convert to its underlying type, so the
@@ -52,8 +55,8 @@ enum class BagError : u8 {
 // Arena-backed bag of diagnostics gathered during one compilation phase.
 //
 // The arena is injected, not owned: construct DiagBag over a caller-reserved
-// mem::Arena (cold path only - message composition is the only allocation,
-// and it bumps the injected arena rather than the heap).
+// mem::Arena. Message composition and builder staging are cold-path work;
+// the bag's retained payload lives in the injected arena.
 //
 // The language is part of the bag because a diagnostic records the text
 // the user was told, not a recipe for telling them: the message is
@@ -116,6 +119,39 @@ class DiagBag {
     return index;
   }
 
+  template <i18n::Key K, DiagnosticId Id, typename... Args>
+  DiagnosticBuilder build(Id id, Args&&... args) {
+    const MessageMeta meta = MESSAGE_META[static_cast<u16>(K)];
+    fmt::memory_buffer out;
+    i18n::format_to<K>(std::back_inserter(out), language_,
+                       std::forward<Args>(args)...);
+    Diagnostic diagnostic;
+    diagnostic.severity = meta.severity;
+    diagnostic.code = Code{meta.stage, static_cast<u8>(id)};
+    diagnostic.message = {out.data(), out.size()};
+    return DiagnosticBuilder(this, language_, diagnostic);
+  }
+
+  template <i18n::Key K, DiagnosticId Id, typename... Args>
+  DiagnosticBuilder build(Id id, Span primary, Args&&... args) {
+    DiagnosticBuilder builder = build<K>(id, std::forward<Args>(args)...);
+    builder.primary(primary);
+    return builder;
+  }
+
+  template <i18n::Key K, DiagnosticId Id, typename... Args>
+  DiagnosticBuilder build_named(Severity severity,
+                                Id id,
+                                std::string_view check_name,
+                                Span primary,
+                                Args&&... args) {
+    DiagnosticBuilder builder = build<K>(id, std::forward<Args>(args)...);
+    builder.diagnostic_.severity = severity;
+    builder.diagnostic_.check_name = check_name;
+    builder.primary(primary);
+    return builder;
+  }
+
   // Appends a diagnostic whose message is composed here rather than from
   // the catalog. Nothing the compiler reports arrives this way: a message
   // a user reads is a catalog entry, and a test that needs a wording of
@@ -146,6 +182,35 @@ class DiagBag {
                 {out.data(), out.size()});
   }
 
+  template <typename... Args>
+  DiagnosticBuilder build_untranslated(Severity severity,
+                                       Stage stage,
+                                       u8 id,
+                                       fmt::format_string<Args...> format,
+                                       Args&&... args) {
+    fmt::memory_buffer out;
+    fmt::format_to(std::back_inserter(out), format,
+                   std::forward<Args>(args)...);
+    Diagnostic diagnostic;
+    diagnostic.severity = severity;
+    diagnostic.code = Code{stage, id};
+    diagnostic.message = {out.data(), out.size()};
+    return DiagnosticBuilder(this, language_, diagnostic);
+  }
+
+  template <typename... Args>
+  DiagnosticBuilder build_untranslated(Severity severity,
+                                       Stage stage,
+                                       u8 id,
+                                       Span primary,
+                                       fmt::format_string<Args...> format,
+                                       Args&&... args) {
+    DiagnosticBuilder builder = build_untranslated(severity, stage, id, format,
+                                                   std::forward<Args>(args)...);
+    builder.primary(primary);
+    return builder;
+  }
+
   // Appends a message from outside any check area: no code, no span, so
   // the severity and the text are all a reader has. This is the bag's
   // side of diag::message, for a command that reports several such
@@ -156,10 +221,10 @@ class DiagBag {
     return push(severity, std::nullopt, {}, false, message);
   }
 
-  // Attaches secondary labels to a previously emitted diagnostic. The labels
-  // array is copied into the arena. Fails when `index` does not name an
-  // emitted diagnostic. The label messages are not copied, so they must
-  // outlive the bag; a composed one goes through label_composed.
+  // Appends secondary labels to a previously emitted diagnostic. The labels
+  // and their messages are copied into the arena. Fails when `index` does not
+  // name an emitted diagnostic. If the payload cannot fit, the labels are
+  // omitted together and the diagnostic is marked incomplete.
   base::Result<void, BagError> label(u32 index,
                                      std::initializer_list<Label> labels);
 
@@ -170,14 +235,13 @@ class DiagBag {
                                               Span span,
                                               std::string_view message);
 
-  // Attaches a machine-applicable repair to a previously emitted
-  // diagnostic, copying its replacement into the arena. Fails when the
-  // index does not name an emitted entry; a repair the arena cannot hold
-  // is dropped, like a label.
+  // Appends a machine-applicable suggestion to a previously emitted
+  // diagnostic, copying its replacement into the arena. Fails when the index
+  // does not name an emitted entry. If the suggestion cannot fit, it is
+  // omitted as a whole and the diagnostic is marked incomplete.
   base::Result<void, BagError> attach_fix(u32 index, Fix replacement);
-  // Attaches a structured hint to the diagnostic at `index`. A hint is
-  // an offer, like a fix: an arena that cannot hold it drops it rather
-  // than failing the run.
+  // Attaches structured details to the diagnostic at `index`. If the details
+  // cannot fit, they are omitted and the diagnostic is marked incomplete.
   base::Result<void, BagError> attach_hint(u32 index, Hint hint);
 
   // Checked lookup: returns nullptr when `index` does not name an emitted
@@ -207,9 +271,10 @@ class DiagBag {
   // another bag over the same input needs to agree on.
   [[nodiscard]] i18n::Language language() const noexcept { return language_; }
 
-  // Appends every diagnostic of `other`, in order, copying the messages and
-  // labels into this bag's arena. The two share nothing afterwards, so the
-  // one merged from can be read no further.
+  // Appends every diagnostic of `other`, in order, copying the complete
+  // payload into this bag's arena. The two share nothing afterwards, so the
+  // one merged from can be read no further. Context that cannot fit is marked
+  // incomplete on the destination entry.
   //
   // This is what lets a run's diagnostics read the same however many threads
   // read the input: each thread collects into a bag of its own, and the bags
@@ -238,6 +303,12 @@ class DiagBag {
   void truncate(u32 size);
 
  private:
+  friend class DiagnosticBuilder;
+
+  // Copies one complete diagnostic into the arena, or stores its core with
+  // an explicit incomplete marker when the rich payload does not fit.
+  u32 append_rich(const Diagnostic& diagnostic);
+
   // Appends a diagnostic with an already-composed message. Copies the
   // message into the arena; grows the entries array as needed. Returns the
   // stable index of the new entry. The code stays optional: a message

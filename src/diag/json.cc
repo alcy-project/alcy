@@ -10,6 +10,7 @@
 
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "diag/stage.h"
 #include "fmt/format.h"
@@ -114,24 +115,41 @@ void append_diagnostic_json(std::string& out,
   out += R"(,"message":)";
   text::append_json_string(out, diagnostic.message);
   out += R"(,"span":)";
-  if (diagnostic.has_primary_span) {
-    append_span(out, diagnostic.primary_span, sources);
+  const std::optional<Span> primary = diagnostic.primary_text_span();
+  if (primary.has_value()) {
+    append_span(out, *primary, sources);
   } else {
     out += "null";
   }
-  if (diagnostic.label_count == 0) {
+  bool has_labels = false;
+  for (u32 i = 0; i < diagnostic.related_count; ++i) {
+    if (diagnostic.related[i].origin.kind == OriginKind::Text &&
+        diagnostic.related[i].origin.storage.text.has_range) {
+      has_labels = true;
+      break;
+    }
+  }
+  if (!has_labels) {
     out += '}';
     return;
   }
   out += R"(,"labels":[)";
-  for (u32 i = 0; i < diagnostic.label_count; ++i) {
-    if (i > 0) {
+  bool first = true;
+  for (u32 i = 0; i < diagnostic.related_count; ++i) {
+    const Annotation& label = diagnostic.related[i];
+    if (label.origin.kind != OriginKind::Text ||
+        !label.origin.storage.text.has_range) {
+      continue;
+    }
+    if (!first) {
       out += ',';
     }
+    first = false;
+    const TextOrigin& text = label.origin.storage.text;
     out += R"({"span":)";
-    append_span(out, diagnostic.labels[i].span, sources);
+    append_span(out, Span{text.file, text.offset, text.length}, sources);
     out += R"(,"message":)";
-    text::append_json_string(out, diagnostic.labels[i].message);
+    text::append_json_string(out, label.message);
     out += '}';
   }
   out += "]}";

@@ -342,9 +342,9 @@ TEST_CASE("An unresolved standard library name offers a manifest fix") {
   const diag::DiagBag& bag = analysis.owner().context.bag;
   for (u32 i = 0; i < bag.size(); ++i) {
     const diag::Diagnostic* diagnostic = bag.at(i);
-    if (diagnostic != nullptr && diagnostic->hint != nullptr &&
-        diagnostic->hint->kind == diag::Hint::Kind::StdDependency) {
-      structured_data = diagnostic->hint->text == "text";
+    if (diagnostic != nullptr && diagnostic->details != nullptr &&
+        diagnostic->details->kind == diag::Hint::Kind::StdDependency) {
+      structured_data = diagnostic->details->text == "text";
     }
   }
   CHECK(manifest_fix);

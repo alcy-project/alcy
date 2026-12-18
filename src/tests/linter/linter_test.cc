@@ -11,6 +11,7 @@
 
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/span.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
 #include "fpag/io/temp_dir.h"
@@ -61,13 +62,12 @@ std::string_view finding_text(const pipeline::PipelineContext& ctx,
                               std::string_view rule) {
   std::string_view text;
   ctx.bag.for_each([&](const diag::Diagnostic& finding) {
-    if (text.empty() && finding.check_name == rule &&
-        finding.has_primary_span) {
+    const std::optional<diag::Span> primary = finding.primary_text_span();
+    if (text.empty() && finding.check_name == rule && primary.has_value()) {
       const std::optional<std::string_view> bytes =
-          ctx.sources.bytes(finding.primary_span.file);
+          ctx.sources.bytes(primary->file);
       if (bytes.has_value()) {
-        text = bytes->substr(finding.primary_span.offset,
-                             finding.primary_span.length);
+        text = bytes->substr(primary->offset, primary->length);
       }
     }
   });
@@ -77,11 +77,13 @@ std::string_view finding_text(const pipeline::PipelineContext& ctx,
 // The repair a finding of one rule carries, or null when it offers
 // none. A case asserts the bytes a client would write, not just that a
 // repair exists.
-const diag::Fix* fix_for(const diag::DiagBag& bag, std::string_view rule) {
-  const diag::Fix* fix = nullptr;
+const diag::TextEdit* fix_for(const diag::DiagBag& bag, std::string_view rule) {
+  const diag::TextEdit* fix = nullptr;
   bag.for_each([&](const diag::Diagnostic& finding) {
-    if (finding.check_name == rule) {
-      fix = finding.fix;
+    const diag::Suggestion* suggestion = finding.first_suggestion();
+    if (finding.check_name == rule && suggestion != nullptr &&
+        suggestion->edit_count == 1) {
+      fix = suggestion->edits;
     }
   });
   return fix;
@@ -259,7 +261,7 @@ TEST_CASE("double-negation offers the repair that unwraps it") {
       "  ret 0\n}\n",
       default_config(run.ctx));
   CHECK(findings_for(run.ctx.bag, "double-negation") == 1);
-  const diag::Fix* fix = fix_for(run.ctx.bag, "double-negation");
+  const diag::TextEdit* fix = fix_for(run.ctx.bag, "double-negation");
   CHECK(fix != nullptr);
   if (fix != nullptr) {
     CHECK(fix->replacement == "b");
@@ -290,7 +292,7 @@ TEST_CASE("nested-if states the two tests as one") {
   run("fn main() -> i32 {\n  a := true\n  b := true\n  if a {\n    if b {\n"
       "      ret 1\n    }\n  }\n  ret 0\n}\n",
       default_config(run.ctx));
-  const diag::Fix* fix = fix_for(run.ctx.bag, "nested-if");
+  const diag::TextEdit* fix = fix_for(run.ctx.bag, "nested-if");
   CHECK(fix != nullptr);
   if (fix != nullptr) {
     CHECK(fix->replacement == "if a && b {\n      ret 1\n    }");
@@ -303,7 +305,7 @@ TEST_CASE("nested-if wraps a condition looser than the join") {
       "  if a > 0 || b > 0 {\n    if a > 1 {\n      ret 1\n    }\n  }\n"
       "  ret 0\n}\n",
       default_config(run.ctx));
-  const diag::Fix* fix = fix_for(run.ctx.bag, "nested-if");
+  const diag::TextEdit* fix = fix_for(run.ctx.bag, "nested-if");
   CHECK(fix != nullptr);
   if (fix != nullptr) {
     CHECK(fix->replacement.starts_with("if (a > 0 || b > 0) && a > 1 {"));
@@ -350,7 +352,7 @@ TEST_CASE("useless-cast reports a cast to the value's own type") {
   run("fn main() -> i32 {\n  n := 1\n  m := n as i32\n  ret m\n}\n",
       default_config(run.ctx));
   CHECK(findings_for(run.ctx.bag, "useless-cast") == 1);
-  const diag::Fix* fix = fix_for(run.ctx.bag, "useless-cast");
+  const diag::TextEdit* fix = fix_for(run.ctx.bag, "useless-cast");
   CHECK(fix != nullptr);
   if (fix != nullptr) {
     CHECK(fix->replacement == "n");
@@ -376,7 +378,7 @@ TEST_CASE("useless-cast reports a cast of a prefixed bool literal") {
       "  }\n  ret 0\n}\n",
       default_config(run.ctx));
   CHECK(findings_for(run.ctx.bag, "useless-cast") == 1);
-  const diag::Fix* fix = fix_for(run.ctx.bag, "useless-cast");
+  const diag::TextEdit* fix = fix_for(run.ctx.bag, "useless-cast");
   CHECK(fix != nullptr);
   if (fix != nullptr) {
     CHECK(fix->replacement == "!true");
@@ -441,7 +443,7 @@ TEST_CASE("needless-borrow reports a borrow of a shared reference") {
   run("fn main() -> i32 {\n  n := 7\n  r := &n\n  s := &*r\n  ret *s\n}\n",
       default_config(run.ctx));
   CHECK(findings_for(run.ctx.bag, "needless-borrow") == 1);
-  const diag::Fix* fix = fix_for(run.ctx.bag, "needless-borrow");
+  const diag::TextEdit* fix = fix_for(run.ctx.bag, "needless-borrow");
   CHECK(fix != nullptr);
   if (fix != nullptr) {
     CHECK(fix->replacement == "r");
@@ -466,7 +468,7 @@ TEST_CASE("bool-comparison simplifies a literal comparison") {
       "  ret 0\n}\n",
       default_config(run.ctx));
   CHECK(findings_for(run.ctx.bag, "bool-comparison") == 1);
-  const diag::Fix* fix = fix_for(run.ctx.bag, "bool-comparison");
+  const diag::TextEdit* fix = fix_for(run.ctx.bag, "bool-comparison");
   CHECK(fix != nullptr);
   if (fix != nullptr) {
     CHECK(fix->replacement == "b");
@@ -479,7 +481,7 @@ TEST_CASE("bool-comparison negates a false comparison") {
       "  ret 0\n}\n",
       default_config(run.ctx));
   CHECK(findings_for(run.ctx.bag, "bool-comparison") == 1);
-  const diag::Fix* fix = fix_for(run.ctx.bag, "bool-comparison");
+  const diag::TextEdit* fix = fix_for(run.ctx.bag, "bool-comparison");
   CHECK(fix != nullptr);
   if (fix != nullptr) {
     CHECK(fix->replacement == "!b");
@@ -908,7 +910,7 @@ TEST_CASE("needless-bool reports an if that returns its condition") {
       "    ret false\n  }\n}\n\nfn main() -> i32 {\n  ret 0\n}\n",
       default_config(run.ctx));
   CHECK(findings_for(run.ctx.bag, "needless-bool") == 1);
-  const diag::Fix* fix = fix_for(run.ctx.bag, "needless-bool");
+  const diag::TextEdit* fix = fix_for(run.ctx.bag, "needless-bool");
   CHECK(fix != nullptr);
   if (fix != nullptr) {
     CHECK(fix->replacement == "ret c");
@@ -920,7 +922,7 @@ TEST_CASE("needless-bool inverts the swapped pair") {
   run("fn f(c: bool) -> bool {\n  if c {\n    ret false\n  } else {\n"
       "    ret true\n  }\n}\n\nfn main() -> i32 {\n  ret 0\n}\n",
       default_config(run.ctx));
-  const diag::Fix* fix = fix_for(run.ctx.bag, "needless-bool");
+  const diag::TextEdit* fix = fix_for(run.ctx.bag, "needless-bool");
   CHECK(fix != nullptr);
   if (fix != nullptr) {
     CHECK(fix->replacement == "ret !(c)");
@@ -1123,10 +1125,12 @@ TEST_CASE("while-true offers a machine-applicable repair") {
       "  ret n\n}\n",
       default_config(run.ctx));
   CHECK(findings_for(run.ctx.bag, "while-true") == 1);
-  const diag::Fix* fix = nullptr;
+  const diag::TextEdit* fix = nullptr;
   run.ctx.bag.for_each([&](const diag::Diagnostic& finding) {
-    if (finding.check_name == "while-true") {
-      fix = finding.fix;
+    const diag::Suggestion* suggestion = finding.first_suggestion();
+    if (finding.check_name == "while-true" && suggestion != nullptr &&
+        suggestion->edit_count == 1) {
+      fix = suggestion->edits;
     }
   });
   CHECK(fix != nullptr);

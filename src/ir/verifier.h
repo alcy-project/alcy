@@ -116,7 +116,7 @@ inline diag::Diagnostic VerificationError::to_diagnostic() const {
       .code = diag::Code{diag::Stage::Ir, id},
       .check_name = {},
       .message = format_as(kind),
-      .primary_span = {},
+      .has_primary = false,
   };
 }
 

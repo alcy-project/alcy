@@ -3,6 +3,7 @@
 
 #include "pkg/manifest.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -560,8 +561,12 @@ TEST_CASE("Manifest syntax errors carry spans") {
   }
   CHECK(diag->code->stage == diag::Stage::Pkg);
   CHECK(diag->code->id == 1);
-  CHECK(diag->has_primary_span);
-  CHECK(diag->primary_span.file == 3);
+  const std::optional<diag::Span> primary = diag->primary_text_span();
+  CHECK(primary.has_value());
+  if (!primary.has_value()) {
+    return;
+  }
+  CHECK(primary->file == 3);
 }
 
 // toml++ v3.4.0 called its key parser before checking the character that
@@ -592,8 +597,12 @@ TEST_CASE("Manifest rejects an unfinished table header") {
     }
     CHECK(diag->code->stage == diag::Stage::Pkg);
     CHECK(diag->code->id == 1);
-    CHECK(diag->has_primary_span);
-    CHECK(diag->primary_span.file == 3);
+    const std::optional<diag::Span> primary = diag->primary_text_span();
+    CHECK(primary.has_value());
+    if (!primary.has_value()) {
+      continue;
+    }
+    CHECK(primary->file == 3);
   }
 }
 

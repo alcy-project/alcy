@@ -21,11 +21,15 @@ namespace linter {
 std::vector<FileEdits> collect_fixes(const pipeline::PipelineContext& ctx) {
   std::vector<FileEdits> files;
   ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
-    if (diagnostic.fix == nullptr) {
+    const diag::Suggestion* suggestion = diagnostic.first_suggestion();
+    if (suggestion == nullptr ||
+        suggestion->applicability != diag::Applicability::MachineApplicable ||
+        suggestion->edit_count != 1) {
       return;
     }
+    const diag::TextEdit& replacement = suggestion->edits[0];
     const std::optional<std::string_view> name =
-        ctx.sources.name(diagnostic.fix->span.file);
+        ctx.sources.name(replacement.span.file);
     if (!name.has_value()) {
       return;
     }
@@ -41,9 +45,9 @@ std::vector<FileEdits> collect_fixes(const pipeline::PipelineContext& ctx) {
       file = &files.back();
     }
     file->edits.push_back(TextEdit{
-        .offset = diagnostic.fix->span.offset,
-        .length = diagnostic.fix->span.length,
-        .replacement = std::string(diagnostic.fix->replacement),
+        .offset = replacement.span.offset,
+        .length = replacement.span.length,
+        .replacement = std::string(replacement.replacement),
     });
   });
   return files;

@@ -16,6 +16,7 @@
 #include "config/build_config.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/span.h"
 #include "diag/stage.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
@@ -1909,10 +1910,11 @@ TEST_CASE("A summary destructor the carrier did not cross is refused") {
           "The destructor of 'Box<i32>' is defined in a dependency and its "
           "body did not cross with the summary; ending a value of this type "
           "here is not supported yet");
-    CHECK(diagnostic.has_primary_span);
-    CHECK(diagnostic.primary_span.file == main_id);
-    CHECK(diagnostic.primary_span.offset == APP_SOURCE.find("outer(3)"));
-    CHECK(diagnostic.primary_span.length == 8);
+    const std::optional<diag::Span> primary = diagnostic.primary_text_span();
+    CHECK(primary.has_value());
+    CHECK(primary->file == main_id);
+    CHECK(primary->offset == APP_SOURCE.find("outer(3)"));
+    CHECK(primary->length == 8);
   });
   CHECK(refused);
 }

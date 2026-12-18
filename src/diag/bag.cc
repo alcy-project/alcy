@@ -3,16 +3,20 @@
 
 #include "diag/bag.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 #include "base/hash.h"
-#include "debug/dcheck.h"
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "diag/stage.h"
 #include "fpag/base/numeric.h"
@@ -20,9 +24,372 @@
 
 namespace diag {
 
+namespace {
+
+bool add_size(usize& total, usize amount) {
+  if (amount > std::numeric_limits<usize>::max() - total) {
+    return false;
+  }
+  total += amount;
+  return true;
+}
+
+class PayloadCursor {
+ public:
+  explicit PayloadCursor(u8* base) : base_(base) {}
+
+  void* allocate(usize bytes, usize align) {
+    const usize misaligned = size_ % align;
+    const usize padding = misaligned == 0 ? 0 : align - misaligned;
+    if (!add_size(size_, padding) || !add_size(size_, bytes)) {
+      overflow_ = true;
+      return nullptr;
+    }
+    void* const result = base_ == nullptr ? nullptr : base_ + size_ - bytes;
+    return result;
+  }
+
+  std::string_view text(std::string_view value) {
+    if (value.empty()) {
+      return {};
+    }
+    void* const memory = allocate(value.size(), alignof(char));
+    if (base_ == nullptr) {
+      return value;
+    }
+    std::memcpy(memory, value.data(), value.size());
+    return {static_cast<char*>(memory), value.size()};
+  }
+
+  template <typename T>
+  T* array(const T* values, u32 count) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    if (count == 0) {
+      return nullptr;
+    }
+    void* const memory = allocate(sizeof(T) * count, alignof(T));
+    if (base_ == nullptr) {
+      return nullptr;
+    }
+    std::memcpy(memory, values, sizeof(T) * count);
+    return static_cast<T*>(memory);
+  }
+
+  template <typename T>
+  T* object(const T& value) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    void* const memory = allocate(sizeof(T), alignof(T));
+    if (base_ == nullptr) {
+      return nullptr;
+    }
+    std::memcpy(memory, &value, sizeof(T));
+    return static_cast<T*>(memory);
+  }
+
+  [[nodiscard]] usize size() const { return size_; }
+  [[nodiscard]] bool overflow() const { return overflow_; }
+  [[nodiscard]] bool writing() const { return base_ != nullptr; }
+
+ private:
+  u8* base_;
+  usize size_ = 0;
+  bool overflow_ = false;
+};
+
+Origin copy_origin(PayloadCursor& cursor, const Origin& source) {
+  Origin out = source;
+  switch (source.kind) {
+    case OriginKind::Text: break;
+    case OriginKind::Argument: {
+      ArgumentOrigin& value = out.storage.argument;
+      value.name = cursor.text(value.name);
+      value.token = cursor.text(value.token);
+      value.value = cursor.text(value.value);
+      break;
+    }
+    case OriginKind::Path: {
+      PathOrigin& value = out.storage.path;
+      value.path = cursor.text(value.path);
+      value.error.system_message = cursor.text(value.error.system_message);
+      break;
+    }
+    case OriginKind::Configuration: break;
+    case OriginKind::Process: {
+      ProcessOrigin& value = out.storage.process;
+      value.tool = cursor.text(value.tool);
+      value.program = cursor.text(value.program);
+      value.output_path = cursor.text(value.output_path);
+      const std::string_view* const arguments = source.storage.process.argv;
+      const u32 count = source.storage.process.argument_count;
+      std::string_view* const copied_argv = cursor.array(arguments, count);
+      value.argv = copied_argv;
+      for (u32 i = 0; i < count; ++i) {
+        const std::string_view copied = cursor.text(arguments[i]);
+        if (cursor.writing()) {
+          copied_argv[i] = copied;
+        }
+      }
+      value.standard_output.prefix = cursor.text(value.standard_output.prefix);
+      value.standard_output.suffix = cursor.text(value.standard_output.suffix);
+      value.standard_error.prefix = cursor.text(value.standard_error.prefix);
+      value.standard_error.suffix = cursor.text(value.standard_error.suffix);
+      break;
+    }
+  }
+  return out;
+}
+
+Annotation copy_annotation(PayloadCursor& cursor, const Annotation& source) {
+  Annotation out = source;
+  out.origin = copy_origin(cursor, source.origin);
+  out.message = cursor.text(source.message);
+  return out;
+}
+
+Suggestion copy_suggestion(PayloadCursor& cursor, const Suggestion& source) {
+  Suggestion out = source;
+  out.message = cursor.text(source.message);
+  TextEdit* const edits = cursor.array(source.edits, source.edit_count);
+  out.edits = edits;
+  for (u32 i = 0; i < source.edit_count; ++i) {
+    const std::string_view replacement =
+        cursor.text(source.edits[i].replacement);
+    if (cursor.writing()) {
+      edits[i].replacement = replacement;
+    }
+  }
+  return out;
+}
+
+struct PayloadCopy {
+  Diagnostic diagnostic;
+  usize bytes = 0;
+  bool overflow = false;
+};
+
+PayloadCopy copy_payload(const Diagnostic& source, u8* base) {
+  PayloadCursor cursor(base);
+  Diagnostic out = source;
+  out.message = cursor.text(source.message);
+  out.check_name = cursor.text(source.check_name);
+  if (source.has_primary) {
+    out.primary = copy_annotation(cursor, source.primary);
+  }
+  Annotation* const related =
+      cursor.array(source.related, source.related_count);
+  out.related = related;
+  for (u32 i = 0; i < source.related_count; ++i) {
+    const Annotation copied = copy_annotation(cursor, source.related[i]);
+    if (cursor.writing()) {
+      related[i] = copied;
+    }
+  }
+  Note* const notes = cursor.array(source.notes, source.note_count);
+  out.notes = notes;
+  for (u32 i = 0; i < source.note_count; ++i) {
+    const std::string_view message = cursor.text(source.notes[i].message);
+    if (cursor.writing()) {
+      notes[i].message = message;
+    }
+  }
+  Suggestion* const suggestions =
+      cursor.array(source.suggestions, source.suggestion_count);
+  out.suggestions = suggestions;
+  for (u32 i = 0; i < source.suggestion_count; ++i) {
+    const Suggestion copied = copy_suggestion(cursor, source.suggestions[i]);
+    if (cursor.writing()) {
+      suggestions[i] = copied;
+    }
+  }
+  if (source.details != nullptr) {
+    Hint hint = *source.details;
+    hint.text = cursor.text(hint.text);
+    out.details = cursor.object(hint);
+  }
+  return PayloadCopy{out, cursor.size(), cursor.overflow()};
+}
+
+bool same_annotations(const Annotation* a, const Annotation* b, u32 count) {
+  for (u32 i = 0; i < count; ++i) {
+    if (!(a[i] == b[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool same_diagnostic(const Diagnostic& a, const Diagnostic& b) {
+  if (a.severity != b.severity || a.code != b.code ||
+      a.check_name != b.check_name || a.message != b.message ||
+      a.has_primary != b.has_primary || a.related_count != b.related_count ||
+      a.note_count != b.note_count ||
+      a.suggestion_count != b.suggestion_count ||
+      a.incomplete != b.incomplete) {
+    return false;
+  }
+  if (a.has_primary && !(a.primary == b.primary)) {
+    return false;
+  }
+  if (!same_annotations(a.related, b.related, a.related_count)) {
+    return false;
+  }
+  for (u32 i = 0; i < a.note_count; ++i) {
+    if (!(a.notes[i] == b.notes[i])) {
+      return false;
+    }
+  }
+  for (u32 i = 0; i < a.suggestion_count; ++i) {
+    if (!(a.suggestions[i] == b.suggestions[i])) {
+      return false;
+    }
+  }
+  if ((a.details == nullptr) != (b.details == nullptr)) {
+    return false;
+  }
+  return a.details == nullptr || *a.details == *b.details;
+}
+
+class DiagnosticHash {
+ public:
+  void number(u64 value) {
+    u8 bytes[8];
+    for (u32 i = 0; i < 8; ++i) {
+      bytes[i] = static_cast<u8>(value >> (i * 8));
+    }
+    hash_.update(std::span<const u8>(bytes, sizeof bytes));
+  }
+
+  void text(std::string_view value) {
+    number(value.size());
+    hash_.update(value);
+  }
+
+  void origin(const Origin& value) {
+    number(static_cast<u64>(value.kind));
+    switch (value.kind) {
+      case OriginKind::Text: {
+        const TextOrigin& text = value.storage.text;
+        number(text.file);
+        number(text.offset);
+        number(text.length);
+        number(text.has_range);
+        break;
+      }
+      case OriginKind::Argument: {
+        const ArgumentOrigin& argument = value.storage.argument;
+        number(argument.argv_index);
+        number(argument.value_index);
+        number(argument.has_name);
+        number(argument.has_value);
+        text(argument.name);
+        text(argument.token);
+        text(argument.value);
+        break;
+      }
+      case OriginKind::Path: {
+        const PathOrigin& path = value.storage.path;
+        text(path.path);
+        number(static_cast<u64>(path.operation));
+        number(static_cast<u64>(path.error.kind));
+        number(path.error.has_system_code);
+        number(static_cast<u64>(path.error.system_code));
+        text(path.error.system_message);
+        break;
+      }
+      case OriginKind::Configuration: {
+        const ConfigurationOrigin& config = value.storage.configuration;
+        number(static_cast<u64>(config.field));
+        number(static_cast<u64>(config.reason));
+        break;
+      }
+      case OriginKind::Process: {
+        const ProcessOrigin& process = value.storage.process;
+        text(process.tool);
+        text(process.program);
+        number(process.argument_count);
+        for (u32 i = 0; i < process.argument_count; ++i) {
+          text(process.argv[i]);
+        }
+        number(static_cast<u64>(process.status));
+        number(process.has_status_code);
+        number(static_cast<u32>(process.status_code));
+        text(process.output_path);
+        output(process.standard_output);
+        output(process.standard_error);
+        break;
+      }
+    }
+  }
+
+  void annotation(const Annotation& value) {
+    origin(value.origin);
+    text(value.message);
+    number(static_cast<u64>(value.role));
+  }
+
+  void suggestion(const Suggestion& value) {
+    text(value.message);
+    number(static_cast<u64>(value.kind));
+    number(static_cast<u64>(value.applicability));
+    number(value.edit_count);
+    for (u32 i = 0; i < value.edit_count; ++i) {
+      number(value.edits[i].span.file);
+      number(value.edits[i].span.offset);
+      number(value.edits[i].span.length);
+      text(value.edits[i].replacement);
+    }
+  }
+
+  [[nodiscard]] u64 digest() const { return hash_.digest(); }
+
+ private:
+  void output(const CapturedOutput& value) {
+    text(value.prefix);
+    text(value.suffix);
+    number(value.total_bytes);
+    number(value.truncated);
+  }
+
+  base::Hash64Stream hash_;
+};
+
+u64 hash_diagnostic(const Diagnostic& value) {
+  DiagnosticHash hash;
+  hash.number(static_cast<u64>(value.severity));
+  hash.number(value.code.has_value()
+                  ? (static_cast<u64>(value.code->stage) << 8) | value.code->id
+                  : 1ull << 32);
+  hash.text(value.check_name);
+  hash.text(value.message);
+  hash.number(value.has_primary);
+  if (value.has_primary) {
+    hash.annotation(value.primary);
+  }
+  hash.number(value.related_count);
+  for (u32 i = 0; i < value.related_count; ++i) {
+    hash.annotation(value.related[i]);
+  }
+  hash.number(value.note_count);
+  for (u32 i = 0; i < value.note_count; ++i) {
+    hash.number(static_cast<u64>(value.notes[i].kind));
+    hash.text(value.notes[i].message);
+  }
+  hash.number(value.suggestion_count);
+  for (u32 i = 0; i < value.suggestion_count; ++i) {
+    hash.suggestion(value.suggestions[i]);
+  }
+  hash.number(value.details != nullptr);
+  if (value.details != nullptr) {
+    hash.number(static_cast<u64>(value.details->kind));
+    hash.text(value.details->text);
+  }
+  hash.number(value.incomplete);
+  return hash.digest();
+}
+
+}  // namespace
+
 u32 DiagBag::grown_capacity() const {
-  // Saturate rather than wrap: a u32 overflow would shrink the capacity
-  // and the next push would write out of bounds.
   return capacity_ == 0        ? INITIAL_CAPACITY
          : capacity_ > ~0u / 2 ? ~0u
                                : capacity_ * 2;
@@ -43,70 +410,117 @@ u32 DiagBag::drop(Severity severity) {
   return size_;
 }
 
+u32 DiagBag::append_rich(const Diagnostic& diagnostic) {
+  char clipped[MAX_MESSAGE_BYTES + 3];
+  Diagnostic full = diagnostic;
+  if (full.message.size() > MAX_MESSAGE_BYTES) {
+    std::memcpy(clipped, full.message.data(), MAX_MESSAGE_BYTES);
+    std::memcpy(clipped + MAX_MESSAGE_BYTES, "...", 3);
+    full.message = {clipped, sizeof clipped};
+    full.incomplete = true;
+  }
+
+  const auto try_store = [this](const Diagnostic& value,
+                                const PayloadCopy& measured) -> bool {
+    if (measured.overflow) {
+      return false;
+    }
+    const usize growth =
+        size_ == capacity_ ? sizeof(Diagnostic) * grown_capacity() : 0;
+    usize occupied = arena_->size();
+    const auto reserve = [this, &occupied](usize bytes, usize align) {
+      const usize misaligned = occupied % align;
+      const usize padding = misaligned == 0 ? 0 : align - misaligned;
+      return add_size(occupied, padding) && add_size(occupied, bytes) &&
+             occupied <= arena_->capacity();
+    };
+    if ((growth != 0 && !reserve(growth, alignof(Diagnostic))) ||
+        (measured.bytes != 0 &&
+         !reserve(measured.bytes, alignof(std::max_align_t)))) {
+      return false;
+    }
+    if (growth != 0) {
+      auto* const entries =
+          static_cast<Diagnostic*>(arena_->alloc(growth, alignof(Diagnostic)));
+      if (entries == nullptr) {
+        return false;
+      }
+      for (u32 i = 0; i < size_; ++i) {
+        entries[i] = entries_[i];
+      }
+      entries_ = entries;
+      capacity_ = grown_capacity();
+    }
+    u8* payload = nullptr;
+    if (measured.bytes != 0) {
+      payload = static_cast<u8*>(
+          arena_->alloc(measured.bytes, alignof(std::max_align_t)));
+      if (payload == nullptr) {
+        return false;
+      }
+    }
+    const PayloadCopy copied = copy_payload(value, payload);
+    if (copied.overflow || copied.bytes != measured.bytes) {
+      return false;
+    }
+    entries_[size_] = copied.diagnostic;
+    ++size_;
+    if (value.severity == Severity::Error) {
+      ++error_count_;
+    } else if (value.severity == Severity::Warning) {
+      ++warning_count_;
+    }
+    return true;
+  };
+
+  const PayloadCopy measured = copy_payload(full, nullptr);
+  if (try_store(full, measured)) {
+    return size_ - 1;
+  }
+
+  Diagnostic core = full;
+  core.related = nullptr;
+  core.related_count = 0;
+  core.notes = nullptr;
+  core.note_count = 0;
+  core.suggestions = nullptr;
+  core.suggestion_count = 0;
+  core.details = nullptr;
+  core.incomplete = true;
+  const PayloadCopy core_measured = copy_payload(core, nullptr);
+  if (try_store(core, core_measured)) {
+    return size_ - 1;
+  }
+
+  core.has_primary = false;
+  core.primary = {};
+  const PayloadCopy minimal_measured = copy_payload(core, nullptr);
+  if (try_store(core, minimal_measured)) {
+    return size_ - 1;
+  }
+  return drop(full.severity);
+}
+
 u32 DiagBag::push(Severity severity,
                   std::optional<Code> code,
                   Span primary,
                   bool has_primary,
                   std::string_view message) {
-  // A diagnostic is stored whole or not at all: a clipped message and the
-  // entry pointing at it must be decided together, or the entry reads
-  // bytes that were never copied.
-  char clipped[MAX_MESSAGE_BYTES + 4];
-  if (message.size() > MAX_MESSAGE_BYTES) {
-    std::memcpy(clipped, message.data(), MAX_MESSAGE_BYTES);
-    std::memcpy(clipped + MAX_MESSAGE_BYTES, "...", 3);
-    message = std::string_view(clipped, MAX_MESSAGE_BYTES + 3);
+  Diagnostic diagnostic;
+  diagnostic.severity = severity;
+  diagnostic.code = code;
+  diagnostic.message = message;
+  if (has_primary) {
+    diagnostic.has_primary = true;
+    diagnostic.primary = Annotation{text_origin(primary), {}};
   }
-  const usize growth =
-      size_ == capacity_ ? sizeof(Diagnostic) * grown_capacity() : 0;
-  const usize align = growth == 0 ? 1 : alignof(Diagnostic);
-  if (!has_room_for(growth + message.size(), align)) {
-    // The arena is spent. The diagnostic is counted but not stored, and
-    // the caller is told by `dropped_count` at the end of the run.
-    return drop(severity);
-  }
-  if (growth != 0) {
-    DCHECK(grown_capacity() > capacity_);
-    Diagnostic* const mem = static_cast<Diagnostic*>(arena_->alloc(
-        sizeof(Diagnostic) * grown_capacity(), alignof(Diagnostic)));
-    if (mem == nullptr) {
-      // The room check says this cannot fail; a host that disagrees
-      // drops the diagnostic rather than writing through nothing.
-      return drop(severity);
-    }
-    for (u32 i = 0; i < size_; ++i) {
-      mem[i] = entries_[i];
-    }
-    entries_ = mem;
-    capacity_ = grown_capacity();
-  }
-  const u32 index = size_++;
-  Diagnostic& slot = entries_[index];
-  slot.severity = severity;
-  slot.code = code;
-  slot.check_name = {};
-  slot.message = intern(message);
-  slot.has_primary_span = has_primary;
-  slot.primary_span = primary;
-  slot.labels = nullptr;
-  slot.label_count = 0;
-  slot.fix = nullptr;
-  slot.hint = nullptr;
-  if (severity == Severity::Error) {
-    ++error_count_;
-  } else if (severity == Severity::Warning) {
-    ++warning_count_;
-  }
-  return index;
+  return append_rich(diagnostic);
 }
 
 std::string_view DiagBag::intern(std::string_view bytes) const {
   if (bytes.empty()) {
     return {};
   }
-  // The caller has checked that this fits, so the arena answers with
-  // room; the null test is what an accounting mistake degrades to rather
-  // than a write through nothing.
   char* const mem =
       static_cast<char*>(arena_->alloc(bytes.size(), alignof(char)));
   if (mem == nullptr) {
@@ -122,58 +536,63 @@ base::Result<void, BagError> DiagBag::label(
   if (index >= size_) {
     return base::make_err(BagError::InvalidIndex);
   }
-  if (labels.size() == 0) {
-    return base::make_ok();
-  }
-  usize needed = sizeof(Label) * labels.size();
+  Diagnostic& diagnostic = entries_[index];
+  const u32 old_count = diagnostic.related_count;
+  const u32 total = old_count + static_cast<u32>(labels.size());
+  usize needed = sizeof(Annotation) * total;
   for (const Label& label : labels) {
-    needed += label.message.size();
+    if (!add_size(needed, label.message.size())) {
+      diagnostic.incomplete = true;
+      return base::make_ok();
+    }
   }
-  if (!has_room_for(needed, alignof(Label))) {
-    // A label points at a second span; unlike the diagnostic it belongs
-    // to, dropping it leaves a whole rendering rather than a hole.
+  if (!has_room_for(needed, alignof(Annotation))) {
+    diagnostic.incomplete = true;
     return base::make_ok();
   }
-  Label* const mem = static_cast<Label*>(
-      arena_->alloc(sizeof(Label) * labels.size(), alignof(Label)));
-  if (mem == nullptr) {
+  Annotation* const annotations = static_cast<Annotation*>(
+      arena_->alloc(sizeof(Annotation) * total, alignof(Annotation)));
+  if (annotations == nullptr) {
+    diagnostic.incomplete = true;
     return base::make_ok();
   }
-  Label* dst = mem;
+  for (u32 i = 0; i < old_count; ++i) {
+    annotations[i] = diagnostic.related[i];
+  }
+  u32 at = old_count;
   for (const Label& label : labels) {
-    *dst++ = label;
+    annotations[at++] =
+        Annotation{text_origin(label.span), intern(label.message),
+                   AnnotationRole::Context};
   }
-  entries_[index].labels = mem;
-  entries_[index].label_count = static_cast<u32>(labels.size());
+  diagnostic.related = annotations;
+  diagnostic.related_count = at;
   return base::make_ok();
 }
 
 base::Result<void, BagError> DiagBag::label_composed(u32 index,
                                                      Span span,
                                                      std::string_view message) {
-  if (index >= size_) {
-    return base::make_err(BagError::InvalidIndex);
-  }
-  const std::string_view owned = intern(message);
-  if (owned.empty() && !message.empty()) {
-    // The arena could not hold the copy; a label is a reading aid, so
-    // dropping it leaves a whole rendering rather than a hole.
-    return base::make_ok();
-  }
-  return label(index, {Label{span, owned}});
+  return label(index, {Label{span, message}});
 }
 
 base::Result<void, BagError> DiagBag::attach_hint(u32 index, Hint hint) {
   if (index >= size_) {
     return base::make_err(BagError::InvalidIndex);
   }
+  const usize needed = sizeof(Hint) + hint.text.size();
+  if (!has_room_for(needed, alignof(Hint))) {
+    entries_[index].incomplete = true;
+    return base::make_ok();
+  }
   Hint* const mem =
       static_cast<Hint*>(arena_->alloc(sizeof(Hint), alignof(Hint)));
   if (mem == nullptr) {
+    entries_[index].incomplete = true;
     return base::make_ok();
   }
   *mem = Hint{hint.kind, intern(hint.text)};
-  entries_[index].hint = mem;
+  entries_[index].details = mem;
   return base::make_ok();
 }
 
@@ -181,86 +600,38 @@ base::Result<void, BagError> DiagBag::attach_fix(u32 index, Fix replacement) {
   if (index >= size_) {
     return base::make_err(BagError::InvalidIndex);
   }
-  const usize needed = sizeof(Fix) + replacement.replacement.size();
-  if (!has_room_for(needed, alignof(Fix))) {
-    // A repair is an offer, not the finding; dropping it leaves the
-    // diagnostic whole.
+  Diagnostic& diagnostic = entries_[index];
+  const u32 old_count = diagnostic.suggestion_count;
+  const u32 total = old_count + 1;
+  const usize needed = sizeof(Suggestion) * total + sizeof(TextEdit) +
+                       replacement.replacement.size();
+  if (!has_room_for(needed, alignof(Suggestion))) {
+    diagnostic.incomplete = true;
     return base::make_ok();
   }
-  Fix* const mem = static_cast<Fix*>(arena_->alloc(sizeof(Fix), alignof(Fix)));
-  if (mem == nullptr) {
+  auto* const suggestions = static_cast<Suggestion*>(
+      arena_->alloc(sizeof(Suggestion) * total, alignof(Suggestion)));
+  auto* const edit = static_cast<TextEdit*>(
+      arena_->alloc(sizeof(TextEdit), alignof(TextEdit)));
+  if (suggestions == nullptr || edit == nullptr) {
+    diagnostic.incomplete = true;
     return base::make_ok();
   }
-  *mem =
-      Fix{replacement.span, intern(replacement.replacement), replacement.kind};
-  entries_[index].fix = mem;
+  for (u32 i = 0; i < old_count; ++i) {
+    suggestions[i] = diagnostic.suggestions[i];
+  }
+  *edit = TextEdit{replacement.span, intern(replacement.replacement)};
+  suggestions[old_count] = Suggestion{
+      .message = diagnostic.message,
+      .edits = edit,
+      .edit_count = 1,
+      .kind = replacement.kind,
+      .applicability = Applicability::MachineApplicable,
+  };
+  diagnostic.suggestions = suggestions;
+  diagnostic.suggestion_count = total;
   return base::make_ok();
 }
-
-namespace {
-
-// Two diagnostics are one problem seen twice when everything a renderer
-// reads matches: severity, code, span, message, and labels.
-bool same_span(Span a, Span b) {
-  return a.file == b.file && a.offset == b.offset && a.length == b.length;
-}
-
-bool same_diagnostic(const Diagnostic& a, const Diagnostic& b) {
-  if (a.severity != b.severity || a.code != b.code ||
-      a.check_name != b.check_name ||
-      a.has_primary_span != b.has_primary_span || a.message != b.message ||
-      a.label_count != b.label_count) {
-    return false;
-  }
-  if (a.has_primary_span && !same_span(a.primary_span, b.primary_span)) {
-    return false;
-  }
-  for (u32 i = 0; i < a.label_count; ++i) {
-    if (!same_span(a.labels[i].span, b.labels[i].span) ||
-        a.labels[i].message != b.labels[i].message) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// XXH3-64 over the fields `same_diagnostic` reads, so entries that hash
-// apart are known to differ and the ones that hash together are settled
-// by comparing them whole.
-u64 hash_diagnostic(const Diagnostic& d) {
-  std::vector<u8> canonical;
-  const auto mix = [&canonical](u64 value) {
-    for (u32 shift = 0; shift < 64; shift += 8) {
-      canonical.push_back(static_cast<u8>(value >> shift));
-    }
-  };
-  const auto mix_text = [&canonical](std::string_view text) {
-    for (const char c : text) {
-      canonical.push_back(static_cast<u8>(c));
-    }
-  };
-  mix(static_cast<u64>(d.severity));
-  mix(d.code.has_value() ? (static_cast<u64>(d.code->stage) << 8) | d.code->id
-                         : 1ull << 32);
-  mix_text(d.check_name);
-  mix(d.has_primary_span ? 1 : 0);
-  if (d.has_primary_span) {
-    mix(d.primary_span.file);
-    mix(d.primary_span.offset);
-    mix(d.primary_span.length);
-  }
-  mix_text(d.message);
-  mix(d.label_count);
-  for (u32 i = 0; i < d.label_count; ++i) {
-    mix(d.labels[i].span.file);
-    mix(d.labels[i].span.offset);
-    mix(d.labels[i].span.length);
-    mix_text(d.labels[i].message);
-  }
-  return base::hash64(std::span<const u8>(canonical.data(), canonical.size()));
-}
-
-}  // namespace
 
 void DiagBag::truncate(u32 size) {
   if (size >= size_) {
@@ -282,8 +653,6 @@ void DiagBag::dedup() {
   if (size_ < 2) {
     return;
   }
-  // Open addressing, half full at most, so a duplicate lands on the same
-  // probe chain as its first occurrence.
   usize table_size = 8;
   while (table_size < static_cast<usize>(size_) * 2) {
     table_size *= 2;
@@ -325,54 +694,8 @@ void DiagBag::dedup() {
 
 void DiagBag::merge(const DiagBag& other) {
   for (u32 i = 0; i < other.size_; ++i) {
-    const Diagnostic& from = other.entries_[i];
-    // The code crosses as-is, including its absence: a message from
-    // outside a check area has none, and a default-constructed code
-    // would render as a check nobody allocated.
-    const u32 at = push(from.severity, from.code, from.primary_span,
-                        from.has_primary_span, from.message);
-    if (at >= size_) {
-      // Out of range means this bag was full and the diagnostic was
-      // dropped; its labels have nothing to attach to.
-      continue;
-    }
-    // Everything about `from` crosses onto the entry `push` actually
-    // returned: a deduplicated diagnostic is not at the source's index.
-    entries_[at].check_name = from.check_name;
-    if (from.fix != nullptr) {
-      (void)attach_fix(
-          at, Fix{from.fix->span, from.fix->replacement, from.fix->kind});
-    }
-    if (from.hint != nullptr) {
-      (void)attach_hint(at, *from.hint);
-    }
-    if (from.label_count == 0) {
-      continue;
-    }
-    usize needed = sizeof(Label) * from.label_count;
-    for (u32 l = 0; l < from.label_count; ++l) {
-      needed += from.labels[l].message.size();
-    }
-    if (!has_room_for(needed, alignof(Label))) {
-      continue;
-    }
-    Label* const labels = static_cast<Label*>(
-        arena_->alloc(sizeof(Label) * from.label_count, alignof(Label)));
-    if (labels == nullptr) {
-      continue;
-    }
-    for (u32 l = 0; l < from.label_count; ++l) {
-      labels[l] = from.labels[l];
-      // The message is a view into the other bag's arena, which this bag
-      // does not own and cannot read once the caller is done with it.
-      labels[l].message = intern(from.labels[l].message);
-    }
-    entries_[at].labels = labels;
-    entries_[at].label_count = from.label_count;
-    entries_[at].check_name = from.check_name;
+    (void)append_rich(other.entries_[i]);
   }
-  // What the other bag could not hold crosses too: the count is what a
-  // caller reports, and an error among them still fails this bag.
   dropped_count_ += other.dropped_count_;
   dropped_errors_ += other.dropped_errors_;
 }

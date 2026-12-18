@@ -17,6 +17,7 @@
 #include "cli/trace.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/io/io_util.h"
@@ -351,12 +352,13 @@ ResultCode run_lint(const CliConfig& config,
     // them. An error with no span names no file and stays a
     // diagnostic only.
     ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
+      const std::optional<diag::Span> primary = diagnostic.primary_text_span();
       if (diagnostic.severity != diag::Severity::Error ||
-          !diagnostic.has_primary_span) {
+          !primary.has_value()) {
         return;
       }
       const std::optional<std::string_view> name =
-          ctx.sources.name(diagnostic.primary_span.file);
+          ctx.sources.name(primary->file);
       if (!name.has_value()) {
         return;
       }
