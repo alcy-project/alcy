@@ -372,6 +372,7 @@ numbers are in the commit messages.
 | the expression ladder | ten frames from `parse_range` to `parse_primary`, each calling its child twice | direct string construction / inline (`parse_binary`'s precedence table folds the levels into one loop) |
 | copy origins | which declaration an interned copy came from, asked at nearly every type decision | first-touch compact indexing (a table parallel to the type index) |
 | instruction shape, arity, word count, and markers in the verifier | per-instruction switches over opcode | precomputed table (byte tables parallel to the opcode range) |
+| the promotion's chain chase | which value a load reads, asked by chasing a register-to-value map per slot and per fixpoint round | precomputed table (phis by iterated dominance frontier, one rename walk over the dominator tree, register facts in generation-stamped tables) |
 
 ### What did not pay
 
@@ -496,6 +497,14 @@ out that commit.
   previous question on the line stopped and resumes from there: nothing
   is built ahead of a question, and a line no finding asks about is
   never read.
+
+- **A per-slot filter and a resolve memo for the promotion scan.**
+  Promotion resolved a load's value by walking a register-to-value map per
+  slot and per round, and `plain300` counted it at 56% of a release
+  build's instructions (5.33G of 9.51G). Filtering the instruction scan
+  per slot costs `+0.04%`, and memoizing the chase per round costs
+  `+0.04%` - the memo's own probe replaces the hops it saves, because
+  the cost was the chasing, not the scanning; removing the chase did pay.
 
 - **A stored hash in the resolver's name key.** The prelude injection
   asks one key about every module in the package, and each ask hashed
