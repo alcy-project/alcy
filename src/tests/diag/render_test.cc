@@ -9,6 +9,7 @@
 
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "diag/stage.h"
 #include "doctest/doctest.h"
@@ -27,6 +28,19 @@ constexpr std::string_view SRC = "x := foo(1, 2)\ny := 2\n";
 // tab, each of which a byte column would misplace.
 constexpr std::string_view WIDE_SRC = "  s := \"\xe6\x97\xa5\xe6\x9c\xac\" @";
 constexpr std::string_view TABBED_SRC = "fn f() {\n\tx := @\n}\n";
+constexpr std::string_view MULTILINE_SRC =
+    "fn f() {\n"
+    "  first\n"
+    "  second\n"
+    "  third\n"
+    "  fourth\n"
+    "  fifth\n"
+    "  sixth\n"
+    "  seventh\n"
+    "  eighth\n"
+    "  ninth\n"
+    "}\n";
+constexpr std::string_view MAPPED_SRC = "x := @\n";
 // A tab after text: it starts at column 3 and the `@` follows at the
 // next stop, column 5.
 constexpr std::string_view MIDTAB_SRC = "ab\t@\n";
@@ -61,6 +75,12 @@ std::optional<SourceText> fetch_source(u32 file, const void*) {
   if (file == 8) {
     return SourceText{"widetab.al", WIDE_TAB_SRC};
   }
+  if (file == 9) {
+    return SourceText{"multi.al", MULTILINE_SRC};
+  }
+  if (file == 10) {
+    return SourceText{"/work/project/src/main.al", MAPPED_SRC, true};
+  }
   return std::nullopt;
 }
 
@@ -70,6 +90,21 @@ std::string render_str(const Diagnostic& diag,
   fmt::memory_buffer out;
   render(diag, out, options, fetch, nullptr);
   return std::string(out.data(), out.size());
+}
+
+std::string strip_ansi(std::string_view text) {
+  std::string out;
+  for (usize i = 0; i < text.size();) {
+    if (text[i] == '\x1b' && i + 1 < text.size() && text[i + 1] == '[') {
+      const usize end = text.find('m', i + 2);
+      if (end != std::string_view::npos) {
+        i = end + 1;
+        continue;
+      }
+    }
+    out.push_back(text[i++]);
+  }
+  return out;
 }
 
 struct BagFixture {
@@ -173,7 +208,9 @@ TEST_CASE("Render secondary labels") {
         "  |\n"
         "1 | x := foo(1, 2)\n"
         "  |      ^^^\n"
-        " = note: used here --> main.al:2:1\n");
+        "  |\n"
+        "2 | y := 2\n"
+        "  | - used here\n");
 }
 
 TEST_CASE("Label rejects an index that names no diagnostic") {
@@ -198,11 +235,12 @@ TEST_CASE("Render unknown file") {
 
 TEST_CASE("Render colorizes diagnostic elements") {
   BagFixture f;
-  const u32 i = f.bag.emit_untranslated(
+  DiagnosticBuilder builder = f.bag.build_untranslated(
       Severity::Error, Stage::Lexer, 1,
       Span{.file = 3, .offset = 5, .length = 3}, "bad call");
-  CHECK(f.bag.label(i, {{{.file = 3, .offset = 14, .length = 1}, "used here"}})
-            .is_ok());
+  builder.related(Span{.file = 3, .offset = 14, .length = 1}, "used here")
+      .note("read this");
+  const u32 i = builder.emit();
 
   const std::string colored = render_str(*f.bag.at(i), {.color = true});
   CHECK(colored.find(term::BOLD) != std::string::npos);
@@ -211,6 +249,7 @@ TEST_CASE("Render colorizes diagnostic elements") {
   CHECK(colored.find(term::FG_BLUE) != std::string::npos);
   CHECK(colored.find("\x1b[38;2;") == std::string::npos);
   CHECK(colored.find("bad call\n") != std::string::npos);
+  CHECK(strip_ansi(colored) == render_str(*f.bag.at(i)));
   CHECK(colored.find(" = " + std::string(term::BOLD) +
                      std::string(term::FG_CYAN) + "note" +
                      std::string(term::RESET)) != std::string::npos);
@@ -249,7 +288,7 @@ TEST_CASE("Render counts columns in characters, not bytes") {
         " --> wide.al:1:13\n"
         "  |\n"
         "1 |   s := \"\xe6\x97\xa5\xe6\x9c\xac\" @\n"
-        "  |             ^\n");
+        "  |               ^\n");
 }
 
 TEST_CASE("Render expands tabs so the caret lands under its character") {
@@ -260,7 +299,7 @@ TEST_CASE("Render expands tabs so the caret lands under its character") {
       Span{.file = 5, .offset = 15, .length = 1}, "bad");
   CHECK(render_str(*f.bag.at(i)) ==
         "error[EA001]: bad\n"
-        " --> tabbed.al:2:10\n"
+        " --> tabbed.al:2:7\n"
         "  |\n"
         "2 |     x := @\n"
         "  |          ^\n");
@@ -275,7 +314,7 @@ TEST_CASE("Render expands a mid-line tab by the distance to its stop") {
                               Span{.file = 7, .offset = 3, .length = 1}, "bad");
   CHECK(render_str(*f.bag.at(i)) ==
         "error[EA001]: bad\n"
-        " --> midtab.al:1:5\n"
+        " --> midtab.al:1:4\n"
         "  |\n"
         "1 | ab  @\n"
         "  |     ^\n");
@@ -292,7 +331,7 @@ TEST_CASE("Render expands a tab after a multibyte character") {
       Span{.file = 8, .offset = 12, .length = 1}, "bad");
   CHECK(render_str(*f.bag.at(i)) ==
         "error[EA001]: bad\n"
-        " --> widetab.al:1:13\n"
+        " --> widetab.al:1:12\n"
         "  |\n"
         "1 |   s := \"\xC3\xA9\"  @\n"
         "  |             ^\n");
@@ -320,6 +359,131 @@ TEST_CASE("Render windows a line too long to print whole") {
   // bounded rather than the four hundred characters either way.
   CHECK(rendered.find("...", snippet_at) < snippet_at + at_col);
   CHECK(rendered.size() < 400);
+}
+
+TEST_CASE("Render bounds a multi-line span without dropping its endpoints") {
+  BagFixture f;
+  const usize begin = MULTILINE_SRC.find("first");
+  const usize end =
+      MULTILINE_SRC.find("ninth") + std::string_view("ninth").size();
+  const u32 i =
+      f.bag.emit_untranslated(Severity::Error, Stage::Parser, 1,
+                              Span{.file = 9,
+                                   .offset = static_cast<u32>(begin),
+                                   .length = static_cast<u32>(end - begin)},
+                              "bad block");
+  const std::string rendered = render_str(*f.bag.at(i));
+  CHECK(rendered.find("first") != std::string::npos);
+  CHECK(rendered.find("ninth") != std::string::npos);
+  CHECK(rendered.find("1 line omitted") != std::string::npos);
+  CHECK(rendered.find("fifth") == std::string::npos);
+}
+
+TEST_CASE("Render merges labels on one source line") {
+  BagFixture f;
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Error, Stage::Analyzer, 1,
+      Span{.file = 3, .offset = 5, .length = 3}, "bad call");
+  builder.related(Span{.file = 3, .offset = 6, .length = 1}, "inner");
+  const u32 i = builder.emit();
+  const std::string rendered = render_str(*f.bag.at(i));
+  CHECK(rendered.find("1 | x := foo(1, 2)") ==
+        rendered.rfind("1 | x := foo(1, 2)"));
+  CHECK(rendered.find("^^^") != std::string::npos);
+  CHECK(rendered.find("- inner") != std::string::npos);
+}
+
+TEST_CASE("Render shows a suggestion preview") {
+  BagFixture f;
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Warning, Stage::Lint, 1,
+      Span{.file = 3, .offset = 5, .length = 3}, "bad call");
+  builder.suggestion(
+      Suggestion{.message = "use bar",
+                 .kind = FixKind::QuickFix,
+                 .applicability = Applicability::MachineApplicable},
+      {TextEdit{Span{.file = 3, .offset = 5, .length = 3}, "bar"}});
+  const u32 i = builder.emit();
+  const std::string rendered = render_str(*f.bag.at(i));
+  CHECK(rendered.find(" = help: use bar\n") != std::string::npos);
+  CHECK(rendered.find("1 | x := bar(1, 2)") != std::string::npos);
+}
+
+TEST_CASE("Render reports incomplete context") {
+  Diagnostic diagnostic = message(Severity::Error, "bad");
+  diagnostic.incomplete = true;
+  const std::string rendered = render_str(diagnostic);
+  CHECK(rendered.find("additional context could not be stored") !=
+        std::string::npos);
+}
+
+TEST_CASE("Render uses an explicit path base for mapped files") {
+  BagFixture f;
+  const u32 i = f.bag.emit_untranslated(
+      Severity::Error, Stage::Lexer, 1,
+      Span{.file = 10, .offset = 5, .length = 1}, "bad");
+  const std::string rendered =
+      render_str(*f.bag.at(i), {.path_base = "/work/project"});
+  CHECK(rendered.find(" --> src/main.al:1:6\n") != std::string::npos);
+  CHECK(rendered.find("/work/project") == std::string::npos);
+}
+
+TEST_CASE("Render displays non-source origins") {
+  BagFixture f;
+  DiagnosticBuilder builder =
+      f.bag.build_untranslated(Severity::Error, Stage::Pipeline, 1, "bad flag");
+  builder.primary(argument_origin(3, "--backend=invalid"));
+  const u32 i = builder.emit();
+  CHECK(render_str(*f.bag.at(i)).find(" --> argv[3]: --backend=invalid\n") !=
+        std::string::npos);
+
+  DiagnosticBuilder path_builder = f.bag.build_untranslated(
+      Severity::Error, Stage::Pipeline, 2, "write failed");
+  path_builder.primary(
+      path_origin("/tmp/output", PathOperation::Write,
+                  IoError{.kind = IoErrorKind::PermissionDenied,
+                          .system_message = "permission denied"}));
+  const u32 j = path_builder.emit();
+  const std::string path = render_str(*f.bag.at(j));
+  CHECK(path.find(" --> path: /tmp/output\n") != std::string::npos);
+  CHECK(path.find(" = operation: write\n") != std::string::npos);
+  CHECK(path.find(" = cause: permission denied\n") != std::string::npos);
+}
+
+TEST_CASE("Render resolves configuration and process origins") {
+  BagFixture f;
+  DiagnosticBuilder configured = f.bag.build_untranslated(
+      Severity::Error, Stage::Pipeline, 3, "unsupported");
+  configured.primary(configuration_origin(ConfigurationField::Backend,
+                                          SelectionReason::Default));
+  const u32 i = configured.emit();
+  RenderOptions options;
+  options.configuration.backend = "direct";
+  CHECK(render_str(*f.bag.at(i), options)
+            .find(" = configuration: backend=direct (default)\n") !=
+        std::string::npos);
+
+  ProcessOrigin process;
+  process.tool = "linker";
+  process.status = ProcessStatus::Exit;
+  process.status_code = 1;
+  process.has_status_code = true;
+  process.output_path = "/tmp/app";
+  process.standard_error = CapturedOutput{.prefix = "first\n",
+                                          .suffix = "last\n",
+                                          .total_bytes = 100,
+                                          .truncated = true};
+  DiagnosticBuilder linked = f.bag.build_untranslated(
+      Severity::Error, Stage::Pipeline, 4, "link failed");
+  linked.primary(process_origin(process));
+  const u32 j = linked.emit();
+  const std::string rendered = render_str(*f.bag.at(j));
+  CHECK(rendered.find(" --> process: linker (exit code 1)\n") !=
+        std::string::npos);
+  CHECK(rendered.find(" = output: /tmp/app\n") != std::string::npos);
+  CHECK(rendered.find("first\n") != std::string::npos);
+  CHECK(rendered.find("last\n") != std::string::npos);
+  CHECK(rendered.find("89 bytes of output omitted") != std::string::npos);
 }
 
 }  // namespace diag

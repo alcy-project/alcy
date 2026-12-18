@@ -20,6 +20,10 @@ namespace diag {
 struct SourceText {
   std::string_view name;
   std::string_view bytes;
+  // Whether the bytes came from a mapped file, which lets the output layer
+  // spell the path relative to the invocation's working directory. A virtual
+  // source keeps its logical name wherever the output goes.
+  bool mapped = false;
 };
 
 // The 1-based line and display column a byte offset falls on, measured
@@ -67,6 +71,16 @@ using SourceFetch = std::optional<SourceText> (*)(source::FileId file_id,
 // the context: the name and bytes the file was registered under.
 std::optional<SourceText> fetch_source(source::FileId file_id, const void* ctx);
 
+// Resolved by the output layer, never by the renderer itself.
+struct ConfigurationView {
+  std::string_view target;
+  std::string_view backend;
+  std::string_view output_kind;
+  std::string_view profile;
+  std::string_view linker;
+  std::string_view output;
+};
+
 // Presentation choices supplied by the output layer. The renderer does not
 // inspect the terminal or environment.
 struct RenderOptions {
@@ -77,6 +91,10 @@ struct RenderOptions {
   // was emitted, so a bag and these options disagree only if a caller
   // renders one bag under two languages.
   i18n::Language language = i18n::Language::EnUs;
+  // Absolute invocation cwd used only for mapped paths. Empty preserves the
+  // source's spelling. Virtual sources always keep their logical names.
+  std::string_view path_base = "";
+  ConfigurationView configuration = {};
 };
 
 // One line of a source text as the renderer reads it: the line the offset
@@ -104,6 +122,14 @@ class LineIndex {
   SourceLine line_at(source::FileId file_id,
                      std::string_view bytes,
                      u32 offset);
+
+  // Answers by line number for a text the index has already seen: a
+  // multi-line span renders its lines by number, and asking again for a
+  // line the index holds costs one lookup. An unindexed text is indexed
+  // first; a line past the end clamps to the last line.
+  SourceLine line_at_number(source::FileId file_id,
+                            std::string_view bytes,
+                            u32 line_number);
 
  private:
   struct Text {
@@ -136,11 +162,10 @@ void render(const Diagnostic& diag,
             const void* ctx = nullptr,
             LineIndex* lines = nullptr);
 
-// `render` for a caller that wants the text rather than a buffer, and has
-// no source to quote: the marker and the message, and nothing else. A
-// message from outside a check area - a rejected command line, a flag
-// combination the config check turned down - is exactly that, and a
-// buffer it has to copy out of is a step with no other purpose.
 std::string render(const Diagnostic& diag, const RenderOptions& options = {});
+
+// Adapts a SourceManager without giving the renderer ownership or ambient
+// environment access.
+std::optional<SourceText> fetch_source(source::FileId file_id, const void* ctx);
 
 }  // namespace diag

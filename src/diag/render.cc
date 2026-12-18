@@ -5,9 +5,11 @@
 
 #include <algorithm>
 #include <charconv>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "diag/diagnostic.h"
@@ -20,11 +22,19 @@
 #include "fpag/term/style.h"
 #include "i18n/language.h"
 #include "i18n/messages.h"
+#include "path/path.h"
 #include "source/source.h"
+#include "text/utf8.h"
 
 namespace diag {
 
+
 namespace {
+
+constexpr u32 TAB_WIDTH = 4;
+constexpr u32 MAX_CARET_RUN = 80;
+constexpr usize SNIPPET_MAX_CELLS = 120;
+constexpr u32 MAX_MULTILINE_LINES = 8;
 
 std::string_view severity_text(Severity severity, i18n::Language language) {
   switch (severity) {
@@ -53,126 +63,16 @@ constexpr std::string_view severity_color(Severity severity) {
   }
 }
 
-constexpr u32 TAB_WIDTH = 4;
-
-// Widest caret run rendered. Past this the run says nothing extra about
-// where the span starts, and the line above already shows the extent.
-constexpr u32 MAX_CARET_RUN = 80;
-
-// The part of a line a snippet shows. A line can be arbitrarily long - an
-// identifier is legal input at any size - so the snippet keeps a window
-// around the caret and marks where it cut.
-struct SnippetWindow {
-  usize begin = 0;
-  usize end = 0;
-  bool clipped_left = false;
-  bool clipped_right = false;
-};
-
-// The window's width in bytes. Bytes rather than columns because a cut
-// is a reading aid, not a layout, and the caret arithmetic measures its
-// own columns from the window's start.
-constexpr usize SNIPPET_MAX_BYTES = 240;
-
-SnippetWindow snippet_window(std::string_view line, usize caret) {
-  if (line.size() <= SNIPPET_MAX_BYTES) {
-    return {0, line.size(), false, false};
+void append_text(fmt::memory_buffer& out, std::string_view text) {
+  if (!text.empty()) {
+    out.append(text.data(), text.data() + text.size());
   }
-  // The caret stays visible with more of the line before it than after,
-  // which is where a reader looks first.
-  usize begin =
-      caret > SNIPPET_MAX_BYTES / 3 ? caret - SNIPPET_MAX_BYTES / 3 : 0;
-  usize end = begin + SNIPPET_MAX_BYTES;
-  if (end > line.size()) {
-    end = line.size();
-    begin = end - SNIPPET_MAX_BYTES;
-  }
-  // A cut inside a multi-byte character would render its tail alone, so
-  // the left edge steps over continuation bytes. The right edge is
-  // exclusive and may cut after a character's first byte, which keeps it
-  // whole rather than dropping it.
-  while (begin > 0 && (static_cast<u8>(line[begin]) & 0xC0) == 0x80) {
-    ++begin;
-  }
-  while (end < line.size() && (static_cast<u8>(line[end]) & 0xC0) == 0x80) {
-    ++end;
-  }
-  return {begin, end, begin > 0, end < line.size()};
 }
 
-// Display columns spanned by the bytes in [line_start, offset), continuing
-// from the column already reached at line_start.
-u32 display_column(std::string_view bytes,
-                   u32 line_start,
-                   u32 offset,
-                   u32 col = 1) {
-  for (u32 i = line_start; i < offset && i < bytes.size(); ++i) {
-    // A UTF-8 continuation byte continues the character before it, so
-    // it occupies no column of its own.
-    if ((static_cast<u8>(bytes[i]) & 0xC0) == 0x80) {
-      continue;
-    }
-    col = bytes[i] == '\t' ? ((col - 1) / TAB_WIDTH + 1) * TAB_WIDTH + 1
-                           : col + 1;
-  }
-  return col;
-}
-
-// Locates the 1-based line/column of a byte offset and extracts the line,
-// counting the lines from the top of the text. Out-of-range offsets clamp to
-// the end of the buffer.
-SourceLine scan_line(std::string_view bytes, u32 offset) {
-  if (offset > bytes.size()) {
-    offset = static_cast<u32>(bytes.size());
-  }
-  u32 line = 1;
-  u32 line_start = 0;
-  for (u32 i = 0; i < offset; ++i) {
-    if (bytes[i] == '\n') {
-      ++line;
-      line_start = i + 1;
-    }
-  }
-  u32 line_end = static_cast<u32>(bytes.size());
-  for (u32 i = line_start; i < static_cast<u32>(bytes.size()); ++i) {
-    if (bytes[i] == '\n') {
-      line_end = i;
-      break;
-    }
-  }
-  return {.number = line,
-          .column = display_column(bytes, line_start, offset),
-          .start = line_start,
-          .text = bytes.substr(line_start, line_end - line_start)};
-}
-
-// Renders source text for the snippet, expanding tabs to the same width
-// the column arithmetic assumes so the caret stays under its character.
-// Tab stops count from the start of the line, matching display_column,
-// not from wherever the output buffer happens to begin.
-void append_expanded(fmt::memory_buffer& out, std::string_view text) {
-  u32 col = 1;
-  for (const char c : text) {
-    if (c != '\t') {
-      out.push_back(c);
-      // A UTF-8 continuation byte continues the character before it, so
-      // it occupies no column of its own; display_column counts the same
-      // way, and a tab after a multibyte character would otherwise
-      // advance from a column one too far right.
-      if ((static_cast<u8>(c) & 0xC0) != 0x80) {
-        ++col;
-      }
-      continue;
-    }
-    // The tab advances to the next stop from the column it starts at:
-    // the spaces appended are the distance to that stop, not the stop's
-    // absolute column.
-    const u32 next = ((col - 1) / TAB_WIDTH + 1) * TAB_WIDTH + 1;
-    for (u32 i = col; i < next; ++i) {
-      out.push_back(' ');
-    }
-    col = next;
-  }
+void append_number(fmt::memory_buffer& out, u64 value) {
+  char buf[20];
+  char* const end = std::to_chars(buf, buf + sizeof(buf), value).ptr;
+  out.append(buf, end);
 }
 
 u32 decimal_width(u32 value) {
@@ -182,24 +82,6 @@ u32 decimal_width(u32 value) {
     ++width;
   }
   return width;
-}
-
-void append_text(fmt::memory_buffer& out, std::string_view text) {
-  if (text.empty()) {
-    return;
-  }
-  out.append(text.data(), text.data() + text.size());
-}
-
-// A decimal number written straight into the buffer: a diagnostic that
-// shows four numbers a line would otherwise parse four format strings.
-void append_number(fmt::memory_buffer& out, u32 value, u32 digits = 0) {
-  char buf[10];
-  char* const end = std::to_chars(buf, buf + sizeof(buf), value).ptr;
-  for (u32 width = static_cast<u32>(end - buf); width < digits; ++width) {
-    out.push_back('0');
-  }
-  out.append(buf, end);
 }
 
 void begin_style(fmt::memory_buffer& out,
@@ -225,13 +107,9 @@ void append_colored(fmt::memory_buffer& out,
                     bool enabled,
                     std::string_view color,
                     std::string_view text) {
-  if (!enabled) {
-    append_text(out, text);
-    return;
-  }
-  begin_style(out, true, color);
+  begin_style(out, enabled, color);
   append_text(out, text);
-  end_style(out, true);
+  end_style(out, enabled);
 }
 
 void write_gutter(fmt::memory_buffer& out, u32 width) {
@@ -241,44 +119,802 @@ void write_gutter(fmt::memory_buffer& out, u32 width) {
   append_text(out, " |");
 }
 
-// One marker for every severity, in colour or not: the word and the code
-// the diagnostic carries, and nothing else. A message from outside a
-// check area opens with `error: `, which is the honest form when no code
-// was ever allocated for it.
 void append_marker(fmt::memory_buffer& out,
                    const Diagnostic& diag,
                    const RenderOptions& options) {
-  const bool color = options.color;
-  if (color) {
-    begin_style(out, true, severity_color(diag.severity), true);
-  }
+  begin_style(out, options.color, severity_color(diag.severity), true);
   append_text(out, severity_text(diag.severity, options.language));
   if (!diag.check_name.empty()) {
-    // A lint names itself: severity and rule, `warning[unused-variable]`.
-    // The name is what a reader configures and a docs page indexes, and
-    // the code the rule also carries stays out of the text so a
-    // configured lint reads the same however its code was assigned.
     out.push_back('[');
     append_text(out, diag.check_name);
     out.push_back(']');
   } else if (diag.code.has_value()) {
-    // Severity, component, id: `error[EA001]`. The component's letter is
-    // the only part that needs the registry to interpret, and the id is
-    // padded to three digits so codes sort in the order they were
-    // assigned - which is the order a bug report lists them in.
     out.push_back('[');
     out.push_back(severity_code(diag.severity));
     out.push_back(stage_letter(diag.code->stage));
-    append_number(out, diag.code->id, 3);
+    const u32 id = diag.code->id;
+    if (id < 100) {
+      out.push_back('0');
+    }
+    if (id < 10) {
+      out.push_back('0');
+    }
+    append_number(out, id);
     out.push_back(']');
   }
-  if (color) {
-    end_style(out, true);
-  }
+  end_style(out, options.color);
   append_text(out, ": ");
   append_text(out, diag.message);
   out.push_back('\n');
 }
+
+// Locates the 1-based line/column of a byte offset and extracts the line,
+// counting the lines from the top of the text. Out-of-range offsets clamp to
+// the end of the buffer.
+SourceLine scan_line(std::string_view bytes, u32 offset) {
+  if (offset > bytes.size()) {
+    offset = static_cast<u32>(bytes.size());
+  }
+  u32 line = 1;
+  u32 line_start = 0;
+  for (u32 i = 0; i < offset; ++i) {
+    if (bytes[i] == '\n') {
+      ++line;
+      line_start = i + 1;
+    }
+  }
+  u32 line_end = static_cast<u32>(bytes.size());
+  for (u32 i = line_start; i < static_cast<u32>(bytes.size()); ++i) {
+    if (bytes[i] == '\n') {
+      line_end = i;
+      break;
+    }
+  }
+  return {.number = line,
+          .column = text::scalar_column(bytes, line_start, offset),
+          .start = line_start,
+          .text = bytes.substr(line_start, line_end - line_start)};
+}
+
+// Renders source text for the snippet, expanding tabs to the same width
+// the column arithmetic assumes so the caret stays under its character.
+// Tab stops count from the start of the line, matching display_column,
+// not from wherever the output buffer happens to begin.
+struct SnippetWindow {
+  usize begin = 0;
+  usize end = 0;
+  bool clipped_left = false;
+  bool clipped_right = false;
+};
+
+usize line_end_boundary(std::string_view line, usize at) {
+  while (at < line.size() && (static_cast<u8>(line[at]) & 0xC0) == 0x80) {
+    ++at;
+  }
+  return at;
+}
+
+SnippetWindow snippet_window(std::string_view line, usize caret) {
+  const u32 cells = text::display_column(line, 0, line.size()) - 1;
+  if (cells <= SNIPPET_MAX_CELLS) {
+    return {0, line.size(), false, false};
+  }
+  usize begin = caret > 40 ? caret - 40 : 0;
+  begin = std::min(begin, line.size());
+  begin = line_end_boundary(line, begin);
+  usize end = begin;
+  u32 used = 1;
+  while (end < line.size()) {
+    const text::Utf8Scalar scalar = text::decode_utf8(line, end);
+    const u32 width =
+        scalar.valid ? text::scalar_display_width(scalar.value) : 1;
+    if (used + width > SNIPPET_MAX_CELLS + 1) {
+      break;
+    }
+    used += width;
+    end += scalar.length;
+  }
+  if (end == begin) {
+    end = line_end_boundary(line, begin + 1);
+  }
+  return {begin, end, begin > 0, end < line.size()};
+}
+
+struct Entry {
+  const Annotation* annotation = nullptr;
+  Span span;
+  bool primary = false;
+};
+
+struct FileGroup {
+  source::FileId file = source::UNKNOWN_FILE;
+  std::vector<Entry> entries;
+};
+
+class Renderer {
+ public:
+  Renderer(fmt::memory_buffer& out,
+           const RenderOptions& options,
+           SourceFetch fetch,
+           const void* ctx,
+           LineIndex& lines,
+           const Diagnostic& diag)
+      : out_(out),
+        options_(options),
+        fetch_(fetch),
+        ctx_(ctx),
+        lines_(lines),
+        diag_(diag) {}
+
+  void run(const Diagnostic& diag) {
+    FileGroup primary_group;
+    bool has_primary_group = false;
+    std::vector<FileGroup> groups;
+    std::vector<const Annotation*> other_origins;
+    std::vector<const Annotation*> evaluations;
+
+    if (diag.has_primary) {
+      if (diag.primary.origin.kind == OriginKind::Text) {
+        const TextOrigin& text = diag.primary.origin.storage.text;
+        if (!text.has_range) {
+          append_file_location(text.file, std::nullopt);
+        } else {
+          primary_group.file = text.file;
+          primary_group.entries.push_back(Entry{
+              &diag.primary, Span{text.file, text.offset, text.length}, true});
+          has_primary_group = true;
+        }
+      } else {
+        append_origin(diag.primary.origin, " --> ");
+      }
+    }
+
+    for (u32 i = 0; i < diag.related_count; ++i) {
+      const Annotation& annotation = diag.related[i];
+      if (annotation.role == AnnotationRole::Evaluation) {
+        evaluations.push_back(&annotation);
+        continue;
+      }
+      if (annotation.origin.kind != OriginKind::Text) {
+        other_origins.push_back(&annotation);
+        continue;
+      }
+      const TextOrigin& text = annotation.origin.storage.text;
+      if (!text.has_range) {
+        append_text(out_, " = ");
+        append_text(out_, annotation.message);
+        append_file_location(text.file, std::nullopt);
+        continue;
+      }
+      const Entry entry{&annotation, Span{text.file, text.offset, text.length},
+                        false};
+      if (has_primary_group && primary_group.file == text.file) {
+        primary_group.entries.push_back(entry);
+        continue;
+      }
+      FileGroup* found = nullptr;
+      for (FileGroup& group : groups) {
+        if (group.file == text.file) {
+          found = &group;
+          break;
+        }
+      }
+      if (found == nullptr) {
+        groups.push_back(FileGroup{});
+        found = &groups.back();
+        found->file = text.file;
+      }
+      found->entries.push_back(entry);
+    }
+
+    if (has_primary_group) {
+      append_file_group(primary_group);
+    }
+    for (FileGroup& group : groups) {
+      append_file_group(group);
+    }
+    for (const Annotation* annotation : other_origins) {
+      append_text(out_, " = ");
+      append_text(out_, annotation->message);
+      append_origin(annotation->origin, " --> ");
+    }
+    for (const Annotation* annotation : evaluations) {
+      append_text(out_, " = ");
+      append_text(out_, annotation->message);
+      if (annotation->origin.kind == OriginKind::Text &&
+          annotation->origin.storage.text.has_range) {
+        const TextOrigin& text = annotation->origin.storage.text;
+        append_file_location(text.file, text.offset);
+      } else if (annotation->origin.kind == OriginKind::Text) {
+        append_file_location(annotation->origin.storage.text.file,
+                             std::nullopt);
+      } else {
+        append_origin(annotation->origin, " --> ");
+      }
+    }
+    append_notes(diag);
+    append_suggestions(diag);
+    if (diag.incomplete) {
+      append_text(out_, " = note: ");
+      append_text(out_, i18n::text<i18n::Key::RenderContextIncomplete>(
+                            options_.language));
+      out_.push_back('\n');
+    }
+  }
+
+ private:
+  SourceText source(source::FileId file) {
+    return fetch_ == nullptr ? SourceText{}
+                             : fetch_(file, ctx_).value_or(SourceText{});
+  }
+
+  std::string display_path(std::string_view name, bool mapped) {
+    if (!mapped || options_.path_base.empty()) {
+      return std::string(name);
+    }
+    auto path = path::Path::from_native(name);
+    auto base = path::Path::from_native(options_.path_base);
+    if (path.is_err() || base.is_err()) {
+      return std::string(name);
+    }
+    const path::Path normalized = std::move(path).unwrap();
+    const path::Path root = std::move(base).unwrap();
+    if (!normalized.is_absolute() || !root.is_absolute()) {
+      return std::string(normalized.as_view());
+    }
+    const std::string_view path_text = normalized.as_view();
+    const std::string_view root_text = root.as_view();
+    if (path_text == root_text) {
+      return ".";
+    }
+    const bool root_has_slash = root_text.size() == 1 && root_text[0] == '/';
+    const std::string prefix =
+        root_has_slash ? "/" : std::string(root_text) + "/";
+    if (path_text.starts_with(prefix)) {
+      return std::string(path_text.substr(prefix.size()));
+    }
+    return std::string(path_text);
+  }
+
+  std::string source_name(const SourceText& source) {
+    if (source.name.empty()) {
+      return std::string(
+          i18n::text<i18n::Key::RenderUnknownFile>(options_.language));
+    }
+    return display_path(source.name, source.mapped);
+  }
+
+  void append_file_location(source::FileId file, std::optional<u32> offset) {
+    const SourceText text = source(file);
+    const std::string name = source_name(text);
+    append_colored(out_, options_.color, term::FG_CYAN, name);
+    if (!offset.has_value()) {
+      out_.push_back('\n');
+      return;
+    }
+    if (text.bytes.empty() || *offset > text.bytes.size()) {
+      out_.push_back(':');
+      append_number(out_, *offset);
+      out_.push_back('\n');
+      return;
+    }
+    const SourceLine info = lines_.line_at(file, text.bytes, *offset);
+    out_.push_back(':');
+    append_number(out_, info.number);
+    out_.push_back(':');
+    append_number(out_, info.column);
+    out_.push_back('\n');
+  }
+
+  void append_expanded(std::string_view text) {
+    u32 column = 1;
+    for (usize at = 0; at < text.size();) {
+      const text::Utf8Scalar scalar = text::decode_utf8(text, at);
+      if (scalar.valid && scalar.value == '\t') {
+        const u32 next = ((column - 1) / TAB_WIDTH + 1) * TAB_WIDTH + 1;
+        for (u32 i = column; i < next; ++i) {
+          out_.push_back(' ');
+        }
+        column = next;
+      } else {
+        append_text(out_, text.substr(at, scalar.length));
+        column += scalar.valid ? text::scalar_display_width(scalar.value) : 1;
+      }
+      at += scalar.length;
+    }
+  }
+
+  void append_marker_line(const SourceText& text,
+                          const SourceLine& info,
+                          const SnippetWindow& window,
+                          const Entry& entry,
+                          std::string_view message) {
+    const usize base_offset = info.start + window.begin;
+    const usize snippet_end = info.start + window.end;
+    const usize begin = std::max<usize>(entry.span.offset, base_offset);
+    const u64 requested_end =
+        static_cast<u64>(entry.span.offset) + entry.span.length;
+    const usize end = std::max(
+        begin, static_cast<usize>(std::min<u64>(requested_end, snippet_end)));
+    const u32 shift = window.clipped_left ? 3 : 0;
+    const u32 start_col =
+        text::display_column(text.bytes, base_offset, begin) + shift;
+    const u32 end_col =
+        text::display_column(text.bytes, base_offset, end) + shift;
+    u32 carets = end_col > start_col ? end_col - start_col : 0;
+    if (carets == 0) {
+      carets = 1;
+    }
+    carets = std::min(carets, MAX_CARET_RUN);
+    write_gutter(out_, decimal_width(info.number));
+    out_.push_back(' ');
+    for (u32 i = 1; i < start_col; ++i) {
+      out_.push_back(' ');
+    }
+    begin_style(out_, options_.color,
+                entry.primary ? severity_color(diag_.severity) : term::FG_CYAN);
+    const char marker = entry.primary ? '^' : '-';
+    for (u32 i = 0; i < carets; ++i) {
+      out_.push_back(marker);
+    }
+    end_style(out_, options_.color);
+    if (!message.empty()) {
+      out_.push_back(' ');
+      append_text(out_, message);
+    }
+    out_.push_back('\n');
+  }
+
+  void append_single_line(const SourceText& text,
+                          const SourceLine& info,
+                          const std::vector<Entry>& entries) {
+    if (entries.size() > 1 &&
+        text::display_column(info.text, 0, info.text.size()) - 1 >
+            SNIPPET_MAX_CELLS) {
+      for (const Entry& entry : entries) {
+        append_single_line(text, info, {entry});
+      }
+      return;
+    }
+    usize first_offset = entries.front().span.offset;
+    for (const Entry& entry : entries) {
+      first_offset = std::min<usize>(first_offset, entry.span.offset);
+    }
+    const usize caret =
+        first_offset > info.start ? first_offset - info.start : 0;
+    const SnippetWindow window = snippet_window(info.text, caret);
+    write_gutter(out_, decimal_width(info.number));
+    out_.push_back('\n');
+    begin_style(out_, options_.color, term::FG_BLUE);
+    append_number(out_, info.number);
+    end_style(out_, options_.color);
+    append_text(out_, " | ");
+    if (window.clipped_left) {
+      append_text(out_, "...");
+    }
+    append_expanded(info.text.substr(window.begin, window.end - window.begin));
+    if (window.clipped_right) {
+      append_text(out_, "...");
+    }
+    out_.push_back('\n');
+    for (const Entry& entry : entries) {
+      append_marker_line(text, info, window, entry, entry.annotation->message);
+    }
+  }
+
+  void append_omitted(u32 count) {
+    write_gutter(out_, 1);
+    append_text(out_, " ... ");
+    if (count == 1) {
+      i18n::format_to<i18n::Key::RenderLinesOmittedSingular>(
+          std::back_inserter(out_), options_.language, count);
+    } else {
+      i18n::format_to<i18n::Key::RenderLinesOmittedPlural>(
+          std::back_inserter(out_), options_.language, count);
+    }
+    out_.push_back('\n');
+  }
+
+  void append_multiline(const SourceText& text,
+                        const Entry& entry,
+                        u32 first_line,
+                        u32 last_line) {
+    const u32 count = last_line - first_line + 1;
+    std::vector<u32> numbers;
+    if (count <= MAX_MULTILINE_LINES) {
+      for (u32 line = first_line; line <= last_line; ++line) {
+        numbers.push_back(line);
+      }
+    } else {
+      for (u32 i = 0; i < MAX_MULTILINE_LINES / 2; ++i) {
+        numbers.push_back(first_line + i);
+        numbers.push_back(last_line - i);
+      }
+      std::sort(numbers.begin(), numbers.end());
+      numbers.erase(std::unique(numbers.begin(), numbers.end()), numbers.end());
+    }
+    u32 previous = first_line;
+    for (u32 i = 0; i < numbers.size(); ++i) {
+      const u32 number = numbers[i];
+      if (i != 0 && number > previous + 1) {
+        append_omitted(number - previous - 1);
+      }
+      const SourceLine info =
+          lines_.line_at_number(entry.span.file, text.bytes, number);
+      Entry line_entry = entry;
+      if (i + 1 != numbers.size()) {
+        line_entry.annotation = &empty_annotation_;
+      }
+      append_single_line(text, info, {line_entry});
+      previous = number;
+    }
+  }
+
+  void append_file_group(FileGroup& group) {
+    std::stable_sort(group.entries.begin(), group.entries.end(),
+                     [](const Entry& a, const Entry& b) {
+                       if (a.primary != b.primary) {
+                         return a.primary;
+                       }
+                       return a.span.offset < b.span.offset;
+                     });
+    const Entry& first = group.entries.front();
+    append_text(out_, " --> ");
+    append_file_location(group.file, first.span.offset);
+    const SourceText text = source(group.file);
+    if (text.bytes.empty() || first.span.offset > text.bytes.size()) {
+      return;
+    }
+
+    usize at = 0;
+    while (at < group.entries.size()) {
+      const Entry& entry = group.entries[at];
+      const SourceLine first_line =
+          lines_.line_at(group.file, text.bytes, entry.span.offset);
+      const u64 requested_end =
+          static_cast<u64>(entry.span.offset) + entry.span.length;
+      const u32 end_offset =
+          static_cast<u32>(std::min<u64>(requested_end, text.bytes.size()));
+      const SourceLine last_line =
+          lines_.line_at(group.file, text.bytes, end_offset);
+      if (first_line.number != last_line.number) {
+        append_multiline(text, entry, first_line.number, last_line.number);
+        ++at;
+        continue;
+      }
+      std::vector<Entry> same_line{entry};
+      ++at;
+      while (at < group.entries.size()) {
+        const Entry& next = group.entries[at];
+        const SourceLine next_first =
+            lines_.line_at(group.file, text.bytes, next.span.offset);
+        const u64 next_end_value =
+            static_cast<u64>(next.span.offset) + next.span.length;
+        const u32 next_end =
+            static_cast<u32>(std::min<u64>(next_end_value, text.bytes.size()));
+        const SourceLine next_last =
+            lines_.line_at(group.file, text.bytes, next_end);
+        if (next_first.number != first_line.number ||
+            next_last.number != first_line.number) {
+          break;
+        }
+        same_line.push_back(next);
+        ++at;
+      }
+      append_single_line(text, first_line, same_line);
+    }
+  }
+
+  std::string_view configuration_field(ConfigurationField field) {
+    switch (field) {
+      case ConfigurationField::Target:
+        return i18n::text<i18n::Key::RenderConfigurationTarget>(
+            options_.language);
+      case ConfigurationField::Backend:
+        return i18n::text<i18n::Key::RenderConfigurationBackend>(
+            options_.language);
+      case ConfigurationField::OutputKind:
+        return i18n::text<i18n::Key::RenderConfigurationOutputKind>(
+            options_.language);
+      case ConfigurationField::Profile:
+        return i18n::text<i18n::Key::RenderConfigurationProfile>(
+            options_.language);
+      case ConfigurationField::Linker:
+        return i18n::text<i18n::Key::RenderConfigurationLinker>(
+            options_.language);
+      case ConfigurationField::Output:
+        return i18n::text<i18n::Key::RenderConfigurationOutput>(
+            options_.language);
+    }
+  }
+
+  std::string_view configuration_value(ConfigurationField field) {
+    switch (field) {
+      case ConfigurationField::Target: return options_.configuration.target;
+      case ConfigurationField::Backend: return options_.configuration.backend;
+      case ConfigurationField::OutputKind:
+        return options_.configuration.output_kind;
+      case ConfigurationField::Profile: return options_.configuration.profile;
+      case ConfigurationField::Linker: return options_.configuration.linker;
+      case ConfigurationField::Output: return options_.configuration.output;
+    }
+  }
+
+  std::string_view selection_reason(SelectionReason reason) {
+    switch (reason) {
+      case SelectionReason::Default:
+        return i18n::text<i18n::Key::RenderReasonDefault>(options_.language);
+      case SelectionReason::Fallback:
+        return i18n::text<i18n::Key::RenderReasonFallback>(options_.language);
+      case SelectionReason::Inferred:
+        return i18n::text<i18n::Key::RenderReasonInferred>(options_.language);
+    }
+  }
+
+  void append_configuration(const ConfigurationOrigin& origin) {
+    append_text(out_, " = ");
+    append_text(out_,
+                i18n::text<i18n::Key::RenderConfiguration>(options_.language));
+    append_text(out_, ": ");
+    append_text(out_, configuration_field(origin.field));
+    out_.push_back('=');
+    append_text(out_, configuration_value(origin.field));
+    append_text(out_, " (");
+    append_text(out_, selection_reason(origin.reason));
+    append_text(out_, ")\n");
+  }
+
+  std::string_view io_error_name(IoErrorKind kind) {
+    switch (kind) {
+      case IoErrorKind::None: return "none";
+      case IoErrorKind::NotFound: return "not_found";
+      case IoErrorKind::OpenFailed: return "open_failed";
+      case IoErrorKind::MapFailed: return "map_failed";
+      case IoErrorKind::NotRegular: return "not_regular";
+      case IoErrorKind::ReadFailed: return "read_failed";
+      case IoErrorKind::WriteFailed: return "write_failed";
+      case IoErrorKind::CreateDirectoryFailed: return "create_directory_failed";
+      case IoErrorKind::SpawnFailed: return "spawn_failed";
+      case IoErrorKind::WaitFailed: return "wait_failed";
+      case IoErrorKind::PermissionDenied: return "permission_denied";
+      case IoErrorKind::Other: return "other";
+    }
+  }
+
+  void append_path(const PathOrigin& origin) {
+    append_text(out_, "path: ");
+    append_colored(out_, options_.color, term::FG_CYAN,
+                   display_path(origin.path, true));
+    out_.push_back('\n');
+    if (origin.operation != PathOperation::None) {
+      append_text(out_, " = ");
+      append_text(out_,
+                  i18n::text<i18n::Key::RenderOperation>(options_.language));
+      append_text(out_, ": ");
+      switch (origin.operation) {
+        case PathOperation::None: break;
+        case PathOperation::Read:
+          append_text(out_, i18n::text<i18n::Key::RenderOperationRead>(
+                                options_.language));
+          break;
+        case PathOperation::Write:
+          append_text(out_, i18n::text<i18n::Key::RenderOperationWrite>(
+                                options_.language));
+          break;
+        case PathOperation::CreateDirectory:
+          append_text(out_,
+                      i18n::text<i18n::Key::RenderOperationCreateDirectory>(
+                          options_.language));
+          break;
+        case PathOperation::Execute:
+          append_text(out_, i18n::text<i18n::Key::RenderOperationExecute>(
+                                options_.language));
+          break;
+        case PathOperation::Map:
+          append_text(out_, i18n::text<i18n::Key::RenderOperationMap>(
+                                options_.language));
+          break;
+        case PathOperation::Stat:
+          append_text(out_, i18n::text<i18n::Key::RenderOperationStat>(
+                                options_.language));
+          break;
+      }
+      out_.push_back('\n');
+    }
+    if (origin.error.kind != IoErrorKind::None) {
+      append_text(out_, " = ");
+      append_text(out_, i18n::text<i18n::Key::RenderCause>(options_.language));
+      append_text(out_, ": ");
+      if (!origin.error.system_message.empty()) {
+        append_text(out_, origin.error.system_message);
+      } else {
+        append_text(out_, io_error_name(origin.error.kind));
+      }
+      out_.push_back('\n');
+    }
+  }
+
+  void append_captured(std::string_view name, const CapturedOutput& output) {
+    if (output.total_bytes == 0) {
+      return;
+    }
+    append_text(out_, " = ");
+    append_text(out_, name);
+    append_text(out_, ":\n");
+    append_text(out_, output.prefix);
+    if (output.truncated) {
+      if (!output.prefix.empty() && output.prefix.back() != '\n') {
+        out_.push_back('\n');
+      }
+      const u64 retained = output.prefix.size() + output.suffix.size();
+      const u64 omitted =
+          output.total_bytes > retained ? output.total_bytes - retained : 0;
+      append_text(out_, " = note: ");
+      i18n::format_to<i18n::Key::RenderOutputTruncated>(
+          std::back_inserter(out_), options_.language, omitted);
+      out_.push_back('\n');
+      append_text(out_, output.suffix);
+    }
+    if (!output.suffix.empty() && output.suffix.back() != '\n') {
+      out_.push_back('\n');
+    } else if (!output.truncated && !output.prefix.empty() &&
+               output.prefix.back() != '\n') {
+      out_.push_back('\n');
+    }
+  }
+
+  void append_process(const ProcessOrigin& origin) {
+    append_text(out_, "process: ");
+    append_text(out_, origin.tool);
+    append_text(out_, " (");
+    switch (origin.status) {
+      case ProcessStatus::Exit:
+        i18n::format_to<i18n::Key::RenderProcessExit>(
+            std::back_inserter(out_), options_.language, origin.status_code);
+        break;
+      case ProcessStatus::Signal:
+        i18n::format_to<i18n::Key::RenderProcessSignal>(
+            std::back_inserter(out_), options_.language, origin.status_code);
+        break;
+      case ProcessStatus::SpawnFailed:
+        append_text(out_, i18n::text<i18n::Key::RenderProcessSpawnFailed>(
+                              options_.language));
+        break;
+      case ProcessStatus::WaitFailed:
+        append_text(out_, i18n::text<i18n::Key::RenderProcessWaitFailed>(
+                              options_.language));
+        break;
+    }
+    append_text(out_, ")\n");
+    if (!origin.output_path.empty()) {
+      append_text(out_, " = ");
+      append_text(out_, i18n::text<i18n::Key::RenderOutput>(options_.language));
+      append_text(out_, ": ");
+      append_text(out_, display_path(origin.output_path, true));
+      out_.push_back('\n');
+    }
+    append_captured(i18n::text<i18n::Key::RenderStdout>(options_.language),
+                    origin.standard_output);
+    append_captured(i18n::text<i18n::Key::RenderStderr>(options_.language),
+                    origin.standard_error);
+  }
+
+  void append_origin(const Origin& origin, std::string_view prefix) {
+    append_text(out_, prefix);
+    switch (origin.kind) {
+      case OriginKind::Text:
+        append_file_location(
+            origin.storage.text.file,
+            origin.storage.text.has_range
+                ? std::optional<u32>(origin.storage.text.offset)
+                : std::nullopt);
+        return;
+      case OriginKind::Argument:
+        append_text(out_, "argv[");
+        append_number(out_, origin.storage.argument.argv_index);
+        append_text(out_, "]: ");
+        append_text(out_, origin.storage.argument.token);
+        out_.push_back('\n');
+        return;
+      case OriginKind::Path: append_path(origin.storage.path); return;
+      case OriginKind::Configuration:
+        append_configuration(origin.storage.configuration);
+        return;
+      case OriginKind::Process: append_process(origin.storage.process); return;
+    }
+  }
+
+  void append_notes(const Diagnostic& diag) {
+    for (u32 i = 0; i < diag.note_count; ++i) {
+      const Note& note = diag.notes[i];
+      append_text(out_, " = ");
+      if (note.kind == NoteKind::Help) {
+        begin_style(out_, options_.color, term::FG_CYAN, true);
+        append_text(
+            out_, i18n::text<i18n::Key::RenderSeverityHelp>(options_.language));
+        end_style(out_, options_.color);
+      } else {
+        begin_style(out_, options_.color, term::FG_CYAN, true);
+        append_text(
+            out_, i18n::text<i18n::Key::RenderSeverityNote>(options_.language));
+        end_style(out_, options_.color);
+      }
+      append_text(out_, ": ");
+      append_text(out_, note.message);
+      out_.push_back('\n');
+    }
+  }
+
+  void append_edit_location(const TextEdit& edit) {
+    append_text(out_, " = ");
+    append_text(out_, i18n::text<i18n::Key::RenderEdit>(options_.language));
+    append_text(out_, ": ");
+    const SourceText text = source(edit.span.file);
+    append_colored(out_, options_.color, term::FG_CYAN, source_name(text));
+    out_.push_back(':');
+    append_number(out_, edit.span.offset);
+    out_.push_back('+');
+    append_number(out_, edit.span.length);
+    out_.push_back('\n');
+  }
+
+  void append_suggestions(const Diagnostic& diag) {
+    for (u32 i = 0; i < diag.suggestion_count; ++i) {
+      const Suggestion& suggestion = diag.suggestions[i];
+      append_text(out_, " = help: ");
+      append_text(out_, suggestion.message);
+      out_.push_back('\n');
+      if (suggestion.edit_count != 1) {
+        for (u32 j = 0; j < suggestion.edit_count; ++j) {
+          append_edit_location(suggestion.edits[j]);
+        }
+        continue;
+      }
+      const TextEdit& edit = suggestion.edits[0];
+      const SourceText text = source(edit.span.file);
+      if (text.bytes.empty() || edit.span.offset > text.bytes.size() ||
+          edit.replacement.find('\n') != std::string_view::npos) {
+        append_edit_location(edit);
+        continue;
+      }
+      const SourceLine info =
+          lines_.line_at(edit.span.file, text.bytes, edit.span.offset);
+      const u32 relative = edit.span.offset - info.start;
+      if (relative > info.text.size() ||
+          edit.span.length > info.text.size() - relative) {
+        append_edit_location(edit);
+        continue;
+      }
+      std::string preview;
+      preview.reserve(info.text.size() + edit.replacement.size());
+      preview += info.text.substr(0, relative);
+      preview += edit.replacement;
+      preview += info.text.substr(relative + edit.span.length);
+      if (preview.size() > 240 ||
+          text::display_column(preview, 0, preview.size()) - 1 >
+              SNIPPET_MAX_CELLS) {
+        append_edit_location(edit);
+        continue;
+      }
+      append_text(out_, " --> ");
+      append_file_location(edit.span.file, edit.span.offset);
+      begin_style(out_, options_.color, term::FG_BLUE);
+      append_number(out_, info.number);
+      end_style(out_, options_.color);
+      append_text(out_, " | ");
+      append_expanded(preview);
+      out_.push_back('\n');
+    }
+  }
+
+  fmt::memory_buffer& out_;
+  const RenderOptions& options_;
+  SourceFetch fetch_;
+  const void* ctx_;
+  LineIndex& lines_;
+  Diagnostic diag_;
+  Annotation empty_annotation_{};
+};
 
 }  // namespace
 
@@ -359,13 +995,17 @@ SourceLine LineIndex::line_at(source::FileId file_id,
     // The next line starts after a newline; the newline is not on this one.
     end = *after - 1;
   }
+  // The header reports the scalar source column - the same position text
+  // output, JSON, and the language's own column rule agree on - while the
+  // caret below measures display cells from the snippet window. The cursor
+  // carries the scalar walk the same way the display one does.
   u32 column = 0;
   if (found->cursor_valid && found->cursor_start == start &&
       offset >= found->cursor_offset) {
-    column = display_column(bytes, found->cursor_offset, offset,
-                            found->cursor_column);
+    column = text::scalar_column(bytes, found->cursor_offset, offset,
+                                 found->cursor_column);
   } else {
-    column = display_column(bytes, start, offset);
+    column = text::scalar_column(bytes, start, offset);
   }
   found->cursor_valid = true;
   found->cursor_start = start;
@@ -373,6 +1013,46 @@ SourceLine LineIndex::line_at(source::FileId file_id,
   found->cursor_column = column;
   return {.number = static_cast<u32>(index),
           .column = column,
+          .start = start,
+          .text = bytes.substr(start, end - start)};
+}
+
+SourceLine LineIndex::line_at_number(source::FileId file_id,
+                                     std::string_view bytes,
+                                     u32 line_number) {
+  if (line_number == 0 || line_number == 1) {
+    return scan_line(bytes, 0);
+  }
+  Text* found = nullptr;
+  for (Text& text : texts_) {
+    if (text.file_id == file_id && text.bytes.data() == bytes.data() &&
+        text.bytes.size() == bytes.size()) {
+      found = &text;
+      break;
+    }
+  }
+  if (found == nullptr) {
+    texts_.push_back(Text{.file_id = file_id, .bytes = bytes, .starts = {}});
+    found = &texts_.back();
+  }
+  if (found->starts.empty()) {
+    found->starts.push_back(0);
+    for (u32 i = 0; i < static_cast<u32>(bytes.size()); ++i) {
+      if (bytes[i] == '\n') {
+        found->starts.push_back(i + 1);
+      }
+    }
+  }
+  if (line_number >= found->starts.size()) {
+    return scan_line(bytes, static_cast<u32>(bytes.size()));
+  }
+  const u32 start = found->starts[line_number - 1];
+  u32 end = static_cast<u32>(bytes.size());
+  if (line_number < found->starts.size()) {
+    end = found->starts[line_number] - 1;
+  }
+  return {.number = line_number,
+          .column = 1,
           .start = start,
           .text = bytes.substr(start, end - start)};
 }
@@ -390,151 +1070,10 @@ void render(const Diagnostic& diag,
             const void* ctx,
             LineIndex* lines) {
   append_marker(out, diag, options);
-
-  const std::optional<Span> primary_span = diag.primary_text_span();
-  if (!primary_span.has_value()) {
-    return;
-  }
-
-  std::optional<SourceText> fetched;
-  if (fetch != nullptr) {
-    fetched = fetch(primary_span->file, ctx);
-  }
-  const SourceText source = fetched.value_or(SourceText{});
-  const std::string_view name =
-      source.name.empty()
-          ? i18n::text<i18n::Key::RenderUnknownFile>(options.language)
-          : source.name;
-
-  append_text(out, " --> ");
-  append_colored(out, options.color, term::FG_CYAN, name);
-  // No bytes, or a span past the end of the file: show the raw offset
-  // rather than fabricate a line/column the text cannot support.
-  if (source.bytes.empty() || primary_span->offset > source.bytes.size()) {
-    out.push_back(':');
-    append_number(out, primary_span->offset);
-    out.push_back('\n');
-    return;
-  }
-
-  const SourceLine info = lines != nullptr
-                              ? lines->line_at(primary_span->file, source.bytes,
-                                               primary_span->offset)
-                              : scan_line(source.bytes, primary_span->offset);
-  out.push_back(':');
-  append_number(out, info.number);
-  out.push_back(':');
-  append_number(out, info.column);
-  out.push_back('\n');
-
-  // Caret run clipped to the rendered snippet. The locators clamp
-  // out-of-range offsets; mirror that here.
-  u32 line_offset = primary_span->offset;
-  if (line_offset > source.bytes.size()) {
-    line_offset = static_cast<u32>(source.bytes.size());
-  }
-  // A line can be arbitrarily long - an identifier is legal input at any
-  // size - and printing all of one buries the message it belongs to.
-  const SnippetWindow window =
-      snippet_window(info.text, line_offset - info.start);
-  const u32 base_offset = info.start + static_cast<u32>(window.begin);
-
-  const u32 gutter = decimal_width(info.number);
-  write_gutter(out, gutter);
-  out.push_back('\n');
-  begin_style(out, options.color, term::FG_BLUE);
-  append_number(out, info.number);
-  end_style(out, options.color);
-  append_text(out, " | ");
-  if (window.clipped_left) {
-    append_text(out, "...");
-  }
-  append_expanded(out,
-                  info.text.substr(window.begin, window.end - window.begin));
-  if (window.clipped_right) {
-    append_text(out, "...");
-  }
-  out.push_back('\n');
-
-  // The run is measured in display columns, so a span covering
-  // multi-byte characters underlines as wide as it looks. Columns count
-  // from where the snippet starts, and the left ellipsis is not columns
-  // of its own text.
-  const u32 snippet_shift = window.clipped_left ? 3 : 0;
-  const u32 start_col =
-      display_column(source.bytes, base_offset, line_offset) + snippet_shift;
-  const u32 snippet_end = info.start + static_cast<u32>(window.end);
-  u32 caret_end = line_offset + primary_span->length;
-  if (caret_end > snippet_end) {
-    caret_end = snippet_end;
-  }
-  const u32 end_col =
-      display_column(source.bytes, base_offset, caret_end) + snippet_shift;
-  u32 carets = end_col > start_col ? end_col - start_col : 0;
-  if (carets == 0) {
-    carets = 1;
-  }
-  // A span can cover a whole line - a rejected deeply nested expression
-  // spans thousands of columns - and a caret per column buries the
-  // message in noise, so the run is capped at a readable width.
-  if (carets > MAX_CARET_RUN) {
-    carets = MAX_CARET_RUN;
-  }
-  write_gutter(out, gutter);
-  out.push_back(' ');
-  for (u32 i = 1; i < start_col; ++i) {
-    out.push_back(' ');
-  }
-  begin_style(out, options.color, severity_color(diag.severity));
-  for (u32 i = 0; i < carets; ++i) {
-    out.push_back('^');
-  }
-  end_style(out, options.color);
-  out.push_back('\n');
-
-  for (u32 i = 0; i < diag.related_count; ++i) {
-    const Annotation& label = diag.related[i];
-    if (label.origin.kind != OriginKind::Text ||
-        !label.origin.storage.text.has_range) {
-      continue;
-    }
-    const TextOrigin& text = label.origin.storage.text;
-    const Span label_span{text.file, text.offset, text.length};
-    std::optional<SourceText> fetched_label;
-    if (fetch != nullptr) {
-      fetched_label = fetch(label_span.file, ctx);
-    }
-    const SourceText label_source = fetched_label.value_or(SourceText{});
-    const std::string_view label_name =
-        label_source.name.empty()
-            ? i18n::text<i18n::Key::RenderUnknownFile>(options.language)
-            : label_source.name;
-    append_text(out, " = ");
-    begin_style(out, options.color, term::FG_CYAN, true);
-    append_text(out,
-                i18n::text<i18n::Key::RenderSeverityNote>(options.language));
-    end_style(out, options.color);
-    append_text(out, ": ");
-    append_text(out, label.message);
-    append_text(out, " --> ");
-    append_colored(out, options.color, term::FG_CYAN, label_name);
-    if (label_source.bytes.empty() ||
-        label_span.offset > label_source.bytes.size()) {
-      out.push_back(':');
-      append_number(out, label_span.offset);
-      out.push_back('\n');
-      continue;
-    }
-    const SourceLine label_info =
-        lines != nullptr ? lines->line_at(label_span.file, label_source.bytes,
-                                          label_span.offset)
-                         : scan_line(label_source.bytes, label_span.offset);
-    out.push_back(':');
-    append_number(out, label_info.number);
-    out.push_back(':');
-    append_number(out, label_info.column);
-    out.push_back('\n');
-  }
+  LineIndex local;
+  Renderer renderer(out, options, fetch, ctx, lines == nullptr ? local : *lines,
+                    diag);
+  renderer.run(diag);
 }
 
 std::optional<SourceText> fetch_source(source::FileId file_id,
@@ -545,7 +1084,7 @@ std::optional<SourceText> fetch_source(source::FileId file_id,
   if (!name.has_value() || !bytes.has_value()) {
     return std::nullopt;
   }
-  return SourceText{*name, *bytes};
+  return SourceText{*name, *bytes, sources->is_mapped(file_id)};
 }
 
 }  // namespace diag

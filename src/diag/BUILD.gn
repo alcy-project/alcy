@@ -29,6 +29,7 @@ source_set("diag") {
   deps = [
     "//src:base_modules",
     "//src/i18n",
+    "//src/path",
     "//src/source",
     "//src/text",
   ]

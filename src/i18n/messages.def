@@ -748,4 +748,36 @@
   F(RenderSeverityError, Note, Pipeline, "error") \
   F(RenderSeverityNote, Note, Pipeline, "note") \
   F(RenderSeverityWarning, Note, Pipeline, "warning") \
-  F(RenderUnknownFile, Note, Pipeline, "[unknown file]")
+  F(RenderUnknownFile, Note, Pipeline, "[unknown file]") \
+  F(RenderContextIncomplete, Note, Pipeline, "additional context could not be stored") \
+  F(RenderLinesOmittedSingular, Note, Pipeline, "{} line omitted") \
+  F(RenderLinesOmittedPlural, Note, Pipeline, "{} lines omitted") \
+  F(RenderSeverityHelp, Note, Pipeline, "help") \
+  F(RenderOperation, Note, Pipeline, "operation") \
+  F(RenderOperationRead, Note, Pipeline, "read") \
+  F(RenderOperationWrite, Note, Pipeline, "write") \
+  F(RenderOperationCreateDirectory, Note, Pipeline, "create-directory") \
+  F(RenderOperationExecute, Note, Pipeline, "execute") \
+  F(RenderOperationMap, Note, Pipeline, "map") \
+  F(RenderOperationStat, Note, Pipeline, "stat") \
+  F(RenderCause, Note, Pipeline, "cause") \
+  F(RenderConfiguration, Note, Pipeline, "configuration") \
+  F(RenderConfigurationTarget, Note, Pipeline, "target") \
+  F(RenderConfigurationBackend, Note, Pipeline, "backend") \
+  F(RenderConfigurationOutputKind, Note, Pipeline, "output-kind") \
+  F(RenderConfigurationProfile, Note, Pipeline, "profile") \
+  F(RenderConfigurationLinker, Note, Pipeline, "linker") \
+  F(RenderConfigurationOutput, Note, Pipeline, "output") \
+  F(RenderReasonDefault, Note, Pipeline, "default") \
+  F(RenderReasonFallback, Note, Pipeline, "fallback") \
+  F(RenderReasonInferred, Note, Pipeline, "inferred") \
+  F(RenderProcess, Note, Pipeline, "process") \
+  F(RenderProcessExit, Note, Pipeline, "exit code {}") \
+  F(RenderProcessSignal, Note, Pipeline, "signal {}") \
+  F(RenderProcessSpawnFailed, Note, Pipeline, "could not start") \
+  F(RenderProcessWaitFailed, Note, Pipeline, "could not wait") \
+  F(RenderOutput, Note, Pipeline, "output") \
+  F(RenderStdout, Note, Pipeline, "stdout") \
+  F(RenderStderr, Note, Pipeline, "stderr") \
+  F(RenderOutputTruncated, Note, Pipeline, "{} bytes of output omitted") \
+  F(RenderEdit, Note, Pipeline, "edit")

@@ -16,8 +16,13 @@ presentation.
 - `DiagBag` accumulates diagnostics. Indices are append-only except that
   `dedup()` renumbers and `truncate()` drops them, so an index is stable until
   either runs.
+- `LineIndex` and `LineCursor` derive one-based lines and Unicode scalar
+  columns, including LF, CRLF, and lone CR. Terminal display cells are a
+  separate UTF-8 calculation used only for snippet alignment.
 - Rendering turns a diagnostic plus a `SourceFetch` callback into
-  human-readable text.
+  human-readable text. `RenderOptions` supplies the invocation's path base
+  and configuration view explicitly; the renderer never probes the
+  environment.
 
 ## Entry points
 

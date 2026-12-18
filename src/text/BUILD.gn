@@ -7,6 +7,8 @@ source_set("text") {
     "json.h",
     "unescape.cc",
     "unescape.h",
+    "utf8.cc",
+    "utf8.h",
   ]
   deps = [ "//src:base_modules" ]
   configs += [ "//src:alcy_config" ]

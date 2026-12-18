@@ -80,6 +80,9 @@ one by name (see [the profile file](build.md#the-profile-file) in
 
 ## The `--json` envelope
 
+[Diagnostics](diagnostics.md) describes the text layout, source locations,
+non-source origins, suggestions, and truncation rules shared by these reports.
+
 A verb that accepts `--json` writes exactly one JSON object on
 standard output and nothing else. Comments, notes, the time-trace
 tree, and human sentences are fields of the same document, never
