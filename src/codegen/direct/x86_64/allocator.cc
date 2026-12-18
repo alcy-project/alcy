@@ -852,7 +852,11 @@ void fold_bool_branch(std::vector<MInst>& out) {
 
 void allocate(Body& body, const Frame& frame) {
   std::vector<MInst> out;
-  out.reserve(body.insts.size() + 8);
+  // The expansion of one IR instruction into its machine form is two
+  // or three instructions, and the folds remove a few; a reserve at
+  // the IR count grows once the expansion passes it, and every growth
+  // copies the whole body.
+  out.reserve(body.insts.size() * 3 + 16);
 
   // The entry sequence. A frame pointer stands on every function so a
   // panic walk reads the chain, and `rsp` lands 16-aligned: the call
