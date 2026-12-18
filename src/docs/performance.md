@@ -474,23 +474,18 @@ from the idea.
   is built ahead of a question, and a line no finding asks about is
   never read.
 
-- **A stored hash in the resolver's name key.** The prelude injection
-  asks one key about every module in the package, and each ask hashed
-  the name's bytes, so hashing once at construction and storing the
-  digest in the key looks like the free half of the trade. It costs
-  `+1.85%` on `generic300` over three interleaved pairs: the key grows
-  from 24 to 32 bytes, and every set that holds it pays the wider
-  entries on build and on probe, which is more than the saved hashing
-  returns.
-
-- **A missing-static memo in the lookup.** `lookup_static` re-asks
-  `ensure_static_named` on every miss, and a miss walks the module's
-  whole item list, so remembering the names a scan did not find looks
-  like the free half of the trade. It costs `+2.65%` on `generic300`
-  over three interleaved pairs: the walk it saves was one branch for
-  most asks - the signature sweep registers the statics before the
-  bodies run - and the memo adds a hash probe and a node per miss on
-  the path that still pays it.
+- **An A/B between binaries that disagree about frame pointers.** The
+  gate's working-tree build and a `perf_symbols` build differ by
+  `-g -fno-omit-frame-pointer` versus `-Wl,--strip-all`, and a frame
+  pointer costs a call chain a couple of instructions at every call,
+  so an experiment measured against the wrong one reads as a
+  several-percent regression that is the profiling setup and not the
+  change. Three memos - a stored hash in the resolver's name key, a
+  missing-static memo in the lookup, a per-clone substitution memo -
+  each read `+1.77%` to `+2.65%` that way, and each was an
+  improvement (`-0.73%`, `-0.72%`, `-3.23%` on `generic300`) once
+  both binaries were built with the same flags. Build the pair from
+  one args.gn before believing a delta.
 
 ## Tracing
 

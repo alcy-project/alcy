@@ -797,6 +797,10 @@ class Lowerer {
     const std::vector<ir::TypeIdx>* args = nullptr;
     std::unordered_map<u32, ir::RegisterIdx> registers;
     std::unordered_map<u32, ir::BlockIdx> blocks;
+    // The substitution each source type resolved to under `args`: an
+    // operand names the types its siblings name, so one clone asks the
+    // same question several times.
+    std::unordered_map<u32, ir::TypeIdx> substitutions;
     // The call that instantiates the clone. A carried body's
     // instructions have no spans of their own, so a diagnostic from the
     // clone names the dependent's call instead.
@@ -848,6 +852,7 @@ class Lowerer {
   // argument it names, and a composite rebuilds from its parts.
   ir::TypeIdx substitute_type(ir::TypeIdx type,
                               const std::vector<ir::TypeIdx>& args);
+  ir::TypeIdx substitute_type_memoed(ir::TypeIdx type, CloneState& state);
   // The minted instance of a nominal declaration with `args`, or an
   // invalid type when none exists.
   ir::TypeIdx nominal_instance(ast::ItemIdx item,

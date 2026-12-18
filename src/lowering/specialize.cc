@@ -582,6 +582,20 @@ ir::TypeIdx Lowerer::substitute_type(ir::TypeIdx type,
   }
 }
 
+ir::TypeIdx Lowerer::substitute_type_memoed(ir::TypeIdx type,
+                                            CloneState& state) {
+  if (!type.is_valid()) {
+    return type;
+  }
+  const auto found = state.substitutions.find(type.idx);
+  if (found != state.substitutions.end()) {
+    return found->second;
+  }
+  const ir::TypeIdx substituted = substitute_type(type, *state.args);
+  state.substitutions.emplace(type.idx, substituted);
+  return substituted;
+}
+
 ir::FunctionIdx Lowerer::specialize_generic(
     ast::ItemIdx item,
     const std::vector<ir::TypeIdx>& args,
@@ -661,7 +675,8 @@ ir::RegisterIdx Lowerer::clone_register(ir::RegisterIdx source,
     return found->second;
   }
   if (!type.is_valid()) {
-    type = substitute_type(builder.state().registers[source].type, *state.args);
+    type =
+        substitute_type_memoed(builder.state().registers[source].type, state);
   }
   const ir::RegisterIdx clone = builder.reg(
       ir::Register{.type = type, .def_idx = ir::InstructionIdx::invalid()});
@@ -689,7 +704,7 @@ void Lowerer::translate_instruction(ir::InstructionIdx source,
         return ir::Operand::from_register(
             clone_register(operand.as_register(), ir::TypeIdx::invalid(),
                            state),
-            substitute_type(operand.type, *state.args));
+            substitute_type_memoed(operand.type, state));
       case Payload::TagOf<ir::BlockIdx>: {
         const auto block = state.blocks.find(operand.as_block().idx);
         if (block == state.blocks.end()) {
@@ -705,7 +720,7 @@ void Lowerer::translate_instruction(ir::InstructionIdx source,
         }
         const ir::Immutable immutable =
             builder.state().immutables[operand.as_immutable()];
-        const ir::TypeIdx type = substitute_type(operand.type, *state.args);
+        const ir::TypeIdx type = substitute_type_memoed(operand.type, state);
         if (tag_of(operand.type) == ir::TypeTag::Param) {
           // A literal whose width the substitution settles: an integer
           // re-encodes to the named width, a float from its IEEE bits to
@@ -742,7 +757,7 @@ void Lowerer::translate_instruction(ir::InstructionIdx source,
   staged.flags = instr.flags;
   staged.dst = clone_register(instr.dst, ir::TypeIdx::invalid(), state);
   staged.measure = instr.measure.is_valid()
-                       ? substitute_type(instr.measure, *state.args)
+                       ? substitute_type_memoed(instr.measure, state)
                        : ir::TypeIdx::invalid();
   // A body carried from a summary has no spans: its instructions name
   // the call that instantiated it, which is where a reader can look
@@ -770,7 +785,7 @@ void Lowerer::translate_instruction(ir::InstructionIdx source,
     if (row.kind == ir::ParametricCalleeKind::Dispatch &&
         row.args.size() == 1) {
       const ir::TypeIdx receiver =
-          substitute_type(row.args.head(), *state.args);
+          substitute_type_memoed(row.args.head(), state);
       const std::optional<BuiltinOperator> builtin = builtin_operator(
           strings.get(row.spec), strings.get(row.method), tag_of(receiver));
       if (builtin.has_value()) {
@@ -869,7 +884,7 @@ void Lowerer::resolve_parametric_drop(const ir::Operand& place,
   // The value's type rides on the instruction: the place may be an
   // address (an explicit end), whose own type is a reference.
   const ir::TypeIdx value = dropped.is_valid() ? dropped : place.type;
-  const ir::TypeIdx type = substitute_type(value, *state.args);
+  const ir::TypeIdx type = substitute_type_memoed(value, state);
   if (failed) {
     return;
   }
