@@ -70,7 +70,7 @@ attribute, which names the rules and says why each is silent there:
 
 ```alcy
 #[allow("unused-variable", reason = "held for the debugger")]
-fn example() -> i32 {
+fn main() -> i32 {
   unused := 1
   ret 0
 }
