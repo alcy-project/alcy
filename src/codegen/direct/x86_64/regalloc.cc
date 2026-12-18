@@ -94,6 +94,9 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
   };
   u32 position = 0;
   u32 block_count = 0;
+  // The call sites, in instruction order: the crosses-a-call check
+  // binary-searches this instead of rescanning the span per candidate.
+  std::vector<u32> calls;
   struct Block {
     u32 begin, end;
   };
@@ -114,6 +117,9 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     }
     for (InstructionIdx i : blk.instrs) {
       const auto& inst = state.instrs[i];
+      if (inst.op == ir::Opcode::Call) {
+        calls.push_back(position);
+      }
       if (inst.dst.is_valid()) {
         RegFacts& fact = touch(inst.dst);
         ++fact.def_count;
@@ -133,7 +139,10 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
           fact.use_at = position;
         }
         fact.last_use = position;
-        if (fact.def_at != UINT32_MAX && fact.def_block != block_count) {
+        if (fact.def_at == UINT32_MAX || fact.def_block != block_count) {
+          // A use before the first def in scan order sits on a loop back
+          // edge laid out ahead of the def; either way the value lives
+          // across blocks.
           fact.crosses_blocks = true;
         }
       }
@@ -190,12 +199,10 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
       if (arithmetic && fact.def_at <= fact.use_at &&
           fact.use_at != UINT32_MAX) {
         crosses_call[local] = fact.crosses_blocks;
-        for (u32 i = fact.def_at; i <= fact.last_use; ++i) {
-          if (state.instrs[InstructionIdx{i}].op == ir::Opcode::Call) {
-            crosses_call[local] = true;
-            break;
-          }
-        }
+        const auto call =
+            std::lower_bound(calls.begin(), calls.end(), fact.def_at);
+        crosses_call[local] = crosses_call[local] ||
+                              (call != calls.end() && *call <= fact.last_use);
         selected[local] = true;
       }
     }
