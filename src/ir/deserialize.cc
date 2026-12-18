@@ -25,6 +25,7 @@
 #include "ir/external_function.h"
 #include "ir/function.h"
 #include "ir/immutable.h"
+#include "ir/inline_asm.h"
 #include "ir/instruction.h"
 #include "ir/instruction_flags.h"
 #include "ir/opcode.h"
@@ -48,7 +49,7 @@ namespace {
 
 constexpr u32 NONE = U32_MAX;
 // Kinds 1..Summary must fit this; a larger kind is unknown and skipped.
-constexpr usize MAX_SECTIONS = 32;
+constexpr usize MAX_SECTIONS = 35;
 
 // A bounds-checked little-endian reader over the file bytes.
 class Cursor {
@@ -759,6 +760,8 @@ bool read_operands(Parsed& parsed, std::span<const u8> payload) {
     } else if (tag == static_cast<u8>(Operand::TAG_OF<ParametricCalleeIdx>)) {
       operand = Operand::from_parametric_callee(ParametricCalleeIdx(value),
                                                 TypeIdx(type));
+    } else if (tag == static_cast<u8>(Operand::TAG_OF<InlineAsmIdx>)) {
+      operand = Operand::from_inline_asm(InlineAsmIdx(value), TypeIdx(type));
     } else if (tag != static_cast<u8>(Operand::TAG_OF<void>)) {
       return false;
     } else {
@@ -879,6 +882,103 @@ bool read_externals(Parsed& parsed, std::span<const u8> payload) {
                      TypeIdxRange{TypeIdx(generics_head), generics_size},
                  .owner = TypeIdx(owner)},
         .calling_conv = static_cast<CallingConvention>(cc),
+    });
+  }
+  return true;
+}
+
+bool read_inline_asm_operands(Parsed& parsed, std::span<const u8> payload) {
+  const u32 count = record_count(payload.size(), 8);
+  if (count == NONE) {
+    return false;
+  }
+  Cursor cursor(payload);
+  u32 read = 0;
+  if (!cursor.read_u32(read) || read != count) {
+    return false;
+  }
+  for (u32 i = 0; i < count; ++i) {
+    u8 kind = 0;
+    u8 pad = 0;
+    u32 reg = 0;
+    if (!cursor.read_u8(kind) || !cursor.read_u8(pad) || !cursor.read_u8(pad) ||
+        !cursor.read_u8(pad) || !cursor.read_u32(reg)) {
+      return false;
+    }
+    if (kind > static_cast<u8>(InlineAsmOperandKind::InOut)) {
+      return false;
+    }
+    if (reg != NONE && reg >= parsed.string_ids.size()) {
+      return false;
+    }
+    parsed.state.inline_asm_operands.emplace_back(InlineAsmOperand{
+        .kind = static_cast<InlineAsmOperandKind>(kind),
+        .reg = string_id(parsed, reg),
+    });
+  }
+  return true;
+}
+
+bool read_inline_asm_clobbers(Parsed& parsed, std::span<const u8> payload) {
+  const u32 count = record_count(payload.size(), 4);
+  if (count == NONE) {
+    return false;
+  }
+  Cursor cursor(payload);
+  u32 read = 0;
+  if (!cursor.read_u32(read) || read != count) {
+    return false;
+  }
+  for (u32 i = 0; i < count; ++i) {
+    u32 name = 0;
+    if (!cursor.read_u32(name)) {
+      return false;
+    }
+    if (name != NONE && name >= parsed.string_ids.size()) {
+      return false;
+    }
+    parsed.state.inline_asm_clobbers.emplace_back(
+        InlineAsmClobber{string_id(parsed, name)});
+  }
+  return true;
+}
+
+bool read_inline_asms(Parsed& parsed, std::span<const u8> payload) {
+  const u32 count = record_count(payload.size(), 20);
+  if (count == NONE) {
+    return false;
+  }
+  Cursor cursor(payload);
+  u32 read = 0;
+  if (!cursor.read_u32(read) || read != count) {
+    return false;
+  }
+  for (u32 i = 0; i < count; ++i) {
+    u32 templ = 0;
+    u32 operands_head = 0;
+    u32 operands_size = 0;
+    u32 clobbers_head = 0;
+    u32 clobbers_size = 0;
+    if (!cursor.read_u32(templ) ||
+        !read_range(cursor, operands_head, operands_size) ||
+        !read_range(cursor, clobbers_head, clobbers_size)) {
+      return false;
+    }
+    if (templ != NONE && templ >= parsed.string_ids.size()) {
+      return false;
+    }
+    if (static_cast<u64>(operands_head) + operands_size >
+            parsed.state.inline_asm_operands.size() ||
+        static_cast<u64>(clobbers_head) + clobbers_size >
+            parsed.state.inline_asm_clobbers.size()) {
+      return false;
+    }
+    parsed.state.inline_asms.emplace_back(InlineAsm{
+        .templ = string_id(parsed, templ),
+        .operands = InlineAsmOperandIdxRange(InlineAsmOperandIdx(operands_head),
+                                             operands_size),
+        .clobbers = InlineAsmClobberIdxRange(InlineAsmClobberIdx(clobbers_head),
+                                             clobbers_size),
     });
   }
   return true;
@@ -1287,6 +1387,11 @@ bool read_section(Parsed& parsed, Section kind, std::span<const u8> payload) {
     case Section::Consts: return read_consts(parsed, payload);
     case Section::Identity: return read_identity(parsed, payload);
     case Section::Summary: return read_summary(parsed, payload);
+    case Section::InlineAsmOperands:
+      return read_inline_asm_operands(parsed, payload);
+    case Section::InlineAsmClobbers:
+      return read_inline_asm_clobbers(parsed, payload);
+    case Section::InlineAsms: return read_inline_asms(parsed, payload);
     case Section::ParametricCallees:
       return read_parametric_callees(parsed, payload);
     case Section::ParametricFunctions:
@@ -1302,7 +1407,7 @@ bool read_section(Parsed& parsed, Section kind, std::span<const u8> payload) {
 
 bool known_kind(u32 kind) {
   return kind >= static_cast<u32>(Section::Strings) &&
-         kind <= static_cast<u32>(Section::LayoutHints);
+         kind <= static_cast<u32>(Section::InlineAsmClobbers);
 }
 
 base::Result<LoadedIr, IrLoadError> load(std::span<const u8> bytes) {

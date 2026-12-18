@@ -20,6 +20,7 @@ source_set("ir") {
     "function.h",
     "immutable.cc",
     "immutable.h",
+    "inline_asm.h",
     "instruction.cc",
     "instruction.h",
     "instruction_flags.cc",

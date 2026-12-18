@@ -98,6 +98,7 @@ skips value binding for any producer with an invalid `dst`.
 | `CompArrayIndex` | `[semantic_array, index]`; reads one element of a semantic array. |
 | `CompMakeVariant` | `[variant, field...]`; assembles an enum from runtime values. |
 | `CompStrLen` | `[semantic_string]`; the result is the byte length. |
+| `InlineAsm` | `[descriptor, in... / inout values]`; the first operand is the asm descriptor, the rest are the `in`/`inout` values in operand order. The destination carries the single output register's value, or `()` when there is no output. |
 | Comparisons                    | Signedness follows the operand type (`I*` signed, `U*` unsigned); floats use ordered predicates; pointers support `Eq`/`Ne` only.                                                                    |
 | Atomics                        | `AtomicLoad [ptr]`, `AtomicStore [value, ptr]`, `AtomicRmw [ptr, value]` (operation from `InstructionFlags::rmw_op`), `AtomicCompareExchange [ptr, cmp, new]`, `Fence`. All sequentially consistent. |
 | `Move` / `Drop`                | Register alias / ownership marker; no code emitted.                                                                                                                                                  |

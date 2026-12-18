@@ -18,6 +18,7 @@
 #include "ir/external_function.h"
 #include "ir/function.h"
 #include "ir/immutable.h"
+#include "ir/inline_asm.h"
 #include "ir/instruction.h"
 #include "ir/operand.h"
 #include "ir/parametric.h"
@@ -44,6 +45,11 @@ struct StorageState {
       base::Vec<ExternalFunction, ExternalFunctionIdx, Alloc<ExternalFunction>>;
   using ParametricCallees =
       base::Vec<ParametricCallee, ParametricCalleeIdx, Alloc<ParametricCallee>>;
+  using InlineAsms = base::Vec<InlineAsm, InlineAsmIdx, Alloc<InlineAsm>>;
+  using InlineAsmOperands =
+      base::Vec<InlineAsmOperand, InlineAsmOperandIdx, Alloc<InlineAsmOperand>>;
+  using InlineAsmClobbers =
+      base::Vec<InlineAsmClobber, InlineAsmClobberIdx, Alloc<InlineAsmClobber>>;
   using Operands = base::Vec<Operand, OperandIdx, Alloc<Operand>>;
   using Types = base::Vec<TypeNode, TypeIdx, Alloc<TypeNode>>;
   using StructTypes = base::Vec<StructType, StructTypeIdx, Alloc<StructType>>;
@@ -67,6 +73,9 @@ struct StorageState {
   Registers registers;
   ExternalFunctions external_functions;
   ParametricCallees parametric_callees;
+  InlineAsms inline_asms;
+  InlineAsmOperands inline_asm_operands;
+  InlineAsmClobbers inline_asm_clobbers;
   // The functions emitted once in their parametric form: the
   // specialization pass clones them per instantiation, and no backend
   // receives them. Kept beside the table rather than in a
@@ -364,6 +373,15 @@ class Storage {
   }
   const StorageState::ParametricCallees& parametric_callees() const {
     return state_.parametric_callees;
+  }
+  const StorageState::InlineAsms& inline_asms() const {
+    return state_.inline_asms;
+  }
+  const StorageState::InlineAsmOperands& inline_asm_operands() const {
+    return state_.inline_asm_operands;
+  }
+  const StorageState::InlineAsmClobbers& inline_asm_clobbers() const {
+    return state_.inline_asm_clobbers;
   }
   const std::vector<FunctionIdx>& parametric_functions() const {
     return state_.parametric_functions;

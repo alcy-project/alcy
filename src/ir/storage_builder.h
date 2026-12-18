@@ -53,6 +53,7 @@ struct StorageBases {
   u32 functions = 0;
   u32 external_functions = 0;
   u32 parametric_callees = 0;
+  u32 inline_asms = 0;
   // Where each function of the appended half landed. A function a
   // symbol answers for, or one no root reaches, is `U32_MAX` here: the
   // code stays the package's own object's for the first, and the second
@@ -112,6 +113,20 @@ class StorageBuilder {
   StorageBuilder& parametric_callees(
       StorageState::ParametricCallees&& parametric_callees) {
     state_.parametric_callees = std::move(parametric_callees);
+    return *this;
+  }
+  StorageBuilder& inline_asms(StorageState::InlineAsms&& inline_asms) {
+    state_.inline_asms = std::move(inline_asms);
+    return *this;
+  }
+  StorageBuilder& inline_asm_operands(
+      StorageState::InlineAsmOperands&& inline_asm_operands) {
+    state_.inline_asm_operands = std::move(inline_asm_operands);
+    return *this;
+  }
+  StorageBuilder& inline_asm_clobbers(
+      StorageState::InlineAsmClobbers&& inline_asm_clobbers) {
+    state_.inline_asm_clobbers = std::move(inline_asm_clobbers);
     return *this;
   }
   StorageBuilder& operands(StorageState::Operands&& operands) {
@@ -244,6 +259,9 @@ class StorageBuilder {
     usize tuple_types = 0;
     usize func_types = 0;
     usize const_types = 0;
+    usize inline_asm_operands = 0;
+    usize inline_asm_clobbers = 0;
+    usize inline_asms = 0;
     usize intern_log = 0;
   };
   Checkpoint checkpoint() const {
@@ -265,6 +283,9 @@ class StorageBuilder {
             state_.tuple_types.size(),
             state_.func_types.size(),
             state_.const_types.size(),
+            state_.inline_asm_operands.size(),
+            state_.inline_asm_clobbers.size(),
+            state_.inline_asms.size(),
             intern_log_.size()};
   }
   void rollback(Checkpoint cp) {
@@ -291,6 +312,9 @@ class StorageBuilder {
     pop_to(state_.tuple_types, cp.tuple_types);
     pop_to(state_.func_types, cp.func_types);
     pop_to(state_.const_types, cp.const_types);
+    pop_to(state_.inline_asm_operands, cp.inline_asm_operands);
+    pop_to(state_.inline_asm_clobbers, cp.inline_asm_clobbers);
+    pop_to(state_.inline_asms, cp.inline_asms);
     // Derived indexes are keyed by shape, not by insertion order. Drop
     // only the entries that name a type the rollback removed; a full
     // rebuild would make one comp expression scan the whole package.
@@ -311,6 +335,15 @@ class StorageBuilder {
   }
   ParametricCalleeIdx parametric_callee(ParametricCallee callee) {
     return state_.parametric_callees.emplace_back(callee);
+  }
+  InlineAsmOperandIdx inline_asm_operand(InlineAsmOperand operand) {
+    return state_.inline_asm_operands.emplace_back(operand);
+  }
+  InlineAsmClobberIdx inline_asm_clobber(InlineAsmClobber clobber) {
+    return state_.inline_asm_clobbers.emplace_back(clobber);
+  }
+  InlineAsmIdx inline_asm(InlineAsm site) {
+    return state_.inline_asms.emplace_back(site);
   }
   // Marks a function as emitted once in its parametric form.
   void add_parametric_function(FunctionIdx function) {

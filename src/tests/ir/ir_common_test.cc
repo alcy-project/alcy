@@ -11,6 +11,7 @@
 #include "ir/external_function.h"
 #include "ir/function.h"
 #include "ir/immutable.h"
+#include "ir/inline_asm.h"
 #include "ir/instruction.h"
 #include "ir/instruction_flags.h"
 #include "ir/opcode.h"
@@ -37,6 +38,9 @@ TEST_CASE("Static assertion for IR elements") {
   static_assert(sizeof(InstructionFlags) == 1);
   static_assert(sizeof(Opcode) == 1);
   static_assert(sizeof(Operand) == 12);
+  static_assert(sizeof(InlineAsm) == 20);
+  static_assert(sizeof(InlineAsmOperand) == 8);
+  static_assert(sizeof(InlineAsmClobber) == 4);
   static_assert(alignof(Operand) == alignof(u32));
   static_assert(offsetof(Operand, data) == 0);
   static_assert(sizeof(Register) == 8);

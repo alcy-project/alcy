@@ -17,7 +17,8 @@ struct Operand {
                                         ImmutableIdx,
                                         ExternalFunctionIdx,
                                         void,
-                                        ParametricCalleeIdx>;
+                                        ParametricCalleeIdx,
+                                        InlineAsmIdx>;
   using Tag = Payload::Tag;
   template <typename T>
   static constexpr Tag TAG_OF = Payload::TagOf<T>;
@@ -58,6 +59,10 @@ struct Operand {
     return Operand{Payload{idx}, type};
   }
 
+  static constexpr Operand from_inline_asm(InlineAsmIdx idx, TypeIdx type) {
+    return Operand{Payload{idx}, type};
+  }
+
   static constexpr Operand invalid() {
     // Default-constructed payload holds void.
     return Operand{Payload{}, primitive_idx(TypeTag::Void)};
@@ -92,6 +97,11 @@ struct Operand {
   constexpr ParametricCalleeIdx as_parametric_callee() const {
     DCHECK_MSG(is<ParametricCalleeIdx>(), "operand is not a parametric callee");
     return data.get<ParametricCalleeIdx>();
+  }
+
+  constexpr InlineAsmIdx as_inline_asm() const {
+    DCHECK_MSG(is<InlineAsmIdx>(), "operand is not an inline asm");
+    return data.get<InlineAsmIdx>();
   }
 };
 

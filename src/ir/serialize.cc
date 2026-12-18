@@ -26,6 +26,7 @@
 #include "ir/external_function.h"
 #include "ir/function.h"
 #include "ir/immutable.h"
+#include "ir/inline_asm.h"
 #include "ir/instruction.h"
 #include "ir/instruction_flags.h"
 #include "ir/operand.h"
@@ -179,6 +180,17 @@ class Serializer {
       }
       sections.push_back({Section::LayoutHints, std::move(hints)});
     }
+    if (!state_.inline_asm_operands.empty()) {
+      sections.push_back(
+          {Section::InlineAsmOperands, inline_asm_operands_section()});
+    }
+    if (!state_.inline_asm_clobbers.empty()) {
+      sections.push_back(
+          {Section::InlineAsmClobbers, inline_asm_clobbers_section()});
+    }
+    if (!state_.inline_asms.empty()) {
+      sections.push_back({Section::InlineAsms, inline_asms_section()});
+    }
 
     // The header and the table come first, so an offset depends on the
     // table's own size; compute them before writing anything.
@@ -288,6 +300,15 @@ class Serializer {
     for (const ParametricCallee& callee : state_.parametric_callees) {
       collect_pool_id(callee.spec, offsets);
       collect_pool_id(callee.method, offsets);
+    }
+    for (const InlineAsm& asm_row : state_.inline_asms) {
+      collect_pool_id(asm_row.templ, offsets);
+    }
+    for (const InlineAsmOperand& operand : state_.inline_asm_operands) {
+      collect_pool_id(operand.reg, offsets);
+    }
+    for (const InlineAsmClobber& clobber : state_.inline_asm_clobbers) {
+      collect_pool_id(clobber.name, offsets);
     }
     for (const StructType& strukt : state_.struct_types) {
       collect_pool_id(strukt.name, offsets);
@@ -579,6 +600,7 @@ class Serializer {
         return operand.as_external_function().idx;
       case Payload::TagOf<ParametricCalleeIdx>:
         return operand.as_parametric_callee().idx;
+      case Payload::TagOf<InlineAsmIdx>: return operand.as_inline_asm().idx;
       default: return 0;
     }
   }
@@ -636,6 +658,37 @@ class Serializer {
       out.put_u32(string_index(callee.spec));
       out.put_u32(string_index(callee.method));
       write_range(out, callee.args);
+    }
+    return out;
+  }
+
+  ByteWriter inline_asm_operands_section() const {
+    ByteWriter out;
+    out.put_u32(static_cast<u32>(state_.inline_asm_operands.size()));
+    for (const InlineAsmOperand& operand : state_.inline_asm_operands) {
+      out.put_u8(static_cast<u8>(operand.kind));
+      out.zeros(3);
+      out.put_u32(string_index(operand.reg));
+    }
+    return out;
+  }
+
+  ByteWriter inline_asm_clobbers_section() const {
+    ByteWriter out;
+    out.put_u32(static_cast<u32>(state_.inline_asm_clobbers.size()));
+    for (const InlineAsmClobber& clobber : state_.inline_asm_clobbers) {
+      out.put_u32(string_index(clobber.name));
+    }
+    return out;
+  }
+
+  ByteWriter inline_asms_section() const {
+    ByteWriter out;
+    out.put_u32(static_cast<u32>(state_.inline_asms.size()));
+    for (const InlineAsm& asm_row : state_.inline_asms) {
+      out.put_u32(string_index(asm_row.templ));
+      write_range(out, asm_row.operands);
+      write_range(out, asm_row.clobbers);
     }
     return out;
   }

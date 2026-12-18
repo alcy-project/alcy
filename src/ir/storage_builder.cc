@@ -20,6 +20,7 @@
 #include "ir/external_function.h"
 #include "ir/function.h"
 #include "ir/immutable.h"
+#include "ir/inline_asm.h"
 #include "ir/instruction.h"
 #include "ir/operand.h"
 #include "ir/parametric.h"
@@ -99,6 +100,7 @@ struct Reached {
     Function,
     ParametricCallee,
     External,
+    InlineAsm,
     Count,
   };
   static constexpr usize KIND_COUNT = static_cast<usize>(Kind::Count);
@@ -132,6 +134,7 @@ struct Reached {
     size(Kind::Function, src.functions.size());
     size(Kind::ParametricCallee, src.parametric_callees.size());
     size(Kind::External, src.external_functions.size());
+    size(Kind::InlineAsm, src.inline_asms.size());
   }
 
   const StorageState& src;
@@ -213,6 +216,7 @@ struct Reached {
       case Kind::Function: visit_function(entry.idx); break;
       case Kind::ParametricCallee: visit_parametric_callee(entry.idx); break;
       case Kind::External: visit_external(entry.idx); break;
+      case Kind::InlineAsm: break;
       case Kind::Count: break;
     }
   }
@@ -338,6 +342,9 @@ struct Reached {
       case Operand::TAG_OF<ExternalFunctionIdx>:
         mark(Kind::External, operand.as_external_function().idx);
         break;
+      case Operand::TAG_OF<InlineAsmIdx>:
+        mark(Kind::InlineAsm, operand.as_inline_asm().idx);
+        break;
       default: break;
     }
   }
@@ -431,6 +438,7 @@ StorageBases StorageBuilder::append_reachable(
   bases.functions = static_cast<u32>(state_.functions.size());
   bases.external_functions = static_cast<u32>(state_.external_functions.size());
   bases.parametric_callees = static_cast<u32>(state_.parametric_callees.size());
+  bases.inline_asms = static_cast<u32>(state_.inline_asms.size());
 
   // The relative index each reachable entry lands on.
   const std::vector<u32> type_map = index_map(reached.of(Reached::Kind::Type));
@@ -463,6 +471,8 @@ StorageBases StorageBuilder::append_reachable(
       index_map(reached.of(Reached::Kind::BlockParam));
   const std::vector<u32> callee_map =
       index_map(reached.of(Reached::Kind::ParametricCallee));
+  const std::vector<u32> asm_map =
+      index_map(reached.of(Reached::Kind::InlineAsm));
   // Where each carried function lands, absolute: the callers index the
   // function table with it.
   std::vector<u32> function_map(src.functions.size(), U32_MAX);
@@ -708,6 +718,34 @@ StorageBases StorageBuilder::append_reachable(
     }
     state_.immutables.emplace_back(made);
   }
+  const std::vector<bool>& asm_mark = reached.of(Reached::Kind::InlineAsm);
+  for (usize i = 0; i < src.inline_asms.size(); ++i) {
+    if (!asm_mark[i]) {
+      continue;
+    }
+    const InlineAsm& entry = src.inline_asms[InlineAsmIdx(i)];
+    const u32 operands_head =
+        static_cast<u32>(state_.inline_asm_operands.size());
+    for (InlineAsmOperandIdx op : entry.operands) {
+      const InlineAsmOperand& row = src.inline_asm_operands[op];
+      state_.inline_asm_operands.emplace_back(InlineAsmOperand{
+          .kind = row.kind,
+          .reg = name(row.reg),
+      });
+    }
+    const u32 clobbers_head =
+        static_cast<u32>(state_.inline_asm_clobbers.size());
+    for (InlineAsmClobberIdx clobber : entry.clobbers) {
+      state_.inline_asm_clobbers.emplace_back(
+          InlineAsmClobber{name(src.inline_asm_clobbers[clobber].name)});
+    }
+    state_.inline_asms.emplace_back(InlineAsm{
+        .templ = name(entry.templ),
+        .operands = InlineAsmOperandIdxRange(InlineAsmOperandIdx(operands_head),
+                                             entry.operands.size()),
+        .clobbers = InlineAsmClobberIdxRange(InlineAsmClobberIdx(clobbers_head),
+                                             entry.clobbers.size())});
+  }
   const std::vector<bool>& operand_mark = reached.of(Reached::Kind::Operand);
   for (usize i = 0; i < src.operands.size(); ++i) {
     if (!operand_mark[i]) {
@@ -748,6 +786,10 @@ StorageBases StorageBuilder::append_reachable(
       case Operand::TAG_OF<ParametricCalleeIdx>:
         made.data = Operand::Payload{mapped(
             made.as_parametric_callee(), callee_map, bases.parametric_callees)};
+        break;
+      case Operand::TAG_OF<InlineAsmIdx>:
+        made.data = Operand::Payload{
+            mapped(made.as_inline_asm(), asm_map, bases.inline_asms)};
         break;
       default: break;
     }

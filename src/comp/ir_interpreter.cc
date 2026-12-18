@@ -665,6 +665,11 @@ bool Interpreter::execute_instruction(ir::InstructionIdx instr,
   const ir::Instruction& ins = storage_.instrs[instr];
   switch (ins.op) {
     case Opcode::Noop: return true;
+    case Opcode::InlineAsm:
+      // An asm block is a runtime artifact; a comp-time value never
+      // carries one.
+      return fail(IrRunError::Kind::Unsupported, instr,
+                  "inline asm is not evaluable at compile time");
     case Opcode::Move:
     case Opcode::Borrow: {
       if (!ins.dst.is_valid()) {

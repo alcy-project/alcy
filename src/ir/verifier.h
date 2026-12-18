@@ -88,6 +88,11 @@ enum class VerificationErrorKind : u8 {
   // overlay's shape questions dereference it without a second word of
   // metadata, so a reader of the artifact would reach past the table.
   RegisterDefOutOfRange,
+
+  // An InlineAsm operand, descriptor, or clobber contract that the
+  // verifier can check without a target. Appended last for the same
+  // reason.
+  InvalidInlineAsm,
 };
 
 struct VerificationError {

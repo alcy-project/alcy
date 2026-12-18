@@ -186,6 +186,7 @@ Named values (`@function`, immutables) print inline.
 | `CompArrayIndex` | `v = comp_array_index(a, i)`, element `i` of a semantic array |
 | `CompMakeVariant` | `v = comp_make_variant(tag, fields...)`, an enum assembled at runtime |
 | `CompStrLen` | `v = comp_str_len(s)`, the length of a semantic string |
+| `InlineAsm` | `v = inline_asm "template" in("r") v1 inout("r") v2 out("r") v3` + `clobbers("r", "memory")` |
 
 All `Comp*` opcodes are semantic-only: the verifier refuses them in a
 published body. Synthetic functions used by comp evaluation are rolled
@@ -199,6 +200,16 @@ Operands: a register is `vN`, a block `bN`, an immutable is inline, a
 function is its name (or `name#idx`), an external is its name, an
 integer immediate inside `ExtractValue`/`InsertValue`/`Switch`/`Alloca`
 prints as a bare number.
+
+An `InlineAsm` instruction's first operand is an `InlineAsmIdx` payload
+naming a row of the `INLINE_ASMS` table; the remaining operands are the
+input values in the order their rows appear in the descriptor's operand
+list (`out` rows carry no value). The destination register, when present,
+takes the single `out`/`inout` operand's value. The verifier checks the
+shapes (one output at most, value operands match the non-`out` rows);
+the template text and the register names are not interpreted by the
+verifier. The text form prints the descriptor rows and the table before
+the body, as `inline asm #N: "template"`.
 
 The arithmetic opcodes carry the language's operations, whose overflow
 behavior is the build's: a debug profile lowers them with checks, a
@@ -398,6 +409,19 @@ whether one is never moved. A dependent's merge copies the
 entries its carried types reached, so a destructor or an anchor the
 writer measured crosses with them. Absent means the writer measured
 neither.
+
+**INLINE_ASM_OPERANDS**: `u32 count`, then `count` × `{ kind u8, pad
+u8[3], reg u32 }`. `kind` is 0 for `in`, 1 for `out`, 2 for `inout`;
+`reg` is the register name in `STRINGS`.
+
+**INLINE_ASM_CLOBBERS**: `u32 count`, then `count` × `{ name u32 }`,
+each a `STRINGS` index: a register name, or `memory` for the memory
+clobber.
+
+**INLINE_ASMS**: `u32 count`, then `count` × `{ templ u32, op_head u32,
+op_size u32, cl_head u32, cl_size u32 }`. `templ` is the template in
+`STRINGS`; the two ranges name the operand and clobber rows this site
+names. Absent means none.
 
 ### 3.5 Reading
 

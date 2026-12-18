@@ -27,7 +27,10 @@ inline constexpr u16 MAJOR = 10;
 // Minor 1 adds the specialization and synthetic function lists.
 // Minor 2 adds the per-type trait tables.
 // Minor 3 adds associated const rows to the summary.
-inline constexpr u16 MINOR = 3;
+// Minor 4 adds the inline asm sections. A reader that predates it
+// skips the sections and then rejects the InlineAsm opcode instead of
+// guessing at the descriptor.
+inline constexpr u16 MINOR = 4;
 // Bit 0: the payload is little-endian. Always set; a reader rejects a
 // file that clears it.
 inline constexpr u32 FLAG_LITTLE_ENDIAN = 1;
@@ -107,6 +110,18 @@ enum class Section : u8 {
   // address by an index and a count. Rows: a u32 count, then three
   // bytes per hint.
   LayoutHints = 31,
+  // The operand rows an InlineAsm names. Rows: a u32 count, then per
+  // row a kind byte, three pad bytes, and the register's string index.
+  // Read before the sites that name them.
+  InlineAsmOperands = 32,
+  // The clobber names an InlineAsm names. Rows: a u32 count, then one
+  // string index per row ("memory" for the memory fence). Read before
+  // the sites that name them.
+  InlineAsmClobbers = 33,
+  // One inline asm site: the template and where each operand list
+  // lives. Rows: a u32 count, then per row the template's string index,
+  // the operand range, and the clobber range. Absent means none.
+  InlineAsms = 34,
 };
 
 }  // namespace ir::binary

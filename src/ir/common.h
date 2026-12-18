@@ -45,6 +45,17 @@ using ExternalFunctionIdxRange = base::IdxRange<ExternalFunctionIdx>;
 struct ParametricCallee;
 using ParametricCalleeIdx = details::Idx<ParametricCallee>;
 
+struct InlineAsm;
+using InlineAsmIdx = details::Idx<InlineAsm>;
+
+struct InlineAsmOperand;
+using InlineAsmOperandIdx = details::Idx<InlineAsmOperand>;
+using InlineAsmOperandIdxRange = base::IdxRange<InlineAsmOperandIdx>;
+
+struct InlineAsmClobber;
+using InlineAsmClobberIdx = details::Idx<InlineAsmClobber>;
+using InlineAsmClobberIdxRange = base::IdxRange<InlineAsmClobberIdx>;
+
 struct Operand;
 using OperandIdx = details::Idx<Operand>;
 using OperandIdxRange = base::IdxRange<OperandIdx>;

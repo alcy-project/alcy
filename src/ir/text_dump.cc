@@ -23,6 +23,7 @@
 #include "ir/external_function.h"
 #include "ir/function.h"
 #include "ir/immutable.h"
+#include "ir/inline_asm.h"
 #include "ir/instruction.h"
 #include "ir/instruction_flags.h"
 #include "ir/opcode.h"
@@ -398,6 +399,14 @@ class TextWriter {
       out_ += ">\n";
       wrote = true;
     }
+    for (u32 i = 0; i < state_.inline_asms.size(); ++i) {
+      const InlineAsm& asm_row = state_.inline_asms[InlineAsmIdx(i)];
+      out_ += "inline asm #";
+      fmt::format_to(std::back_inserter(out_), "{}: ", i);
+      write_quoted(string_of(asm_row.templ));
+      out_ += '\n';
+      wrote = true;
+    }
     for (u32 i = 0; i < state_.parametric_functions.size(); ++i) {
       fmt::format_to(std::back_inserter(out_), "parametric fn #{}: {}\n", i,
                      function_name(state_.parametric_functions[i]));
@@ -748,6 +757,41 @@ class TextWriter {
         }
         break;
       }
+      case O::InlineAsm: {
+        const Operand& head = state_.operands[instr.operands.head()];
+        const InlineAsm& asm_row = state_.inline_asms[head.as_inline_asm()];
+        write_dst(instr);
+        out_ += "inline_asm ";
+        write_quoted(string_of(asm_row.templ));
+        u32 value = 1;
+        for (u32 row = 0; row < asm_row.operands.size(); ++row) {
+          const InlineAsmOperand& operand =
+              state_.inline_asm_operands[asm_row.operands.head() + row];
+          out_ += ' ';
+          out_ += operand.kind == InlineAsmOperandKind::In    ? "in("
+                  : operand.kind == InlineAsmOperandKind::Out ? "out("
+                                                              : "inout(";
+          write_quoted(string_of(operand.reg));
+          out_ += ')';
+          if (operand.kind != InlineAsmOperandKind::Out) {
+            out_ += ' ';
+            write_operand(state_.operands[instr.operands.head() + value]);
+            ++value;
+          }
+        }
+        if (asm_row.clobbers.size() > 0) {
+          out_ += " clobbers(";
+          for (u32 i = 0; i < asm_row.clobbers.size(); ++i) {
+            if (i > 0) {
+              out_ += ", ";
+            }
+            write_quoted(string_of(
+                state_.inline_asm_clobbers[asm_row.clobbers.head() + i].name));
+          }
+          out_ += ')';
+        }
+        break;
+      }
       case O::Unreachable: out_ += "unreachable"; break;
       case O::AtomicLoad: {
         write_dst(instr);
@@ -878,6 +922,10 @@ class TextWriter {
       case Payload::TagOf<ParametricCalleeIdx>:
         fmt::format_to(std::back_inserter(out_), "pcallee{}",
                        operand.as_parametric_callee().idx);
+        return;
+      case Payload::TagOf<InlineAsmIdx>:
+        fmt::format_to(std::back_inserter(out_), "asm{}",
+                       operand.as_inline_asm().idx);
         return;
       default: out_ += '?'; return;
     }

@@ -13,6 +13,7 @@
 #include "ir/common.h"
 #include "ir/external_function.h"
 #include "ir/function.h"
+#include "ir/inline_asm.h"
 #include "ir/opcode.h"
 #include "ir/operand.h"
 #include "ir/parametric.h"
@@ -122,6 +123,7 @@ constexpr OperandArity operand_arity(const Opcode op) {
     case O::CompMakeVariant: return {1, ANY_OPERANDS, true};
     case O::CompStrLen: return {1, 1, true};
     case O::FunctionPointer: return {1, 1, true};
+    case O::InlineAsm: return {1, ANY_OPERANDS, true};
   }
   return {};
 }
@@ -145,6 +147,7 @@ enum class InstrShape : u8 {
   ExtractValue,
   InsertValue,
   FunctionPointer,
+  InlineAsm,
 };
 
 constexpr InstrShape shape_of(const Opcode op) {
@@ -164,6 +167,7 @@ constexpr InstrShape shape_of(const Opcode op) {
     case O::ExtractValue: return InstrShape::ExtractValue;
     case O::InsertValue: return InstrShape::InsertValue;
     case O::FunctionPointer: return InstrShape::FunctionPointer;
+    case O::InlineAsm: return InstrShape::InlineAsm;
     default: return InstrShape::Other;
   }
 }
@@ -717,6 +721,12 @@ VerificationResult verify_storage(const Storage& storage) {
                          first_operand + offset);
             }
             break;
+          case Operand::TAG_OF<InlineAsmIdx>:
+            if (operand.as_inline_asm().idx >= storage.inline_asms().size()) {
+              return err(VerificationErrorKind::OperandIdxOutOfRange,
+                         first_operand + offset);
+            }
+            break;
           case Operand::TAG_OF<void>:
             return err(VerificationErrorKind::UnknownOperandTag,
                        first_operand + offset);
@@ -985,6 +995,111 @@ VerificationResult verify_storage(const Storage& storage) {
           }
           break;
         }
+        case InstrShape::InlineAsm: {
+          // operands = [descriptor, inputs...]; dst is the output, if
+          // any, and carries the same type as that operand's value.
+          const Operand& head = storage.operands()[instr.operands.head()];
+          if (instr.operands.empty() || !head.is<InlineAsmIdx>()) {
+            return err(VerificationErrorKind::InvalidInlineAsm, iidx.idx);
+          }
+          const InlineAsm& asm_row =
+              storage.inline_asms()[head.as_inline_asm()];
+          const u64 operands_end =
+              static_cast<u64>(asm_row.operands.head().idx) +
+              asm_row.operands.size();
+          const u64 clobbers_end =
+              static_cast<u64>(asm_row.clobbers.head().idx) +
+              asm_row.clobbers.size();
+          if (operands_end > storage.inline_asm_operands().size() ||
+              clobbers_end > storage.inline_asm_clobbers().size()) {
+            return err(VerificationErrorKind::InvalidInlineAsm, iidx.idx);
+          }
+          u32 in_count = 0;
+          u32 out_count = 0;
+          u32 output_row = U32_MAX;
+          const u64 first_operand = asm_row.operands.head().idx;
+          for (u32 row = 0; row < asm_row.operands.size(); ++row) {
+            const InlineAsmOperand& operand =
+                storage.inline_asm_operands()[InlineAsmOperandIdx(
+                    first_operand + row)];
+            if (operand.kind == InlineAsmOperandKind::In) {
+              ++in_count;
+              continue;
+            }
+            if (operand.kind != InlineAsmOperandKind::Out &&
+                operand.kind != InlineAsmOperandKind::InOut) {
+              return err(VerificationErrorKind::InvalidInlineAsm, iidx.idx);
+            }
+            ++out_count;
+            output_row = row;
+            if (operand.kind == InlineAsmOperandKind::InOut) {
+              ++in_count;
+            }
+          }
+          if (out_count > 1) {
+            return err(VerificationErrorKind::InvalidInlineAsm, iidx.idx);
+          }
+          // Value operands: one per input, registers or immediates.
+          if (instr.operands.size() - 1 != in_count) {
+            return err(VerificationErrorKind::InvalidInlineAsm, iidx.idx);
+          }
+          for (u32 offset = 1; offset < instr.operands.size(); ++offset) {
+            const Operand& value =
+                storage.operands()[instr.operands.head() + offset];
+            if (!value.is<RegisterIdx>() && !value.is<ImmutableIdx>()) {
+              return err(VerificationErrorKind::InvalidInlineAsm, iidx.idx);
+            }
+          }
+          // dst is present exactly when there is an output, and for an
+          // in-out operand it matches the input's type.
+          if (out_count == 1) {
+            if (!instr.dst.is_valid()) {
+              return err(VerificationErrorKind::InvalidInlineAsm, iidx.idx);
+            }
+            const InlineAsmOperandKind output_kind =
+                storage
+                    .inline_asm_operands()[InlineAsmOperandIdx(first_operand +
+                                                               output_row)]
+                    .kind;
+            if (output_kind == InlineAsmOperandKind::InOut) {
+              // The value slot of an inout operand is the only one an
+              // input and an output share, so both types must agree.
+              u32 value_index = 0;
+              for (u32 row = 0; row < asm_row.operands.size(); ++row) {
+                const InlineAsmOperand& operand =
+                    storage.inline_asm_operands()[InlineAsmOperandIdx(
+                        first_operand + row)];
+                if (operand.kind == InlineAsmOperandKind::Out) {
+                  continue;
+                }
+                if (row == output_row) {
+                  const Operand& value =
+                      storage
+                          .operands()[instr.operands.head() + 1 + value_index];
+                  if (storage.registers()[instr.dst].type.idx !=
+                      value.type.idx) {
+                    return err(VerificationErrorKind::InvalidInlineAsm,
+                               iidx.idx);
+                  }
+                  break;
+                }
+                ++value_index;
+              }
+            }
+          } else if (instr.dst.is_valid()) {
+            return err(VerificationErrorKind::InvalidInlineAsm, iidx.idx);
+          }
+          // Clobber rows are pool names or the shared fence.
+          for (u32 row = 0; row < asm_row.clobbers.size(); ++row) {
+            const InlineAsmClobber& clobber =
+                storage.inline_asm_clobbers()[InlineAsmClobberIdx(
+                    asm_row.clobbers.head().idx + row)];
+            if (clobber.name == str::INVALID_STRING_POOL_ID) {
+              return err(VerificationErrorKind::InvalidInlineAsm, iidx.idx);
+            }
+          }
+          break;
+        }
         case InstrShape::Other: break;
       }
 
@@ -1061,6 +1176,7 @@ std::string_view format_as(const VerificationErrorKind kind) {
     case K::OperandTypeMismatch: return "OperandTypeMismatch";
     case K::MisplacedSemanticMarker: return "MisplacedSemanticMarker";
     case K::RegisterDefOutOfRange: return "RegisterDefOutOfRange";
+    case K::InvalidInlineAsm: return "InvalidInlineAsm";
   }
 }
 

@@ -163,6 +163,14 @@ enum class Opcode : u8 {
   // is a function-typed register; the code and, for the alcy
   // convention, a null environment are materialized here.
   FunctionPointer,
+
+  // A block of target instructions written inline in the source:
+  // operands = [descriptor, inputs...], where the descriptor names the
+  // InlineAsm entry holding the template and where each operand list
+  // lives. The destination register, when present, is the single
+  // output operand's value. Side-effecting: never elided, reordered,
+  // or duplicated.
+  InlineAsm,
 };
 
 const char* opcode_to_str(const Opcode opcode);
