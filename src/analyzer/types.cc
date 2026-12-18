@@ -3104,18 +3104,27 @@ const CheckedModule::StaticInfo* Checker::lookup_static(u32 module,
           find_static(statics_index(), modules, tree, module, name)) {
     return info;
   }
-  ensure_static_named(module, name);
-  if (const CheckedModule::StaticInfo* info =
-          find_static(statics_index(), modules, tree, module, name)) {
-    return info;
+  // A re-probe answers nothing the first one did not unless a scan
+  // registered a static under this name, so the later probes run only
+  // when a scan says it registered one.
+  bool registered = ensure_static_named(module, name);
+  if (registered) {
+    if (const CheckedModule::StaticInfo* info =
+            find_static(statics_index(), modules, tree, module, name)) {
+      return info;
+    }
   }
   for (const Import& import : tree.modules[module]->imports) {
     if (import.ns != Namespace::Value || import.name != name) {
       continue;
     }
-    ensure_static_named(import.target_module, import.member);
+    registered =
+        ensure_static_named(import.target_module, import.member) || registered;
   }
-  return find_static(statics_index(), modules, tree, module, name);
+  if (registered) {
+    return find_static(statics_index(), modules, tree, module, name);
+  }
+  return nullptr;
 }
 
 const CheckedModule::FnSig* Checker::lookup_function(u32 module,
@@ -3151,9 +3160,13 @@ const CheckedModule::FnSig* Checker::lookup_function(u32 module,
   // A use may outrun the signature sweep, as an array length can reach
   // a const whose initializer calls a function declared later; register
   // the declaration on demand so the order does not matter.
-  ensure_function_named(module, name);
-  if (const CheckedModule::FnSig* fn = find(module, name)) {
-    return fn;
+  // A re-probe answers nothing the first one did not unless a scan
+  // registered a signature under this name, so the later probes run
+  // only when a scan says it registered one.
+  if (ensure_function_named(module, name)) {
+    if (const CheckedModule::FnSig* fn = find(module, name)) {
+      return fn;
+    }
   }
   for (const Import& import : tree.modules[module]->imports) {
     if (import.ns != Namespace::Value || import.name != name) {
@@ -3163,10 +3176,11 @@ const CheckedModule::FnSig* Checker::lookup_function(u32 module,
             find(import.target_module, import.member)) {
       return fn;
     }
-    ensure_function_named(import.target_module, import.member);
-    if (const CheckedModule::FnSig* fn =
-            find(import.target_module, import.member)) {
-      return fn;
+    if (ensure_function_named(import.target_module, import.member)) {
+      if (const CheckedModule::FnSig* fn =
+              find(import.target_module, import.member)) {
+        return fn;
+      }
     }
   }
   return nullptr;
