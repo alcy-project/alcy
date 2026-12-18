@@ -563,6 +563,17 @@ out that commit.
   both binaries were built with the same flags. Build the pair from
   one args.gn before believing a delta.
 
+- **Splitting the borrow checker's moved sets by root.** `check_place_use`
+  scans a block state's whole moved set, so a function with many owned
+  bindings costs quadratically, and partitioning the set by place root
+  looks like the fix. Measured first: on `plain1200` the borrow check is
+  about 4% of a `check` run, and on the synthetic `inst` shape at width
+  1024 - the shape that made the quadratic visible - the whole check is
+  53 ms with `check_function` at 14% of it. The saving on offer is single
+  digits of milliseconds, against a representation change through the
+  join, kill, and state-equality operations the diagnostics' provenance
+  order rides on. Not taken.
+
 ## Tracing
 
 `alcy check --time-trace` (and `build`) records what the compiler's scopes did
