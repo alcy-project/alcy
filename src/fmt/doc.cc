@@ -92,8 +92,8 @@ bool fits(const Doc& doc, usize remaining, std::vector<const Doc*>& stack) {
   return true;
 }
 
-void append_text(std::string& out, usize& column, std::string_view text) {
-  out.append(text);
+void append_text(std::vector<char>& out, usize& column, std::string_view text) {
+  out.insert(out.end(), text.begin(), text.end());
   const usize newline = text.rfind('\n');
   if (newline == std::string_view::npos) {
     column += text.size();
@@ -102,13 +102,13 @@ void append_text(std::string& out, usize& column, std::string_view text) {
   }
 }
 
-void append_newline(std::string& out, usize& column, usize indent) {
+void append_newline(std::vector<char>& out, usize& column, usize indent) {
   // Trailing blanks never survive a line break.
   while (!out.empty() && (out.back() == ' ' || out.back() == '\t')) {
     out.pop_back();
   }
   out.push_back('\n');
-  out.append(indent, ' ');
+  out.resize(out.size() + indent, ' ');
   column = indent;
 }
 
@@ -176,7 +176,12 @@ Doc doc_if_break(Doc broken, Doc flat) {
 }
 
 std::string render(const Doc& doc, usize width, usize bytes) {
-  std::string out;
+  // The output buffer is the renderer's own: a std::string's
+  // push_back/append are extern-template calls in libc++, so every
+  // flat space and every text piece paid a call frame, while a
+  // vector's are inlined here. One copy into the result at the end
+  // replaces all of them.
+  std::vector<char> out;
   out.reserve(bytes);
   usize column = 0;
   std::vector<Cmd> stack;
@@ -241,7 +246,7 @@ std::string render(const Doc& doc, usize width, usize bytes) {
       case DocKind::HardLine: append_newline(out, column, cmd.indent); break;
     }
   }
-  return out;
+  return std::string(out.data(), out.size());
 }
 
 }  // namespace alcy_fmt
