@@ -105,6 +105,11 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
                        .exec = true,
                        .alloc = true,
                        .bits = true};
+  // The section grows once per body, and each growth of the byte vector
+  // ran its allocation and its copy of everything the section held: a
+  // floor of one arena page keeps the first bodies from pacing the
+  // section through twenty of them.
+  text.bytes.reserve(64 << 10);
   object::Object object;
 
   // The name the platform's startup reads is a wrapper's, not the
