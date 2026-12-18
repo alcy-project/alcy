@@ -60,10 +60,12 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
   };
   std::vector<RegFacts> facts;
   std::vector<u32> use_counts;
-  std::vector<bool> selected;
-  std::vector<bool> crosses_call;
-  std::vector<bool> entry_param;
-  std::vector<bool> block_param;
+  // Bytes, not bits: the flags are pushed per touched register, and a
+  // bit vector's push packs and unpacks words for each one.
+  std::vector<u8> selected;
+  std::vector<u8> crosses_call;
+  std::vector<u8> entry_param;
+  std::vector<u8> block_param;
   const auto touch = [&](const RegisterIdx reg) -> RegFacts& {
     const auto found = local_of_register.find(reg.idx);
     if (found != local_of_register.end()) {
