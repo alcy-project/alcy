@@ -305,6 +305,15 @@ class BodyLiveness {
         block.succs.push_back(b + 1);
       }
     }
+    // The use and def of an instruction is fixed: computed once here,
+    // read by the fixpoint below and by every dead_after query, where
+    // recomputing ran the operand walk once per round and once per
+    // query.
+    use_.resize(insts.size());
+    def_.resize(insts.size());
+    for (u32 j = 0; j < insts.size(); ++j) {
+      use_def(insts[j], use_[j], def_[j]);
+    }
     live_out_.assign(blocks_.size(), 0);
     live_in_.assign(blocks_.size(), 0);
     bool changed = true;
@@ -317,9 +326,8 @@ class BodyLiveness {
         }
         u32 live = out;
         for (u32 j = blocks_[b].end; j-- > blocks_[b].begin;) {
-          u32 use = 0;
-          u32 def = 0;
-          use_def(insts[j], use, def);
+          const u32 use = use_[j];
+          const u32 def = def_[j];
           live = (live & ~def) | use;
         }
         if (out != live_out_[b] || live != live_in_[b]) {
@@ -340,9 +348,8 @@ class BodyLiveness {
     const u32 b = block_of(at);
     const u32 bit = bit_of(reg);
     for (u32 j = at; j < blocks_[b].end; ++j) {
-      u32 use = 0;
-      u32 def = 0;
-      use_def(insts_[j], use, def);
+      const u32 use = use_[j];
+      const u32 def = def_[j];
       if ((use & bit) != 0) {
         return false;
       }
@@ -448,6 +455,8 @@ class BodyLiveness {
   std::unordered_map<u32, u32> label_block_;
   std::vector<u32> live_in_;
   std::vector<u32> live_out_;
+  std::vector<u32> use_;
+  std::vector<u32> def_;
 };
 
 // A copy whose only use is the store right after it is dead: the store can
