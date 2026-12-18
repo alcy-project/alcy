@@ -186,9 +186,13 @@ Two traps:
   doing the same work with worse locality, which no table removes; `scale`
   says whether there are instructions to remove, and `profile` only says where
   to look. A symbol whose per-module wall time does not move is the tell.
-- Build the A/B pair from one args.gn: a binary built with `perf_symbols` and
-  one built without disagree about frame pointers, and the delta reads as a
-  several-percent regression that is the profiling setup and not the change.
+  - Build the A/B pair from one args.gn: a binary built with `perf_symbols` and
+    one built without disagree about frame pointers, and the delta reads as a
+    several-percent regression that is the profiling setup and not the change.
+  - A build with more than one job interleaves its phases across threads,
+    and the interleaving moves the instruction count by more than a
+    per-round delta. Measure a build at `-j 1`; a check already runs one
+    job by default in this loop.
 
 ### 3. Read the code for the shape
 
