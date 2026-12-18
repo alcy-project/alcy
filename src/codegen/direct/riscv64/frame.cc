@@ -51,6 +51,13 @@ Frame layout_frame(const Body& body) {
         }
       }
     }
+    // An instruction may write a register its operands do not name (inline
+    // asm clobbers); such a register still needs its caller's value saved.
+    for (u32 i = 0; i < frame.save_reg.size(); ++i) {
+      if ((inst.extra_def & (1ull << static_cast<u8>(SAVED_REGS[i]))) != 0) {
+        frame.save_reg[i] = true;
+      }
+    }
   }
   frame.vreg_size = body.vreg_sizes;
   frame.vreg_disp.resize(frame.vreg_size.size(), 0);

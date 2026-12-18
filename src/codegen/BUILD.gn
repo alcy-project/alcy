@@ -8,6 +8,7 @@ source_set("codegen") {
     "capability.cc",
     "capability.h",
     "diag_code.h",
+    "direct_asm.h",
     "function_symbols.cc",
     "function_symbols.h",
     "reachability.cc",

@@ -72,6 +72,13 @@ Frame layout_frame(const Body& body,
         }
       }
     }
+    // An instruction may write a register its operands do not name (inline
+    // asm clobbers); such a register still needs its caller's value saved.
+    for (u32 a = 0; a < std::size(ALLOCATABLE); ++a) {
+      if ((inst.extra_def & (1ull << static_cast<u8>(ALLOCATABLE[a]))) != 0) {
+        frame.allocatable_mask |= 1u << a;
+      }
+    }
   }
   frame.uses_allocatable = frame.allocatable_mask != 0;
   if (frame.uses_allocatable) {

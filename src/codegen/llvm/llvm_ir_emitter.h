@@ -127,6 +127,7 @@ class LlvmIrEmitter {
   void emit_compute(const ir::Instruction& instr);
   void emit_memory(const ir::Instruction& instr);
   void emit_control(const ir::Instruction& instr);
+  void emit_inline_asm(const ir::Instruction& instr);
   // The checked forms of `+ - *`, `/ %`, and the shifts: each computes
   // the operation's overflow condition, calls the runtime check named
   // for it, and answers the operation's value. `emit_compute` takes

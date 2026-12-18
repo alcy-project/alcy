@@ -22,6 +22,7 @@
 #include "codegen/direct/x86_64/minst.h"
 #include "codegen/direct/x86_64/regalloc.h"
 #include "codegen/direct/x86_64/rodata.h"
+#include "codegen/direct_asm.h"
 #include "debug/dcheck.h"
 #include "diag/bag.h"
 #include "diag/span.h"
@@ -33,12 +34,14 @@
 #include "ir/common.h"
 #include "ir/function.h"
 #include "ir/immutable.h"
+#include "ir/inline_asm.h"
 #include "ir/instruction.h"
 #include "ir/opcode.h"
 #include "ir/operand.h"
 #include "ir/storage.h"
 #include "ir/symbol_table.h"
 #include "ir/type.h"
+#include "ir/type_util.h"
 #include "overlay/overlay.h"
 
 namespace codegen::direct::x86_64 {
@@ -158,6 +161,84 @@ constexpr MOp shift_mop_of(const ir::Opcode op) {
   }
 }
 
+// The registers an inline asm may name on this target, by spelling. The
+// checker and the lowering have already rejected everything else, so a
+// miss here is a bug, not user input.
+constexpr std::pair<std::string_view, Reg> ASM_REGISTERS[] = {
+    {"rax", Reg::Rax}, {"rcx", Reg::Rcx}, {"rdx", Reg::Rdx}, {"rbx", Reg::Rbx},
+    {"rsp", Reg::Rsp}, {"rbp", Reg::Rbp}, {"rsi", Reg::Rsi}, {"rdi", Reg::Rdi},
+    {"r8", Reg::R8},   {"r9", Reg::R9},   {"r10", Reg::R10}, {"r11", Reg::R11},
+    {"r12", Reg::R12}, {"r13", Reg::R13}, {"r14", Reg::R14}, {"r15", Reg::R15},
+};
+
+const Reg* asm_register(const std::string_view name) {
+  for (const auto& [spelling, reg] : ASM_REGISTERS) {
+    if (spelling == name) {
+      return &reg;
+    }
+  }
+  return nullptr;
+}
+
+// The instructions the direct backend assembles on its own: the system
+// call and a multi-byte no-op, in the template's exact spelling. Anything
+// else belongs to the LLVM backend.
+constexpr std::pair<std::string_view, MOp> ASM_WHITELIST[] = {
+    {"syscall", MOp::Syscall},
+    {"nop", MOp::Nop},
+};
+
+const std::optional<MOp> asm_op_of(const std::string_view line) {
+  for (const auto& [spelling, op] : ASM_WHITELIST) {
+    if (line == spelling) {
+      return op;
+    }
+  }
+  return std::nullopt;
+}
+
+// The registers inline asm may name or be told to clobber, as a bitmask
+// over the allocatable registers. Pinned registers never survive a
+// boundary these share with an asm body.
+u64 asm_reserved_mask_for(const ir::Storage& storage,
+                          const ir::SymbolTable& strings,
+                          const ir::Function& function) {
+  u64 mask = 0;
+  const auto add = [&mask](const std::string_view name) {
+    for (const auto& [spelling, reg] : ASM_REGISTERS) {
+      if (spelling == name) {
+        mask |= 1ull << static_cast<u8>(reg);
+        return;
+      }
+    }
+  };
+  for (const ir::BlockIdx b : function.blocks) {
+    const ir::Block& block = storage.blocks()[b];
+    for (const ir::InstructionIdx index : block.instrs) {
+      const ir::Instruction& inst = storage.instrs()[index];
+      if (inst.op != ir::Opcode::InlineAsm) {
+        continue;
+      }
+      const ir::InlineAsmIdx idx =
+          storage.operands()[inst.operands.head()].as_inline_asm();
+      const ir::InlineAsm& asm_row = storage.inline_asms()[idx.idx];
+      for (u32 i = 0; i < asm_row.operands.size(); ++i) {
+        const ir::InlineAsmOperand& operand =
+            storage.inline_asm_operands()[asm_row.operands.head() + i];
+        add(strings.get(operand.reg));
+      }
+      for (u32 i = 0; i < asm_row.clobbers.size(); ++i) {
+        const std::string_view name = strings.get(
+            storage.inline_asm_clobbers()[asm_row.clobbers.head() + i].name);
+        if (name != "memory") {
+          add(name);
+        }
+      }
+    }
+  }
+  return mask;
+}
+
 // A register index rides on a memory operand when there is one; a
 // constant index is folded into the displacement by the caller.
 std::optional<RegRef> regref_of(const std::optional<Operand>& operand) {
@@ -240,6 +321,11 @@ class Selector {
                                const diag::Span span);
   [[nodiscard]] bool emit_function_pointer(const ir::Instruction& instr,
                                            const diag::Span span);
+
+  // The inline asm expression: moves the operands into the named
+  // registers, emits the whitelisted template instructions, and moves the
+  // output back out.
+  [[nodiscard]] bool emit_asm(const ir::Instruction& instr, diag::Span span);
 
   [[nodiscard]] static bool defines_dst(const ir::Instruction& instr) {
     return instr.dst.is_valid();
@@ -583,7 +669,8 @@ base::Result<Body, codegen::EmitError> Selector::run() {
         static_cast<u32>(&function_ - storage_.functions().data())};
     body_.vreg_reg = allocate_ssa_registers(
         storage_, f, vreg_of_register_,
-        static_cast<u32>(body_.vreg_types.size()), width_);
+        static_cast<u32>(body_.vreg_types.size()), width_,
+        asm_reserved_mask_for(storage_, strings_, function_));
     std::vector<bool> addressed(body_.vreg_reg.size(), false);
     for (const MInst& inst : body_.insts) {
       for (u32 k = 0; k < inst.count; ++k) {
@@ -880,6 +967,7 @@ bool Selector::emit(const ir::Instruction& instr,
     case O::EnumFieldAddr: return emit_enum(instr, ops, span);
     case O::Call: return emit_call(instr, ops, span);
     case O::FunctionPointer: return emit_function_pointer(instr, span);
+    case O::InlineAsm: return emit_asm(instr, span);
     case O::AtomicLoad:
     case O::AtomicStore:
     case O::AtomicRmw:
@@ -2350,6 +2438,160 @@ bool Selector::emit_call(const ir::Instruction& instr,
           make_inst(MOp::Mov, 8, Operand{SlotRef{vreg, 8}}, Operand{Reg::Rdx}));
     }
     // By address, the callee already wrote the slot.
+  }
+  return true;
+}
+
+bool Selector::emit_asm(const ir::Instruction& instr, const diag::Span span) {
+  const ir::InlineAsmIdx index = operand_at(instr, 0).as_inline_asm();
+  const ir::InlineAsm& asm_row = storage_.inline_asms()[index.idx];
+  const std::string templ(strings_.get(asm_row.templ));
+
+  // A clobber the template names: a register bit for the liveness model
+  // and the frame scan, or no register at all for "memory".
+  u64 clobber_mask = 0;
+  for (u32 i = 0; i < asm_row.clobbers.size(); ++i) {
+    const std::string_view name = strings_.get(
+        storage_.inline_asm_clobbers()[asm_row.clobbers.head() + i].name);
+    if (name == "memory") {
+      // An asm body sits between two instructions, and the folds below
+      // never move memory operations across an instruction boundary.
+      continue;
+    }
+    const Reg* reg = asm_register(name);
+    if (reg == nullptr) {
+      const std::string what =
+          "the inline asm clobber '" + std::string(name) + "'";
+      (void)unsupported(span, what);
+      return false;
+    }
+    clobber_mask |= 1ull << static_cast<u8>(*reg);
+  }
+
+  // Each operand's instruction slot, in source order. The instruction
+  // lists values for `in`/`inout` operands only, in operand order.
+  const u32 operand_count = asm_row.operands.size();
+  std::vector<u32> value_of(operand_count, 0);
+  std::optional<Reg> out_reg;
+  std::vector<u32> input_rows;
+  {
+    u32 next = 1;
+    for (u32 row = 0; row < operand_count; ++row) {
+      const ir::InlineAsmOperand& operand =
+          storage_.inline_asm_operands()[asm_row.operands.head() + row];
+      if (operand.kind != ir::InlineAsmOperandKind::Out) {
+        value_of[row] = next++;
+        input_rows.push_back(row);
+      } else {
+        const Reg* out = asm_register(strings_.get(operand.reg));
+        if (out == nullptr) {
+          (void)unsupported(
+              span, "an inline asm output register the backend does not know");
+          return false;
+        }
+        out_reg = *out;
+      }
+    }
+  }
+
+  // Every load from a vreg borrows rax as the move's scratch, so a vreg
+  // source can destroy whatever the fixed registers have been given.
+  // Emitting those movs first, and the immediate-fed moves after them,
+  // keeps the asm's own inputs intact until the instruction runs. The
+  // rax-targeted vreg load goes last among the vreg-fed movs: it writes
+  // rax itself, so it must come after every other vreg load that would
+  // overwrite rax as its scratch.
+  std::vector<u32> vreg_dst_other;
+  std::vector<u32> vreg_dst_rax;
+  std::vector<u32> imm_rows;
+  for (const u32 row : input_rows) {
+    const ir::Operand& value = operand_at(instr, value_of[row]);
+    if (value.is<ir::RegisterIdx>()) {
+      const Reg* reg = asm_register(strings_.get(
+          storage_.inline_asm_operands()[asm_row.operands.head() + row].reg));
+      if (reg != nullptr && *reg == Reg::Rax) {
+        vreg_dst_rax.push_back(row);
+      } else {
+        vreg_dst_other.push_back(row);
+      }
+    } else {
+      imm_rows.push_back(row);
+    }
+  }
+  input_rows = std::move(vreg_dst_other);
+  input_rows.insert(input_rows.end(), vreg_dst_rax.begin(), vreg_dst_rax.end());
+  input_rows.insert(input_rows.end(), imm_rows.begin(), imm_rows.end());
+
+  for (const u32 row : input_rows) {
+    const ir::InlineAsmOperand& operand =
+        storage_.inline_asm_operands()[asm_row.operands.head() + row];
+    const std::string_view name(strings_.get(operand.reg));
+    const Reg* reg = asm_register(name);
+    if (reg == nullptr) {
+      const std::string what =
+          "the inline asm register '" + std::string(name) + "'";
+      (void)unsupported(span, what);
+      return false;
+    }
+    const ir::Operand& value = operand_at(instr, value_of[row]);
+    if (value.is<ir::ImmutableIdx>()) {
+      const ir::Immutable& imm = storage_.immutables()[value.as_immutable()];
+      const ir::TypeTag tag = storage_.types()[imm.type.idx].tag;
+      if (!ir::is_integer_type(tag)) {
+        (void)unsupported(
+            span, "an inline asm operand that is not an integer literal");
+        return false;
+      }
+      push(make_inst(MOp::Mov, 8, Operand{*reg},
+                     Operand{Imm{static_cast<i64>(imm.as_u64_integer(tag))}}));
+    } else if (value.is<ir::RegisterIdx>()) {
+      // The allocator widens and extends the value to the slot's full word
+      // on this move, which is what the register wants.
+      push(make_inst(MOp::Mov, 8, Operand{*reg},
+                     Operand{VReg{vreg_of(value.as_register(), value.type)}}));
+    } else {
+      (void)unsupported(span,
+                        "an inline asm operand the backend cannot materialize");
+      return false;
+    }
+    if (operand.kind == ir::InlineAsmOperandKind::InOut) {
+      out_reg = *reg;
+    }
+  }
+
+  // The template, decoded. Anything outside the whitelist is refused; the
+  // general case belongs to the LLVM backend.
+  const std::vector<std::string_view> lines = asm_lines(templ);
+  if (lines.empty()) {
+    MInst noop = make_inst(MOp::Nop, 8);
+    noop.extra_def = clobber_mask;
+    push(noop);
+  } else {
+    for (const std::string_view line : lines) {
+      const std::optional<MOp> op = asm_op_of(line);
+      if (!op.has_value()) {
+        const std::string what = "the inline asm instruction '" +
+                                 std::string(line) +
+                                 "' is not supported by the direct backend";
+        (void)unsupported(span, what);
+        return false;
+      }
+      MInst decoded = make_inst(*op, 8);
+      decoded.extra_def = clobber_mask;
+      push(decoded);
+    }
+  }
+
+  if (instr.dst.is_valid()) {
+    if (!out_reg.has_value()) {
+      // An instruction with a destination always carries an output
+      // operand, but fail rather than guess if that ever changes.
+      (void)unsupported(span, "an inline asm with no output register");
+      return false;
+    }
+    // The value comes back at the slot's natural width.
+    push(make_inst(MOp::Mov, 8, dst_reg_operand(instr),
+                   Operand{out_reg.value()}));
   }
   return true;
 }

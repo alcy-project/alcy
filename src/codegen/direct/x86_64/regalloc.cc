@@ -34,7 +34,8 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
     ir::FunctionIdx function,
     const std::unordered_map<u32, u32>& vreg_of_register,
     u32 vreg_count,
-    ir::PointerWidth width) {
+    ir::PointerWidth width,
+    u64 asm_clobbers) {
   std::vector<std::optional<Reg>> result(vreg_count);
   const auto& state = storage.state();
   if (function.idx >= state.functions.size()) {
@@ -227,6 +228,12 @@ std::vector<std::optional<Reg>> allocate_ssa_registers(
   std::sort(candidates.rbegin(), candidates.rend());
   u32 next = 0;
   for (const auto& candidate : candidates) {
+    // A register an inline asm may clobber can never host a pinned
+    // value, in this or any later assignment.
+    while (next < std::size(ALLOCATABLE) &&
+           (asm_clobbers & (1ull << static_cast<u8>(ALLOCATABLE[next])))) {
+      ++next;
+    }
     if (next >= std::size(ALLOCATABLE)) {
       break;
     }

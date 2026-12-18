@@ -381,6 +381,9 @@ class BodyLiveness {
   }
 
   void use_def(const MInst& inst, u32& use, u32& def) const {
+    // An instruction may write registers its operands do not name (inline
+    // asm clobbers); those registers die here as if the operands said so.
+    def |= static_cast<u32>(inst.extra_def);
     switch (inst.op) {
       case MOp::Call:
       case MOp::CallReg:

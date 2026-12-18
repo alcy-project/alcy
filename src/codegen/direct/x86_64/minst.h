@@ -181,6 +181,11 @@ struct MInst {
   u8 count = 0;
   u8 width = 8;
   Cond cond = Cond::E;
+  // Registers this instruction writes beyond its operands, as a bitmask
+  // indexed by `static_cast<u8>(Reg)`. Inline asm uses this for the
+  // clobbers an instruction doesn't name; the frame saves and the
+  // liveness model read it to keep values away from them.
+  u64 extra_def = 0;
   // The label this instruction opens, when a branch names it. One label
   // per instruction at most, and the instruction that carries it is the
   // first byte of the block.

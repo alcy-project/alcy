@@ -25,6 +25,7 @@
 #include "ir/common.h"
 #include "ir/external_function.h"
 #include "ir/function.h"
+#include "ir/inline_asm.h"
 #include "ir/instruction.h"
 #include "ir/opcode.h"
 #include "ir/operand.h"
@@ -879,6 +880,8 @@ void LlvmIrEmitter::emit_instruction(ir::InstructionIdx instr_idx,
     case Op::Call:
     case Op::Ret:
     case Op::Unreachable: emit_control(instr); break;
+
+    case Op::InlineAsm: emit_inline_asm(instr); break;
 
     default: {
       DLOG("Unknown opcode found: {}", instr.op);
@@ -1983,6 +1986,102 @@ bool LlvmIrEmitter::emit_exit(::llvm::Value* code32) {
   builder_->CreateCall(exit_call, {code});
   builder_->CreateUnreachable();
   return true;
+}
+
+// The `asm(...)` expression. The lowering pass already refused targets
+// without support and checked the template is straight-line; here the
+// statement becomes the LLVM inline asm call it maps to. An `out` or
+// `inout` operand is the call's only result; an `inout` is a tied input
+// of that result, spelled the way LLVM spells tied operands.
+void LlvmIrEmitter::emit_inline_asm(const ir::Instruction& instr) {
+  const ir::OperandIdxRange& ops = instr.operands;
+  DCHECK(!ops.empty());
+  const ir::Operand& head = storage_->operands()[ops.head()];
+  const ir::InlineAsm& asm_row = storage_->inline_asms()[head.as_inline_asm()];
+  auto string_of = [this](str::StringPoolId id) -> std::string_view {
+    return interner_->get(id);
+  };
+  const std::string templ(string_of(asm_row.templ));
+
+  const auto operand = [&](u32 row) -> const ir::InlineAsmOperand& {
+    return storage_->inline_asm_operands()[asm_row.operands.head() + row];
+  };
+  const u32 operand_count = asm_row.operands.size();
+  // The register each operand names, by instruction-operand row.
+  const auto operand_reg = [&](u32 row) {
+    return std::string(string_of(operand(row).reg));
+  };
+  // The instruction operand carrying the value for an `in`/`inout`
+  // row, or the invalid marker for `out`.
+  const auto value_index = [&](u32 row) -> u32 {
+    u32 index = 1;
+    for (u32 prior = 0; prior < row; ++prior) {
+      if (operand(prior).kind != ir::InlineAsmOperandKind::Out) {
+        ++index;
+      }
+    }
+    return index;
+  };
+
+  // Outputs come first in the constraint string, numbered from zero;
+  // the single allowed output is operand number 0 when it exists. The
+  // tied operand of an `inout` names that number.
+  std::vector<std::string> parts;
+  std::vector<::llvm::Type*> arg_types;
+  std::vector<::llvm::Value*> args;
+  for (u32 row = 0; row < operand_count; ++row) {
+    if (operand(row).kind == ir::InlineAsmOperandKind::In) {
+      continue;
+    }
+    parts.push_back("={" + operand_reg(row) + "}");
+  }
+  u32 output_index = 0;
+  for (u32 row = 0; row < operand_count; ++row) {
+    const ir::InlineAsmOperandKind kind = operand(row).kind;
+    if (kind == ir::InlineAsmOperandKind::Out) {
+      ++output_index;
+      continue;
+    }
+    if (kind == ir::InlineAsmOperandKind::InOut) {
+      parts.push_back(std::to_string(output_index));
+      ++output_index;
+    } else {
+      parts.push_back("{" + operand_reg(row) + "}");
+    }
+    const ir::Operand& value_op =
+        storage_->operands()[ops.head() + value_index(row)];
+    arg_types.push_back(type(value_op.type));
+    args.push_back(resolve_operand_value(value_op));
+  }
+  for (u32 i = 0; i < asm_row.clobbers.size(); ++i) {
+    parts.push_back(
+        "~{" +
+        std::string(string_of(
+            storage_->inline_asm_clobbers()[asm_row.clobbers.head() + i]
+                .name)) +
+        "}");
+  }
+  std::string constraints;
+  for (const std::string& part : parts) {
+    if (!constraints.empty()) {
+      constraints += ',';
+    }
+    constraints += part;
+  }
+
+  ::llvm::Type* result_type = builder_->getVoidTy();
+  if (instr.dst.is_valid()) {
+    result_type = type(storage_->registers()[instr.dst].type);
+  }
+
+  ::llvm::FunctionType* asm_type =
+      ::llvm::FunctionType::get(result_type, arg_types, false);
+  ::llvm::InlineAsm* asm_call = ::llvm::InlineAsm::get(
+      asm_type, templ, constraints, /*hasSideEffects=*/true);
+  ::llvm::CallInst* call = builder_->CreateCall(asm_call, args);
+  if (result_type != builder_->getVoidTy() && instr.dst.is_valid()) {
+    values_.add_register(instr.dst, call);
+  }
 }
 
 }  // namespace codegen::llvm
