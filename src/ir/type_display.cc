@@ -120,8 +120,11 @@ std::string type_display_at(const StorageState& state,
     case TypeTag::Function: return "fn";
     case TypeTag::Func: {
       const FuncType& function = state.func_types[node.as_func()];
-      return "fn(" + argument_list(state, strings, function.params, depth) +
-             ") -> " + type_display_at(state, strings, function.ret, depth + 1);
+      return std::string(function.convention == CallingConvention::C
+                             ? "extern \"C\" fn("
+                             : "fn(") +
+             argument_list(state, strings, function.params, depth) + ") -> " +
+             type_display_at(state, strings, function.ret, depth + 1);
     }
     case TypeTag::Const:
       return "const " +

@@ -986,6 +986,12 @@ void Checker::desugar_own_fn_params(ast::ItemIdx item) {
         ast.types[param_type].kind != ast::TypeKind::OwnFunc) {
       continue;
     }
+    if (ast.types[param_type].payload.get<ast::TypeFunc>().convention !=
+        ast::FnConvention::Alcy) {
+      // An `extern "C" fn` parameter is a plain pointer, not an owning
+      // closure to bind.
+      continue;
+    }
     const ast::TypeFunc sig =
         ast.types[param_type].payload.get<ast::TypeFunc>();
     const ast::PatternKind kind = ast.patterns[param.pattern].kind;
@@ -1001,7 +1007,9 @@ void Checker::desugar_own_fn_params(ast::ItemIdx item) {
   //, so the declaration is the check and the diagnostic
   // shows the function it answers for.
   const ast::TypeIdx ret = fn.return_type;
-  if (ret.is_valid() && ast.types[ret].kind == ast::TypeKind::OwnFunc) {
+  if (ret.is_valid() && ast.types[ret].kind == ast::TypeKind::OwnFunc &&
+      ast.types[ret].payload.get<ast::TypeFunc>().convention ==
+          ast::FnConvention::Alcy) {
     const ast::TypeFunc sig = ast.types[ret].payload.get<ast::TypeFunc>();
     rewrite(ret, sig, true, fn.name.name);
   }
@@ -1195,6 +1203,13 @@ const CheckedModule::FnSig* Checker::instantiate_fn(
   const ast::TypeIdx declared_ret = fn_return_type(item);
   if (declared_ret.is_valid()) {
     ret = resolve_type(module, declared_ret, nullptr);
+  }
+  if (!parametric_mode() && ast.items[item].kind == ast::ItemKind::Fn &&
+      ast.items[item].payload.get<ast::ItemFn>().is_extern_c) {
+    // The definition-site pass runs under parameters; the ABI shape is
+    // only decidable once the substitution lands, so it is checked
+    // here, where the binding is concrete.
+    (void)extern_c_abi_ok(item, sig_params, ret);
   }
   // An intrinsic's shape is its own check, and a definition-site
   // argument that names a parameter cannot pass it: the concrete type

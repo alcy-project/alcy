@@ -203,11 +203,18 @@ struct TypeRawPtr {
   TypeIdx inner = TypeIdx::invalid();
 };
 
+// Which calling convention a function value or declaration uses.
+// Alcy is the internal convention: the environment precedes the
+// parameters. C is the platform C ABI with no environment word.
+enum class FnConvention : u8 { Alcy, C };
+
 // A function type `(A, B) -> R`: structural, with captures erased.
-// The parameter list is empty for `() -> R`.
+// The parameter list is empty for `() -> R`. `convention` distinguishes
+// the owning `extern "C" fn(A) -> R` spelling from `fn(A) -> R`.
 struct TypeFunc {
   std::span<const TypeIdx> params;
   TypeIdx ret = TypeIdx::invalid();
+  FnConvention convention = FnConvention::Alcy;
 };
 
 struct TypeNode {
@@ -968,6 +975,9 @@ struct ItemFn {
   bool is_test = false;
   // The `#[inline(...)]` hint, if any.
   InlineKind inline_kind = InlineKind::None;
+  // An `extern "C" fn`: the definition carries the platform C ABI and,
+  // when it is not generic, exports the written name.
+  bool is_extern_c = false;
 };
 
 // A compiler-provided function: signature without a body. Calls

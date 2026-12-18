@@ -70,6 +70,24 @@ std::optional<Access> access_for(ir::TypeTag tag, ir::PointerWidth width) {
     default: return std::nullopt;
   }
 }
+// A closure pair is two words; a C convention function value is one.
+// Everything else fat is a {pointer, length} pair.
+bool is_fat(const ir::StorageState& state, ir::TypeIdx type) {
+  const ir::TypeNode node = state.types[type];
+  switch (node.tag) {
+    case ir::TypeTag::Str:
+    case ir::TypeTag::Slice: return true;
+    case ir::TypeTag::Func:
+      return state.func_types[node.as_func()].convention !=
+             ir::CallingConvention::C;
+    case ir::TypeTag::Ref:
+    case ir::TypeTag::MutRef:
+      return state.types[state.ref_types[node.as_ref()].pointee].tag ==
+             ir::TypeTag::Slice;
+    default: return false;
+  }
+}
+
 // The wasm access used for an enum's discriminant, derived from the
 // single byte-count rule in the IR.
 static std::optional<Access> enum_tag_access(const ir::StorageState& state,
@@ -180,18 +198,7 @@ Emitter::EmitResult Emitter::emit_memory(const ir::Instruction& instr) {
         return base::make_ok();
       }
 
-      if (tag == ir::TypeTag::Str || tag == ir::TypeTag::Slice ||
-          tag == ir::TypeTag::Func ||
-          (tag == ir::TypeTag::Ref &&
-           storage_.types()[storage_
-                                .ref_types()[storage_.types()[type].as_ref()]
-                                .pointee]
-                   .tag == ir::TypeTag::Slice) ||
-          (tag == ir::TypeTag::MutRef &&
-           storage_.types()[storage_
-                                .ref_types()[storage_.types()[type].as_ref()]
-                                .pointee]
-                   .tag == ir::TypeTag::Slice)) {
+      if (is_fat(storage_.state(), type)) {
         // A fat pointer: two words, both loaded from the pair.
         for (u32 word = 0; word < 2; ++word) {
           if (push_word(ptr, 0, ValType::I32).is_err()) {
@@ -249,18 +256,7 @@ Emitter::EmitResult Emitter::emit_memory(const ir::Instruction& instr) {
         return base::make_ok();
       }
 
-      if (tag == ir::TypeTag::Str || tag == ir::TypeTag::Slice ||
-          tag == ir::TypeTag::Func ||
-          (tag == ir::TypeTag::Ref &&
-           storage_.types()
-                   [storage_.ref_types()[storage_.types()[value.type].as_ref()]
-                        .pointee]
-                       .tag == ir::TypeTag::Slice) ||
-          (tag == ir::TypeTag::MutRef &&
-           storage_.types()
-                   [storage_.ref_types()[storage_.types()[value.type].as_ref()]
-                        .pointee]
-                       .tag == ir::TypeTag::Slice)) {
+      if (is_fat(storage_.state(), value.type)) {
         for (u32 word = 0; word < 2; ++word) {
           if (push_word(ptr, 0, ValType::I32).is_err() ||
               push_word(value, word, ValType::I32).is_err()) {
@@ -635,13 +631,7 @@ Emitter::EmitResult Emitter::emit_field_projection(
     // A `str` or `slice` is the record {data, len} on the target; its two
     // fields are what `&s.0` and `&s.1` project. The walk ends there,
     // because a data pointer has no element type the IR spelled.
-    const bool fat =
-        tag == ir::TypeTag::Str || tag == ir::TypeTag::Slice ||
-        tag == ir::TypeTag::Func ||
-        ((tag == ir::TypeTag::Ref || tag == ir::TypeTag::MutRef) &&
-         storage_.types()[storage_.ref_types()[storage_.types()[cur].as_ref()]
-                              .pointee]
-                 .tag == ir::TypeTag::Slice);
+    const bool fat = is_fat(storage_.state(), cur);
     if (fat) {
       if (!is_const || value > 1 || i + 1 < ops.size()) {
         return unsupported(current_span_, "a projection through this pair");

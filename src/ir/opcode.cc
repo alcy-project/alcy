@@ -41,6 +41,7 @@ const char* opcode_to_str(const Opcode opcode) {
     case O::CompArrayIndex: return "CompArrayIndex";
     case O::CompMakeVariant: return "CompMakeVariant";
     case O::CompStrLen: return "CompStrLen";
+    case O::FunctionPointer: return "FunctionPointer";
 
     case O::And: return "And";
     case O::Or: return "Or";

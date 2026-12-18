@@ -238,6 +238,8 @@ class Selector {
   [[nodiscard]] bool emit_call(const ir::Instruction& instr,
                                const ir::OperandIdxRange ops,
                                const diag::Span span);
+  [[nodiscard]] bool emit_function_pointer(const ir::Instruction& instr,
+                                           const diag::Span span);
 
   [[nodiscard]] static bool defines_dst(const ir::Instruction& instr) {
     return instr.dst.is_valid();
@@ -637,6 +639,12 @@ Selector::Passage Selector::passage_of(const ir::TypeIdx type) const {
     }
     return Passage::Register;
   }
+  if (tag == ir::TypeTag::Func &&
+      storage_.func_types()[storage_.types()[type.idx].as_func()].convention ==
+          ir::CallingConvention::C) {
+    // A C convention function value is the code pointer alone.
+    return Passage::Register;
+  }
   if (is_two_word(tag)) {
     return Passage::TwoWord;
   }
@@ -871,6 +879,7 @@ bool Selector::emit(const ir::Instruction& instr,
     case O::EnumTagSet:
     case O::EnumFieldAddr: return emit_enum(instr, ops, span);
     case O::Call: return emit_call(instr, ops, span);
+    case O::FunctionPointer: return emit_function_pointer(instr, span);
     case O::AtomicLoad:
     case O::AtomicStore:
     case O::AtomicRmw:
@@ -2099,6 +2108,38 @@ bool Selector::emit_enum(const ir::Instruction& instr,
 
 // The call. Every argument crosses the way its type rides, and the
 // answer lands where the ABI put it.
+bool Selector::emit_function_pointer(const ir::Instruction& instr,
+                                     const diag::Span span) {
+  const ir::Operand& callee = operand_at(instr, 0);
+  std::string symbol;
+  if (callee.is<ir::FunctionIdx>()) {
+    symbol = internal_symbol(callee.as_function());
+  } else if (callee.is<ir::ExternalFunctionIdx>()) {
+    symbol = std::string(strings_.get(
+        storage_.external_functions()[callee.as_external_function()]
+            .meta.name));
+  } else {
+    (void)unsupported(span, "a function reference with no symbol");
+    return false;
+  }
+  const ir::TypeIdx dst_type = storage_.registers()[instr.dst].type;
+  const ir::TypeTag dst_tag = storage_.types()[dst_type.idx].tag;
+  const bool c_convention =
+      dst_tag == ir::TypeTag::Function ||
+      (dst_tag == ir::TypeTag::Func &&
+       storage_.func_types()[storage_.types()[dst_type.idx].as_func()]
+               .convention == ir::CallingConvention::C);
+  const u32 vreg = vreg_of(instr.dst, dst_type);
+  const SymbolRef symbol_ref = string_ref(symbol);
+  // A store of a symbol address rewrites to a scratch load plus the
+  // store inside the allocator; the slot itself is all this spells.
+  push(make_inst(MOp::Mov, 8, Operand{SlotRef{vreg, 0}}, Operand{symbol_ref}));
+  if (dst_tag == ir::TypeTag::Func && !c_convention) {
+    push(make_inst(MOp::Mov, 8, Operand{SlotRef{vreg, 8}}, Operand{Imm{0}}));
+  }
+  return true;
+}
+
 bool Selector::emit_call(const ir::Instruction& instr,
                          const ir::OperandIdxRange ops,
                          const diag::Span span) {
@@ -2108,6 +2149,14 @@ bool Selector::emit_call(const ir::Instruction& instr,
   // symbol takes a direct call; one it holds in a register takes an
   // indirect one through the code word.
   const bool indirect = operand_at(instr, 0).is<ir::RegisterIdx>();
+  bool c_convention = false;
+  if (indirect) {
+    const ir::TypeNode& callee_tag =
+        storage_.types()[operand_at(instr, 0).type.idx];
+    c_convention = callee_tag.tag == ir::TypeTag::Func &&
+                   storage_.func_types()[callee_tag.as_func()].convention ==
+                       ir::CallingConvention::C;
+  }
   u32 symbol_id = 0;
   if (!indirect) {
     std::string symbol;
@@ -2146,10 +2195,10 @@ bool Selector::emit_call(const ir::Instruction& instr,
     push(make_inst(MOp::Lea, 8, Operand{ARG_REGS[next_register++]},
                    Operand{SlotRef{vreg_of(instr.dst, dst_type(instr)), 0}}));
   }
-  if (indirect) {
+  if (indirect && !c_convention) {
     // A function value is the code and the environment it owns. The
     // environment is the first argument the closure body reads, before
-    // any source argument.
+    // any source argument. A C convention value carries no environment.
     const u32 vreg =
         vreg_of(operand_at(instr, 0).as_register(), operand_at(instr, 0).type);
     push(make_inst(MOp::Mov, 8, Operand{ARG_REGS[next_register++]},

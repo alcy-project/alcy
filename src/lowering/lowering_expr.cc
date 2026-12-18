@@ -31,7 +31,6 @@
 #include "i18n/language.h"
 #include "i18n/messages.h"
 #include "ir/common.h"
-#include "ir/external_function.h"
 #include "ir/function.h"
 #include "ir/immutable.h"
 #include "ir/opcode.h"
@@ -1208,6 +1207,39 @@ Val Lowerer::lower_closure(ast::ExprIdx expr) {
   // environment; a context that wants a bare function type gets the
   // view, which borrows the value. A coerced named function has no
   // environment at all.
+  // A coerced generic or `extern "C" fn` is the bare code pointer, not
+  // an environment-carrying closure: no wrapper, no environment slot.
+  if (const analyzer::CheckedModule::ClosureFn* fn_value = closure_fn(expr);
+      fn_value != nullptr) {
+    const analyzer::CheckedModule::FnSig sig =
+        pkg.modules[fn_value->module].functions[fn_value->index];
+    const bool generic = fn_value->generic;
+    const bool extern_c =
+        sig.item.is_valid() && ast.items[sig.item].kind == ast::ItemKind::Fn &&
+        ast.items[sig.item].payload.get<ast::ItemFn>().is_extern_c;
+    if (generic || extern_c) {
+      ir::OperandIdx callee_op = ir::OperandIdx::invalid();
+      if (generic) {
+        const std::vector<ir::TypeIdx>& args =
+            fn_instance_args(fn_value->module, fn_value->index);
+        const ir::ParametricCalleeIdx callee =
+            generic_callee(sig.item, args, node.span);
+        callee_op =
+            builder.operand(ir::Operand::from_parametric_callee(callee, type));
+      } else {
+        const ir::FunctionIdx fn =
+            fn_index(fn_value->module, sig.item, sig.name, sig.params, sig.ret,
+                     fn_value->inst, {}, ir::SymbolKind::Free);
+        if (!fn.is_valid()) {
+          return Val{size_one, error_type(), false, false};
+        }
+        callee_op = builder.operand(ir::Operand::from_function(fn, type));
+      }
+      const ir::RegisterIdx dst =
+          emit(ir::Opcode::FunctionPointer, type, {callee_op});
+      return Val{to_operand(dst, type), type, false, false};
+    }
+  }
   const bool as_view = tag_of(type) == ir::TypeTag::Func;
   // A closure literal has a checked record with its captures; a
   // coerced named function has none, because it captures nothing.

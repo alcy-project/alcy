@@ -13,7 +13,6 @@
 #include "fpag/base/numeric.h"
 #include "fpag/str/string_pool_id.h"
 #include "ir/common.h"
-#include "ir/external_function.h"
 #include "ir/function.h"
 #include "ir/opcode.h"
 #include "ir/operand.h"

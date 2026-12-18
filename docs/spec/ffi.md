@@ -49,7 +49,7 @@ In one place, what the opt-in covers and what it leaves intact:
 
 | | |
 | --- | --- |
-| Allows, only inside the opt-in | dereferencing a raw pointer, for a read and for a write; offsetting one, as a `ptr_offset`/`ptr_offset_mut` call; calling an `unsafe fn`; calling an `extern "C"` function; calling a precondition-carrying intrinsic |
+| Allows, only inside the opt-in | dereferencing a raw pointer, for a read and for a write; offsetting one, as a `ptr_offset`/`ptr_offset_mut` call; calling an `unsafe fn`; calling an `extern "C"` function or a value of C function pointer type; calling a precondition-carrying intrinsic |
 | Leaves unchanged | everything else is checked as it was outside: inference, borrowing (exclusivity, the shared read-only promise), the move rules, and regions. An `unsafe fn` body is not an unsafe block implicitly |
 | The caller must keep | a dereference names a live, aligned, initialized object; `&mut` exclusivity holds through raw pointers as through references, and a reference built from one accepts the reference's promise; an `extern "C"` call satisfies the callee's C contract; `uninit_assume` reads storage that was written |
 
@@ -82,14 +82,43 @@ In one place, what the opt-in covers and what it leaves intact:
   another string is a diagnostic. The block is one item for
   visibility, so `pub extern "C"` exports every declaration in it.
 - Calling a declared function is an operation the opt-in covers, so
-  the call names `unsafe { ... }` and an extern function is refused
-  in value position until unsafe function types land. There is no
-  `unsafe extern` spelling.
-- The initial ABI is scalars, raw pointers, and `()` as a return. A
+  the call names `unsafe { ... }`. There is no `unsafe extern`
+  spelling.
+- The ABI is scalars, raw pointers, and `()` as a return. A
   `char` maps to an unsigned byte and a `rune` to a 32-bit word.
   Everything else is refused with a diagnostic: by-value aggregates,
-  `str`/slices/references, closures, generics, and variadics. The
-  callee's own contract is the caller's `unsafe` block to keep.
+  `str`/slices/references, closures, and variadics. The one function
+  shape that crosses is the C function pointer described below.
+  The callee's own contract is the caller's `unsafe` block to keep.
+- `extern "C" fn name(...) { ... }` defines a function with the C
+  ABI. The body is checked like any other body, so calling one from
+  alcy code is an ordinary call and needs no opt-in; the C ABI it
+  carries is for callers outside the language. A non-generic
+  definition exports its symbol under the written name, so a C caller
+  can link it; a generic definition exports a mangled instantiation
+  and is used from alcy code only. The parameters and the return type
+  obey the same ABI slice as a declaration, so nothing a definition
+  can spell reaches across that a declaration could not.
+- `extern "C" fn(A, B) -> R` is the type of a pointer to a C function:
+  a single word holding a code address. It is a first-class value
+  type — it may flow through locals, parameters, returns, and
+  struct fields — and calls through it use the C ABI with no
+  environment. Calling through one is an operation the opt-in covers,
+  for the same reason calling a declaration is: the pointer is where
+  the callee's contract starts, and the compiler cannot see across it.
+  A value of the type can be produced only by an
+  `extern "C" fn` definition or instantiation; a closure pair, an
+  owning function type `fn(A) -> R`, or a view `(A) -> R` is a
+  different type and does not convert, because the two carry
+  different words. An unsafe function used as a value stays refused,
+  as everywhere else in value position.
+- A named `extern "C" fn` used as a value produces the pointer.
+  A generic `extern "C" fn` does so with explicit type arguments —
+  `name::<T, U>` in value position — and the instantiated body is
+  what the pointer names. A generic alcy `fn` used as a value is
+  refused: it is not a C function, and a closure value is what the
+  alcy closure convention can name. Conversion between the two
+  conventions is refused rather than guessed.
 - The staged `ffi` package supplies `CStr` and `CString` for the bytes
   an extern declaration reads through a pointer. Their termination,
   borrowing, and UTF-8 decoding contracts are in `types.md`.

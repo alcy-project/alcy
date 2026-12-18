@@ -12,10 +12,55 @@
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
+#include "i18n/messages.h"
 #include "lexer/token.h"
+#include "parser/diag_code.h"
 #include "parser/parser.h"
 
 namespace parser {
+
+ast::TypeIdx Parser::parse_func_type_body(usize mark,
+                                          ast::FnConvention convention) {
+  const lexer::TokenKind fn = lexer::TokenKind::Fn;
+  if (!expect(fn, "`fn`")) {
+    return ast::TypeIdx::invalid();
+  }
+  if (!expect(lexer::TokenKind::LParen, "`(`")) {
+    return ast::TypeIdx::invalid();
+  }
+  std::vector<ast::TypeIdx> params;
+  if (!check(lexer::TokenKind::RParen) && !at_end()) {
+    while (true) {
+      ast::TypeIdx param = parse_type();
+      if (!param.is_valid()) {
+        return ast::TypeIdx::invalid();
+      }
+      params.push_back(param);
+      if (!match(lexer::TokenKind::Comma)) {
+        break;
+      }
+    }
+  }
+  if (!expect(lexer::TokenKind::RParen, "`)`")) {
+    return ast::TypeIdx::invalid();
+  }
+  if (!expect(lexer::TokenKind::Arrow, "`->`")) {
+    return ast::TypeIdx::invalid();
+  }
+  ast::TypeIdx ret = parse_type();
+  if (!ret.is_valid()) {
+    return ast::TypeIdx::invalid();
+  }
+  ast::TypeNode node;
+  node.kind = ast::TypeKind::OwnFunc;
+  node.span = span_from(mark);
+  node.payload.set(ast::TypeFunc{
+      .params = ast::copy_to_arena(ast_.spans, params),
+      .ret = ret,
+      .convention = convention,
+  });
+  return ast_.types.push_back(node);
+}
 
 ast::TypeIdx Parser::parse_type_arg() {
   const usize mark = pos_;
@@ -53,45 +98,38 @@ ast::TypeIdx Parser::parse_type() {
   const usize mark = pos_;
   switch (peek_kind()) {
     using T = lexer::TokenKind;
+    case T::Extern: {
+      // `extern "C" fn(params) -> ret`: a C ABI function pointer.
+      advance();
+      if (!check(T::String)) {
+        const u32 index = bag_.emit<i18n::Key::ParserExternNeedsConvention>(
+            DiagCode::UnexpectedToken, peek().span);
+        (void)index;
+        return ast::TypeIdx::invalid();
+      }
+      const diag::Span convention_span = peek().span;
+      const std::string_view raw =
+          bytes_.substr(convention_span.offset, convention_span.length);
+      advance();
+      if (raw != "\"C\"") {
+        const u32 index = bag_.emit<i18n::Key::ParserExternConvention>(
+            DiagCode::UnexpectedToken, convention_span);
+        (void)index;
+        return ast::TypeIdx::invalid();
+      }
+      if (!check(T::Fn)) {
+        const u32 index = bag_.emit<i18n::Key::ParserExternConvention>(
+            DiagCode::UnexpectedToken, peek().span);
+        (void)index;
+        return ast::TypeIdx::invalid();
+      }
+      return parse_func_type_body(mark, ast::FnConvention::C);
+    }
     case T::Fn: {
       // `fn(params) -> ret`: an owning function type. The parameter
       // list mirrors the structural spelling's, including the empty
       // and one-parameter forms.
-      advance();
-      if (!expect(T::LParen, "`(`")) {
-        return ast::TypeIdx::invalid();
-      }
-      std::vector<ast::TypeIdx> params;
-      if (!check(T::RParen) && !at_end()) {
-        while (true) {
-          ast::TypeIdx param = parse_type();
-          if (!param.is_valid()) {
-            return ast::TypeIdx::invalid();
-          }
-          params.push_back(param);
-          if (!match(T::Comma)) {
-            break;
-          }
-        }
-      }
-      if (!expect(T::RParen, "`)`")) {
-        return ast::TypeIdx::invalid();
-      }
-      if (!expect(T::Arrow, "`->`")) {
-        return ast::TypeIdx::invalid();
-      }
-      ast::TypeIdx ret = parse_type();
-      if (!ret.is_valid()) {
-        return ast::TypeIdx::invalid();
-      }
-      ast::TypeNode node;
-      node.kind = ast::TypeKind::OwnFunc;
-      node.span = span_from(mark);
-      node.payload.set(ast::TypeFunc{
-          .params = ast::copy_to_arena(ast_.spans, params),
-          .ret = ret,
-      });
-      return ast_.types.push_back(node);
+      return parse_func_type_body(mark, ast::FnConvention::Alcy);
     }
     case T::LParen: {
       advance();

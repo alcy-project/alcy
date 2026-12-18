@@ -5,21 +5,9 @@
 
 #include "fpag/base/numeric.h"
 #include "ir/function.h"
+#include "ir/type.h"
 
 namespace ir {
-
-enum class CallingConvention : u8 {
-  C,
-
-  // Fast,
-
-  // StdCall,  // Win32 API (x86)
-  // Win64,    // Windows x64
-  // SysV,     // Linux/macOS x64
-
-  // GHC,        // Haskell
-  // WebKit_JS,  // JavaScriptCore
-};
 
 struct ExternalFunction {
   FunctionMeta meta;

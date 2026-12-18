@@ -194,6 +194,8 @@
   F(AnalyzerCompParameterOnIntrinsic, Error, Analyzer, "Comp parameters on intrinsics are not supported") \
   F(AnalyzerCompoundAssignNeedsNumeric, Error, Analyzer, "Compound assignment needs a numeric place") \
   F(AnalyzerConflictingSpecImpl, Error, Analyzer, "Conflicting implementation of '{}' for '{}'") \
+  F(AnalyzerGenericFnValueNeedsExternC, Error, Analyzer, "A generic function used as a value must be an `extern \"C\" fn`; the closure ABI cannot be instantiated on demand") \
+  F(AnalyzerGenericFnValueNeedsTurbofish, Error, Analyzer, "A generic function used as a value needs its type arguments, as in 'f::<...>'") \
   F(AnalyzerConflictsWithLocalItem, Error, Analyzer, "Import `{}` conflicts with a local item") \
   F(AnalyzerConstBindingReassigned, Error, Analyzer, "Cannot reassign a const value") \
   F(AnalyzerConstCycle, Error, Analyzer, "Const '{}' is defined in terms of itself") \

@@ -275,8 +275,13 @@ TypeLayout type_layout(const StorageState& state,
     case TypeTag::RawMutPtr:
     case TypeTag::Function: return {word, word};
     case TypeTag::Func: {
-      // Code plus environment, whatever the signature says: every
-      // function value fits two words.
+      // Code plus environment, whatever the signature says: an alcy
+      // function value fits two words. A C convention value is the
+      // code pointer alone.
+      const FuncType& shape = state.func_types[node.as_func()];
+      if (shape.convention == CallingConvention::C) {
+        return {word, word};
+      }
       return {2 * word, word};
     }
     case TypeTag::Ref:

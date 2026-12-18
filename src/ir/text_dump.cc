@@ -250,11 +250,12 @@ class TextWriter {
         write_generics(params);
         break;
       }
-      case TypeTag::Function:
+      case TypeTag::Function: out_ += "fn"; break;
       case TypeTag::Func: {
         const FuncType& signature = state_.func_types[node.as_func()];
-        const bool closure = node.tag == TypeTag::Func;
-        if (!closure) {
+        if (signature.convention == CallingConvention::C) {
+          out_ += "extern \"C\" fn";
+        } else {
           out_ += "fn";
         }
         write_signature(signature);
@@ -729,6 +730,13 @@ class TextWriter {
           }
           write_operand(state_.operands[instr.operands.head() + i]);
         }
+        out_ += ')';
+        break;
+      }
+      case O::FunctionPointer: {
+        write_dst(instr);
+        out_ += "fnref(";
+        write_operand(state_.operands[instr.operands.head()]);
         out_ += ')';
         break;
       }

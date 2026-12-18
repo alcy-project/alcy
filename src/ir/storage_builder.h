@@ -415,7 +415,9 @@ class StorageBuilder {
   // not intern here: callers pass copies so the shape's ranges outlive
   // their resolution, and two signatures over one shape are compared
   // structurally by the analyzer, not by this index.
-  TypeIdx func_type(TypeIdxRange params, TypeIdx ret);
+  TypeIdx func_type(TypeIdxRange params,
+                    TypeIdx ret,
+                    CallingConvention convention = CallingConvention::Alcy);
 
   TypeIdx never_type();
 

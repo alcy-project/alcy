@@ -39,6 +39,9 @@ struct FunctionMeta {
   // Dotted module path, empty for the root module.
   str::StringPoolId path = str::EMPTY_STRING_ID;
   SymbolKind kind = SymbolKind::Foreign;
+  // An `extern "C" fn` definition: the linker-visible name is the
+  // source name, and a non-generic one exports it.
+  bool c_export = false;
   // Type arguments of the instantiation, empty for a non-generic item.
   TypeIdxRange generics;
   // The nominal an associated function or a method is declared on, the

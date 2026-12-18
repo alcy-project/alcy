@@ -1050,6 +1050,14 @@ class Checker {
                               std::string_view param,
                               diag::Span span,
                               u64& out);
+  // What may cross the C boundary: the scalar and pointer subset of
+  // the ABI, plus pointers to C functions and nothing else aggregate.
+  bool extern_abi_type_ok(ir::TypeIdx type, bool is_return) const;
+  // Verifies an `extern "C" fn` definition's signature against the C
+  // boundary subset; reports and returns false on a miss.
+  bool extern_c_abi_ok(ast::ItemIdx item,
+                       std::span<const ir::TypeIdx> params,
+                       ir::TypeIdx ret);
   static bool is_known_intrinsic(std::string_view name);
   bool check_intrinsic_signature(u32 module,
                                  const ast::ItemIntrinsic& intrinsic,

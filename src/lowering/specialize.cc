@@ -233,6 +233,7 @@ bool Lowerer::type_equivalent(ir::TypeIdx a, ir::TypeIdx b) const {
       const ir::FuncType left = builder.state().func_types[lhs.as_func()];
       const ir::FuncType right = builder.state().func_types[rhs.as_func()];
       if (left.params.size() != right.params.size() ||
+          left.convention != right.convention ||
           !type_equivalent(left.ret, right.ret)) {
         return false;
       }
@@ -489,7 +490,7 @@ ir::TypeIdx Lowerer::substitute_type(ir::TypeIdx type,
       for (const ir::TypeIdx param : params) {
         seq.push(storage_copy(param));
       }
-      return builder.func_type(seq.finish(), ret);
+      return builder.func_type(seq.finish(), ret, shape.convention);
     }
     case T::Struct: {
       if (!ir::type_names_param(builder.state(), type)) {
@@ -642,6 +643,7 @@ ir::FunctionIdx Lowerer::specialize_body(ir::FunctionIdx source_idx,
                               .name = source.meta.name,
                               .path = source.meta.path,
                               .kind = source.meta.kind,
+                              .c_export = false,
                               .generics = generics.finish(),
                               .owner = owner,
                               .inline_kind = source.meta.inline_kind};
@@ -788,6 +790,19 @@ void Lowerer::translate_instruction(ir::InstructionIdx source,
     }
     resolve_parametric_drop(place, instr.measure, instr.flags.end_moved, state,
                             staged.span, out);
+    return;
+  }
+  if (instr.op == ir::Opcode::FunctionPointer && !operands.empty() &&
+      builder.state().operands[operands.head()].is<ir::ParametricCalleeIdx>()) {
+    const ir::Operand head = builder.state().operands[operands.head()];
+    const ir::FunctionIdx callee =
+        resolve_callee(head.as_parametric_callee(), state.args, staged.span);
+    if (failed) {
+      return;
+    }
+    staged.operands.push_back(ir::Operand::from_function(
+        callee, builder.primitive(ir::TypeTag::Function)));
+    out.push_back(std::move(staged));
     return;
   }
   const bool is_record_call =
@@ -1247,7 +1262,9 @@ void Lowerer::specialize() {
       }
       for (const ir::InstructionIdx iidx : list) {
         const ir::Instruction instr = builder.state().instrs[iidx];
-        if (instr.op != ir::Opcode::Call || instr.operands.empty()) {
+        const bool materializes = instr.op == ir::Opcode::Call ||
+                                  instr.op == ir::Opcode::FunctionPointer;
+        if (!materializes || instr.operands.empty()) {
           continue;
         }
         const ir::Operand head =

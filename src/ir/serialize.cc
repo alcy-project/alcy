@@ -481,6 +481,7 @@ class Serializer {
     for (const FuncType& func : state_.func_types) {
       out.put_u32(func.ret.idx);
       write_range(out, func.params);
+      out.put_u8(static_cast<u8>(func.convention));
     }
     return out;
   }
@@ -497,7 +498,8 @@ class Serializer {
       out.put_u32(meta.owner.idx);
       out.put_u8(static_cast<u8>(meta.kind));
       out.put_u8(static_cast<u8>(meta.inline_kind));
-      out.zeros(2);
+      out.put_u8(meta.c_export ? 1 : 0);
+      out.zeros(1);
       write_range(out, meta.generics);
       write_range(out, function.blocks);
     }

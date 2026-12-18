@@ -617,7 +617,7 @@ std::string linkable_symbol(PipelineContext& ctx,
                             const ir::SummaryEntry& row) {
   const ir::FunctionMeta& meta =
       package.storage->functions()[row.function].meta;
-  if (meta.kind == ir::SymbolKind::Foreign) {
+  if (meta.kind == ir::SymbolKind::Foreign || meta.c_export) {
     return std::string(ctx.strings.get(meta.name));
   }
   symbol::Signature signature;

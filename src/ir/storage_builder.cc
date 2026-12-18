@@ -671,7 +671,7 @@ StorageBases StorageBuilder::append_reachable(
     }
     const FuncType& entry = src.func_types[FuncTypeIdx(i)];
     state_.func_types.push_back(
-        FuncType{type_range(entry.params), type(entry.ret)});
+        FuncType{type_range(entry.params), type(entry.ret), entry.convention});
   }
   const std::vector<bool>& const_mark = reached.of(Reached::Kind::Const);
   for (usize i = 0; i < src.const_types.size(); ++i) {
@@ -972,12 +972,15 @@ TypeIdx StorageBuilder::tuple_type(TypeIdxRange elements) {
   return idx;
 }
 
-TypeIdx StorageBuilder::func_type(TypeIdxRange params, TypeIdx ret) {
+TypeIdx StorageBuilder::func_type(TypeIdxRange params,
+                                  TypeIdx ret,
+                                  CallingConvention convention) {
   TypeNode node{};
   node.tag = TypeTag::Func;
   FuncType func;
   func.params = params;
   func.ret = ret;
+  func.convention = convention;
   node.data.set(state_.func_types.emplace_back(func));
   return state_.types.emplace_back(node);
 }

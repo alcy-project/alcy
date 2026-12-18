@@ -1137,7 +1137,7 @@ ast::ItemIdx Parser::parse_item(Attributes attributes) {
       return finish(parse_intrinsic_fn(is_pub, is_unsafe));
     case lexer::TokenKind::Extern: {
       only_functions();
-      return finish(parse_extern(is_pub));
+      return finish(parse_extern(is_pub, is_unsafe, is_comp));
     }
     case lexer::TokenKind::Struct:
       only_functions();
@@ -1350,7 +1350,8 @@ bool Parser::parse_fn_signature(FnSignature& signature, bool keyword_consumed) {
 ast::ItemIdx Parser::parse_fn(bool is_pub,
                               bool is_unsafe,
                               bool is_comp,
-                              bool keyword_consumed) {
+                              bool keyword_consumed,
+                              bool is_extern_c) {
   const usize mark = pos_;
   FnSignature signature;
   if (!parse_fn_signature(signature, keyword_consumed)) {
@@ -1372,6 +1373,7 @@ ast::ItemIdx Parser::parse_fn(bool is_pub,
       .body = body,
       .is_unsafe = is_unsafe,
       .is_comp = is_comp,
+      .is_extern_c = is_extern_c,
   });
   return ast_.items.push_back(node);
 }
@@ -1585,7 +1587,7 @@ ast::ItemIdx Parser::parse_intrinsic_fn(bool is_pub, bool is_unsafe) {
   return ast_.items.push_back(node);
 }
 
-ast::ItemIdx Parser::parse_extern(bool is_pub) {
+ast::ItemIdx Parser::parse_extern(bool is_pub, bool is_unsafe, bool is_comp) {
   const usize mark = pos_;
   if (!expect(lexer::TokenKind::Extern, "`extern`")) {
     return ast::ItemIdx::invalid();
@@ -1606,6 +1608,21 @@ ast::ItemIdx Parser::parse_extern(bool is_pub) {
     (void)index;
     return ast::ItemIdx::invalid();
   }
+  if (is_comp) {
+    const u32 index = bag_.emit<i18n::Key::ParserExternConvention>(
+        DiagCode::UnexpectedToken, convention_span);
+    (void)index;
+    return ast::ItemIdx::invalid();
+  }
+  if (check(lexer::TokenKind::Fn)) {
+    // An `extern "C" fn` is a definition: alcy code with the platform
+    // C ABI, visible to foreign callers under the written name.
+    return parse_fn(is_pub, is_unsafe, /*is_comp=*/false,
+                    /*keyword_consumed=*/false, /*is_extern_c=*/true);
+  }
+  // `unsafe extern "C" { ... }` keeps the marker and the block: the
+  // unsafe marks the calls inside, carried by the declarations, not
+  // the block itself.
   if (!expect_header_lbrace()) {
     return ast::ItemIdx::invalid();
   }

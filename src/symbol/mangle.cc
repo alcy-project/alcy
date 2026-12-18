@@ -15,6 +15,7 @@
 #include "ir/common.h"
 #include "ir/storage.h"
 #include "ir/symbol_table.h"
+#include "ir/type.h"
 
 namespace symbol {
 
@@ -289,6 +290,10 @@ class Encoder {
       case ir::TypeTag::Func: {
         const ir::FuncType& func = types_.func_types()[node.as_func()];
         out_.push_back(TAG_FUNC);
+        // The convention distinguishes a C code pointer from an alcy
+        // closure pair without a second tag. The letter is not a digit,
+        // so the decoder tells it from the parameter count.
+        out_.push_back(func.convention == ir::CallingConvention::C ? 'c' : 'a');
         append_length(out_, func.params.size());
         for (const ir::TypeIdx param : func.params) {
           encode_type(param);
@@ -470,6 +475,14 @@ class Decoder {
       case TAG_FUNCTION: out.kind = DecodedType::Kind::Function; return true;
       case TAG_FUNC: {
         out.kind = DecodedType::Kind::Func;
+        char convention = '\0';
+        if (!read_char(convention)) {
+          return false;
+        }
+        if (convention != 'a' && convention != 'c') {
+          return false;
+        }
+        out.c_convention = convention == 'c';
         u64 count = 0;
         if (!read_length(count) || !plausible_count(count)) {
           return false;
@@ -658,9 +671,9 @@ std::string display(const DecodedType& type) {
     case DecodedType::Kind::Function: return "fn";
     case DecodedType::Kind::Func: {
       if (type.parts.empty()) {
-        return "fn";
+        return type.c_convention ? "extern \"C\" fn" : "fn";
       }
-      std::string out = "fn(";
+      std::string out = type.c_convention ? "extern \"C\" fn(" : "fn(";
       for (usize i = 0; i + 1 < type.parts.size(); ++i) {
         if (i != 0) {
           out.push_back(',');

@@ -156,6 +156,13 @@ enum class Opcode : u8 {
   CompMakeVariant,
   // Length of a compile-time string at runtime.
   CompStrLen,
+
+  // The address of a function as a value: operands = [callee], where
+  // the callee is a FunctionIdx, an ExternalFunctionIdx, or a
+  // ParametricCalleeIdx a later pass resolves to one. The destination
+  // is a function-typed register; the code and, for the alcy
+  // convention, a null environment are materialized here.
+  FunctionPointer,
 };
 
 const char* opcode_to_str(const Opcode opcode);

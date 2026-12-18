@@ -22,6 +22,7 @@ file        = { item } ;
 (* Items *)
 
 item        = { attribute } , [ vis ] , ( fn_item | intrinsic_fn_item | extern_item
+                        | extern_fn_item
                         | struct_item | enum_item | impl_item
                         | spec_item | static_item | const_item | use_item
                         | conditional_group ) ;
@@ -75,6 +76,12 @@ intrinsic_fn_item = [ "unsafe" ] , "intrinsic" , "fn" , IDENT , [ type_params ] 
                  the checker verifies. See docs/spec/items.md,
                  "Intrinsic declarations". *)
 extern_item = "extern" , STRING , "{" , { extern_fn } , "}" ;
+extern_fn_item = [ "unsafe" ] , "extern" , STRING , "fn" , IDENT , [ type_params ]
+            , "(" , [ params ] , ")" , [ "->" , type ] , block ;
+              (* A definition with the C ABI: the body is checked like any
+                 other, and the non-generic one exports the written name.
+                 Only "C" is accepted, and the parameter and return types
+                 are the ones the C boundary admits. See docs/spec/ffi.md. *)
 extern_fn   = "fn" , IDENT , [ type_params ] , "(" , [ params ] , ")"
             , [ "->" , type ] , [ ";" ] ;
               (* Bodyless declarations whose names are the symbols the
@@ -140,7 +147,7 @@ conditional_group = "{" , { item } , "}" ;
 type        = primitive | "()" | "!" | "str" | "char" | "rune"
             | tuple_type | paren_type | array_type | slice_type
             | ref_type | raw_ptr_type | path_type | func_type
-            | owning_func_type ;
+            | owning_func_type | extern_func_type ;
 primitive   = integer_type | float_type | "bool" ;
 tuple_type  = "(" , type , "," , [ type , { "," , type } ] , [ "," ] , ")" ;
               (* The comma is what makes the parens a type of their own:
@@ -154,6 +161,11 @@ func_type   = "(" , [ type , { "," , type } , [ "," ] ] , ")" ,
                  type while a bare `(A)` is `A`. *)
 owning_func_type = "fn" , "(" , [ type , { "," , type } , [ "," ] ] ,
                    ")" , "->" , type ;
+extern_func_type = "extern" , STRING , "fn" , "(" , [ type , { "," , type } , [ "," ] ] ,
+                   ")" , "->" , type ;
+              (* The spelling of a C ABI function pointer: a code pointer
+                 a C caller can invoke. Only "C" is accepted, and only the
+                 boundary's types may cross it. *)
               (* An owning function type: a value that owns its environment,
                  move-only, against the borrowing view above. The
                  parameter list mirrors it, including the empty form. *)

@@ -963,6 +963,11 @@ bool Interpreter::execute_instruction(ir::InstructionIdx instr,
       return true;
     }
     case Opcode::Call: return execute_call(instr, frame);
+    case Opcode::FunctionPointer:
+      // An address asked for at compile time: the evaluator has no
+      // codegen to answer with.
+      return fail(IrRunError::Kind::Unsupported, instr,
+                  "a function pointer taken at compile time");
     case Opcode::Ret: {
       returned_value_ = Returned{};
       if (!ins.operands.empty()) {

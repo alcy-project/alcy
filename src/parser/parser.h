@@ -386,9 +386,12 @@ class Parser {
   ast::ItemIdx parse_fn(bool is_pub,
                         bool is_unsafe,
                         bool is_comp,
-                        bool keyword_consumed = false);
+                        bool keyword_consumed = false,
+                        bool is_extern_c = false);
   ast::ItemIdx parse_intrinsic_fn(bool is_pub, bool is_unsafe);
-  ast::ItemIdx parse_extern(bool is_pub);
+  ast::ItemIdx parse_extern(bool is_pub,
+                            bool is_unsafe = false,
+                            bool is_comp = false);
   bool parse_fn_params(std::vector<ast::ItemFnParam>& params);
   // `&self` / `&mut self`: a receiver spelled as a reference. Alcy
   // writes `self: &Self` (`mut self: &mut Self` when exclusive); the
@@ -422,6 +425,10 @@ class Parser {
   // (optionally signed) becomes a value argument; everything else is a
   // type. Only argument lists read values, so parse_type stays closed.
   ast::TypeIdx parse_type_arg();
+  // The shared tail of the owning function type spellings: the cursor
+  // is on `fn`, and the product is `extern "C" fn(A) -> R` or
+  // `fn(A) -> R` by `convention`.
+  ast::TypeIdx parse_func_type_body(usize mark, ast::FnConvention convention);
 
   // Patterns and expressions (null on error, no recovery inside).
   ast::PatternIdx parse_pattern();

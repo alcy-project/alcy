@@ -157,6 +157,10 @@ class Lowerer {
     ir::SymbolKind kind = ir::SymbolKind::Free;
     // The source declaration's inline hint, carried to the symbol.
     ir::InlineKind inline_kind = ir::InlineKind::None;
+    // An `extern "C" fn` definition: the linker-visible name is the
+    // written one. Generic instantiations stay mangled, so only a
+    // non-generic definition exports its name.
+    bool c_export = false;
     // Type arguments of the instantiation, for the symbol.
     std::vector<ir::TypeIdx> generics;
     // The nominal a member belongs to, for the symbol.

@@ -175,10 +175,20 @@ struct TupleType {
   TypeIdxRange elements;
 };
 
+// Which calling convention a function value or declaration uses.
+// Alcy is the internal convention: the environment precedes the
+// parameters. C is the platform C ABI with no environment word, and
+// restricts the parameters to the extern-ABI scalar subset.
+enum class CallingConvention : u8 {
+  Alcy = 0,
+  C = 1,
+};
+
 struct FuncType {
   // Parameter types in order.
   TypeIdxRange params;
   TypeIdx ret = TypeIdx::invalid();
+  CallingConvention convention = CallingConvention::Alcy;
 };
 
 // A compile-time value argument. The u64 is the whole payload: nothing

@@ -124,7 +124,7 @@ A type prints as one of:
 | `Struct` | the declaration's name and generic arguments |
 | `Enum` | the declaration's name and generic arguments |
 | `Function` | `fn(A, B) -> R`, or `fn() -> R` |
-| `Func` | `(A, B) -> R`, or `() -> R` |
+| `Func` | `(A, B) -> R`, or `() -> R`; `extern "C" fn(A, B) -> R` when the convention byte names C |
 | `Never` | `!` |
 | `Error` | `<error>` (never produced by successful lowering) |
 | `void` return | omitted from `->` |
@@ -167,6 +167,7 @@ Named values (`@function`, immutables) print inline.
 | `CondBr` | `condbr c, bT, bF` |
 | `Switch` | `switch v, [i -> bN, …], default bN` |
 | `Call` | `v = callee(args)`; `callee(args)` when the value is discarded |
+| `FunctionPointer` | `v = fnref(callee)`; materializes a function's code address as a `Func` value. `callee` is a `Function`, an `ExternalFunction`, or a `ParametricCallee` the specialization resolves |
 | `Ret` | `ret` or `ret v` |
 | `Unreachable` | `unreachable` |
 | `AtomicLoad` | `v = atomic.load(p)` |
@@ -278,16 +279,20 @@ params_head u32, params_size u32 }`.
 
 **TUPLES**: `{ elements_head u32, elements_size u32 }`.
 
-**FUNCS**: `{ ret u32, params_head u32, params_size u32 }`.
+**FUNCS**: `{ ret u32, params_head u32, params_size u32, convention u8 }`.
+`convention` is `0` for the alcy convention (a code word and an
+environment word) and `1` for the C convention (the code word alone).
+Records are not padded.
 
 **FUNCTIONS**: `{ return_type u32, param_head u32, param_size u32,
-name u32, path u32, owner u32, kind u8, inline_kind u8, pad u8[2],
-generics_head u32,
+name u32, path u32, owner u32, kind u8, inline_kind u8, c_export u8,
+pad u8[1], generics_head u32,
 generics_size u32, blocks_head u32, blocks_size u32 }`. `owner` is the
 `TYPES` row of the nominal an associated function or a method is
 declared on, and `U32_MAX` for a free function. `inline_kind` is the
 source-level optimization hint: 0 for none, 1 for always, 2 for hint,
-3 for never.
+3 for never. `c_export` marks an `extern "C" fn` definition whose name
+the linker must see unmangled when it is not generic.
 
 **BLOCKS**: `{ instrs_head u32, instrs_size u32, params_head u32,
 params_size u32 }`.

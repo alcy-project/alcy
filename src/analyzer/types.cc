@@ -1287,9 +1287,12 @@ ir::TypeIdx Checker::resolve_type(u32 module,
   }
   const base::NestingScope scope(nesting_);
   const ast::TypeNode& node = ast.types[type];
-  // Owning function types parse but wait for their slice :
-  // refuse them here rather than let one reach lowering as a view.
-  if (node.kind == ast::TypeKind::OwnFunc) {
+  // Owning function types in the Alcy convention parse but wait for
+  // their slice: refuse them here rather than let one reach lowering as
+  // a view. The C ABI spelling is a concrete code pointer and resolves
+  // in the switch below.
+  if (node.kind == ast::TypeKind::OwnFunc &&
+      node.payload.get<ast::TypeFunc>().convention != ast::FnConvention::C) {
     const u32 index = bag.emit<i18n::Key::AnalyzerOwnFunctionUnsupported>(
         DiagCode::InvalidOperation, node.span);
     (void)index;
@@ -1363,19 +1366,43 @@ ir::TypeIdx Checker::resolve_type(u32 module,
       const ir::TypeIdx pointee = resolve_type(module, ptr.inner, self, false);
       return builder.raw_pointer_type(pointee, ptr.is_mut);
     }
-    case ast::TypeKind::Func: {
-      const ast::TypeFunc& func = node.payload.get<ast::TypeFunc>();
-      ir::TypeSeq seq;
-      for (ast::TypeIdx param : func.params) {
-        seq.push(storage_copy(resolve_type(module, param, self)));
-      }
-      return builder.func_type(
-          seq.finish(), storage_copy(resolve_type(module, func.ret, self)));
-    }
+    case ast::TypeKind::Func:
     case ast::TypeKind::OwnFunc: {
-      // Unreachable: the guard above refuses owning spellings before
-      // the switch. Lowering never sees one as a view.
-      return error_type();
+      const ast::TypeFunc& func = node.payload.get<ast::TypeFunc>();
+      const bool is_c = func.convention == ast::FnConvention::C;
+      ir::TypeSeq seq;
+      bool abi_ok = true;
+      for (ast::TypeIdx param : func.params) {
+        const ir::TypeIdx resolved = resolve_type(module, param, self);
+        if (is_c && !is_error(resolved) &&
+            !extern_abi_type_ok(resolved, /*is_return=*/false)) {
+          // Reuse the extern declaration diagnostic: the spelling
+          // carries nothing the declaration could not spell either.
+          const u32 index = bag.emit<i18n::Key::AnalyzerExternTypeNotSupported>(
+              DiagCode::UnsupportedType, ast.types[param].span,
+              pretty_tag(tag_of(resolved)));
+          (void)index;
+          abi_ok = false;
+        }
+        seq.push(storage_copy(resolved));
+      }
+      const ir::TypeIdx ret = resolve_type(module, func.ret, self);
+      if (is_c && !is_error(ret) &&
+          !extern_abi_type_ok(ret, /*is_return=*/true)) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerExternTypeNotSupported>(
+            DiagCode::UnsupportedType, ast.types[func.ret].span,
+            pretty_tag(tag_of(ret)));
+        (void)index;
+        abi_ok = false;
+      }
+      if (!abi_ok) {
+        return error_type();
+      }
+      if (node.kind == ast::TypeKind::Func) {
+        return builder.func_type(seq.finish(), storage_copy(ret));
+      }
+      return builder.func_type(seq.finish(), storage_copy(ret),
+                               ir::CallingConvention::C);
     }
     case ast::TypeKind::Slice: {
       const ast::TypeSlice& slice = node.payload.get<ast::TypeSlice>();
@@ -1569,14 +1596,65 @@ static bool intrinsic_is_unsafe(std::string_view name) {
          name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked";
 }
 
-// What may cross a C boundary in the first ABI slice :
-// scalars, raw pointers, and `()` as a return. Everything else is
+// Verifies the parameter and return types of an `extern "C" fn`
+// definition against the C boundary subset. Non-generic definitions
+// are checked at registration, generic ones at every instantiation, so
+// a generic parameter that resolves to an unsupported shape is refused
+// where the substitution is known.
+bool Checker::extern_c_abi_ok(ast::ItemIdx item,
+                              std::span<const ir::TypeIdx> params,
+                              ir::TypeIdx ret) {
+  const ast::ItemFn& fn = ast.items[item].payload.get<ast::ItemFn>();
+  bool ok = true;
+  usize i = 0;
+  for (const ast::ItemFnParam& param : fn.params) {
+    if (param.is_variadic) {
+      continue;
+    }
+    if (i >= params.size()) {
+      break;
+    }
+    const ir::TypeIdx type = params[i];
+    ++i;
+    if (is_error(type)) {
+      continue;
+    }
+    if (!extern_abi_type_ok(type, /*is_return=*/false)) {
+      const u32 index = bag.emit<i18n::Key::AnalyzerExternTypeNotSupported>(
+          DiagCode::UnsupportedType, ast.types[param.type].span,
+          pretty_tag(tag_of(type)));
+      (void)index;
+      ok = false;
+    }
+  }
+  if (fn.return_type.is_valid() && !is_error(ret) &&
+      !extern_abi_type_ok(ret, /*is_return=*/true)) {
+    const u32 index = bag.emit<i18n::Key::AnalyzerExternTypeNotSupported>(
+        DiagCode::UnsupportedType, ast.types[fn.return_type].span,
+        pretty_tag(tag_of(ret)));
+    (void)index;
+    ok = false;
+  }
+  return ok;
+}
+
+// What may cross a C boundary: the scalar and pointer subset of the
+// ABI, a C function pointer, and `()` as a return. Everything else is
 // refused rather than lowered optimistically.
-static bool extern_abi_type_ok(ir::TypeTag tag, bool is_return) {
+bool Checker::extern_abi_type_ok(ir::TypeIdx type, bool is_return) const {
+  const ir::TypeTag tag = tag_of(type);
   if (is_return && tag == ir::TypeTag::Void) {
     return true;
   }
-  return is_integer_type(tag) || is_float_type(tag) || is_raw_ptr_type(tag);
+  if (is_integer_type(tag) || is_float_type(tag) || is_raw_ptr_type(tag)) {
+    return true;
+  }
+  if (tag == ir::TypeTag::Func) {
+    const ir::FuncType& func =
+        builder.func_types()[builder.types()[type].as_func()];
+    return func.convention == ir::CallingConvention::C;
+  }
+  return false;
 }
 
 // Verifies a declared intrinsic signature against its canonical
@@ -2183,7 +2261,7 @@ void Checker::process_module(u32 module) {
               break;
             }
             const ir::TypeIdx type = resolve_type(module, param.type, nullptr);
-            if (!is_error(type) && !extern_abi_type_ok(tag_of(type), false)) {
+            if (!is_error(type) && !extern_abi_type_ok(type, false)) {
               const u32 index =
                   bag.emit<i18n::Key::AnalyzerExternTypeNotSupported>(
                       DiagCode::UnsupportedType, ast.types[param.type].span,
@@ -2197,7 +2275,7 @@ void Checker::process_module(u32 module) {
           ir::TypeIdx ret = builder.primitive(ir::TypeTag::Void);
           if (abi_ok && fn.return_type.is_valid()) {
             ret = resolve_type(module, fn.return_type, nullptr);
-            if (!is_error(ret) && !extern_abi_type_ok(tag_of(ret), true)) {
+            if (!is_error(ret) && !extern_abi_type_ok(ret, true)) {
               const u32 index =
                   bag.emit<i18n::Key::AnalyzerExternTypeNotSupported>(
                       DiagCode::UnsupportedType, ast.types[fn.return_type].span,
@@ -3134,6 +3212,10 @@ void Checker::register_fn_signature(u32 module, ast::ItemIdx item) {
   ir::TypeIdx ret = builder.primitive(ir::TypeTag::Void);
   if (fn.return_type.is_valid()) {
     ret = resolve_type(module, fn.return_type, nullptr);
+  }
+  if (fn.is_extern_c && !extern_c_abi_ok(item, params, ret)) {
+    // Keep the function on the books so the body still checks against
+    // its declared shape; the ABI diagnostic is what the caller needs.
   }
   add_function(module,
                {.name = fn.name.name,

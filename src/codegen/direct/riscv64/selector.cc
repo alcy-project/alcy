@@ -222,6 +222,12 @@ class Selector {
         return Passage::TwoWord;
       }
     }
+    if (tag == ir::TypeTag::Func &&
+        storage_.func_types()[storage_.types()[type.idx].as_func()]
+                .convention == ir::CallingConvention::C) {
+      // A C convention function value is the code pointer alone.
+      return Passage::Register;
+    }
     if (is_two_word(tag)) {
       return Passage::TwoWord;
     }
@@ -1782,6 +1788,36 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     return emit_call(instr, span);
   }
 
+  if (instr.op == O::FunctionPointer) {
+    const ir::Operand& callee = at(instr, 0);
+    std::string symbol;
+    if (callee.is<ir::FunctionIdx>()) {
+      symbol = "alcy.fn." + std::to_string(callee.as_function().idx);
+    } else if (callee.is<ir::ExternalFunctionIdx>()) {
+      symbol = std::string(strings_.get(
+          storage_.external_functions()[callee.as_external_function()]
+              .meta.name));
+    } else {
+      return unsupported(span, "a function reference with no symbol");
+    }
+    const ir::TypeIdx dst_type = storage_.registers()[instr.dst].type;
+    const bool c_convention =
+        storage_.types()[dst_type.idx].tag == ir::TypeTag::Function ||
+        storage_.func_types()[storage_.types()[dst_type.idx].as_func()]
+                .convention == ir::CallingConvention::C;
+    const u32 vreg = vreg_of(instr.dst, dst_type);
+    const SymbolRef symbol_id = string_ref(symbol);
+    // X25 is a reserved scratch the prologue saves, and the frame the
+    // body runs in keeps it for the body to borrow.
+    push(make_inst(MOp::LoadAddr, 8, Operand{Reg::X25}, Operand{symbol_id}));
+    push(make_inst(MOp::Sd, 8, Operand{Reg::X25}, Operand{SlotRef{vreg, 0}}));
+    if (storage_.types()[dst_type.idx].tag == ir::TypeTag::Func &&
+        !c_convention) {
+      push(make_inst(MOp::Sd, 8, Operand{ZERO}, Operand{SlotRef{vreg, 8}}));
+    }
+    return true;
+  }
+
   return unsupported(span, ir::opcode_to_str(instr.op));
 }
 
@@ -1836,11 +1872,20 @@ bool Selector::emit_call(const ir::Instruction& instr, const diag::Span span) {
   }
   const ir::Operand& callee_op = at(instr, 0);
   const bool indirect = callee_op.is<ir::RegisterIdx>();
+  bool c_convention = false;
+  if (indirect) {
+    const ir::TypeNode& callee_node = storage_.types()[callee_op.type.idx];
+    c_convention = callee_node.tag == ir::TypeTag::Func &&
+                   storage_.func_types()[callee_node.as_func()].convention ==
+                       ir::CallingConvention::C;
+  }
   u32 closure_vreg = 0;
   if (indirect) {
     closure_vreg = vreg_of(callee_op.as_register(), callee_op.type);
-    push(make_inst(MOp::Ld, 8, Operand{ARG_REGS[next_arg++]},
-                   Operand{SlotRef{closure_vreg, 8}}));
+    if (!c_convention) {
+      push(make_inst(MOp::Ld, 8, Operand{ARG_REGS[next_arg++]},
+                     Operand{SlotRef{closure_vreg, 8}}));
+    }
   }
   for (u32 at_index = 1; at_index < instr.operands.size(); ++at_index) {
     const ir::Operand& arg = at(instr, at_index);

@@ -18,7 +18,6 @@
 #include "fpag/mem/page_allocator.h"
 #include "fpag/str/string_pool_id.h"
 #include "ir/common.h"
-#include "ir/external_function.h"
 #include "ir/function.h"
 #include "ir/instruction_flags.h"
 #include "ir/opcode.h"

@@ -528,7 +528,7 @@ bool read_tuples(Parsed& parsed, std::span<const u8> payload) {
 }
 
 bool read_funcs(Parsed& parsed, std::span<const u8> payload) {
-  const u32 count = record_count(payload.size(), 12);
+  const u32 count = record_count(payload.size(), 13);
   if (count == NONE) {
     return false;
   }
@@ -541,11 +541,18 @@ bool read_funcs(Parsed& parsed, std::span<const u8> payload) {
     u32 ret = 0;
     u32 head = 0;
     u32 size = 0;
-    if (!cursor.read_u32(ret) || !read_range(cursor, head, size)) {
+    u8 convention = 0;
+    if (!cursor.read_u32(ret) || !read_range(cursor, head, size) ||
+        !cursor.read_u8(convention)) {
       return false;
     }
-    parsed.state.func_types.emplace_back(FuncType{
-        .params = TypeIdxRange{TypeIdx(head), size}, .ret = TypeIdx(ret)});
+    if (convention > static_cast<u8>(CallingConvention::C)) {
+      return false;
+    }
+    parsed.state.func_types.emplace_back(
+        FuncType{.params = TypeIdxRange{TypeIdx(head), size},
+                 .ret = TypeIdx(ret),
+                 .convention = static_cast<CallingConvention>(convention)});
   }
   return true;
 }
@@ -569,6 +576,7 @@ bool read_functions(Parsed& parsed, std::span<const u8> payload) {
     u32 owner = 0;
     u8 kind = 0;
     u8 inline_kind = 0;
+    u8 c_export = 0;
     u8 pad = 0;
     u32 generics_head = 0;
     u32 generics_size = 0;
@@ -578,7 +586,7 @@ bool read_functions(Parsed& parsed, std::span<const u8> payload) {
         !read_range(cursor, param_head, param_size) || !cursor.read_u32(name) ||
         !cursor.read_u32(path) || !cursor.read_u32(owner) ||
         !cursor.read_u8(kind) || !cursor.read_u8(inline_kind) ||
-        !cursor.read_u8(pad) || !cursor.read_u8(pad) ||
+        !cursor.read_u8(c_export) || !cursor.read_u8(pad) ||
         !read_range(cursor, generics_head, generics_size) ||
         !read_range(cursor, blocks_head, blocks_size)) {
       return false;
@@ -589,6 +597,7 @@ bool read_functions(Parsed& parsed, std::span<const u8> payload) {
                  .name = string_id(parsed, name),
                  .path = string_id(parsed, path),
                  .kind = static_cast<SymbolKind>(kind),
+                 .c_export = c_export != 0,
                  .generics =
                      TypeIdxRange{TypeIdx(generics_head), generics_size},
                  .owner = TypeIdx(owner),

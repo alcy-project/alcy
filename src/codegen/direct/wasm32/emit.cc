@@ -427,8 +427,13 @@ std::optional<ValueShape> Emitter::shape_of(ir::TypeIdx type) const {
     case T::F32: return ValueShape{ValType::F32, 1};
     case T::F64: return ValueShape{ValType::F64, 1};
     case T::Str:
-    case T::Slice:
-    case T::Func: return ValueShape{ValType::I32, 2};
+    case T::Slice: return ValueShape{ValType::I32, 2};
+    case T::Func: {
+      const ir::FuncType& func = storage_.func_types()[node.as_func()];
+      return func.convention == ir::CallingConvention::C
+                 ? ValueShape{ValType::I32, 1}
+                 : ValueShape{ValType::I32, 2};
+    }
     case T::Ref:
     case T::MutRef: {
       const ir::TypeIdx pointee = storage_.ref_types()[node.as_ref()].pointee;
@@ -940,7 +945,8 @@ Emitter::EmitResult Emitter::emit_instruction(ir::InstructionIdx instr_idx,
     case O::Select:
     case O::Move:
     case O::Borrow:
-    case O::Drop: return emit_compute(instr_idx, instr);
+    case O::Drop:
+    case O::FunctionPointer: return emit_compute(instr_idx, instr);
 
     case O::Alloca:
     case O::Load:
@@ -1207,7 +1213,10 @@ Emitter::EmitResult Emitter::emit_indirect_call(const ir::Instruction& instr,
   if (aggregate_result) {
     params.push_back(ValType::I32);
   }
-  params.push_back(ValType::I32);  // The environment.
+  const bool c_convention = signature.convention == ir::CallingConvention::C;
+  if (!c_convention) {
+    params.push_back(ValType::I32);  // The environment.
+  }
   std::vector<ir::TypeIdx> param_types;
   for (const ir::TypeIdx param : signature.params) {
     const std::optional<ValueShape> shape = shape_of(param);
@@ -1233,7 +1242,9 @@ Emitter::EmitResult Emitter::emit_indirect_call(const ir::Instruction& instr,
     i32_const(static_cast<i32>(slot));
     op(OP_I32_ADD);
   }
-  local_get(reg_base_[closure.idx] + 1);  // The environment.
+  if (!c_convention) {
+    local_get(reg_base_[closure.idx] + 1);  // The environment.
+  }
   for (u32 index = 1; index < ops.size(); ++index) {
     if (argument_is_zero_sized(param_types, index - 1)) {
       continue;

@@ -152,7 +152,10 @@ An `extern "C" { ... }` block declares bodyless functions whose
 names are the symbols the linker resolves. `"C"` is the only
 convention accepted, calling a declaration needs `unsafe`, and the
 initial ABI is scalars, raw pointers, and `()` as a return; see
-`ffi.md`.
+`ffi.md`. An `extern "C" fn name(...) { ... }` is a function defined
+with the C ABI instead: checked like an ordinary function, callable
+from C, and callable from alcy without `unsafe`. A non-generic
+definition exports its symbol under the written name; see `ffi.md`.
 
 ## Types
 
@@ -170,6 +173,11 @@ borrowing view. The owning spelling names the bound
 `Fn<(A, B), R>` - the parameters as one tuple - so the same
 capability can be written by hand (`F: Fn<(i32,), i32>`), and `fn()`
 in a signature is sugar for an anonymous parameter carrying it.
+`extern "C" fn(A, B) -> R` is a different type: a bare code pointer a C
+caller can invoke, carrying no environment, produced by an
+`extern "C" fn` definition or instantiation; it is not a function type
+with a convention pasted on, and it does not convert to or from the
+closure types.
 `*T` and `*mut T` are raw pointers: thin, Copy, and
 outside the region system; `**T` lexes as the power token but a type
 position reads the pair as two stars. See `ffi.md`.

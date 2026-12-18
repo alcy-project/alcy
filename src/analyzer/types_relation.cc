@@ -287,7 +287,8 @@ bool Checker::types_equal_inner(ir::TypeIdx a,
           builder.func_types()[builder.types()[a].as_func()];
       const ir::FuncType fb =
           builder.func_types()[builder.types()[b].as_func()];
-      if (fa.params.size() != fb.params.size()) {
+      if (fa.params.size() != fb.params.size() ||
+          fa.convention != fb.convention) {
         return false;
       }
       for (u32 i = 0; i < fa.params.size(); ++i) {

@@ -121,6 +121,7 @@ constexpr OperandArity operand_arity(const Opcode op) {
     case O::CompArrayIndex: return {2, 2, true};
     case O::CompMakeVariant: return {1, ANY_OPERANDS, true};
     case O::CompStrLen: return {1, 1, true};
+    case O::FunctionPointer: return {1, 1, true};
   }
   return {};
 }
@@ -143,6 +144,7 @@ enum class InstrShape : u8 {
   Memset,
   ExtractValue,
   InsertValue,
+  FunctionPointer,
 };
 
 constexpr InstrShape shape_of(const Opcode op) {
@@ -161,6 +163,7 @@ constexpr InstrShape shape_of(const Opcode op) {
     case O::Memset: return InstrShape::Memset;
     case O::ExtractValue: return InstrShape::ExtractValue;
     case O::InsertValue: return InstrShape::InsertValue;
+    case O::FunctionPointer: return InstrShape::FunctionPointer;
     default: return InstrShape::Other;
   }
 }
@@ -226,7 +229,8 @@ constexpr bool is_valid_symbol_kind(const SymbolKind kind) {
 }
 
 constexpr bool is_valid_calling_convention(const CallingConvention convention) {
-  return convention == CallingConvention::C;
+  return convention == CallingConvention::Alcy ||
+         convention == CallingConvention::C;
 }
 
 // The checks every function-like meta shares: its return type, its
@@ -464,6 +468,11 @@ VerificationResult verify_storage(const Storage& storage) {
         return err(VerificationErrorKind::TypeMetadataOutOfRange, tidx.idx);
       }
       const FuncType& func = storage.func_types()[func_idx];
+      if (static_cast<u8>(func.convention) >
+          static_cast<u8>(CallingConvention::C)) {
+        return err(VerificationErrorKind::InvalidCallingConvention,
+                   func_idx.idx);
+      }
       if (!range_in_bounds(func.params.head(), func.params.size(),
                            storage.types().size())) {
         return err(VerificationErrorKind::FuncFieldsOutOfRange, func_idx.idx);
@@ -714,6 +723,40 @@ VerificationResult verify_storage(const Storage& storage) {
         }
       }
       switch (SHAPES[static_cast<u8>(instr.op)]) {
+        case InstrShape::FunctionPointer: {
+          const Operand& head = storage.operands()[instr.operands.head()];
+          if (!instr.dst.is_valid()) {
+            return err(VerificationErrorKind::InvalidCallee, iidx.idx);
+          }
+          const TypeNode& dst_node =
+              storage.types()[storage.registers()[instr.dst].type.idx];
+          if (dst_node.tag != TypeTag::Func &&
+              dst_node.tag != TypeTag::Function) {
+            return err(VerificationErrorKind::InvalidCallee, iidx.idx);
+          }
+          if (head.is<ParametricCalleeIdx>()) {
+            // The operand's type is the callee's signature; the value
+            // that comes out carries the same shape and convention.
+            const TypeNode& operand_type = storage.types()[head.type.idx];
+            if (operand_type.tag != TypeTag::Func) {
+              return err(VerificationErrorKind::InvalidCallee, iidx.idx);
+            }
+            if (dst_node.tag == TypeTag::Func) {
+              const FuncType& dst_sig =
+                  storage.func_types()[dst_node.as_func()];
+              const FuncType& src_sig =
+                  storage.func_types()[operand_type.as_func()];
+              if (dst_sig.convention != src_sig.convention) {
+                return err(VerificationErrorKind::InvalidCallee, iidx.idx);
+              }
+            }
+            break;
+          }
+          if (head.is<FunctionIdx>() || head.is<ExternalFunctionIdx>()) {
+            break;
+          }
+          return err(VerificationErrorKind::InvalidCallee, iidx.idx);
+        }
         case InstrShape::Call: {
           if (instr.operands.empty()) {
             return err(VerificationErrorKind::InvalidCallee, iidx.idx);

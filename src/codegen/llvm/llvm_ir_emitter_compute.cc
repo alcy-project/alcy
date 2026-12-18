@@ -368,6 +368,32 @@ void LlvmIrEmitter::emit_compute(const ir::Instruction& instr) {
       }
       break;
     }
+    case Op::FunctionPointer: {
+      // The address of a function as a value. A C convention value is
+      // the pointer itself; an alcy one is the pointer paired with a
+      // null environment, the shape a closure call expects.
+      DCHECK_EQ(ops.size(), 1u);
+      const ir::Operand& callee = storage_->operands()[ops.head()];
+      ::llvm::Value* fn = resolve_operand_function(callee);
+      const ir::TypeIdx dst_type = storage_->registers()[i.dst].type;
+      const ir::TypeNode dst_node = storage_->types()[dst_type.idx];
+      const bool alcy_convention =
+          dst_node.tag == ir::TypeTag::Func &&
+          storage_->func_types()[dst_node.as_func()].convention ==
+              ir::CallingConvention::Alcy;
+      if (!alcy_convention) {
+        values_.add_register(i.dst, fn);
+        break;
+      }
+      ::llvm::Type* pair = type(dst_type);
+      ::llvm::Value* value = ::llvm::UndefValue::get(pair);
+      value = builder_->CreateInsertValue(value, fn, {0}, "fn.code");
+      value = builder_->CreateInsertValue(
+          value, ::llvm::Constant::getNullValue(builder_->getPtrTy()), {1},
+          "fn.env");
+      values_.add_register(i.dst, value);
+      break;
+    }
     case Op::Move:
     case Op::Borrow: {
       // Register alias; no code emitted. A slot aliases as the slot

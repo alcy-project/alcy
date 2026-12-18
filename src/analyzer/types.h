@@ -399,12 +399,15 @@ struct CheckedModule {
     return (static_cast<u64>(callee.idx) << 32) | static_cast<u64>(inst);
   }
   // One named function coerced to a closure value: its code with a
-  // null environment. Keyed by the path expression.
+  // null environment. Keyed by the path expression. `generic` is set
+  // when the generic instantiation's address, not the definition, is
+  // what the value carries.
   struct ClosureFn {
     ast::ExprIdx expr;
     u32 module;
     u32 index;
     u32 inst = NO_INST;
+    bool generic = false;
   };
   std::vector<ClosureFn> closure_fns;
   // Where the named-function closure recorded for an expression under

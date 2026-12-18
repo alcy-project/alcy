@@ -263,7 +263,8 @@ bool shapes_match(const ir::Storage& storage,
       }
       const ir::FuncType& left_func = storage.func_types()[left_shape];
       const ir::FuncType& right_func = storage.func_types()[right_shape];
-      if (left_func.params.size() != right_func.params.size()) {
+      if (left_func.params.size() != right_func.params.size() ||
+          left_func.convention != right_func.convention) {
         return fail();
       }
       for (usize i = 0; i < left_func.params.size(); ++i) {
@@ -499,7 +500,8 @@ ast::TypeIdx spell_type(const SpellContext& ctx, ir::TypeIdx type) {
           ast::TypeTuple{.elements = ast::copy_to_arena(ast.spans, elements)});
       return ast.types.push_back(made);
     }
-    case ir::TypeTag::Function: {
+    case ir::TypeTag::Function:
+    case ir::TypeTag::Func: {
       const ir::FuncType& shape = storage.func_types()[node.as_func()];
       std::vector<ast::TypeIdx> params;
       params.reserve(shape.params.size());
@@ -513,6 +515,15 @@ ast::TypeIdx spell_type(const SpellContext& ctx, ir::TypeIdx type) {
       const ast::TypeIdx ret = spell_type(ctx, shape.ret);
       if (!ret.is_valid()) {
         return ast::TypeIdx::invalid();
+      }
+      if (node.tag == ir::TypeTag::Func &&
+          shape.convention == ir::CallingConvention::C) {
+        made.kind = ast::TypeKind::OwnFunc;
+        made.payload.set(
+            ast::TypeFunc{.params = ast::copy_to_arena(ast.spans, params),
+                          .ret = ret,
+                          .convention = ast::FnConvention::C});
+        return ast.types.push_back(made);
       }
       made.kind = ast::TypeKind::Func;
       made.payload.set(ast::TypeFunc{

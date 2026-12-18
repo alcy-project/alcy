@@ -253,6 +253,11 @@ void LlvmIrEmitter::check_state() {
       return ::llvm::StructType::get(module_->getContext(), element_types);
     }
     case T::Func: {
+      const ir::FuncType& func = storage_->state().func_types[node.as_func()];
+      if (func.convention == ir::CallingConvention::C) {
+        // A C convention function value is the code pointer alone.
+        return builder_->getPtrTy();
+      }
       // Code plus environment, whatever the signature says: two
       // words, matching the layout ir::type_layout publishes.
       return ::llvm::StructType::get(
@@ -846,7 +851,8 @@ void LlvmIrEmitter::emit_instruction(ir::InstructionIdx instr_idx,
     case Op::Select:
     case Op::Move:
     case Op::Borrow:
-    case Op::Drop: emit_compute(instr); break;
+    case Op::Drop:
+    case Op::FunctionPointer: emit_compute(instr); break;
 
     case Op::Alloca:
     case Op::Load:
@@ -964,7 +970,9 @@ void LlvmIrEmitter::emit_control(const ir::Instruction& instr) {
           !callee_op.is<ir::ExternalFunctionIdx>()) {
         // A call through a function value: destructure code and
         // environment, then call with the environment first, the
-        // way synthetic closure functions declare it.
+        // way synthetic closure functions declare it. A C convention
+        // value is the code pointer alone, and the call passes no
+        // environment.
         DCHECK(callee_op.is<ir::RegisterIdx>());
         ::llvm::Value* closure = resolve_operand_value(callee_op);
         const ir::TypeIdx closure_type =
@@ -973,8 +981,13 @@ void LlvmIrEmitter::emit_control(const ir::Instruction& instr) {
         const ir::FuncType& sig =
             storage_
                 ->func_types()[storage_->types()[closure_type.idx].as_func()];
-        ::llvm::Value* code = builder_->CreateExtractValue(closure, {0u});
-        ::llvm::Value* env = builder_->CreateExtractValue(closure, {1u});
+        const bool c_convention = sig.convention == ir::CallingConvention::C;
+        ::llvm::Value* code = c_convention
+                                  ? closure
+                                  : builder_->CreateExtractValue(closure, {0u});
+        ::llvm::Value* env = c_convention
+                                 ? nullptr
+                                 : builder_->CreateExtractValue(closure, {1u});
         // The signature the call site spells must match the one the
         // synthetic function declares, result slot and argument slots
         // included.
@@ -984,7 +997,9 @@ void LlvmIrEmitter::emit_control(const ir::Instruction& instr) {
         if (indirect_ret) {
           param_types.push_back(builder_->getPtrTy());
         }
-        param_types.push_back(builder_->getPtrTy());
+        if (!c_convention) {
+          param_types.push_back(builder_->getPtrTy());
+        }
         for (const ir::TypeIdx param : sig.params) {
           param_types.push_back(parameter_type(param));
         }
@@ -999,8 +1014,10 @@ void LlvmIrEmitter::emit_control(const ir::Instruction& instr) {
           args.push_back(result_slot);
           ++param_base;
         }
-        args.push_back(env);
-        ++param_base;
+        if (!c_convention) {
+          args.push_back(env);
+          ++param_base;
+        }
         for (u32 idx = 1; idx < ops.size(); ++idx) {
           const ir::Operand& arg_op = storage_->operands()[ops.head() + idx];
           args.push_back(call_argument(arg_op, param_types[param_base]));
@@ -1086,7 +1103,7 @@ void LlvmIrEmitter::emit_control(const ir::Instruction& instr) {
 // declared with.
 std::string LlvmIrEmitter::linkable_name(
     const ir::FunctionMeta& function_meta) const {
-  if (function_meta.kind == ir::SymbolKind::Foreign) {
+  if (function_meta.kind == ir::SymbolKind::Foreign || function_meta.c_export) {
     return std::string(interner_->get(function_meta.name));
   }
   symbol::Signature signature;

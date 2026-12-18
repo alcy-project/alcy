@@ -40,6 +40,18 @@ static bool operator_dispatch_tag(ir::TypeTag tag) {
          tag == ir::TypeTag::Param;
 }
 
+// Whether the item is an `extern "C" fn` definition, whose values and
+// declarations use the C convention rather than the alcy one.
+static bool fn_item_is_extern_c(const ast::AstArena& ast, ast::ItemIdx item) {
+  if (!item.is_valid()) {
+    return false;
+  }
+  if (ast.items[item].kind != ast::ItemKind::Fn) {
+    return false;
+  }
+  return ast.items[item].payload.get<ast::ItemFn>().is_extern_c;
+}
+
 // Patterns
 
 void Checker::collect_pattern_idents(ast::PatternIdx pattern,
@@ -1169,17 +1181,20 @@ ir::TypeIdx Checker::check_path_expr(u32 module,
         (void)index;
         return error_type();
       }
+      const bool extern_c = fn_item_is_extern_c(ast, fn->item);
       ir::TypeSeq seq;
       for (ir::TypeIdx param : fn->params) {
         seq.push(storage_copy(param));
       }
-      const ir::TypeIdx closure_type =
-          builder.func_type(seq.finish(), storage_copy(fn->ret));
+      const ir::TypeIdx closure_type = builder.func_type(
+          seq.finish(), storage_copy(fn->ret),
+          extern_c ? ir::CallingConvention::C : ir::CallingConvention::Alcy);
       const auto where = position_by_address_.find(fn);
       if (where != position_by_address_.end()) {
         CheckedModule& checked = modules[module];
-        checked.closure_fns.push_back(
-            {expr, where->second.first, where->second.second, cur_inst});
+        checked.closure_fns.push_back({expr, where->second.first,
+                                       where->second.second, cur_inst,
+                                       /*generic=*/false});
         checked.closure_fn_by_key.emplace(
             CheckedModule::closure_fn_key(expr, cur_inst),
             static_cast<u32>(checked.closure_fns.size() - 1));
@@ -1189,7 +1204,80 @@ ir::TypeIdx Checker::check_path_expr(u32 module,
       }
       return closure_type;
     }
-    case PathValue::Kind::GenericFn:
+    case PathValue::Kind::GenericFn: {
+      // A generic function as a value: `f::<...>` names the
+      // instantiation, and the value carries the instantiated
+      // signature. Without a turbofish there is nothing to
+      // instantiate.
+      const ast::ExprPath& path = ast.exprs[expr].payload.get<ast::ExprPath>();
+      const std::span<const ast::TypeIdx> explicit_args = path.type_args;
+      if (explicit_args.empty()) {
+        const u32 index =
+            bag.emit<i18n::Key::AnalyzerGenericFnValueNeedsTurbofish>(
+                DiagCode::InvalidOperation, span);
+        (void)index;
+        return error_type();
+      }
+      const CheckedModule::FnSig* fn =
+          resolve_generic_fn(module, resolved.generic_item,
+                             /*args=*/{}, explicit_args, span);
+      if (fn == nullptr) {
+        return error_type();
+      }
+      if (fn->is_unsafe) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerUnsafeFunctionValue>(
+            DiagCode::InvalidOperation, span, fn->name);
+        (void)index;
+        return error_type();
+      }
+      if (fn->is_comp && comp_eval_depth == 0) {
+        check_comp_fn_call(fn, span);
+        return error_type();
+      }
+      bool plain = fn->item.is_valid() &&
+                   ast.items[fn->item].kind != ast::ItemKind::Intrinsic;
+      for (bool flag : comp_param_flags(fn->item)) {
+        plain = plain && !flag;
+      }
+      if (!plain) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerCalleeNeedsArguments>(
+            DiagCode::InvalidOperation, span);
+        (void)index;
+        return error_type();
+      }
+      const bool extern_c = fn_item_is_extern_c(ast, fn->item);
+      if (!extern_c) {
+        // A generic function carries no convention for its value: the
+        // closure pair wants an instantiated body behind it, which the
+        // instantiation cannot hand out. An `extern "C" fn` is the one
+        // shape a generic body can present as a bare code pointer.
+        const u32 index =
+            bag.emit<i18n::Key::AnalyzerGenericFnValueNeedsExternC>(
+                DiagCode::InvalidOperation, span, fn->name);
+        (void)index;
+        return error_type();
+      }
+      ir::TypeSeq seq;
+      for (ir::TypeIdx param : fn->params) {
+        seq.push(storage_copy(param));
+      }
+      const ir::TypeIdx closure_type = builder.func_type(
+          seq.finish(), storage_copy(fn->ret), ir::CallingConvention::C);
+      const auto where = position_by_address_.find(fn);
+      if (where != position_by_address_.end()) {
+        CheckedModule& checked = modules[module];
+        checked.closure_fns.push_back({expr, where->second.first,
+                                       where->second.second, cur_inst,
+                                       /*generic=*/true});
+        checked.closure_fn_by_key.emplace(
+            CheckedModule::closure_fn_key(expr, cur_inst),
+            static_cast<u32>(checked.closure_fns.size() - 1));
+      }
+      if (expected != nullptr) {
+        return unify(*expected, closure_type, span, "path");
+      }
+      return closure_type;
+    }
     case PathValue::Kind::AssocFunction:
     case PathValue::Kind::TupleVariant: {
       const u32 index = bag.emit<i18n::Key::AnalyzerCalleeNeedsArguments>(
@@ -1816,6 +1904,12 @@ ir::TypeIdx Checker::check_indirect_call(u32 module,
     if (path.segments.size() == 1) {
       what = path.segments[0].name;
     }
+  }
+  if (sig.convention == ir::CallingConvention::C) {
+    // The callee is reached through a C ABI boundary; whoever handed
+    // the pointer over carries the contract, and calling it is an
+    // operation the opt-in covers, like calling a declaration.
+    require_unsafe(span, "calling through a C function pointer");
   }
   check_call_args(module, args, params, {}, span, what, false);
   if (args.size() != params.size()) {

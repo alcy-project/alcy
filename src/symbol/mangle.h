@@ -83,6 +83,8 @@ struct DecodedType {
     Param,
   };
   Kind kind = Kind::Prim;
+  // A Func decoded from a `c` marker names a C calling convention.
+  bool c_convention = false;
   std::string spelling;
   // Ref, MutRef, RawPtr, and RawMutPtr: the pointee. Array: the
   // element.

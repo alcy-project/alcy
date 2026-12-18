@@ -213,10 +213,12 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
         runtime_names.push_back(name);
       }
     }
-    const bool exported = request.exported_functions.has_value() &&
-                          std::find(request.exported_functions->begin(),
-                                    request.exported_functions->end(),
-                                    index) != request.exported_functions->end();
+    const bool exported =
+        function.meta.c_export ||
+        (request.exported_functions.has_value() &&
+         std::find(request.exported_functions->begin(),
+                   request.exported_functions->end(),
+                   index) != request.exported_functions->end());
     // A library's surface is named as the IR spells it: a dependent's
     // object refers to the mangled name, not this backend's private
     // numbering.

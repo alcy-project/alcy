@@ -20,7 +20,10 @@ inline constexpr u8 MAGIC[4] = {'A', 'L', 'I', 'R'};
 // and enum rows and added the per-field layout hint table.
 // Major 7 adds the pointer-width type spellings to the pre-interned
 // prefix of the type table; a reader that predates it must refuse.
-inline constexpr u16 MAJOR = 9;
+// Major 10 adds the convention byte to the function-type records and
+// the FunctionPointer opcode; a reader that predates it must refuse
+// the file rather than misread a record or an opcode it does not know.
+inline constexpr u16 MAJOR = 10;
 // Minor 1 adds the specialization and synthetic function lists.
 // Minor 2 adds the per-type trait tables.
 // Minor 3 adds associated const rows to the summary.

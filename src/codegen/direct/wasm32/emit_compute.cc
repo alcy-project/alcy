@@ -442,6 +442,33 @@ Emitter::EmitResult Emitter::emit_compute(ir::InstructionIdx instr_idx,
                           reg_base_[instr.dst.idx], reg_shape_[instr.dst.idx]);
     }
     case O::Drop: return base::make_ok();
+    case O::FunctionPointer: {
+      // An address asked for at compile time: the evaluator has no
+      // codegen to answer with.
+      DCHECK_EQ(ops.size(), 1u);
+      const ir::Operand& callee = storage_.operands()[ops.head()];
+      u32 index = NO_LOCAL;
+      if (callee.is<ir::FunctionIdx>()) {
+        index = function_index_[callee.as_function().idx];
+      } else {
+        return unsupported(current_span_,
+                           "a function pointer to a foreign symbol");
+      }
+      if (index == NO_LOCAL) {
+        return unsupported(current_span_,
+                           "a function pointer to a dropped body");
+      }
+      i32_const(static_cast<i32>(index));
+      const ir::TypeIdx dst_type = storage_.registers()[instr.dst].type;
+      const bool alcy_convention =
+          storage_.types()[dst_type.idx].tag == ir::TypeTag::Func &&
+          storage_.func_types()[storage_.types()[dst_type.idx].as_func()]
+                  .convention == ir::CallingConvention::Alcy;
+      if (alcy_convention) {
+        i32_const(0);
+      }
+      return store_dst();
+    }
     default: return unsupported(current_span_, ir::opcode_to_str(instr.op));
   }
 }

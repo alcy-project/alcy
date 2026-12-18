@@ -16,6 +16,9 @@ namespace codegen {
 std::string linkable_name(const ir::Function& function,
                           const ir::Storage& storage,
                           const ir::SymbolTable& strings) {
+  if (function.meta.c_export) {
+    return std::string(strings.get(function.meta.name));
+  }
   symbol::Signature signature;
   signature.path = std::string(strings.get(function.meta.path));
   signature.name = std::string(strings.get(function.meta.name));

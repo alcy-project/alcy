@@ -15,7 +15,10 @@
 
 - `fn` declares free functions. Signatures carry explicit types;
   bodies infer locals intraprocedurally (integer literals default to
-  `i32`, float literals to `f64`).
+  `i32`, float literals to `f64`). An `extern "C" fn` declares one
+  with the C ABI instead: checked like an ordinary function, callable
+  from C, and callable from alcy without `unsafe`. Its parameters
+  and return obey the C ABI slice (see `ffi.md`).
 - A function with a non-`()` return type must end every path of its
   body in `ret` or a diverging expression (`panic`, an `if`/`match`
   whose branches all diverge); the body's tail value is not the
@@ -364,7 +367,10 @@ changes no semantics: the program behaves the same with or without it.
   symbol in any lowering order, so a debugger and
   a backtrace all read the same name.
 - A C entry point is not encoded. It keeps the name it was declared
-  with, because it is not ours to rewrite.
+  with, because it is not ours to rewrite. A non-generic
+  `extern "C" fn` definition is such an entry point and exports its
+  written name; a generic one keeps its arguments in the symbol, so
+  each instantiation links under its own name.
 
 ## Structs and enums
 

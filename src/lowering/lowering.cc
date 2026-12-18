@@ -1958,6 +1958,10 @@ ir::FunctionIdx Lowerer::fn_index(u32 mod,
           ? static_cast<ir::InlineKind>(
                 ast.items[item].payload.get<ast::ItemFn>().inline_kind)
           : ir::InlineKind::None;
+  if (item.is_valid() && ast.items[item].kind == ast::ItemKind::Fn) {
+    const ast::ItemFn& decl = ast.items[item].payload.get<ast::ItemFn>();
+    entry.c_export = decl.is_extern_c && decl.generic.empty();
+  }
   entry.owner = owner;
   if (parametric) {
     entry.parametric = true;
@@ -2021,6 +2025,7 @@ void Lowerer::reserve_function_row(const FnEntry& entry,
                 .name = str::INVALID_STRING_POOL_ID,
                 .path = intern_name(pkg.tree.modules[entry.mod]->path),
                 .kind = entry.kind,
+                .c_export = entry.c_export,
                 .generics = generics.finish(),
                 .owner = entry.owner,
                 .inline_kind = entry.inline_kind},

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -203,12 +204,13 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
     }
     if (request.exported_functions.has_value()) {
       const auto& surface = *request.exported_functions;
-      roots.erase(std::remove_if(roots.begin(), roots.end(),
-                                 [&](const ir::FunctionIdx index) {
-                                   return std::find(surface.begin(),
-                                                    surface.end(),
-                                                    index) == surface.end();
-                                 }),
+      roots.erase(std::remove_if(
+                      roots.begin(), roots.end(),
+                      [&](const ir::FunctionIdx index) {
+                        return !storage.functions()[index.idx].meta.c_export &&
+                               std::find(surface.begin(), surface.end(),
+                                         index) == surface.end();
+                      }),
                   roots.end());
     }
   }
@@ -552,12 +554,21 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
         .bind = object::SymbolBind::Global,
         .type = object::SymbolType::Func,
     });
-  } else if (request.exported_functions.has_value()) {
-    const auto& surface = *request.exported_functions;
+  } else {
+    const std::span<const ir::FunctionIdx> surface =
+        request.exported_functions.has_value()
+            ? *request.exported_functions
+            : std::span<const ir::FunctionIdx>{};
     for (u32 f = 0; f < functions.size(); ++f) {
-      if (functions[f].is_runtime ||
+      const bool in_surface =
+          !surface.empty() &&
           std::find(surface.begin(), surface.end(),
-                    ir::FunctionIdx{functions[f].index}) == surface.end()) {
+                    ir::FunctionIdx{functions[f].index}) != surface.end();
+      if (functions[f].is_runtime) {
+        continue;
+      }
+      if (!in_surface &&
+          !storage.functions()[functions[f].index].meta.c_export) {
         continue;
       }
       const u64 size = f + 1 < functions.size()
