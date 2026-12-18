@@ -705,8 +705,8 @@ void fold_store_copy(std::vector<MInst>& out) {
     const Reg* value = std::get_if<Reg>(&store.ops[1]);
     MInst& load = out[at + 1];
     const Mem* read = std::get_if<Mem>(&load.ops[1]);
-    if (written == nullptr || value == nullptr || !same_mem(*written, *read) ||
-        load.op != MOp::Mov || load.count != 2 ||
+    if (written == nullptr || value == nullptr || read == nullptr ||
+        !same_mem(*written, *read) || load.op != MOp::Mov || load.count != 2 ||
         load.label != MInst::NO_LABEL ||
         !std::holds_alternative<Reg>(load.ops[0]) ||
         store.width != load.width) {
