@@ -14,9 +14,11 @@ on the shape of a run, and an emitter optimization is accepted on the program
 suite's figures, not on this document's.
 
 The document keeps two kinds of facts apart. The loop, the shapes, the
-decisions, and the ledger of what was tried are kept because a reader needs
+patterns, and the ledger of what was tried are kept because a reader needs
 them tomorrow; a snapshot of the current profile is not kept at all, because
 the tree is the only place it is true and the tools reproduce it from there.
+Specific measurement numbers belong in the commit message of the change that
+produced them, not in this document.
 
 ## The number that decides
 
@@ -94,14 +96,6 @@ uv run ./tools/perf_compiler.py series --subcommand check \
     out/perf/inst-w512 out/perf/inst-w1024
 ```
 
-```text
-    width  instructions    per unit   growth    peak RSS   per unit   growth  corpus
-      256         27.0M      105.6K    0.897      62076K     242.5K    0.498  inst-w256
-      512         54.8M      107.0K    1.013      64204K     125.4K    0.517  inst-w512
-     1024        125.9M      123.0K    1.149      68976K      67.4K    0.537  inst-w1024
-growth is the cost ratio over the unit ratio: 1.000 is linear
-```
-
 The shapes exist to put weight where a cost can hide, and a corpus whose
 modules do not mention each other would not:
 
@@ -116,6 +110,7 @@ modules do not mention each other would not:
 | `comp` | compile-time calls, answered during checking and again while lowering |
 | `compir` | synthetic IR with an indexed loop, a pooled string slice, and a payload enum match: the paths `comp` does not exercise |
 | `inst` | one distinct instantiation of one generic per binding: the instance-list axis (`--width`) |
+| `chain` | a dependency chain: module i calls module i+1, so the call path is N links long |
 | `wide` | one function declaring `--width` names with a block per name: the name-set axis |
 | `arms` | an enum with `--width` variants and a match naming each: the coverage axis |
 | `args` | one function whose parameters share the one line that declares them: every finding renders against that line |
@@ -191,43 +186,16 @@ Two traps:
   doing the same work with worse locality, which no table removes; `scale`
   says whether there are instructions to remove, and `profile` only says where
   to look. A symbol whose per-module wall time does not move is the tell.
+- Build the A/B pair from one args.gn: a binary built with `perf_symbols` and
+  one built without disagree about frame pointers, and the delta reads as a
+  several-percent regression that is the profiling setup and not the change.
 
 ### 3. Read the code for the shape
 
 A function whose per-module cost rises is asking a question whose answer got
-more expensive, so look for the question rather than the instruction. Every
-cost found this way so far was one of these:
-
-- **A question answered by walking the package.** "Which declaration owns this
-  type?" was asked once per method call, field read, match, and diagnostic, and
-  answered by scanning every nominal. The fix is a table filled where the entry
-  is created or completed; when the walk returned its first match, the table is
-  filled so that the first entry of a key wins.
-- **A request that re-scans what it could look up.** Generic instantiations
-  were matched against every instance the package had minted, generic impls
-  against every module's items, drop glue against every method, a loaded name
-  against every loaded file, a module against every sibling.
-- **A scan per item of input.** The keyword table was compared against every
-  identifier, and the file selection was re-scanned once per file.
-- **Addresses as keys.** An address as its own hash shares its low bits with
-  every other aligned key, so a power-of-two bucket count sends them to every
-  k-th bucket; mix the bits before the bucket is picked.
-- **Per-call temporaries.** Sets, stacks, and projected lists built in fresh
-  vectors per block per iteration. Keep them as members, clear them where they
-  are used, and assign into a row rather than moving out of a temporary: the
-  capacity stays and the sweep stops allocating.
-- **A call frame around a handful of instructions.** A function whose body is
-  one comparison, one reservation check, and one call still pays a frame on
-  every entry when it is left out of line, which is a quarter of its own cost
-  at a hundred calls per file. A definition in the class body does not decide
-  this: the optimizer outlines what it likes. Mark the cheap case
-  `[[gnu::always_inline]]` at the call site and leave the rest behind a
-  `<name>_slow` or `<name>_indexed` function. Forcing this on the cursor
-  tests, the arena appends, and the forwarders of the hot paths took 1.0% off
-  the corpus in four steps, each one byte-identical in the emitted IR.
-
-The tables are asked and never walked, so the order a run reports does not
-change.
+more expensive, so look for the question rather than the instruction. The
+patterns below recur across the codebase; the Optimization patterns section
+describes each in detail.
 
 ### 4. Verify
 
@@ -243,6 +211,80 @@ change.
   attributable.
 - The unit suite, the wasm suite, and `uv run ./tools/check.py --no-coverage`.
 
+## Optimization patterns
+
+These patterns recur across the codebase. They are listed in the order they
+tend to appear when reading a profile, with the conditions under which each
+applies and the conditions under which it does not. Patterns that appeared only
+once or twice in the codebase's history are not listed here: they are recorded
+in the ledger below.
+
+### Replace a linear scan or repeated computation with a hash map or memo table
+
+The most frequent pattern. A question is asked per operand, per call site, or
+per module, and answered by scanning a list or recomputing a value. The fix is
+a hash map or memo table filled where the entry is created, so the answer is
+an array read or a single hash probe.
+
+Applies when: the same question is asked more than once for the same key, and
+the answer does not change between asks. Does not apply when: each ask is for
+a different key (the memo adds a probe and an entry without saving a walk), or
+when the answer changes between asks (a stale memo is a correctness bug).
+
+### Replace a per-use switch with a precomputed lookup table
+
+A switch over an enum (opcode, type tag, symbol kind) runs once per instruction
+or operand in a hot loop. The fix is a `constexpr std::array` filled by a
+generation function, following the `TERMINATORS` pattern in
+`src/ir/verifier.cc`.
+
+Applies when: the switch is dense over the enum's range and the result is a
+single value per input. Does not apply when: the switch has side effects or
+the input range is sparse (a table wastes memory on entries never read).
+
+### Size per-item tables by the items the unit actually touches
+
+A table sized by a global count (all registers in the package, all types in
+the storage) is filled and scanned by a pass that only touches a small subset.
+The fix is a first-touch compact table: the walk that already visits every item
+assigns a local index and fills a table sized by the local count.
+
+Applies when: the pass touches a small subset of the global range, and the
+table is read more often than it is written. Does not apply when: the pass
+touches most of the global range (the compaction saves nothing and the map
+lookup adds cost).
+
+### Batch per-item queries into a single pass
+
+A loop asks the same question of every item in a list, and each ask is
+independent. The fix is to iterate the list once, marking or collecting the
+answers, so the list is walked once instead of once per asker.
+
+Applies when: the askers and the items are independent, and the answer does not
+change between askers. Does not apply when: the answer for one item depends on
+the answer for another (the batch would need ordering).
+
+### Build a string directly instead of through a format call
+
+`fmt::format` parses its format string and manages a buffer on every call. For
+a fixed pattern with two or three components, building the string with
+`append` and `std::to_string` is cheaper and avoids the parse.
+
+Applies when: the format string is fixed and short, and the call is in a hot
+loop. Does not apply when: the format string varies or is localized (the parse
+cost is amortized over many calls).
+
+### Deduplicate a scan followed by a re-probe
+
+A lookup scans an index, then a registration pass runs, then the index is
+probed again. If the registration pass registered nothing, the second probe
+answers what the first already answered. The fix is to check the registration
+pass's return value and skip the re-probe when it registered nothing.
+
+Applies when: the registration pass's return value distinguishes "registered"
+from "did not register", and the index is unchanged when nothing is
+registered.
+
 ## What the run is made of
 
 These are the properties of a run that no single change moves, and the
@@ -255,23 +297,17 @@ lowering, parsing, checking - and three fifths once the lexer is counted with
 them; a function list on top of that is a subtotal of one of these rows, which
 is why the first question about a profile is which row it belongs to. After
 the per-run tables landed, no routine but the boundary verifiers holds much
-more than 6% of a run, and what remains at the top is the analyzer's name
-resolution over the staged standard library (`inject_name`, `lookup_static`).
-
-```bash
-uv run ./tools/perf_compiler.py hotspots out/perf/plain300
-```
+more than a few percent of a run, and what remains at the top is the analyzer's
+name resolution over the staged standard library.
 
 ### The startup floor
 
-`alcy check` on a one-module package runs 4.49M instructions, and about 3.1M
-of that is not compiler code: 2,863 `__cxa_atexit` registrations made by
-LLVM's static constructors, the handlers that unwind them when the process
-ends, and the relocation of the image. At 1200 modules the floor is under a
-percent of the run, but a small-package pair that moves by a few hundred
-thousand instructions is reading the floor and not the change. Small inputs
-are a measurement of what happens before `main`; the loop reads the growth
-and not the totals.
+`alcy check` on a one-module package spends most of its instructions before
+`main`: LLVM's static constructors, their unwind handlers, and the relocation
+of the image. At 1200 modules the floor is under a percent of the run, but a
+small-package pair that moves by a few hundred thousand instructions is
+reading the floor and not the change. Small inputs are a measurement of what
+happens before `main`; the loop reads the growth and not the totals.
 
 ```bash
 uv run ./tools/perf_compiler.py scale --shape plain --sizes 1 300
@@ -281,88 +317,64 @@ uv run ./tools/perf_compiler.py scale --shape plain --sizes 1 300
 
 Three checks run on every package, in the release binary as well as the debug
 one: the token stream, the syntax tree, and the IR storage. They read the
-artifact and write nothing - a binary whose three calls return early ran a
-1200-module corpus in `442.80M` against `479.63M`, `-7.68%`, and emitted
-byte-identical IR for all seven shapes, so the checks are the whole of that
-delta. Decision 4 makes the call at the boundary the guarantee, and a release
-build that skips it changes what the compiler promises: removing them is an
-amendment to the boundary-validation decision, not a commit that deletes
-three lines.
+artifact and write nothing - a binary whose three calls return early emits
+byte-identical IR for every shape, so the checks are the whole of the delta.
+Decision 4 makes the call at the boundary the guarantee, and a release build
+that skips it changes what the compiler promises: removing them is an
+amendment to the boundary-validation decision, not a commit that deletes three
+lines.
 
 ```bash
 uv run ./tools/perf_compiler.py costs out/perf/plain1200 --limit 25
 ```
 
-### The loader's relocations
+### The backend split
 
-Every function pointer and vtable a statically linked library contributes to
-a position-independent executable becomes a relocation the loader resolves
-before `main` runs: 132,703 of them, 3.2 MB of `.rela.dyn`, 1.59M instructions
-in every run. `-no-pie` trades the address-space randomization of the
-executable image for that 1.59M - `-35.3%` of a one-module run, `-0.4%` at
-1200 - and removes 3.6 MiB of peak RSS with it.
-`-Wl,--pack-dyn-relocs=relr` keeps the relocations as 21 KB of bitmaps, but
-this host's libc does not export `GLIBC_ABI_DT_RELR`, so the linker refuses
-it at start-up. Both are link flags, and the trade belongs to the
-distribution rather than to a change made in passing.
-
-### The job count
-
-`--jobs` defaults to half the machine. The frontend is the only spread stage,
-so the default costs 4 to 7% of the run's instructions and buys about 3% of
-its latency on the corpora long enough for the difference to show; `-j 8` is
-worse on both counts, because the slices leave each other too small to pay
-for handing them out. The cost is per arena allocation, not contention:
-`alloc_from` and `lane_begin` were 1.46M of the 1.51M instructions a `-j 4`
-run added. Every number in this document is `-j 1`, which is also the shape
-the determinism rule makes byte-identical to the parallel one.
-
-### The formatter's document
-
-`fmt` costs a few percent more than `check` on the same corpus and is linear
-on every axis it has. The run splits into the printer that turns the syntax
-tree into a layout document, the renderer that gives the document a width,
-building the tree, and lexing. A document is a tree of `std::vector<Doc>`
-with 56-byte nodes, so a concatenation allocates and a node move copies 56
-bytes - that is the shape a constant-factor change here has to act on.
+A check runs the frontend and stops: parse, analyze, lower, and borrow are
+roughly equal, with resolve-target (which parses the files) the largest single
+phase. A direct build adds emit-object, which dominates: the backend emitter
+is where a direct build spends most of its wall time. A release build with the
+llvm backend adds optimize-ir, which dominates: the optimizer is where a
+release build spends most of its wall time. The frontend is shared between all
+three, so a frontend optimization helps every path; a backend optimization
+helps only the path it belongs to.
 
 ```bash
-uv run ./tools/perf_compiler.py scale --subcommand 'fmt --check' --sizes 300 600 1200
+uv run ./tools/perf_compiler.py profile out/perf/plain300 out/perf/plain1200 \
+  --binary out/opt/exe.unstripped/alcy
 ```
 
 ## The ledger
 
 What the loop has taken, and what it has refused. Each entry names the shape
-of the question and the measurement that decided it; a corpus is one
-generator command away, and the measurement names the subcommand it ran.
+of the question and the pattern that answered it; a corpus is one generator
+command away, and the measurement names the subcommand it ran. Specific
+numbers are in the commit messages.
 
 ### Taken
 
-| cost | the question it was answering | the fix | measured |
-| --- | --- | --- | --- |
-| a diagnostic's position | where a finding sits, asked by counting newlines from the first byte, once per finding | `diag::LineIndex` counts a text's line starts once, on the second question, and a question on the same line resumes where the last stopped | 6400 findings on one line: `4.80G` -> `179.7M`, `-96.25%` |
-| a finding's suppression | whether a lint-ignore comment stands above, answered by scanning the finding's line and the one above | the context answers once per file; a file whose bytes hold no directive silences nothing. Suppression is the item's `#[allow]` entries now, carried in the AST, so the question is answered from the walk's active entries | part of the `-96.25%` |
-| a diagnostic's text | every emission parsed a format string | the renderer writes its fixed text and numbers straight into the buffer | `9.2%` of the same run |
-| specialization seeding | which addresses an alloca owns, asked by reading every alloca the package had recorded, once per clone | the rewrite state reads its source's allocas through a register index built once for the phase | `generic1200`: `5.22G` -> `864M`, `-83.4%` |
-| per-instruction package lookups | whether a type names a parameter, which module a summary item came from, which entry a closure nominal resolves to, which slice a shape interns as - each answered by walking the package | one per-run table per question; the memory is one byte per type and one word per index entry | `plain1200` `-21.4%`, `generic1200` `-28.8%`, `drop1200` `-28.2%`, `adapt1200` `-22.8%`, `closure1200` `-20.8%`, `arms2` `-77.1%` |
-| instantiation requests | which instance a nominal has for these arguments, answered by scanning every instance it minted, once by index and once structurally; which instance a method has for a receiver, answered by scanning the module's whole method table | a `(nominal, digest)` chain for the type, the shape the function instantiation chain already answers through; the receiver bucket the method table already keeps for the method | `inst-w1024`: `254.5M` -> `119.7M`, `-53.0%` |
-| copy origins | which declaration an interned copy came from, asked by the destructor walk, the specialization, and the borrow pass at nearly every type decision | a table parallel to the type index, with a sentinel for the types that are their own origin | `generic1200` `-3.81%`, `plain300` `-3.53%` |
-| release-build promotion | the dataflow that promotes a slot to registers, whose `resolve` follows register-to-value chains through a hash map: `56%` of a `--release` llvm build's instructions run through it (`5.33G` of `9.51G` on `plain300`) | a design that answers the final value without walking chains; two attempts measured neutral — per-slot filtered walks (`+0.04%`, the cost is the chains, not the scan) and a per-round resolve memo with overwrite invalidation (`+0.04%`, the memo adds a probe on the path it saves) — and path compression in the value map is unsound across the dataflow's rounds, which re-answer earlier entries | measured, not yet taken; needs the value-map redesign |
-| direct-backend register allocation | the SSA allocator sized per-block def/use bit maps and the single-def scan by the package's register count: the direct build of `generic300` spent most of `emit-object` on bookkeeping over registers the function never names | the facts, the per-register flags, and the use counts live in tables over the registers the function touches (the one walk the allocator already made fills them); every read and write is re-indexed to local | direct build `63ms` against `181ms`, emit-object `-68%` |
-| direct-backend emission formatting | `fmt::vformat_to` was called 181K times in the direct build of `plain1200`, costing `93M` instructions in memcpy from per-call buffer growth | a design that batches the format calls or eliminates them at the emission site is needed; the calls come from the MInst emission path's span and symbol recording | measured, not yet taken |
-| prelude injection | which prelude names a module already answers, asked once per module per prelude name, each ask a hash probe of the module's set | the requests the preludes make are collected once, and each module marks the requests its own names answer; the rest become its imports in request order | `generic300` `-4.35%` |
-| end sites | which locals can still end at a block exit, answered by walking every local the function minted | the ending-capable locals indexed once per function; a site starts at its mark | `arms-w1024`: `80.5M` -> `36.0M`, `-55.3%` |
-| frames around probes | a call frame around one comparison and one call | `[[gnu::always_inline]]` at the cursor tests, the arena appends, and the hot forwarders | `-1.0%` in four steps, byte-identical |
-| the expression ladder | ten frames from `parse_range` to `parse_primary`, each calling its child twice | `parse_binary`'s precedence table folds the levels into one loop | `-1.9%`, and `-0.85%` folding the comparisons in |
-
-What the diagnostics walk still does is bounded: a caret inside a rendered
-snippet seeks from the snippet's own start, and a snippet is capped at 240
-bytes.
+| cost | the question it was answering | the pattern |
+| --- | --- | --- |
+| a diagnostic's position | where a finding sits, asked by counting newlines from the first byte, once per finding | hash map / memo table (LineIndex counts line starts once, resumes from where the last question stopped) |
+| a finding's suppression | whether a lint-ignore comment stands above, answered by scanning the finding's line and the one above | hash map / memo table (the context answers once per file; superseded by the `#[allow]` attribute) |
+| a diagnostic's text | every emission parsed a format string | direct string construction (the renderer writes fixed text and numbers straight into the buffer) |
+| specialization seeding | which addresses an alloca owns, asked by reading every alloca the package had recorded, once per clone | hash map / memo table (a register index built once for the phase) |
+| per-instruction package lookups | whether a type names a parameter, which module a summary item came from, which entry a closure nominal resolves to, which slice a shape interns as | precomputed table (one per-run table per question) |
+| instantiation requests | which instance a nominal has for these arguments, answered by scanning every instance it minted | hash map / memo table (a `(nominal, digest)` chain) |
+| method instantiation | which method instance a receiver type has, answered by scanning the module's whole method table | hash map / memo table (the receiver bucket the method table already keeps) |
+| prelude injection | which prelude names a module already answers, asked once per module per prelude name | batch per-item queries (the requests are collected once; each module marks what it answers) |
+| end sites | which locals can still end at a block exit, answered by walking every local the function minted | first-touch compact indexing (the ending-capable locals indexed once per function) |
+| frames around probes | a call frame around one comparison and one call | direct string construction / inline (`[[gnu::always_inline]]` at the hot call sites) |
+| the expression ladder | ten frames from `parse_range` to `parse_primary`, each calling its child twice | direct string construction / inline (`parse_binary`'s precedence table folds the levels into one loop) |
+| copy origins | which declaration an interned copy came from, asked at nearly every type decision | first-touch compact indexing (a table parallel to the type index) |
+| instruction shape, arity, word count, and markers in the verifier | per-instruction switches over opcode | precomputed table (byte tables parallel to the opcode range) |
 
 ### What did not pay
 
 Measured and rejected, so the next attempt starts from a number rather than
-from the idea.
+from the idea. The numbers are the evidence for the rejection; they were
+measured at the commit that recorded them and are reproducible by checking
+out that commit.
 
 - **Gating the keyword lookup on the first byte.** Every identifier is looked
   up among the reserved words, and a 256-entry table saying which first bytes
@@ -480,6 +492,32 @@ from the idea.
   previous question on the line stopped and resumes from there: nothing
   is built ahead of a question, and a line no finding asks about is
   never read.
+
+- **A stored hash in the resolver's name key.** The prelude injection
+  asks one key about every module in the package, and each ask hashed
+  the name's bytes, so hashing once at construction and storing the
+  digest in the key looks like the free half of the trade. It costs
+  `+1.85%` on `generic300` over three interleaved pairs: the key grows
+  from 24 to 32 bytes, and every set that holds it pays the wider
+  entries on build and on probe, which is more than the saved hashing
+  returns.
+
+- **A missing-static memo in the lookup.** `lookup_static` re-asks
+  `ensure_static_named` on every miss, and a miss walks the module's
+  whole item list, so remembering the names a scan did not find looks
+  like the free half of the trade. It costs `+2.65%` on `generic300`
+  over three interleaved pairs: the walk it saves was one branch for
+  most asks - the signature sweep registers the statics before the
+  bodies run - and the memo adds a hash probe and a node per miss on
+  the path that still pays it.
+
+- **A per-clone substitution memo in the specialization.** A clone's
+  operands name the same types their siblings name, so remembering
+  what each source type substituted to under the clone's arguments
+  looks like the free half of the trade. It costs `+1.77%` on
+  `inst-w1024` and moves `generic300` by less than the spread: the
+  clone's asks are mostly one per type, so the memo collects a probe
+  and an entry per question and answers none twice.
 
 - **An A/B between binaries that disagree about frame pointers.** The
   gate's working-tree build and a `perf_symbols` build differ by
