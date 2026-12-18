@@ -1,0 +1,34 @@
+# Part of the `alcy/std` suite.
+#
+# Spawning and waiting on child processes.
+
+[package]
+name = "process"
+version = "0.1.0"
+license = "Apache-2.0 WITH LLVM-exception"
+
+[lib]
+path = "prelude.al"
+
+[modules]
+include = ["prelude", "process"]
+# The public surface, spelled as the manifest package sees it.
+# Nothing
+# enforces it yet. Its `pub` items are also the implicit surface:
+# a program depending on this package sees them with no `use`.
+export = ["prelude", "process"]
+
+[dependencies]
+"alcy/std/alloc" = {}
+"alcy/std/arch" = {}
+"alcy/std/core" = {}
+"alcy/std/ffi" = {}
+"alcy/std/fmt" = {}
+"alcy/std/io" = {}
+"alcy/std/path" = {}
+"alcy/std/sort" = {}
+"alcy/std/sys" = {}
+"alcy/std/text" = {}
+"alcy/std/thread" = {}
+"alcy/std/time" = {}
+"alcy/std/unicode" = {}
