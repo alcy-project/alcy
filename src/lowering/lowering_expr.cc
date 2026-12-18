@@ -6877,8 +6877,10 @@ Val Lowerer::lower_block(ast::BlockIdx block,
   const ast::Block& node = ast.blocks[block];
   // A desugared `comp for` in a specialization body unrolls at lowering
   // time: its body's runtime operations are emitted once per element.
-  if (node.statements.size() == 1 &&
-      ast.stmts[node.statements[0]].payload.get<ast::StmtDecl>().for_cursor &&
+  const ast::StmtNode* single =
+      node.statements.size() == 1 ? &ast.stmts[node.statements[0]] : nullptr;
+  if (single != nullptr && single->kind == ast::StmtKind::Decl &&
+      single->payload.get<ast::StmtDecl>().for_cursor &&
       node.value.is_valid() &&
       ast.exprs[node.value].kind == ast::ExprKind::Loop &&
       ast.exprs[node.value].payload.get<ast::ExprLoop>().is_comp) {
