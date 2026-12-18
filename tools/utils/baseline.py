@@ -177,11 +177,3 @@ def verdict(delta: float, limit: float, warn: float) -> tuple[str, bool]:
     if delta < -warn:
         return "improved", False
     return "ok", False
-
-
-def report_header() -> str:
-    return f"{'row':32} {'base':>15} {'head':>15} {'delta':>9}  status"
-
-
-def report_row(label: str, before: int, after: int, delta: float, status: str) -> str:
-    return f"{label:32} {before:>15,} {after:>15,} {delta:>+8.2f}%  {status}"

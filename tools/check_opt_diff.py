@@ -40,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cases.runner import case_environment, discover, stage  # noqa: E402
 
 CONFIG_PATH = Path(__file__).resolve().parent / "check_opt_diff.toml"
-from utils import log, timing  # noqa: E402
+from utils import log, table, timing  # noqa: E402
 from utils.measure import ProgramRun, compare_runs, run_program  # noqa: E402
 from utils.paths import project_root_dir  # noqa: E402
 
@@ -253,7 +253,7 @@ def main() -> int:
     timing.mark("run")
 
     result = log.CheckResult("opt-diff")
-    print(f"{'case':32} {'debug ms':>10} {'release ms':>11} {'ratio':>7}  status")
+    rows = []
     for (_root, case), (ok, detail, debug_ms, release_ms, compared) in zip(
         selected, outcomes, strict=True
     ):
@@ -273,10 +273,13 @@ def main() -> int:
             result.note(f"{case.name}: accepted difference: {allowed[case.name]}")
             ok = True
         status = "ok" if ok else "FAIL"
-        print(
-            f"{case.name:32} {debug_ms:>10,} {release_ms:>11,} {ratio:>7.2f}  {status}"
+        rows.append(
+            [case.name, f"{debug_ms:,}", f"{release_ms:,}", f"{ratio:.2f}", status]
         )
         result.record(case.name, ok, detail if not ok else "")
+    table.print_table(
+        ["case", "debug ms", "release ms", "ratio", "status"], rows, "lrrrl"
+    )
     logger = log.Logger(args.verbose)
     for note in result.notes:
         print(f"NOTE {note}")

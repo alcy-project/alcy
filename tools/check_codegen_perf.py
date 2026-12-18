@@ -37,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cases.config import Expect  # noqa: E402
 from cases.exec.program import compare_streams  # noqa: E402
 from cases.runner import case_environment, discover, stage  # noqa: E402
-from utils import baseline, log, timing  # noqa: E402
+from utils import baseline, log, table, timing  # noqa: E402
 from utils.measure import instructions, run_program  # noqa: E402
 from utils.paths import project_root_dir  # noqa: E402
 
@@ -167,12 +167,12 @@ def main() -> int:
     timing.mark("measure")
 
     result = log.CheckResult("codegen-perf")
-    print(baseline.report_header())
+    rows = []
     failed = []
     for case, (b, b_why), (a, a_why) in zip(selected, before, after, strict=True):
         if b is None or a is None:
             detail = b_why or a_why
-            print(f"{case.name:32} {'n/a':>15} {'n/a':>15} {'n/a':>9}  FAIL")
+            rows.append([case.name, "n/a", "n/a", "n/a", "FAIL"])
             result.record(case.name, False, detail)
             failed.append(case.name)
             continue
@@ -181,8 +181,9 @@ def main() -> int:
         status, bad = baseline.verdict(delta, limit, args.warn_percent)
         if bad:
             failed.append(case.name)
-        print(baseline.report_row(case.name, b, a, delta, status))
+        rows.append([case.name, f"{b:,}", f"{a:,}", f"{delta:+.2f}%", status])
         result.record(case.name, not bad)
+    table.print_table(["row", "base", "head", "delta", "status"], rows, "lrrrl")
     if failed:
         print(f"check_codegen_perf: FAIL ({', '.join(failed)})")
         return 1

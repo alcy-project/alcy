@@ -41,7 +41,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import perf_compiler as perf  # noqa: E402
-from utils import baseline, timing  # noqa: E402
+from utils import baseline, table, timing  # noqa: E402
 
 REPO_ROOT = perf.REPO_ROOT
 GATE_DIR = REPO_ROOT / "out" / "check-perf"
@@ -191,8 +191,7 @@ def main() -> int:
     timing.mark("recheck")
 
     print()
-    header = f"{'row':32} {'base':>15} {'head':>15} {'delta':>9}  status"
-    print(header)
+    table_rows = []
     failed = []
     warned = []
     improved = []
@@ -211,8 +210,9 @@ def main() -> int:
             improved.append(label)
         else:
             status = "ok"
-        line = f"{label:32} {before:>15,} {after:>15,} {delta:>+8.2f}%  {status}"
-        print(line)
+        table_rows.append(
+            [label, f"{before:,}", f"{after:,}", f"{delta:+.2f}%", status]
+        )
 
     for shape in GROWTH_SHAPES:
         per_module = {}
@@ -233,11 +233,16 @@ def main() -> int:
         if shift * 100 > args.growth_percent:
             status = "FAIL"
             failed.append(f"growth {shape}")
-        line = (
-            f"{'growth ' + shape:32} {base_ratio:>15.3f}"
-            f" {head_ratio:>15.3f} {shift:>+8.3f}  {status}"
+        table_rows.append(
+            [
+                f"growth {shape}",
+                f"{base_ratio:.3f}",
+                f"{head_ratio:.3f}",
+                f"{shift:+.3f}",
+                status,
+            ]
         )
-        print(line)
+    table.print_table(["row", "base", "head", "delta", "status"], table_rows, "lrrrl")
 
     if failed:
         joined = ", ".join(failed)
