@@ -20,4 +20,3 @@ export = ["prelude"]
 
 [dependencies]
 "alcy/std/core" = {}
-"alcy/std/thread" = {}
