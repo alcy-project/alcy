@@ -856,7 +856,7 @@ void allocate(Body& body, const Frame& frame) {
   // or three instructions, and the folds remove a few; a reserve at
   // the IR count grows once the expansion passes it, and every growth
   // copies the whole body.
-  out.reserve(body.insts.size() * 3 + 16);
+  out.reserve(body.insts.size() * 8 + 16);
 
   // The entry sequence. A frame pointer stands on every function so a
   // panic walk reads the chain, and `rsp` lands 16-aligned: the call
@@ -1641,8 +1641,11 @@ void allocate(Body& body, const Frame& frame) {
   fold_store_copy(out);
   fold_bool_branch(out);
 
-  std::vector<MInst> linked;
-  linked.reserve(out.size());
+  // The identity moves and nops drop in place: a separate vector would
+  // copy every surviving instruction through memcpy, which a 136-byte
+  // MInst pays per push. The write cursor never passes the read one,
+  // so the Jmp peephole's read of `at + 1` sees the pre-pass body.
+  u32 linked_len = 0;
   for (u32 at = 0; at < out.size(); ++at) {
     MInst& inst = out[at];
     const bool identity =
@@ -1658,16 +1661,17 @@ void allocate(Body& body, const Frame& frame) {
         out[at + 1].label == std::get<Label>(inst.ops[0]).id) {
       if (inst.label != MInst::NO_LABEL) {
         if (out[at + 1].label != MInst::NO_LABEL) {
-          linked.push_back(inst);
+          out[linked_len++] = inst;
           continue;
         }
         out[at + 1].label = inst.label;
       }
       continue;
     }
-    linked.push_back(inst);
+    out[linked_len++] = inst;
   }
-  body.insts = std::move(linked);
+  out.resize(linked_len);
+  body.insts = std::move(out);
 }
 
 }  // namespace codegen::direct::x86_64
