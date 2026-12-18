@@ -150,31 +150,81 @@ bool is_prologue(const MInst& inst) {
          std::get<Reg>(inst.ops[0]) == Reg::Rbp;
 }
 
-// How many instructions in this body name the same bytes. A slot a loop
-// reads at its head can be live across the back edge even when that read
-// appears before the store, so a forward scan alone is not enough.
-u32 use_count(const std::vector<MInst>& out, const u32 at, const Mem& mem) {
-  u32 start = at;
-  while (start > 0) {
-    --start;
-    if (is_prologue(out[start])) {
-      ++start;
-      break;
-    }
+// The reference count of one memory operand across the body after the
+// prologue. A pass that asks per position builds the table once: the
+// count is a property of the whole body, not of the asking position.
+// A slot a loop reads at its head can be live across the back edge
+// even when that read appears before the store, so a forward scan
+// alone is not enough.
+// The table is keyed by what same_mem compares, never by the operand's
+// raw bytes: two Mem values that compare equal are interchangeable as
+// keys, whatever bytes their optionals and padding happen to hold.
+struct MemKey {
+  u64 base = 0;
+  u64 index = 0;
+  u8 scale = 1;
+  i32 disp = 0;
+  bool operator==(const MemKey&) const = default;
+};
+
+// Folds the register one ref names into one machine word: absent is
+// zero, a VReg gets an odd code, a hardware register an even one, so no
+// two distinct refs ever share a code.
+u64 ref_code(const std::optional<RegRef>& ref) {
+  if (!ref.has_value()) {
+    return 0;
   }
-  u32 count = 0;
+  if (ref->index() == 0) {
+    return 1 + (static_cast<u64>(std::get<VReg>(*ref).index) << 1);
+  }
+  return 2 + (static_cast<u64>(static_cast<u8>(std::get<Reg>(*ref))) << 1);
+}
+
+MemKey mem_key(const Mem& mem) {
+  return MemKey{ref_code(mem.base), ref_code(mem.index), mem.scale, mem.disp};
+}
+
+struct MemKeyHash {
+  usize operator()(const MemKey& key) const {
+    u64 hash = key.base;
+    const auto mix = [&hash](u64 word) {
+      hash ^= word + 0x9e3779b97f4a7c15ULL + (hash << 6) + (hash >> 2);
+    };
+    mix(key.index);
+    mix(key.scale);
+    mix(static_cast<u32>(key.disp));
+    return static_cast<usize>(hash);
+  }
+};
+
+std::unordered_map<MemKey, u32, MemKeyHash> mem_reference_counts(
+    const std::vector<MInst>& out) {
+  std::unordered_map<MemKey, u32, MemKeyHash> counts;
+  // The distinct operands are at most one per operand slot; reserving
+  // keeps the map from rehashing through its growth steps.
+  counts.reserve(64);
+  u32 start = 0;
+  while (start < out.size() && !is_prologue(out[start])) {
+    ++start;
+  }
   for (u32 i = start; i < out.size(); ++i) {
-    if (i > at && is_prologue(out[i])) {
+    if (i > start && is_prologue(out[i])) {
       break;
     }
     for (u32 k = 0; k < out[i].count; ++k) {
       if (const Mem* other = std::get_if<Mem>(&out[i].ops[k]);
-          other != nullptr && same_mem(mem, *other)) {
-        ++count;
+          other != nullptr) {
+        ++counts[mem_key(*other)];
       }
     }
   }
-  return count;
+  return counts;
+}
+
+u32 reference_count(const std::unordered_map<MemKey, u32, MemKeyHash>& counts,
+                    const Mem& mem) {
+  const auto found = counts.find(mem_key(mem));
+  return found == counts.end() ? 0 : found->second;
 }
 
 // The branch that tests a boolean for false takes the opposite condition
@@ -660,9 +710,14 @@ void fold_addressed_memory(std::vector<MInst>& out) {
 
 // Forwards a stored register to the load that immediately reads it. A
 // slot whose address is never taken and which no later instruction names
-// cannot be observed between the two, so the store is dead.
+// cannot be observed between the two, so the store is dead. The count
+// table is never decremented here: a table count of two names exactly
+// this store and its load, so a fold consumes the only two references any
+// other fold could match.
 void fold_store_load(std::vector<MInst>& out,
                      const std::vector<i32>& addressed) {
+  const std::unordered_map<MemKey, u32, MemKeyHash> counts =
+      mem_reference_counts(out);
   for (u32 at = 0; at + 1 < out.size(); ++at) {
     MInst& store = out[at];
     if (store.op != MOp::Mov || store.count != 2 ||
@@ -682,7 +737,7 @@ void fold_store_load(std::vector<MInst>& out,
         std::get<Reg>(*written->base) != Reg::Rbp ||
         std::find(addressed.begin(), addressed.end(), written->disp) !=
             addressed.end() ||
-        use_count(out, at, *written) != 2) {
+        reference_count(counts, *written) != 2) {
       continue;
     }
     load.ops[1] = Operand{*value};
@@ -721,6 +776,8 @@ void fold_store_copy(std::vector<MInst>& out) {
 // other use on this path, and the comparison's flags survive until the
 // branch once the intervening copies are gone.
 void fold_bool_branch(std::vector<MInst>& out) {
+  std::unordered_map<MemKey, u32, MemKeyHash> counts =
+      mem_reference_counts(out);
   for (u32 at = 0; at + 5 < out.size(); ++at) {
     const MInst& cmp = out[at];
     const MInst& set = out[at + 1];
@@ -753,10 +810,15 @@ void fold_bool_branch(std::vector<MInst>& out) {
         labeled = true;
       }
     }
-    if (labeled || use_count(out, at + 2, std::get<Mem>(store.ops[0])) != 2) {
+    if (labeled || reference_count(counts, std::get<Mem>(store.ops[0])) != 2) {
       continue;
     }
     branch.cond = branch.cond == Cond::Ne ? set.cond : invert(set.cond);
+    // The fold consumes exactly the two references this count tracked.
+    if (const auto found = counts.find(mem_key(std::get<Mem>(store.ops[0])));
+        found != counts.end()) {
+      found->second -= 2;
+    }
     out.erase(out.begin() + at + 1, out.begin() + at + 5);
   }
 }
