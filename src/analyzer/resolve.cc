@@ -579,6 +579,20 @@ class Resolver {
       }
     }
     std::unordered_set<NameKey, NameKeyHash> injected;
+    // The requests the preludes make, in call order, deduplicated by the
+    // first facade to offer a name. The per-module pass below reads these
+    // instead of walking every module once per name: a module answers
+    // for its own handful of names, and the requests it does not answer
+    // become its imports in request order.
+    struct InjectRequest {
+      std::string_view name;
+      Namespace ns;
+      u32 target;
+      std::string_view member;
+      u32 skip;
+    };
+    std::vector<InjectRequest> requests;
+    std::unordered_map<NameKey, u32, NameKeyHash> request_slot;
     for (u32 prelude : prelude_modules) {
       // A facade's re-exports resolve first: a `pub use` names the
       // surface the facade stands in for, and resolution is idempotent,
@@ -605,7 +619,11 @@ class Resolver {
           if (!declared) {
             continue;
           }
-          inject_name(name, ns, prelude, name, prelude, own_names, injected);
+          const NameKey key = make_name_key(name, ns);
+          if (injected.insert(key).second) {
+            request_slot.emplace(key, static_cast<u32>(requests.size()));
+            requests.push_back(InjectRequest{name, ns, prelude, name, prelude});
+          }
         }
       }
       // A facade re-exports what its siblings declare, so the resolved
@@ -615,35 +633,51 @@ class Resolver {
         if (!reexport.is_pub) {
           continue;
         }
-        inject_name(reexport.name, reexport.ns, reexport.target_module,
-                    reexport.member, prelude, own_names, injected);
+        const NameKey key = make_name_key(reexport.name, reexport.ns);
+        if (injected.insert(key).second) {
+          request_slot.emplace(key, static_cast<u32>(requests.size()));
+          requests.push_back(InjectRequest{reexport.name, reexport.ns,
+                                           reexport.target_module,
+                                           reexport.member, prelude});
+        }
       }
     }
-  }
-
-  // Makes `name` visible in every module but `skip`, unless a local or
-  // an earlier import already claims it. Locals win over the prelude,
-  // and the first prelude to claim a name keeps it.
-  void inject_name(
-      std::string_view name,
-      Namespace ns,
-      u32 target,
-      std::string_view member,
-      u32 skip,
-      const std::vector<std::unordered_set<NameKey, NameKeyHash>>& own_names,
-      std::unordered_set<NameKey, NameKeyHash>& injected) {
-    // A name is injected once: the first facade to offer it wins, which is
-    // what every module finding the import already there decided too.
-    const NameKey key = make_name_key(name, ns);
-    if (!injected.insert(key).second) {
-      return;
-    }
+    // A module's own names answer the requests they match, so the marks
+    // are set from the snapshot the sets above took and the rest of the
+    // requests become the module's imports in request order.
+    std::vector<u8> answered(requests.size(), 0);
     for (u32 m = 0; m < static_cast<u32>(modules.size()); ++m) {
-      if (m == skip || own_names[m].contains(key)) {
-        continue;
+      std::fill(answered.begin(), answered.end(), 0);
+      const auto mark = [&](std::string_view name, Namespace ns) {
+        const auto found = request_slot.find(make_name_key(name, ns));
+        if (found != request_slot.end()) {
+          answered[found->second] = 1;
+        }
+      };
+      for (const NameEntry& entry : local_types[m]) {
+        mark(entry.name, Namespace::Type);
       }
-      module_imports[m].push_back(
-          Import{name, ns, target, member, false, /*injected=*/true});
+      for (const NameEntry& entry : local_specs[m]) {
+        mark(entry.name, Namespace::Spec);
+      }
+      for (const NameEntry& entry : local_values[m]) {
+        mark(entry.name, Namespace::Value);
+      }
+      for (const NameEntry& entry : local_modules[m]) {
+        mark(entry.name, Namespace::Module);
+      }
+      for (const Import& import : module_imports[m]) {
+        mark(import.name, import.ns);
+      }
+      for (u32 r = 0; r < requests.size(); ++r) {
+        const InjectRequest& request = requests[r];
+        if (request.skip == m || answered[r]) {
+          continue;
+        }
+        module_imports[m].push_back(Import{request.name, request.ns,
+                                           request.target, request.member,
+                                           false, /*injected=*/true});
+      }
     }
   }
 
