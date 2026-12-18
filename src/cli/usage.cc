@@ -373,8 +373,6 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
   return result;
 }
 
-namespace {
-
 // The message for one parse error, with the flag and the value the
 // parser rejected. Each code is one message, so the catalog decides which
 // arguments it takes and the build checks that the two agree.
@@ -430,8 +428,6 @@ std::string parse_error_suggestion(
   }
   return "";
 }
-
-}  // namespace
 
 std::vector<std::string> render_parse_errors(
     std::string_view command_name,

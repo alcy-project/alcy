@@ -572,7 +572,7 @@
   F(CliDepsHelp, Note, Pipeline, "A dependency on top of the default suite (`alcy/std/*`), as a package specifier or `specifier = { ... }`. Repeatable.") \
   F(CliDepsOnlyForCompile, Note, Pipeline, "The `--no-std` and `--deps` flags only mean anything for `compile`") \
   F(CliDidYouMean, Note, Pipeline, "{} (did you mean '{}'?)") \
-  F(CliDidYouMeanSuggestion, Note, Pipeline, "did you mean '{}'") \
+  F(CliDidYouMeanSuggestion, Note, Pipeline, "did you mean '{}'?") \
   F(CliOtherProfileSelection, Note, Pipeline, "the other profile selection is here") \
   F(CliEmitHelp, Note, Pipeline, "What to write. The output's extension no longer decides.") \
   F(CliFilePlural, Note, Pipeline, "files") \

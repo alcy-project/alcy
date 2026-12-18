@@ -4,6 +4,7 @@
 #include "cli/output.h"
 
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "cli/logger.h"

@@ -6,9 +6,13 @@
 #include <utility>
 
 #include "cli/cli_config.h"
+#include "diag/bag.h"
+#include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
+#include "fpag/mem/arena.h"
 #include "i18n/language.h"
 
 namespace cli {
@@ -128,6 +132,27 @@ TEST_CASE("Every configuration error renders a message") {
                                  i18n::Language::EnUs)
                .empty());
   }
+}
+
+TEST_CASE("Config error links conflicting profile flags") {
+  mem::Arena arena;
+  arena.reserve(1u << 20);
+  diag::DiagBag bag{arena, i18n::Language::EnUs};
+  CliConfig config;
+  config.provenance.release.argument_index = 1;
+  config.provenance.profile.argument_index = 2;
+  const std::string_view args[] = {"alcy", "--release", "--profile", "fast"};
+  append_config_error_diagnostic(bag, ConfigError::ReleaseWithProfile, config,
+                                 args);
+  const diag::Diagnostic* diagnostic = bag.at(0);
+  CHECK(diagnostic != nullptr);
+  if (diagnostic == nullptr) {
+    return;
+  }
+  CHECK(diagnostic->has_primary);
+  CHECK(diagnostic->primary.origin.storage.argument.argv_index == 2);
+  CHECK(diagnostic->related_count == 1);
+  CHECK(diagnostic->related[0].origin.storage.argument.argv_index == 1);
 }
 
 }  // namespace cli

@@ -62,6 +62,9 @@ struct HelpFormatter {
                          term::ColorStyle color_style) const;
 };
 
+std::string parse_error_message(const arg::ParseError& error,
+                                i18n::Language language);
+
 // The errors a rejected command line produced, as the blocks
 // `diag::render` makes of them: one per error, then the note that points
 // at `--help`.

@@ -5,6 +5,7 @@
 
 #include <span>
 #include <string>
+#include <string_view>
 
 #include "cli/cli_config.h"
 #include "diag/bag.h"

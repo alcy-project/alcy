@@ -14,8 +14,8 @@
 #include "cli/output.h"
 #include "cli/parse_args.h"
 #include "cli/result_code.h"
+#include "cli/suggest.h"
 #include "cli/usage.h"
-#include "debug/fatal.h"
 #include "diag/bag.h"
 #include "diag/builder.h"
 #include "diag/diagnostic.h"
@@ -37,26 +37,14 @@ namespace cli {
 
 namespace {
 
-std::vector<std::string_view> arguments(i32 argc, const char* const* argv) {
-  std::vector<std::string_view> args;
-  if (argv == nullptr) {
-    return args;
-  }
-  args.reserve(argc);
-  for (i32 i = 0; i < argc; ++i) {
-    args.emplace_back(argv[i] == nullptr ? std::string_view{} : argv[i]);
-  }
-  return args;
-}
-
 void attach_origin(diag::DiagnosticBuilder& builder,
                    const arg::ParseError& error,
                    std::span<const std::string_view> args) {
   if (error.argument_index == arg::NO_ARGUMENT_INDEX) {
     return;
   }
-  diag::Origin origin = diag::argument_origin(error.argument_index,
-                                               error.context);
+  diag::Origin origin =
+      diag::argument_origin(error.argument_index, error.context);
   diag::ArgumentOrigin& argument = origin.storage.argument;
   argument.value_index = error.value_index;
   argument.has_name = !error.context.empty();
@@ -71,7 +59,7 @@ void attach_origin(diag::DiagnosticBuilder& builder,
 
 void append_parse_error(diag::DiagBag& bag,
                         const arg::ParseError& error,
-                        std::string message,
+                        std::string_view message,
                         std::span<const std::string_view> args,
                         std::string_view suggestion) {
   diag::DiagnosticBuilder builder =

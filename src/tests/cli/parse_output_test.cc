@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "cli/cli_config.h"
 #include "cli/logger.h"
@@ -16,9 +17,11 @@
 #include "doctest/doctest.h"
 #include "fpag/arg/parser.h"
 #include "fpag/base/numeric.h"
+#include "fpag/base/result.h"
 #include "fpag/term/color_mode.h"
 #include "fpag/term/color_style.h"
 #include "i18n/language.h"
+#include "text/json.h"
 
 namespace cli {
 
@@ -322,6 +325,57 @@ TEST_CASE("The language reaches the config") {
 TEST_CASE("A tag with no catalog is rejected") {
   const std::string_view args[] = {"alcy", "--lang=ja-jp", "build"};
   CHECK(parse(args).is<ParseFailure>());
+}
+
+TEST_CASE("Early JSON reports an unknown subcommand with its origin") {
+  const std::string_view args[] = {"alcy", "buid", "--json"};
+  arg::Parser parser = build_parser();
+  const ParseOutcome outcome = parse_args(parser, args);
+  const std::string document =
+      render_outcome_json(parser, outcome, i18n::Language::EnUs, args);
+  base::Result<text::JsonValue, text::JsonError> parsed =
+      text::parse_json(document);
+  CHECK(parsed.is_ok());
+  if (parsed.is_err()) {
+    return;
+  }
+  const text::JsonValue root = std::move(parsed).unwrap();
+  CHECK(root.find("version")->as_number() == 2);
+  CHECK(root.find("command")->is_null());
+  const auto& diagnostics = root.find("diagnostics")->as_array();
+  CHECK(diagnostics.size() == 1);
+  const text::JsonValue& primary = *diagnostics[0].find("primary");
+  CHECK(primary.find("origin")->find("kind")->as_string() == "argument");
+  CHECK(primary.find("origin")->find("argv_index")->as_number() == 1);
+  CHECK(diagnostics[0]
+            .find("notes")
+            ->as_array()[0]
+            .find("message")
+            ->as_string() == "did you mean 'build'?");
+}
+
+TEST_CASE("Early JSON locates a separate invalid value") {
+  const std::string_view args[] = {"alcy", "check", "--target", "bad",
+                                   "--json"};
+  arg::Parser parser = build_parser();
+  const ParseOutcome outcome = parse_args(parser, args);
+  const std::string document =
+      render_outcome_json(parser, outcome, i18n::Language::EnUs, args);
+  base::Result<text::JsonValue, text::JsonError> parsed =
+      text::parse_json(document);
+  CHECK(parsed.is_ok());
+  if (parsed.is_err()) {
+    return;
+  }
+  const text::JsonValue root = std::move(parsed).unwrap();
+  const auto& diagnostics = root.find("diagnostics")->as_array();
+  CHECK(diagnostics.size() == 2);
+  const text::JsonValue& origin =
+      *diagnostics[0].find("primary")->find("origin");
+  CHECK(origin.find("kind")->as_string() == "argument");
+  CHECK(origin.find("argv_index")->as_number() == 2);
+  CHECK(origin.find("value_index")->as_number() == 3);
+  CHECK(origin.find("value")->as_string() == "bad");
 }
 
 }  // namespace cli

@@ -123,8 +123,7 @@ void append_trace_json(std::string& out, const Envelope& envelope) {
 
   const std::vector<debug::ProfileEvent>& events = envelope.trace.events;
   const u32 pid = events.empty() ? 0 : events.front().process_id;
-  metadata("process_name", pid, 0,
-           envelope.command.empty() ? "alcy" : envelope.command);
+  metadata("process_name", pid, 0, envelope.command.value_or("alcy"));
   // The first thread is the one that drove the command; the rest are the
   // emission workers. Each id appears once even though it recorded many
   // events.
