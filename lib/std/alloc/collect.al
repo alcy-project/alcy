@@ -27,13 +27,15 @@ pub fn collect<I: Iterator<T>, T>(mut iter: I) -> Vec<T> {
 }
 
 #[when(testing)] {
-  #[test] fn collect_empty_yields_empty() {
+  #[test]
+  fn collect_empty_yields_empty() {
     src := Vec::<i32>::new()
     out := collect(src.into_iter())
     assert(out.is_empty(), "an iterator with nothing in it collects nothing")
   }
 
-  #[test] fn collect_takes_elements_in_order() {
+  #[test]
+  fn collect_takes_elements_in_order() {
     mut src := Vec::<i32>::new()
     src.push(1)
     src.push(2)
@@ -45,7 +47,8 @@ pub fn collect<I: Iterator<T>, T>(mut iter: I) -> Vec<T> {
     assert(value(&out, 2) == 3, "and the last item is the last element")
   }
 
-  #[test] fn collect_into_appends_after_existing_elements() {
+  #[test]
+  fn collect_into_appends_after_existing_elements() {
     mut src := Vec::<i32>::new()
     src.push(2)
     src.push(3)
@@ -57,7 +60,8 @@ pub fn collect<I: Iterator<T>, T>(mut iter: I) -> Vec<T> {
     assert(value(&out, 2) == 3, "the last item ends the vec")
   }
 
-  #[test] fn partly_drained_iterator_collects_rest() {
+  #[test]
+  fn partly_drained_iterator_collects_rest() {
     mut src := Vec::<i32>::new()
     src.push(1)
     src.push(2)

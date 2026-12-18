@@ -120,47 +120,56 @@ impl<T: Eq, E: Eq> Eq for Result<T, E> {
 }
 
 #[when(testing)] {
-  #[test] fn ok_is_ok() {
+  #[test]
+  fn ok_is_ok() {
     ok: Result<i32, str> := Result::Ok(7)
     assert(ok.is_ok(), "an Ok is a success")
   }
 
-  #[test] fn ok_is_not_err() {
+  #[test]
+  fn ok_is_not_err() {
     ok: Result<i32, str> := Result::Ok(7)
     assert(!ok.is_err(), "an Ok is not a failure")
   }
 
-  #[test] fn err_is_err() {
+  #[test]
+  fn err_is_err() {
     bad: Result<i32, str> := Result::Err("bad")
     assert(bad.is_err(), "an Err is a failure")
   }
 
-  #[test] fn err_is_not_ok() {
+  #[test]
+  fn err_is_not_ok() {
     bad: Result<i32, str> := Result::Err("bad")
     assert(!bad.is_ok(), "an Err is not a success")
   }
 
-  #[test] fn unwrap_or_on_ok_yields_value() {
+  #[test]
+  fn unwrap_or_on_ok_yields_value() {
     ok: Result<i32, str> := Result::Ok(7)
     assert(ok.unwrap_or(9) == 7, "a success keeps its value")
   }
 
-  #[test] fn unwrap_or_on_err_yields_default() {
+  #[test]
+  fn unwrap_or_on_err_yields_default() {
     bad: Result<i32, str> := Result::Err("bad")
     assert(bad.unwrap_or(9) == 9, "the default stands in for a failure")
   }
 
-  #[test] fn unwrap_or_else_on_ok_yields_value() {
+  #[test]
+  fn unwrap_or_else_on_ok_yields_value() {
     ok: Result<i32, str> := Result::Ok(7)
     assert(ok.unwrap_or_else((_) -> 9) == 7, "a success keeps its value")
   }
 
-  #[test] fn unwrap_or_else_on_err_builds_default() {
+  #[test]
+  fn unwrap_or_else_on_err_builds_default() {
     bad: Result<i32, str> := Result::Err("bad")
     assert(bad.unwrap_or_else((_) -> 9) == 9, "the fallback runs for a failure")
   }
 
-  #[test] fn or_else_recovers_from_error() {
+  #[test]
+  fn or_else_recovers_from_error() {
     bad: Result<i32, str> := Result::Err("bad")
     recovered: Result<i32, str> := bad.or_else::<str>((_e: str) -> Result::Ok(9))
     assert(recovered.unwrap_or(0) == 9, "the fallback replaces the failure")
@@ -169,43 +178,50 @@ impl<T: Eq, E: Eq> Eq for Result<T, E> {
     assert(kept.unwrap_or(0) == 7, "a success is not replaced")
   }
 
-  #[test] fn or_panic_yields_ok_value() {
+  #[test]
+  fn or_panic_yields_ok_value() {
     ok: Result<i32, str> := Result::Ok(7)
     assert(ok.or_panic("a success has a value") == 7, "a success carries its value")
   }
 
-  #[test] fn or_panic_with_yields_ok_value() {
+  #[test]
+  fn or_panic_with_yields_ok_value() {
     ok: Result<i32, str> := Result::Ok(7)
     assert(ok.or_panic_with((e: str) -> e) == 7, "the message builder never runs for a success")
   }
 
-  #[test] fn oks_with_equal_values_are_equal() {
+  #[test]
+  fn oks_with_equal_values_are_equal() {
     a: Result<i32, str> := Result::Ok(7)
     b: Result<i32, str> := Result::Ok(7)
     assert(a == b, "equal payloads make equal results")
   }
 
-  #[test] fn oks_with_different_values_are_unequal() {
+  #[test]
+  fn oks_with_different_values_are_unequal() {
     a: Result<i32, str> := Result::Ok(7)
     b: Result<i32, str> := Result::Ok(8)
     assert(a != b, "different payloads make unequal results")
   }
 
-  #[test] fn map_applies_f_to_ok_value() {
+  #[test]
+  fn map_applies_f_to_ok_value() {
     ok: Result<i32, str> := Result::Ok(7)
     mapped := ok.map((v: i32) -> v + 1)
     want: Result<i32, str> := Result::Ok(8)
     assert(mapped == want, "the value reaches f")
   }
 
-  #[test] fn map_leaves_err_alone() {
+  #[test]
+  fn map_leaves_err_alone() {
     bad: Result<i32, str> := Result::Err("bad")
     mapped := bad.map((v: i32) -> v + 1)
     want: Result<i32, str> := Result::Err("bad")
     assert(mapped == want, "a failure stays a failure")
   }
 
-  #[test] fn map_err_applies_f_to_error() {
+  #[test]
+  fn map_err_applies_f_to_error() {
     bad: Result<i32, str> := Result::Err("bad")
     erring := bad.map_err((e: str) -> str_len(e))
     three: usize := 3
@@ -213,14 +229,16 @@ impl<T: Eq, E: Eq> Eq for Result<T, E> {
     assert(erring == want, "the error reaches f")
   }
 
-  #[test] fn map_err_leaves_ok_alone() {
+  #[test]
+  fn map_err_leaves_ok_alone() {
     ok: Result<i32, str> := Result::Ok(7)
     erring := ok.map_err((e: str) -> str_len(e))
     want: Result<i32, usize> := Result::Ok(7)
     assert(erring == want, "a success stays a success")
   }
 
-  #[test] fn and_then_chains_result_returning_f() {
+  #[test]
+  fn and_then_chains_result_returning_f() {
     ok: Result<i32, str> := Result::Ok(7)
     half: (i32) -> Result<i32, str> := (v: i32) -> match v {
       0 => Result::Err("zero"),
@@ -235,26 +253,30 @@ impl<T: Eq, E: Eq> Eq for Result<T, E> {
     assert(blocked == want_err, "f's error stands in for the chain")
   }
 
-  #[test] fn and_then_leaves_err_alone() {
+  #[test]
+  fn and_then_leaves_err_alone() {
     bad: Result<i32, str> := Result::Err("bad")
     chained := bad.and_then::<i32>((v: i32) -> Result::Ok(v + 1))
     want: Result<i32, str> := Result::Err("bad")
     assert(chained == want, "a failure stays a failure")
   }
 
-  #[test] fn errs_with_equal_errors_are_equal() {
+  #[test]
+  fn errs_with_equal_errors_are_equal() {
     a: Result<i32, str> := Result::Err("bad")
     b: Result<i32, str> := Result::Err("bad")
     assert(a == b, "equal errors make equal results")
   }
 
-  #[test] fn errs_with_different_errors_are_unequal() {
+  #[test]
+  fn errs_with_different_errors_are_unequal() {
     a: Result<i32, str> := Result::Err("bad")
     b: Result<i32, str> := Result::Err("worse")
     assert(a != b, "different errors make unequal results")
   }
 
-  #[test] fn ok_and_err_are_unequal() {
+  #[test]
+  fn ok_and_err_are_unequal() {
     ok: Result<i32, str> := Result::Ok(7)
     bad: Result<i32, str> := Result::Err("bad")
     assert(ok != bad, "a success is not a failure")

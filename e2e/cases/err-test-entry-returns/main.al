@@ -6,7 +6,8 @@ fn main() -> i32 {
 }
 
 #[when(testing)] {
-  #[test] fn gives_a_value() -> i32 {
+  #[test]
+  fn gives_a_value() -> i32 {
     ret 1
   }
 }

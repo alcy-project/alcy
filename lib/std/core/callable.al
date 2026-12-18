@@ -18,26 +18,31 @@ pub spec Fn<P, R> {
 // A module's own tests: `#[when(testing)]` keeps them out of a build,
 // and `alcy test` gathers the `#[test] fn`s into a driver that runs them.
 #[when(testing)] {
-  #[test] fn named_function_satisfies_signature() {
+  #[test]
+  fn named_function_satisfies_signature() {
     assert(apply(double, 3) == 6, "the body calls through the bound")
   }
 
-  #[test] fn closure_literal_satisfies_signature() {
+  #[test]
+  fn closure_literal_satisfies_signature() {
     assert(apply((v: i32) -> v + 1i32, 2) == 3, "the literal's own code runs")
   }
 
-  #[test] fn signature_of_no_parameters_is_callable() {
+  #[test]
+  fn signature_of_no_parameters_is_callable() {
     assert(run(() -> 5i32) == 10, "each call yields a value of its own")
   }
 
-  #[test] fn two_parameters_pass_as_one_tuple() {
+  #[test]
+  fn two_parameters_pass_as_one_tuple() {
     assert(
       combine((x: i32, y: i32) -> x * y, 3, 4) == 12,
       "the arguments reach the two parameters in order",
     )
   }
 
-  #[test] fn bound_reads_result_type() {
+  #[test]
+  fn bound_reads_result_type() {
     assert(apply((v: i32) -> 0i32 - v, 7) == 0i32 - 7i32, "a negative result arrives intact")
   }
 

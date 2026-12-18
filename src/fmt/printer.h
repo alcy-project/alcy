@@ -77,6 +77,10 @@ class Printer {
   std::vector<Item> split_on_commas(const cst::Node& seq,
                                     bool& had_comma,
                                     bool& trailing) const;
+  static std::vector<usize> attribute_run_ends(
+      const std::vector<const cst::Node*>& nodes);
+  static bool is_attribute_nodes(const std::vector<const cst::Node*>& nodes);
+  static std::vector<Chunk> split_attribute_chunks(std::vector<Chunk> chunks);
   static bool chunk_is_use(const Chunk& chunk);
   static bool chunk_is_const(const Chunk& chunk);
   static bool chunk_is_attribute(const Chunk& chunk);

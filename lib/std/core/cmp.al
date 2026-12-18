@@ -542,61 +542,74 @@ impl PartialOrd for f64 {
 // A module's own tests: `#[when(testing)]` keeps them out of a build,
 // and `alcy test` gathers the `#[test] fn`s into a driver that runs them.
 #[when(testing)] {
-  #[test] fn less_is_lt() {
+  #[test]
+  fn less_is_lt() {
     assert(Ordering::Less.is_lt(), "Less is the strictly below outcome")
   }
 
-  #[test] fn less_is_not_eq() {
+  #[test]
+  fn less_is_not_eq() {
     assert(!Ordering::Less.is_eq(), "a value below is not equal")
   }
 
-  #[test] fn less_is_not_gt() {
+  #[test]
+  fn less_is_not_gt() {
     assert(!Ordering::Less.is_gt(), "a value below is not above")
   }
 
-  #[test] fn equal_is_not_lt() {
+  #[test]
+  fn equal_is_not_lt() {
     assert(!Ordering::Equal.is_lt(), "an equal value is not below")
   }
 
-  #[test] fn equal_is_eq() {
+  #[test]
+  fn equal_is_eq() {
     assert(Ordering::Equal.is_eq(), "Equal names the equal outcome")
   }
 
-  #[test] fn equal_is_not_gt() {
+  #[test]
+  fn equal_is_not_gt() {
     assert(!Ordering::Equal.is_gt(), "an equal value is not above")
   }
 
-  #[test] fn greater_is_not_lt() {
+  #[test]
+  fn greater_is_not_lt() {
     assert(!Ordering::Greater.is_lt(), "a value above is not below")
   }
 
-  #[test] fn greater_is_not_eq() {
+  #[test]
+  fn greater_is_not_eq() {
     assert(!Ordering::Greater.is_eq(), "a value above is not equal")
   }
 
-  #[test] fn greater_is_gt() {
+  #[test]
+  fn greater_is_gt() {
     assert(Ordering::Greater.is_gt(), "Greater is the strictly above outcome")
   }
 
-  #[test] fn cmp_smaller_integer_is_less() {
+  #[test]
+  fn cmp_smaller_integer_is_less() {
     a := -5
     b := 3
     assert(a.cmp(&b).is_lt(), "-5 sorts below 3")
   }
 
-  #[test] fn cmp_equal_integers_is_equal() {
+  #[test]
+  fn cmp_equal_integers_is_equal() {
     a := 7
     b := 7
     assert(a.cmp(&b).is_eq(), "7 compares equal to 7")
   }
 
-  #[test] fn cmp_larger_integer_is_greater() {
+  #[test]
+  fn cmp_larger_integer_is_greater() {
     a := 9
     b := -2
     assert(a.cmp(&b).is_gt(), "9 sorts above -2")
   }
 
-  #[test] fn cmp_orders_signed_values_around_zero() {
+  #[test]
+  fn cmp_orders_signed_values_around_zero() {
     below := -1
     zero := 0
     above := 1
@@ -605,14 +618,16 @@ impl PartialOrd for f64 {
     assert(below.cmp(&above).is_lt(), "a negative value sorts below a positive one")
   }
 
-  #[test] fn cmp_orders_unsigned_width_top() {
+  #[test]
+  fn cmp_orders_unsigned_width_top() {
     top := u64::MAX
     below := u64::MAX - 1u64
     assert(top.cmp(&below).is_gt(), "the maximum sorts above every other width value")
     assert(below.cmp(&top).is_lt(), "and every other width value sorts below it")
   }
 
-  #[test] fn partial_cmp_integers_always_ordered() {
+  #[test]
+  fn partial_cmp_integers_always_ordered() {
     low := 1 as i8
     high := 2 as i8
     assert(
@@ -629,7 +644,8 @@ impl PartialOrd for f64 {
     )
   }
 
-  #[test] fn float_equality_reflexive() {
+  #[test]
+  fn float_equality_reflexive() {
     low := 1.5f32
     high := 2.5f32
     assert(
@@ -646,14 +662,16 @@ impl PartialOrd for f64 {
     )
   }
 
-  #[test] fn nan_has_no_order() {
+  #[test]
+  fn nan_has_no_order() {
     zero := 0.0f32
     nan := zero / zero
     assert(nan.partial_cmp(&zero).is_none(), "a NaN is incomparable with a number")
     assert(nan.partial_cmp(&nan).is_none(), "a NaN is incomparable with itself")
   }
 
-  #[test] fn text_compares_by_first_differing_byte() {
+  #[test]
+  fn text_compares_by_first_differing_byte() {
     a := "abc"
     b := "abd"
     assert(a.cmp(&b).is_lt(), "c sorts below d")
@@ -661,20 +679,23 @@ impl PartialOrd for f64 {
     assert("b".cmp(&"a").is_gt(), "the first byte alone decides")
   }
 
-  #[test] fn text_prefix_sorts_before_longer() {
+  #[test]
+  fn text_prefix_sorts_before_longer() {
     a := "ab"
     b := "abc"
     assert(a.cmp(&b).is_lt(), "the shorter text runs out of bytes first")
     assert(b.cmp(&a).is_gt(), "and the longer text sorts above it")
   }
 
-  #[test] fn equal_text_compares_equal() {
+  #[test]
+  fn equal_text_compares_equal() {
     a := "abc"
     b := "abc"
     assert(a.cmp(&b).is_eq(), "the same bytes compare equal")
   }
 
-  #[test] fn empty_text_sorts_before_any_other() {
+  #[test]
+  fn empty_text_sorts_before_any_other() {
     empty := ""
     a := "a"
     assert(empty.cmp(&a).is_lt(), "no bytes sorts below some bytes")
@@ -682,41 +703,47 @@ impl PartialOrd for f64 {
     assert(empty.cmp(&empty).is_eq(), "two empty texts compare equal")
   }
 
-  #[test] fn equal_text_is_equal() {
+  #[test]
+  fn equal_text_is_equal() {
     a := "abc"
     b := "abc"
     assert(a == b, "the same bytes are equal")
     assert(!(a != b), "and the negation agrees")
   }
 
-  #[test] fn texts_of_different_length_are_not_equal() {
+  #[test]
+  fn texts_of_different_length_are_not_equal() {
     a := "ab"
     b := "abc"
     assert(!(a == b), "a prefix is not the longer text")
     assert(a != b, "and the two are unequal")
   }
 
-  #[test] fn texts_differing_in_one_byte_are_not_equal() {
+  #[test]
+  fn texts_differing_in_one_byte_are_not_equal() {
     a := "abc"
     b := "abd"
     assert(!(a == b), "one differing byte makes the texts unequal")
     assert(a != b, "and the negation agrees")
   }
 
-  #[test] fn empty_text_is_equal_only_to_empty_text() {
+  #[test]
+  fn empty_text_is_equal_only_to_empty_text() {
     empty := ""
     a := "a"
     assert(empty == "", "two empty texts are equal")
     assert(!(empty == a), "an empty text is not a text with a byte")
   }
 
-  #[test] fn bool_differences_are_unequal() {
+  #[test]
+  fn bool_differences_are_unequal() {
     assert(true == true, "two trues are equal")
     assert(false == false, "two falses are equal")
     assert(true != false, "true and false are unequal")
   }
 
-  #[test] fn unit_value_equality_reflexive() {
+  #[test]
+  fn unit_value_equality_reflexive() {
     assert(() == (), "the unit value is equal to itself")
     assert(!(() != ()), "the unit value has no difference")
   }

@@ -56,7 +56,8 @@ pub fn read(fd: Fd, out: &mut [u8]) -> Result<usize, OsError> {
 }
 
 #[when(testing)] {
-  #[test] fn closed_descriptor_write_reports_error() {
+  #[test]
+  fn closed_descriptor_write_reports_error() {
     written := write_str(unsafe { Fd::from_raw(-1) }, "x")
     assert(written.is_err(), "the call reports the error the system answered")
   }

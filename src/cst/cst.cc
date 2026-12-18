@@ -90,7 +90,13 @@ class Header {
     }
     if (node.kind == NodeKind::Token &&
         node.token == lexer::TokenKind::Semicolon) {
+      // An attribute is not a statement, so the newline that lexes as a
+      // semicolon right after one does not close the attribute's place in
+      // the header: `#[when(testing)]` and the brace of its group may sit
+      // on different lines, and the brace still belongs to the group.
+      const bool after_attribute = last_group_is_attribute_;
       *this = Header{};
+      last_group_is_attribute_ = after_attribute;
       return;
     }
     has_any_ = true;

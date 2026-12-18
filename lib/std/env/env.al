@@ -50,7 +50,8 @@ pub fn var(name: str) -> Result<String, VarError> {
 }
 
 #[when(testing)] {
-  #[test] fn set_variable_is_found() {
+  #[test]
+  fn set_variable_is_found() {
     match var("ALCY_STD_TEST_ENV") {
       Result::Ok(value) => {
         assert(value.as_str() == "alcy-std-test-value", "the value arrives as bytes")
@@ -61,7 +62,8 @@ pub fn var(name: str) -> Result<String, VarError> {
     }
   }
 
-  #[test] fn unset_variable_is_missing() {
+  #[test]
+  fn unset_variable_is_missing() {
     match var("ALCY_STD_ENV_NOT_SET") {
       Result::Ok(_) => {
         panic("a missing variable has no value")
@@ -77,7 +79,8 @@ pub fn var(name: str) -> Result<String, VarError> {
     }
   }
 
-  #[test] fn env_and_var_agree() {
+  #[test]
+  fn env_and_var_agree() {
     match env("ALCY_STD_TEST_ENV") {
       Option::Some(bytes) => {
         assert(bytes.len() == 19, "alcy-std-test-value is 19 bytes")

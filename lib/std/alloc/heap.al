@@ -51,23 +51,27 @@ pub unsafe intrinsic fn uninit_assume<T>(slot: &mut MaybeUninit<T>) -> &mut T
 pub unsafe intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T
 
 #[when(testing)] {
-  #[test] fn doubled_capacity_doubles_nonzero() {
+  #[test]
+  fn doubled_capacity_doubles_nonzero() {
     assert(doubled_capacity(1) == 2, "one element's room doubles to two")
     assert(doubled_capacity(4) == 8, "four elements' room doubles to eight")
   }
 
-  #[test] fn doubled_capacity_of_zero_is_zero() {
+  #[test]
+  fn doubled_capacity_of_zero_is_zero() {
     assert(doubled_capacity(0) == 0, "the doubling keeps an empty block empty")
   }
 
-  #[test] fn written_slot_reads_back() {
+  #[test]
+  fn written_slot_reads_back() {
     mut slot := unsafe { alloc::<i32>(1) }
     uninit_write(slot, 7)
     assert(*unsafe { uninit_assume(slot) } == 7, "the slot holds the value written into it")
     unsafe { dealloc(slot, 1) }
   }
 
-  #[test] fn block_slots_hold_written_values() {
+  #[test]
+  fn block_slots_hold_written_values() {
     mut block := unsafe { alloc::<i32>(4) }
     mut i := 0 as usize
     while i < 4 {
@@ -79,12 +83,14 @@ pub unsafe intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T
     unsafe { dealloc(block, 4) }
   }
 
-  #[test] fn empty_block_still_freeable() {
+  #[test]
+  fn empty_block_still_freeable() {
     empty := unsafe { alloc::<i32>(0) }
     unsafe { dealloc(empty, 0) }
   }
 
-  #[test] fn block_of_units_holds_elements() {
+  #[test]
+  fn block_of_units_holds_elements() {
     mut block := unsafe { alloc::<()>(4) }
     mut i := 0 as usize
     while i < 4 {

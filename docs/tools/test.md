@@ -32,7 +32,8 @@ package:
 
 ```text
 #[when(testing)] {
-  #[test] fn adds() {
+  #[test]
+  fn adds() {
     assert_eq(util::twice(2), 4)
   }
 

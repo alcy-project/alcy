@@ -3,7 +3,8 @@ fn main() -> i32 {
 }
 
 #[when(testing)] {
-  #[test] fn main() {
+  #[test]
+  fn main() {
     ret
   }
 }

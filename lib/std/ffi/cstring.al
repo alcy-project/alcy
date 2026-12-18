@@ -67,7 +67,8 @@ impl CString {
 }
 
 #[when(testing)] {
-  #[test] fn new_refuses_bytes_with_terminator() {
+  #[test]
+  fn new_refuses_bytes_with_terminator() {
     bad := [0x68u8, 0x00u8, 0x69u8]
     match CString::new(bad.as_slice()) {
       Result::Ok(_) => {
@@ -79,7 +80,8 @@ impl CString {
     }
   }
 
-  #[test] fn from_str_round_trips_through_as_bytes() {
+  #[test]
+  fn from_str_round_trips_through_as_bytes() {
     match CString::from_str("hello") {
       Result::Ok(owned) => {
         assert(owned.len() == 5, "the bytes, terminator aside")
@@ -93,7 +95,8 @@ impl CString {
     }
   }
 
-  #[test] fn empty_string_is_one_terminator() {
+  #[test]
+  fn empty_string_is_one_terminator() {
     match CString::from_str("") {
       Result::Ok(owned) => {
         assert(owned.is_empty(), "no content, one terminator")

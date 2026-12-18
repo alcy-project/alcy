@@ -810,14 +810,16 @@ impl<K: Hash + Eq, V> Entry<K, V> {
 
 // Tests for the table: one entry per property `HashMap` promises.
 #[when(testing)] {
-  #[test] fn new_map_is_empty() {
+  #[test]
+  fn new_map_is_empty() {
     m := HashMap::<i32, i32>::new()
     assert(m.is_empty(), "a map that was never inserted into holds nothing")
     assert(m.len() == 0, "a map that was never inserted into is of length zero")
     assert(m.get(&0).is_none(), "an empty table has no key to find")
   }
 
-  #[test] fn capacity_counts_entries_not_slots() {
+  #[test]
+  fn capacity_counts_entries_not_slots() {
     m := HashMap::<i32, i32>::new()
     assert(m.capacity() == 0, "an empty table holds no entries")
     reserved := HashMap::<i32, i32>::with_capacity(14)
@@ -826,7 +828,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(tiny.capacity() == 7, "one group is the smallest table a map can take")
   }
 
-  #[test] fn insert_new_key_get_returns_value() {
+  #[test]
+  fn insert_new_key_get_returns_value() {
     mut m := HashMap::<i32, i32>::new()
     first := m.insert(0, 1)
     assert(first.is_none(), "the key was not there before")
@@ -834,7 +837,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(value_at(&m, 0) == 1, "the entry holds the value it was given")
   }
 
-  #[test] fn insert_existing_key_replaces_value() {
+  #[test]
+  fn insert_existing_key_replaces_value() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     replaced := m.insert(0, 2)
@@ -846,14 +850,16 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(value_at(&m, 0) == 2, "the entry holds the newer value")
   }
 
-  #[test] fn get_absent_key_is_none() {
+  #[test]
+  fn get_absent_key_is_none() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     assert(m.get(&9).is_none(), "the table holds a different key")
     assert(m.len() == 1, "a failed lookup changes nothing")
   }
 
-  #[test] fn remove_present_key_returns_value() {
+  #[test]
+  fn remove_present_key_returns_value() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     _ := m.insert(1, 2)
@@ -867,14 +873,16 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(value_at(&m, 1) == 2, "the other entry is untouched")
   }
 
-  #[test] fn remove_absent_key_reports_none() {
+  #[test]
+  fn remove_absent_key_reports_none() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     assert(m.remove(&9).is_none(), "a key the map does not hold comes back empty-handed")
     assert(m.len() == 1, "the failed removal keeps the length")
   }
 
-  #[test] fn clear_drops_entries_keeps_room() {
+  #[test]
+  fn clear_drops_entries_keeps_room() {
     mut m := HashMap::<i32, i32>::with_capacity(8)
     _ := m.insert(0, 1)
     _ := m.insert(1, 2)
@@ -887,7 +895,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(value_at(&m, 2) == 3, "the cleared table takes a new key")
   }
 
-  #[test] fn owned_string_keys_hash_and_compare() {
+  #[test]
+  fn owned_string_keys_hash_and_compare() {
     mut m := HashMap::<String, i32>::new()
     _ := m.insert(String::from("alpha"), 1)
     _ := m.insert(String::from("beta"), 2)
@@ -896,7 +905,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(m.len() == 2, "two distinct strings are two entries")
   }
 
-  #[test] fn keys_found_after_growth() {
+  #[test]
+  fn keys_found_after_growth() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 0)
     first_cap := m.capacity()
@@ -914,7 +924,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     }
   }
 
-  #[test] fn iteration_visits_entries_once() {
+  #[test]
+  fn iteration_visits_entries_once() {
     mut m := HashMap::<i32, i32>::new()
     mut i := 0
     while i < 40 {
@@ -931,7 +942,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(total == 780, "each value is yielded exactly once")
   }
 
-  #[test] fn into_iter_yields_all_entries() {
+  #[test]
+  fn into_iter_yields_all_entries() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     _ := m.insert(1, 2)
@@ -945,7 +957,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(total == 3, "the values come back with their keys")
   }
 
-  #[test] fn partly_taken_cursor_ends_untaken_entries() {
+  #[test]
+  fn partly_taken_cursor_ends_untaken_entries() {
     mut m := HashMap::<i32, Box<i32>>::new()
     mut i := 0
     while i < 12 {
@@ -956,7 +969,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     _ := c.next()
   }
 
-  #[test] fn key_reinserted_after_remove_is_found() {
+  #[test]
+  fn key_reinserted_after_remove_is_found() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     _ := m.insert(1, 2)
@@ -969,7 +983,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
 
   // A group whose slots were all spoken for leaves a removed byte on
   // removal, and a later insert takes that byte back.
-  #[test] fn freed_slot_in_full_group_stays_transparent() {
+  #[test]
+  fn freed_slot_in_full_group_stays_transparent() {
     mut m := HashMap::<i32, i32>::with_capacity(14)
     assert(m.capacity() == 14, "fourteen reserved entries round to sixteen slots")
     // Two groups: gather eight keys for the first one.
@@ -1002,7 +1017,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     }
   }
 
-  #[test] fn removals_keep_remaining_keys() {
+  #[test]
+  fn removals_keep_remaining_keys() {
     mut m := HashMap::<i32, i32>::new()
     mut i := 0
     while i < 30 {
@@ -1038,7 +1054,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     }
   }
 
-  #[test] fn get_mut_write_reads_back() {
+  #[test]
+  fn get_mut_write_reads_back() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     slot := m.get_mut(&0).or_panic("the key is there")
@@ -1046,7 +1063,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(value_at(&m, 0) == 7, "the write lands in the entry")
   }
 
-  #[test] fn index_reads_and_writes_by_digest() {
+  #[test]
+  fn index_reads_and_writes_by_digest() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(5, 1)
     assert(m[5] == 1, "the index reads the entry the digest finds")
@@ -1054,7 +1072,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(value_at(&m, 5) == 9, "the index writes the entry the digest finds")
   }
 
-  #[test] fn get_or_insert_keeps_existing_value() {
+  #[test]
+  fn get_or_insert_keeps_existing_value() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     slot := m.get_or_insert(0, 2)
@@ -1063,7 +1082,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(m.len() == 1, "the call adds nothing for a key that is there")
   }
 
-  #[test] fn get_or_insert_fills_absent_key() {
+  #[test]
+  fn get_or_insert_fills_absent_key() {
     mut m := HashMap::<i32, i32>::new()
     slot := m.get_or_insert(0, 2)
     got := *slot
@@ -1072,7 +1092,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(m.len() == 1, "the call inserts one entry")
   }
 
-  #[test] fn get_or_insert_with_builds_default_on_miss() {
+  #[test]
+  fn get_or_insert_with_builds_default_on_miss() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     mut built := 0
@@ -1084,7 +1105,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(built == 1, "the miss built one default")
   }
 
-  #[test] fn entry_or_insert_fills_vacant_key() {
+  #[test]
+  fn entry_or_insert_fills_vacant_key() {
     mut m := HashMap::<i32, i32>::new()
     _ := m.insert(0, 1)
     occupied := m.entry(0).or_insert(2)
@@ -1096,7 +1118,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(m.len() == 2, "the second call adds an entry")
   }
 
-  #[test] fn maps_with_same_entries_compare_equal() {
+  #[test]
+  fn maps_with_same_entries_compare_equal() {
     mut a := HashMap::<i32, i32>::new()
     _ := a.insert(0, 1)
     _ := a.insert(1, 2)
@@ -1108,7 +1131,8 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(!(a == b), "an extra key makes the maps differ")
   }
 
-  #[test] fn unit_values_survive_growth() {
+  #[test]
+  fn unit_values_survive_growth() {
     mut m := HashMap::<String, ()>::new()
     _ := m.insert(String::from("a"), ())
     mut i := 0

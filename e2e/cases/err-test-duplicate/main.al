@@ -3,11 +3,13 @@ fn main() -> i32 {
 }
 
 #[when(testing)] {
-  #[test] fn twice() {
+  #[test]
+  fn twice() {
     ret
   }
 
-  #[test] fn twice() {
+  #[test]
+  fn twice() {
     ret
   }
 }

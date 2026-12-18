@@ -32,7 +32,8 @@ impl Display for String {
 }
 
 #[when(testing)] {
-  #[test] fn rendering_is_string_bytes() {
+  #[test]
+  fn rendering_is_string_bytes() {
     hello := String::from("hello")
     mut out := String::from("........")
     n := hello.display(unsafe { out.as_mut_slice() })
@@ -44,7 +45,8 @@ impl Display for String {
     assert(out.byte(5) == 0x2eu8, "the rest of the slice is untouched")
   }
 
-  #[test] fn empty_string_renders_as_no_bytes() {
+  #[test]
+  fn empty_string_renders_as_no_bytes() {
     empty := String::from("")
     mut out := String::from("..")
     n := empty.display(unsafe { out.as_mut_slice() })
@@ -52,14 +54,16 @@ impl Display for String {
     assert(out.byte(0) == 0x2eu8, "the slice is untouched")
   }
 
-  #[test] fn empty_slice_is_measurement_pass() {
+  #[test]
+  fn empty_slice_is_measurement_pass() {
     hello := String::from("hello")
     mut nothing := String::with_capacity(0)
     n := hello.display(unsafe { nothing.as_mut_slice() })
     assert(n == 5, "the count comes back with no room to write into")
   }
 
-  #[test] fn short_slice_writes_prefix_reports_whole() {
+  #[test]
+  fn short_slice_writes_prefix_reports_whole() {
     hello := String::from("hello")
     mut out := String::from("...")
     n := hello.display(unsafe { out.as_mut_slice() })
@@ -70,7 +74,8 @@ impl Display for String {
     )
   }
 
-  #[test] fn zero_byte_counts_in_rendering() {
+  #[test]
+  fn zero_byte_counts_in_rendering() {
     bytes := String::from("a\u{0000}b")
     mut out := String::from("...")
     n := bytes.display(unsafe { out.as_mut_slice() })
@@ -79,7 +84,8 @@ impl Display for String {
     assert(out.byte(2) == 0x62u8, "the byte after it follows")
   }
 
-  #[test] fn multibyte_counts_all_bytes() {
+  #[test]
+  fn multibyte_counts_all_bytes() {
     e_acute := String::from("\u{00e9}")
     mut out := String::from("..")
     n := e_acute.display(unsafe { out.as_mut_slice() })
@@ -88,7 +94,8 @@ impl Display for String {
     assert(out.byte(1) == 0xa9u8, "the second byte of the encoding lands")
   }
 
-  #[test] fn measure_then_write_fills_sized_buffer() {
+  #[test]
+  fn measure_then_write_fills_sized_buffer() {
     text := String::from("hello")
     mut nothing := String::with_capacity(0)
     n := text.display(unsafe { nothing.as_mut_slice() })

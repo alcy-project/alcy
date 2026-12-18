@@ -187,27 +187,58 @@ TEST_CASE("Doc comments stay attached to the item that follows") {
   CHECK(out == "/// One.\n/// Two.\nfn f() {}\n");
 }
 
-TEST_CASE("A blank line after an item with an attribute stays") {
-  // The attribute shares its line with the item, so the chunk is the
-  // whole item and not an attribute on its own. The blank line that
-  // follows separates it from the next item.
+TEST_CASE("An attribute keeps to its own line above the item") {
+  // The attribute always takes the line above the item: the item never
+  // shares it, and each attribute of a run takes a line of its own.
+  CHECK(once("#[test] fn a() {}") == "#[test]\nfn a() {}\n");
+  CHECK(once("#[when(testing)] #[test] fn a() {}") ==
+        "#[when(testing)]\n#[test]\nfn a() {}\n");
+  CHECK(once("#[repr(C)] pub struct S {\n  x: i32,\n}") ==
+        "#[repr(C)]\npub struct S {\n  x: i32,\n}\n");
+  CHECK(idempotent_default("#[when(testing)]\n#[test]\nfn a() {}\n"));
+}
+
+TEST_CASE(
+    "An attribute that opens a conditional group stays on its header line") {
+  // The group is the attribute's item: the gate glues to the brace the
+  // way it does in the source, and the blank line after the group is
+  // preserved as usual.
   const std::string group =
       "#[when(testing)] {\n"
-      "  #[test] fn a() {}\n"
+      "  #[test]\n"
+      "  fn a() {}\n"
       "\n"
-      "  #[test] fn b() {}\n"
+      "  #[test]\n"
+      "  fn b() {}\n"
       "}\n";
   CHECK(once(group) == group);
   CHECK(idempotent_default(group));
+  // A gate already written on its own line joins the brace instead of
+  // leaving the brace alone on the next line.
+  CHECK(once("#[when(testing)]\n{\n}\n") == "#[when(testing)] {\n}\n");
+}
 
+TEST_CASE("A blank line after an item with an attribute stays") {
   const std::string layout =
-      "#[repr(C)] struct S {\n"
+      "#[repr(C)]\n"
+      "struct S {\n"
       "  x: i32,\n"
       "}\n"
       "\n"
       "fn f() {}\n";
   CHECK(once(layout) == layout);
   CHECK(idempotent_default(layout));
+}
+
+TEST_CASE("A field layout attribute sits on the line above its field") {
+  const std::string out =
+      once("struct S {\n  #[layout(max_align = 1)] tail: [u16; 0],\n}");
+  CHECK(out ==
+        "struct S {\n"
+        "  #[layout(max_align = 1)]\n"
+        "  tail: [u16; 0],\n"
+        "}\n");
+  CHECK(idempotent_default(out));
 }
 
 TEST_CASE("An attribute on its own line still glues to its item") {

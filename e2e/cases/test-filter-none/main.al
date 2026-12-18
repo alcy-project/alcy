@@ -3,7 +3,8 @@ fn main() -> i32 {
 }
 
 #[when(testing)] {
-  #[test] fn adds() {
+  #[test]
+  fn adds() {
     if 1 + 1 != 2 {
       panic("addition")
     }

@@ -29,15 +29,18 @@ pub fn mix2(left: HashDigest, right: HashDigest) -> HashDigest {
 }
 
 #[when(testing)] {
-  #[test] fn consecutive_words_spread_apart() {
+  #[test]
+  fn consecutive_words_spread_apart() {
     assert(mix64(1) != mix64(2), "neighbouring keys differ")
   }
 
-  #[test] fn mix_is_stable() {
+  #[test]
+  fn mix_is_stable() {
     assert(mix64(7) == mix64(7), "a value has one digest")
   }
 
-  #[test] fn field_order_matters() {
+  #[test]
+  fn field_order_matters() {
     assert(mix2(mix64(1), mix64(2)) != mix2(mix64(2), mix64(1)), "a pair is ordered")
   }
 

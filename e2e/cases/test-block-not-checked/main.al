@@ -3,7 +3,8 @@ fn main() -> i32 {
 }
 
 #[when(testing)] {
-  #[test] fn calls_nothing_that_exists() {
+  #[test]
+  fn calls_nothing_that_exists() {
     missing()
   }
 }

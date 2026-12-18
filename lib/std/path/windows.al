@@ -374,48 +374,55 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
 
 #[when(testing)] {
   #[when(target.os == "windows")]
-  #[test] fn from_str_round_trips_through_to_str() {
+  #[test]
+  fn from_str_round_trips_through_to_str() {
     p := Path::from_str("C:\\Users\\alcy")
     text := p.to_str()
     assert(text.as_str() == "C:\\Users\\alcy", "the text comes back out")
   }
 
   #[when(target.os == "windows")]
-  #[test] fn astral_scalar_survives_round_trip() {
+  #[test]
+  fn astral_scalar_survives_round_trip() {
     p := Path::from_str("a 𝐁 b")
     text := p.to_str()
     assert(text.as_str() == "a 𝐁 b", "astral text round-trips")
   }
 
   #[when(target.os == "windows")]
-  #[test] fn from_bytes_refuses_non_utf8() {
+  #[test]
+  fn from_bytes_refuses_non_utf8() {
     bad := [0xffu8, 0xfeu8]
     assert(Path::from_bytes(bad.as_slice()).is_none(), "not scalar-shaped bytes are refused")
   }
 
   #[when(target.os == "windows")]
-  #[test] fn drive_root_is_absolute() {
+  #[test]
+  fn drive_root_is_absolute() {
     assert(Path::from_str("C:\\").is_absolute(), "a drive prefix is a root")
     assert(Path::from_str("\\\\server\\share").is_absolute(), "a UNC prefix is a root")
     assert(!Path::from_str("C:relative").is_absolute(), "a drive-relative path is not absolute")
   }
 
   #[when(target.os == "windows")]
-  #[test] fn join_puts_separator_between_components() {
+  #[test]
+  fn join_puts_separator_between_components() {
     p := Path::from_str("C:\\Users").join(&Path::from_str("alcy"))
     text := p.to_str()
     assert(text.as_str() == "C:\\Users\\alcy", "one separator between the components")
   }
 
   #[when(target.os == "windows")]
-  #[test] fn join_prefers_absolute_argument() {
+  #[test]
+  fn join_prefers_absolute_argument() {
     p := Path::from_str("C:\\Users").join(&Path::from_str("D:\\data"))
     text := p.to_str()
     assert(text.as_str() == "D:\\data", "an absolute component replaces the path")
   }
 
   #[when(target.os == "windows")]
-  #[test] fn file_name_strips_trailing_separators() {
+  #[test]
+  fn file_name_strips_trailing_separators() {
     p := Path::from_str("C:\\Users\\alcy\\")
     match p.file_name() {
       Option::Some(name) => {
@@ -428,12 +435,14 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   }
 
   #[when(target.os == "windows")]
-  #[test] fn root_file_name_is_none() {
+  #[test]
+  fn root_file_name_is_none() {
     assert(Path::from_str("C:\\").file_name().is_none(), "a root has no last component")
   }
 
   #[when(target.os == "windows")]
-  #[test] fn parent_climbs_one_component() {
+  #[test]
+  fn parent_climbs_one_component() {
     match Path::from_str("C:\\Users\\alcy").parent() {
       Option::Some(p) => {
         text := p.to_str()
@@ -446,7 +455,8 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   }
 
   #[when(target.os == "windows")]
-  #[test] fn extension_reads_suffix() {
+  #[test]
+  fn extension_reads_suffix() {
     match Path::from_str("C:\\Users\\alcy\\tool.exe").extension() {
       Option::Some(ext) => {
         assert(ext.as_str() == "exe", "the suffix after the last dot")
@@ -458,7 +468,8 @@ fn decode(units: &[u16]) -> Option<Vec<u8>> {
   }
 
   #[when(target.os == "windows")]
-  #[test] fn starts_with_matches_components_not_bytes() {
+  #[test]
+  fn starts_with_matches_components_not_bytes() {
     assert(
       Path::from_str("C:\\Users\\alcy").starts_with(&Path::from_str("C:\\Users")),
       "the prefix is a component",

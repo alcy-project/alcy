@@ -68,60 +68,73 @@ pub intrinsic fn wrapping_mul<T>(a: T, b: T) -> T
     unit: (),
   }
 
-  #[test] fn byte_holds_one_byte() {
+  #[test]
+  fn byte_holds_one_byte() {
     assert(size_of::<u8>() == 1, "the unit of size is the byte")
   }
 
-  #[test] fn i32_holds_four_bytes() {
+  #[test]
+  fn i32_holds_four_bytes() {
     assert(size_of::<i32>() == 4, "four bytes, as the width says")
   }
 
-  #[test] fn i64_holds_twice_i32() {
+  #[test]
+  fn i64_holds_twice_i32() {
     assert(size_of::<i64>() == 2 * size_of::<i32>(), "the wider integer is twice as wide")
   }
 
-  #[test] fn array_holds_all_elements() {
+  #[test]
+  fn array_holds_all_elements() {
     assert(size_of::<[i32; 3]>() == 3 * size_of::<i32>(), "three elements, three times the element")
   }
 
-  #[test] fn i32_sits_on_four_byte_boundary() {
+  #[test]
+  fn i32_sits_on_four_byte_boundary() {
     assert(align_of::<i32>() == 4, "the alignment matches the width")
   }
 
-  #[test] fn byte_sits_on_one_byte_boundary() {
+  #[test]
+  fn byte_sits_on_one_byte_boundary() {
     assert(align_of::<u8>() == 1, "a byte needs no padding")
   }
 
-  #[test] fn wrapping_add_rolls_byte_over() {
+  #[test]
+  fn wrapping_add_rolls_byte_over() {
     assert(wrapping_add(u8::MAX, 1u8) == 0u8, "the sum is taken modulo 256")
   }
 
-  #[test] fn wrapping_sub_rolls_byte_under() {
+  #[test]
+  fn wrapping_sub_rolls_byte_under() {
     assert(wrapping_sub(0u8, 1u8) == u8::MAX, "the difference is taken modulo 256")
   }
 
-  #[test] fn wrapping_mul_keeps_low_byte() {
+  #[test]
+  fn wrapping_mul_keeps_low_byte() {
     assert(wrapping_mul(200u8, 2u8) == 144u8, "the product is taken modulo 256")
   }
 
-  #[test] fn wrapping_add_rolls_i32_to_minimum() {
+  #[test]
+  fn wrapping_add_rolls_i32_to_minimum() {
     assert(
       wrapping_add(i32::MAX, 1i32) == i32::MIN,
       "one past the maximum is the minimum",
     )
   }
 
-  #[test] fn wrapping_add_no_overflow_is_addition() {
+  #[test]
+  fn wrapping_add_no_overflow_is_addition() {
     assert(wrapping_add(2u8, 3u8) == 5u8, "no wrap happens below the limit")
   }
 
-  #[test] fn unit_takes_no_room() {
+  #[test]
+  fn unit_takes_no_room() {
     assert(size_of::<()>() == 0, "the unit value is zero bytes wide")
     assert(size_of::<[(); 4]>() == 0, "four unit values are still no bytes")
     assert(align_of::<()>() == 1, "a zero-byte value needs no boundary")
   }
 
-  #[test] fn unit_moves_through_option() {
+  #[test]
+  fn unit_moves_through_option() {
     mut o := Option::<()>::Some(())
     match o {
       Option::Some(_) => {}
@@ -131,7 +144,8 @@ pub intrinsic fn wrapping_mul<T>(a: T, b: T) -> T
     }
   }
 
-  #[test] fn unit_field_takes_no_room() {
+  #[test]
+  fn unit_field_takes_no_room() {
     mut s := WithUnit { tag: 7, unit: () }
     s.unit = ()
     assert(s.tag == 7, "the field beside the unit keeps its value")

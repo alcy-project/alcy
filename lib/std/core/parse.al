@@ -433,7 +433,8 @@ impl Parse for f64 {
 // A module's own tests: `#[when(testing)]` keeps them out of a build,
 // and `alcy test` gathers the `#[test] fn`s into a driver that runs them.
 #[when(testing)] {
-  #[test] fn integer_reads_decimal_text() {
+  #[test]
+  fn integer_reads_decimal_text() {
     assert(
       i64::parse("42").or_panic("42 is a number") == 42i64,
       "two digits read as twenty-two plus twenty",
@@ -444,21 +445,24 @@ impl Parse for f64 {
     )
   }
 
-  #[test] fn leading_plus_is_read_and_not_counted() {
+  #[test]
+  fn leading_plus_is_read_and_not_counted() {
     assert(
       i64::parse("+42").or_panic("+42 is a number") == 42i64,
       "the sign is not a digit",
     )
   }
 
-  #[test] fn leading_minus_makes_negative() {
+  #[test]
+  fn leading_minus_makes_negative() {
     assert(
       i64::parse("-42").or_panic("-42 is a number") == 0i64 - 42i64,
       "the sign applies to the magnitude",
     )
   }
 
-  #[test] fn zero_reads_as_zero() {
+  #[test]
+  fn zero_reads_as_zero() {
     assert(i64::parse("0").or_panic("0 is a number") == 0i64, "one zero digit")
     assert(
       i64::parse("-0").or_panic("-0 is a number") == 0i64,
@@ -466,58 +470,68 @@ impl Parse for f64 {
     )
   }
 
-  #[test] fn leading_zeros_keep_value() {
+  #[test]
+  fn leading_zeros_keep_value() {
     assert(
       i64::parse("007").or_panic("007 is a number") == 7i64,
       "the zeros add no magnitude",
     )
   }
 
-  #[test] fn empty_text_is_not_number() {
+  #[test]
+  fn empty_text_is_not_number() {
     assert(i64::parse("").is_err(), "there is no digit to read")
   }
 
-  #[test] fn bare_sign_is_not_number() {
+  #[test]
+  fn bare_sign_is_not_number() {
     assert(i64::parse("+").is_err(), "a plus with no digits is not a number")
     assert(i64::parse("-").is_err(), "and neither is a minus")
   }
 
-  #[test] fn letter_among_digits_is_rejected() {
+  #[test]
+  fn letter_among_digits_is_rejected() {
     assert(i64::parse("4a").is_err(), "the trailing letter is not a digit")
     assert(i64::parse("a4").is_err(), "and the leading one is not either")
   }
 
-  #[test] fn space_among_digits_is_rejected() {
+  #[test]
+  fn space_among_digits_is_rejected() {
     assert(i64::parse(" 42").is_err(), "a leading space is not a digit")
     assert(i64::parse("42 ").is_err(), "and neither is a trailing one")
   }
 
-  #[test] fn largest_i64_reads_back() {
+  #[test]
+  fn largest_i64_reads_back() {
     assert(
       i64::parse("9223372036854775807").or_panic("the maximum is a number") == i64::MAX,
       "every digit of the maximum is read",
     )
   }
 
-  #[test] fn smallest_i64_reads_back() {
+  #[test]
+  fn smallest_i64_reads_back() {
     assert(
       i64::parse("-9223372036854775808").or_panic("the minimum is a number") == i64::MIN,
       "the magnitude of the minimum is one past the maximum",
     )
   }
 
-  #[test] fn one_past_largest_i64_is_rejected() {
+  #[test]
+  fn one_past_largest_i64_is_rejected() {
     assert(
       i64::parse("9223372036854775808").is_err(),
       "the magnitude overflows, so no value is read",
     )
   }
 
-  #[test] fn one_below_smallest_i64_is_rejected() {
+  #[test]
+  fn one_below_smallest_i64_is_rejected() {
     assert(i64::parse("-9223372036854775809").is_err(), "the magnitude overflows by one")
   }
 
-  #[test] fn i32_reads_within_bounds() {
+  #[test]
+  fn i32_reads_within_bounds() {
     assert(
       i32::parse("2147483647").or_panic("the maximum fits") == i32::MAX,
       "the maximum",
@@ -528,16 +542,19 @@ impl Parse for f64 {
     )
   }
 
-  #[test] fn i32_rejects_i64_only_values() {
+  #[test]
+  fn i32_rejects_i64_only_values() {
     assert(i32::parse("2147483648").is_err(), "one past the i32 maximum")
     assert(i32::parse("-2147483649").is_err(), "one below the i32 minimum")
   }
 
-  #[test] fn u64_rejects_signed_text() {
+  #[test]
+  fn u64_rejects_signed_text() {
     assert(u64::parse("-1").is_err(), "an unsigned reading has no negative half")
   }
 
-  #[test] fn u64_reads_maximum() {
+  #[test]
+  fn u64_reads_maximum() {
     assert(
       u64::parse("18446744073709551615").or_panic("the maximum fits") == u64::MAX,
       "every digit of the maximum is read",
@@ -545,7 +562,8 @@ impl Parse for f64 {
     assert(u64::parse("18446744073709551616").is_err(), "one past it overflows")
   }
 
-  #[test] fn u32_rejects_u64_only_values() {
+  #[test]
+  fn u32_rejects_u64_only_values() {
     assert(
       u32::parse("4294967295").or_panic("the maximum fits") == u32::MAX,
       "the maximum",
@@ -553,56 +571,65 @@ impl Parse for f64 {
     assert(u32::parse("4294967296").is_err(), "one past it overflows")
   }
 
-  #[test] fn fraction_reads_text() {
+  #[test]
+  fn fraction_reads_text() {
     assert(
       f64::parse("1.5").or_panic("1.5 is a number") == 1.5f64,
       "the point separates the halves",
     )
   }
 
-  #[test] fn float_without_point_reads_whole() {
+  #[test]
+  fn float_without_point_reads_whole() {
     assert(
       f64::parse("42").or_panic("42 is a number") == 42.0f64,
       "the fraction may be left out",
     )
   }
 
-  #[test] fn leading_point_reads_fraction() {
+  #[test]
+  fn leading_point_reads_fraction() {
     assert(
       f64::parse(".5").or_panic(".5 is a number") == 0.5f64,
       "the digits before the point may be left out",
     )
   }
 
-  #[test] fn trailing_point_reads_whole() {
+  #[test]
+  fn trailing_point_reads_whole() {
     assert(
       f64::parse("5.").or_panic("5. is a number") == 5.0f64,
       "the digits after the point may be left out",
     )
   }
 
-  #[test] fn second_point_is_rejected() {
+  #[test]
+  fn second_point_is_rejected() {
     assert(f64::parse("1.2.3").is_err(), "a number carries one point")
   }
 
-  #[test] fn point_alone_is_not_number() {
+  #[test]
+  fn point_alone_is_not_number() {
     assert(f64::parse(".").is_err(), "there is no digit around the point")
   }
 
-  #[test] fn float_keeps_zero_sign() {
+  #[test]
+  fn float_keeps_zero_sign() {
     zero := f64::parse("-0.0").or_panic("-0.0 is a number")
     assert(zero == 0.0f64, "the value is zero")
     assert(1.0f64 / zero < 0.0f64, "and the reciprocal is negative, so the sign survived")
   }
 
-  #[test] fn exponent_is_read() {
+  #[test]
+  fn exponent_is_read() {
     assert(
       f64::parse("1e10").or_panic("1e10 is a number") == 1e10f64,
       "the exponent form the formatter writes reads back",
     )
   }
 
-  #[test] fn digits_past_significand_round_once() {
+  #[test]
+  fn digits_past_significand_round_once() {
     assert(
       f64::parse("0.9876543210987654321")
         .or_panic("the fraction is a number") ==
@@ -611,7 +638,8 @@ impl Parse for f64 {
     )
   }
 
-  #[test] fn long_fraction_reads_nearest_float() {
+  #[test]
+  fn long_fraction_reads_nearest_float() {
     assert(
       f64::parse("3.141592653589793238")
         .or_panic("the fraction is a number") ==
@@ -620,19 +648,22 @@ impl Parse for f64 {
     )
   }
 
-  #[test] fn float_past_numerator_is_rejected() {
+  #[test]
+  fn float_past_numerator_is_rejected() {
     assert(
       f64::parse("99999999999999999999").is_err(),
       "twenty digits pass what the numerator holds",
     )
   }
 
-  #[test] fn letter_among_float_digits_is_rejected() {
+  #[test]
+  fn letter_among_float_digits_is_rejected() {
     assert(f64::parse("1.5x").is_err(), "the trailing letter is not a digit")
     assert(f64::parse("x1.5").is_err(), "and the leading one is not either")
   }
 
-  #[test] fn parse_errors_name_the_failure() {
+  #[test]
+  fn parse_errors_name_the_failure() {
     match i64::parse("") {
       Result::Ok(_) => {
         panic("empty text is no number")

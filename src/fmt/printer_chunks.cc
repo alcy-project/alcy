@@ -1,6 +1,7 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -84,47 +85,121 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
     after_separator = false;
   }
   flush();
-  return chunks;
+  return split_attribute_chunks(std::move(chunks));
 }
 
-// Whether a chunk is an `#[attribute(...)]` on its own line, the piece a
-// module-level item's attribute occupies. The item reads glued to it, so
-// the blank line between chunks is suppressed there. An item that begins
-// with an attribute on the same line is not one of these: the chunk holds
-// the whole item, and the blank line after it belongs to that item.
+// The ends of the attribute run that opens a run of nodes, one entry per
+// attribute: the index just past the `#[...]` and the comments riding it.
+// Empty when the run does not start at the first node; the run stops at
+// the first node that is not an attribute, so a chunk that holds a whole
+// item reports only its own leading attributes.
+std::vector<usize> Printer::attribute_run_ends(
+    const std::vector<const cst::Node*>& nodes) {
+  std::vector<usize> ends;
+  usize i = 0;
+  while (true) {
+    if (i + 1 >= nodes.size()) {
+      break;
+    }
+    const cst::Node& hash = *nodes[i];
+    if (hash.kind != cst::NodeKind::Token ||
+        hash.token != lexer::TokenKind::Hash) {
+      break;
+    }
+    const cst::Node& group = *nodes[i + 1];
+    if (group.kind != cst::NodeKind::Group ||
+        group.group_role != cst::GroupRole::Bracket) {
+      break;
+    }
+    i += 2;
+    while (i < nodes.size() && nodes[i]->kind == cst::NodeKind::Comment) {
+      ++i;
+    }
+    ends.push_back(i);
+  }
+  return ends;
+}
+
+// Whether a run of nodes is nothing but attributes and comments riding
+// them: the shape of a chunk an attribute occupies on its own line.
+bool Printer::is_attribute_nodes(const std::vector<const cst::Node*>& nodes) {
+  const std::vector<usize> ends = attribute_run_ends(nodes);
+  return !ends.empty() && ends.back() == nodes.size();
+}
+
+// Every attribute keeps to its own line, so a chunk that starts with
+// attributes and continues with an item splits into one chunk per
+// attribute plus the remainder. A brace that opens a conditional group
+// (`#[when(testing)] {`) is not an item: pass two glues it back onto the
+// last attribute, so the group's header reads as one line either way it
+// was written.
+std::vector<Printer::Chunk> Printer::split_attribute_chunks(
+    std::vector<Chunk> chunks) {
+  std::vector<Printer::Chunk> out;
+  out.reserve(chunks.size());
+  for (Chunk& chunk : chunks) {
+    if (chunk.is_comment || chunk.nodes.empty()) {
+      out.push_back(std::move(chunk));
+      continue;
+    }
+    const std::vector<usize> ends = attribute_run_ends(chunk.nodes);
+    if (ends.empty()) {
+      out.push_back(std::move(chunk));
+      continue;
+    }
+    usize begin = 0;
+    bool first = true;
+    for (const usize end : ends) {
+      Chunk piece;
+      piece.nodes.assign(chunk.nodes.begin() + begin,
+                         chunk.nodes.begin() + end);
+      if (first) {
+        piece.newlines_before = chunk.newlines_before;
+        piece.has_riding_gap = chunk.has_riding_gap;
+        piece.riding_gap_start = chunk.riding_gap_start;
+        first = false;
+      }
+      out.push_back(std::move(piece));
+      begin = end;
+    }
+    if (begin < chunk.nodes.size()) {
+      Chunk rest;
+      rest.nodes.assign(chunk.nodes.begin() + begin, chunk.nodes.end());
+      out.push_back(std::move(rest));
+    }
+  }
+  // A conditional group's brace rides the last attribute in front of it,
+  // whether or not the source spelled them on one line.
+  std::vector<Printer::Chunk> merged;
+  merged.reserve(out.size());
+  for (Chunk& chunk : out) {
+    if (!merged.empty() && !merged.back().is_comment &&
+        is_attribute_nodes(merged.back().nodes)) {
+      const cst::Node* first =
+          chunk.nodes.empty() ? nullptr : chunk.nodes.front();
+      if (first != nullptr && first->kind == cst::NodeKind::Group &&
+          first->group_role == cst::GroupRole::Brace &&
+          first->brace_role == cst::BraceRole::GroupBody) {
+        Chunk& back = merged.back();
+        back.nodes.insert(back.nodes.end(),
+                          std::make_move_iterator(chunk.nodes.begin()),
+                          std::make_move_iterator(chunk.nodes.end()));
+        continue;
+      }
+    }
+    merged.push_back(std::move(chunk));
+  }
+  return merged;
+}
+
+// Whether a chunk is attributes and nothing else: the piece an item's
+// attribute occupies on its own line. The item reads glued to it, so
+// the blank line between chunks is suppressed there.
 bool Printer::chunk_is_attribute(const Chunk& chunk) {
   if (chunk.nodes.empty()) {
     return false;
   }
-  const cst::Node& first = *chunk.nodes.front();
-  if (first.kind != cst::NodeKind::Token ||
-      first.token != lexer::TokenKind::Hash) {
-    return false;
-  }
-  // The bracket pair is one Group node, not two tokens. Attributes may
-  // repeat, so a `#` followed by a bracket may appear more than once.
-  // Anything else on the line is the item the attributes lead, which
-  // makes this chunk an item rather than an attribute on its own.
-  bool closed = false;
-  for (const cst::Node* node : chunk.nodes) {
-    if (node->kind == cst::NodeKind::Token &&
-        (node->token == lexer::TokenKind::Semicolon ||
-         node->token == lexer::TokenKind::Hash)) {
-      continue;
-    }
-    if (node->kind == cst::NodeKind::Comment) {
-      continue;
-    }
-    if (closed && !(node->kind == cst::NodeKind::Group &&
-                    node->group_role == cst::GroupRole::Bracket)) {
-      return false;
-    }
-    if (node->kind == cst::NodeKind::Group &&
-        node->group_role == cst::GroupRole::Bracket) {
-      closed = true;
-    }
-  }
-  return closed;
+  return is_attribute_nodes(chunk.nodes);
 }
 
 // Whether a run of nodes is one the lexer would end a statement after, so
@@ -374,13 +449,16 @@ Doc Printer::print_body_lines(const std::vector<Chunk>& chunks,
       const bool prev_comment = chunks[k - 1].is_comment;
       const bool cur_comment = chunks[k].is_comment;
       bool blank = false;
-      if (member) {
+      if (chunk_is_attribute(chunks[k - 1])) {
+        // An attribute stays glued to the item it annotates, whatever
+        // body it sits in: the field it annotates, the method, the
+        // module-level item.
+        blank = false;
+      } else if (member) {
         if (prev_comment && cur_comment) {
           blank = chunks[k].newlines_before >= 2;
         } else if (prev_comment) {
           blank = chunks[k].newlines_before >= 2;
-        } else if (chunk_is_attribute(chunks[k - 1])) {
-          blank = false;
         } else if (cur_comment) {
           blank = true;
         } else {
@@ -426,11 +504,15 @@ Doc Printer::print_body_lines(const std::vector<Chunk>& chunks,
 // The separator that ends one chunk of a body. A field and a variant
 // are comma-terminated; a match arm takes a comma unless its body is a
 // block, which the line break already separates; everywhere else only
-// a load-bearing semicolon appears.
+// a load-bearing semicolon appears. A chunk that is only attributes
+// takes no separator: the field it annotates carries the comma.
 Doc Printer::chunk_terminator(const std::vector<const cst::Node*>& code,
                               cst::BraceRole role,
                               bool following_code,
                               bool next_suppresses) {
+  if (is_attribute_nodes(code)) {
+    return doc_empty();
+  }
   for (usize i = code.size(); i > 0; --i) {
     const cst::Node* node = code[i - 1];
     if (node->kind == cst::NodeKind::Comment) {

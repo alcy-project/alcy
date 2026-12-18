@@ -7,7 +7,8 @@ fn helper() {
 }
 
 #[when(testing)] {
-  #[test] fn helper() {
+  #[test]
+  fn helper() {
     ret
   }
 }

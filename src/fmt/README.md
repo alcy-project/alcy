@@ -49,6 +49,9 @@ The formatter proper holds the layout side:
   literal read on one line while they fit; function and control-flow
   bodies, declarations, and match bodies take a line each, which is
   how the library's own sources read.
+- An attribute keeps to its own line, one per line, glued to the item
+  it annotates; the one that opens a conditional group stays on the
+  group's header line, glued to the brace.
 - A semicolon is written only where the newline that replaces it
   would not read back as the same boundary: after a run the lexer
   does not end a statement after (a generic type closing in `>`, a

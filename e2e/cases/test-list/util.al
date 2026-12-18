@@ -3,7 +3,8 @@ pub fn twice(value: i64) -> i64 {
 }
 
 #[when(testing)] {
-  #[test] fn doubles() {
+  #[test]
+  fn doubles() {
     if twice(3) != 6 {
       panic("twice")
     }

@@ -5,7 +5,8 @@ fn main() -> i32 {
 }
 
 #[when(testing)] {
-  #[test] fn prints() {
+  #[test]
+  fn prints() {
     print("hello from a test")
   }
 }

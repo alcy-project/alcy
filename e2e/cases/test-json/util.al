@@ -9,7 +9,8 @@ pub fn assert_eq(left: i64, right: i64) {
 }
 
 #[when(testing)] {
-  #[test] fn doubles() {
+  #[test]
+  fn doubles() {
     assert_eq(twice(3), 6)
   }
 }

@@ -14,7 +14,8 @@ enum Flag {
 
 struct Offset {
   a: u8,
-  #[layout(max_align = 1)] tail: [u16; 0],
+  #[layout(max_align = 1)]
+  tail: [u16; 0],
   c: u8,
 }
 

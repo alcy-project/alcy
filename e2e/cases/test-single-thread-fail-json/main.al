@@ -3,11 +3,13 @@ fn main() -> i32 {
 }
 
 #[when(testing)] {
-  #[test] fn fails() {
+  #[test]
+  fn fails() {
     panic("boom")
   }
 
-  #[test] fn later() {
+  #[test]
+  fn later() {
     ret
   }
 }

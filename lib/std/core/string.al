@@ -787,25 +787,29 @@ impl Iterator < str > for SplitIter {
 // A module's own tests: `#[when(testing)]` keeps them out of a build,
 // and `alcy test` gathers the `#[test] fn`s into a driver that runs them.
 #[when(testing)] {
-  #[test] fn is_utf8_accepts_ascii_and_multibyte() {
+  #[test]
+  fn is_utf8_accepts_ascii_and_multibyte() {
     bytes := &[0x68u8, 0x65u8, 0x6cu8, 0x6cu8, 0x6fu8]
     assert(is_utf8(bytes), "ASCII is well-formed")
     japanese := &[0xe6u8, 0x97u8, 0xa5u8, 0xe6u8, 0x9cu8, 0xacu8, 0xe8u8, 0xa9u8, 0x9eu8]
     assert(is_utf8(japanese), "three scalars of three bytes are well-formed")
   }
 
-  #[test] fn is_utf8_rejects_stray_continuation() {
+  #[test]
+  fn is_utf8_rejects_stray_continuation() {
     assert(!is_utf8(&[0x80u8]), "a continuation with no lead is none")
     assert(!is_utf8(&[0xa5u8, 0xe6u8, 0x97u8, 0xa5u8]), "a continuation can never lead")
   }
 
-  #[test] fn is_utf8_rejects_overlong_and_surrogate() {
+  #[test]
+  fn is_utf8_rejects_overlong_and_surrogate() {
     assert(!is_utf8(&[0xf0u8, 0x80u8, 0x80u8]), "an overlong form is none")
     assert(!is_utf8(&[0xedu8, 0xa0u8, 0x80u8]), "a surrogate is none")
     assert(!is_utf8(&[0xf4u8, 0x90u8, 0x80u8, 0x80u8]), "one past the last scalar is none")
   }
 
-  #[test] fn from_utf8_hands_back_valid_text() {
+  #[test]
+  fn from_utf8_hands_back_valid_text() {
     bytes := &[0x68u8, 0x65u8, 0x6cu8, 0x6cu8, 0x6fu8]
     match from_utf8(bytes) {
       Result::Ok(text) => {
@@ -817,7 +821,8 @@ impl Iterator < str > for SplitIter {
     }
   }
 
-  #[test] fn from_utf8_names_first_bad_offset() {
+  #[test]
+  fn from_utf8_names_first_bad_offset() {
     bytes := &[0x68u8, 0x65u8, 0xffu8, 0x6cu8]
     match from_utf8(bytes) {
       Result::Ok(_) => {
@@ -833,7 +838,8 @@ impl Iterator < str > for SplitIter {
     }
   }
 
-  #[test] fn truncated_scalar_reports_no_length() {
+  #[test]
+  fn truncated_scalar_reports_no_length() {
     bytes := &[0x68u8, 0xe2u8, 0x82u8]
     match from_utf8(bytes) {
       Result::Ok(_) => {
@@ -846,51 +852,61 @@ impl Iterator < str > for SplitIter {
     }
   }
 
-  #[test] fn empty_text_holds_no_bytes() {
+  #[test]
+  fn empty_text_holds_no_bytes() {
     assert("".len_bytes() == 0, "there are no bytes to count")
     assert("".is_empty(), "a view of no bytes is empty")
   }
 
-  #[test] fn one_letter_is_one_byte() {
+  #[test]
+  fn one_letter_is_one_byte() {
     assert("a".len_bytes() == 1, "an ASCII letter is one byte")
     assert(!"a".is_empty(), "one byte is not nothing")
   }
 
-  #[test] fn len_bytes_counts_bytes_not_scalars() {
+  #[test]
+  fn len_bytes_counts_bytes_not_scalars() {
     assert("日本".len_bytes() == 6, "two three-byte scalars are six bytes")
   }
 
-  #[test] fn byte_reads_both_ends() {
+  #[test]
+  fn byte_reads_both_ends() {
     assert("abc".byte(0) == 0x61u8, "the first byte is the first letter")
     assert("abc".byte(2) == 0x63u8, "the last byte of a three-byte view sits at two")
   }
 
-  #[test] fn byte_slice_past_end_is_none() {
+  #[test]
+  fn byte_slice_past_end_is_none() {
     assert("abc".byte_slice(1, 99).is_none(), "an end past the end is refused")
     assert("abc".byte_slice(99, 100).is_none(), "a start past the end is refused")
   }
 
-  #[test] fn byte_slice_swapped_ends_is_none() {
+  #[test]
+  fn byte_slice_swapped_ends_is_none() {
     assert("abc".byte_slice(2, 1).is_none(), "an end before the start names nothing")
   }
 
-  #[test] fn is_char_boundary_accepts_ends() {
+  #[test]
+  fn is_char_boundary_accepts_ends() {
     assert("日本".is_char_boundary(0), "the first byte begins a scalar")
     assert("日本".is_char_boundary(6), "the position past the last byte is a boundary")
   }
 
-  #[test] fn is_char_boundary_rejects_continuation() {
+  #[test]
+  fn is_char_boundary_rejects_continuation() {
     assert(!"日本".is_char_boundary(1), "the second byte of a scalar continues it")
     assert(!"日本".is_char_boundary(2), "the third byte of a scalar continues it")
     assert("日本".is_char_boundary(3), "the next scalar starts at three")
   }
 
-  #[test] fn is_char_boundary_rejects_past_end() {
+  #[test]
+  fn is_char_boundary_rejects_past_end() {
     assert(!"日本".is_char_boundary(7), "one past the end is no boundary")
     assert(!"".is_char_boundary(1), "an empty text has only position zero")
   }
 
-  #[test] fn scalar_length_past_end_is_zero() {
+  #[test]
+  fn scalar_length_past_end_is_zero() {
     assert(
       utf8_scalar_length([0x61u8].as_slice(), 1) == 0,
       "one past the last byte forms no scalar",
@@ -899,157 +915,190 @@ impl Iterator < str > for SplitIter {
     assert(utf8_scalar_length(empty.as_slice(), 0) == 0, "empty bytes form no scalar")
   }
 
-  #[test] fn starts_with_matching_prefix() {
+  #[test]
+  fn starts_with_matching_prefix() {
     assert("hello".starts_with("he"), "the first two bytes are the prefix")
     assert("hello".starts_with("hello"), "a view starts with itself")
   }
 
-  #[test] fn starts_with_missing_prefix_is_false() {
+  #[test]
+  fn starts_with_missing_prefix_is_false() {
     assert(!"hello".starts_with("hi"), "a differing byte ends the match")
     assert(!"he".starts_with("hello"), "a longer prefix does not fit")
   }
 
-  #[test] fn empty_prefix_matches_all_texts() {
+  #[test]
+  fn empty_prefix_matches_all_texts() {
     assert("hello".starts_with(""), "an empty prefix asks for no byte")
   }
 
-  #[test] fn ends_with_matching_suffix() {
+  #[test]
+  fn ends_with_matching_suffix() {
     assert("hello".ends_with("lo"), "the last two bytes are the suffix")
     assert("hello".ends_with("hello"), "a view ends with itself")
   }
 
-  #[test] fn ends_with_missing_suffix_is_false() {
+  #[test]
+  fn ends_with_missing_suffix_is_false() {
     assert(!"hello".ends_with("no"), "a differing byte ends the match")
     assert(!"lo".ends_with("hello"), "a longer suffix does not fit")
   }
 
-  #[test] fn empty_suffix_matches_all_texts() {
+  #[test]
+  fn empty_suffix_matches_all_texts() {
     assert("hello".ends_with(""), "an empty suffix asks for no byte")
   }
 
-  #[test] fn strip_prefix_removes_found_prefix() {
+  #[test]
+  fn strip_prefix_removes_found_prefix() {
     rest := "hello".strip_prefix("he").or_panic("the view starts with he")
     assert(rest == "llo", "what follows the prefix is the rest")
   }
 
-  #[test] fn strip_prefix_miss_is_none() {
+  #[test]
+  fn strip_prefix_miss_is_none() {
     assert("hello".strip_prefix("hi").is_none(), "a view without the prefix has no rest")
   }
 
-  #[test] fn strip_prefix_whole_text_is_empty() {
+  #[test]
+  fn strip_prefix_whole_text_is_empty() {
     rest := "hello".strip_prefix("hello").or_panic("a view starts with itself")
     assert(rest == "", "nothing follows a prefix that is the whole view")
   }
 
-  #[test] fn strip_prefix_empty_prefix_keeps_text() {
+  #[test]
+  fn strip_prefix_empty_prefix_keeps_text() {
     rest := "hello".strip_prefix("").or_panic("an empty prefix always matches")
     assert(rest == "hello", "an empty prefix strips nothing")
   }
 
-  #[test] fn strip_suffix_removes_found_suffix() {
+  #[test]
+  fn strip_suffix_removes_found_suffix() {
     rest := "hello".strip_suffix("lo").or_panic("the view ends with lo")
     assert(rest == "hel", "what precedes the suffix is the rest")
   }
 
-  #[test] fn strip_suffix_miss_is_none() {
+  #[test]
+  fn strip_suffix_miss_is_none() {
     assert("hello".strip_suffix("no").is_none(), "a view without the suffix has no front")
   }
 
-  #[test] fn strip_suffix_whole_text_is_empty() {
+  #[test]
+  fn strip_suffix_whole_text_is_empty() {
     rest := "hello".strip_suffix("hello").or_panic("a view ends with itself")
     assert(rest == "", "nothing precedes a suffix that is the whole view")
   }
 
-  #[test] fn contains_finds_middle_needle() {
+  #[test]
+  fn contains_finds_middle_needle() {
     assert("banana".contains("nan"), "the needle spans the middle bytes")
   }
 
-  #[test] fn contains_absent_needle_is_false() {
+  #[test]
+  fn contains_absent_needle_is_false() {
     assert(!"banana".contains("zz"), "no byte of the needle appears")
   }
 
-  #[test] fn empty_needle_is_contained_everywhere() {
+  #[test]
+  fn empty_needle_is_contained_everywhere() {
     assert("banana".contains(""), "an empty needle asks for no byte")
     assert("".contains(""), "even a view of no bytes has the empty needle at its start")
   }
 
-  #[test] fn find_reports_first_byte_offset() {
+  #[test]
+  fn find_reports_first_byte_offset() {
     at := "banana".find("na").or_panic("the needle is there")
     assert(at == 2, "the first na starts at two")
   }
 
-  #[test] fn find_absent_needle_is_none() {
+  #[test]
+  fn find_absent_needle_is_none() {
     assert("banana".find("zz").is_none(), "a needle that never appears has no offset")
   }
 
-  #[test] fn find_empty_needle_is_zero() {
+  #[test]
+  fn find_empty_needle_is_zero() {
     at := "banana".find("").or_panic("an empty needle is at the start")
     assert(at == 0, "an empty needle appears before the first byte")
   }
 
-  #[test] fn find_from_starts_search_at_offset() {
+  #[test]
+  fn find_from_starts_search_at_offset() {
     at := "banana".find_from(3, "na").or_panic("the second na is there")
     assert(at == 4, "the search skips the match before from")
   }
 
-  #[test] fn find_from_past_end_empty_needle_is_none() {
+  #[test]
+  fn find_from_past_end_empty_needle_is_none() {
     assert("banana".find_from(7, "").is_none(), "a position past the view names nothing")
   }
 
-  #[test] fn find_from_end_empty_needle_is_end() {
+  #[test]
+  fn find_from_end_empty_needle_is_end() {
     at := "banana".find_from(6, "").or_panic("the end is within the view")
     assert(at == 6, "an empty needle at the end sits past the last byte")
   }
 
-  #[test] fn find_byte_reports_first_index() {
+  #[test]
+  fn find_byte_reports_first_index() {
     at := "banana".find_byte(0x6eu8).or_panic("the byte is there")
     assert(at == 2, "the first n sits at two")
   }
 
-  #[test] fn find_byte_absent_byte_is_none() {
+  #[test]
+  fn find_byte_absent_byte_is_none() {
     assert("banana".find_byte(0x7au8).is_none(), "a byte the view lacks has no index")
   }
 
-  #[test] fn rfind_reports_last_offset() {
+  #[test]
+  fn rfind_reports_last_offset() {
     at := "banana".rfind("na").or_panic("the needle is there")
     assert(at == 4, "the last na starts at four")
   }
 
-  #[test] fn rfind_absent_needle_is_none() {
+  #[test]
+  fn rfind_absent_needle_is_none() {
     assert("banana".rfind("zz").is_none(), "a needle that never appears has no offset")
   }
 
-  #[test] fn rfind_empty_needle_is_end() {
+  #[test]
+  fn rfind_empty_needle_is_end() {
     at := "banana".rfind("").or_panic("an empty needle is at the end")
     assert(at == 6, "an empty needle sits past the last byte")
   }
 
-  #[test] fn rfind_byte_reports_last_index() {
+  #[test]
+  fn rfind_byte_reports_last_index() {
     at := "banana".rfind_byte(0x6eu8).or_panic("the byte is there")
     assert(at == 4, "the last n sits at four")
   }
 
-  #[test] fn rfind_byte_absent_byte_is_none() {
+  #[test]
+  fn rfind_byte_absent_byte_is_none() {
     assert("banana".rfind_byte(0x7au8).is_none(), "a byte the view lacks has no index")
   }
 
-  #[test] fn split_once_reports_both_sides() {
+  #[test]
+  fn split_once_reports_both_sides() {
     (key, value) := "key=value".split_once("=").or_panic("the delimiter is there")
     assert(key == "key", "the first piece precedes the delimiter")
     assert(value == "value", "the second piece follows it")
   }
 
-  #[test] fn split_once_missing_delimiter_is_none() {
+  #[test]
+  fn split_once_missing_delimiter_is_none() {
     assert("key".split_once("=").is_none(), "a view without the delimiter does not split")
   }
 
-  #[test] fn split_once_empty_delimiter_splits_at_start() {
+  #[test]
+  fn split_once_empty_delimiter_splits_at_start() {
     (empty, rest) := "key".split_once("").or_panic("an empty delimiter is at the start")
     assert(empty == "", "nothing precedes a delimiter at the start")
     assert(rest == "key", "the whole view follows it")
   }
 
-  #[test] fn split_yields_pieces_in_order() {
+  #[test]
+  fn split_yields_pieces_in_order() {
     mut it := "a,b,c".split(",")
     assert(
       it.next().or_panic("three pieces") == "a",
@@ -1066,7 +1115,8 @@ impl Iterator < str > for SplitIter {
     assert(it.next().is_none(), "the cursor is spent after the last piece")
   }
 
-  #[test] fn split_missing_delimiter_yields_whole_view() {
+  #[test]
+  fn split_missing_delimiter_yields_whole_view() {
     mut it := "abc".split(",")
     assert(
       it.next().or_panic("one piece") == "abc",
@@ -1075,7 +1125,8 @@ impl Iterator < str > for SplitIter {
     assert(it.next().is_none(), "the cursor is spent after it")
   }
 
-  #[test] fn split_empty_delimiter_yields_view_once() {
+  #[test]
+  fn split_empty_delimiter_yields_view_once() {
     mut it := "abc".split("")
     assert(
       it.next().or_panic("one piece") == "abc",
@@ -1084,7 +1135,8 @@ impl Iterator < str > for SplitIter {
     assert(it.next().is_none(), "the cursor advances instead of repeating")
   }
 
-  #[test] fn split_empty_text_yields_one_piece() {
+  #[test]
+  fn split_empty_text_yields_one_piece() {
     mut it := "".split(",")
     assert(
       it.next().or_panic("one piece") == "",
@@ -1093,7 +1145,8 @@ impl Iterator < str > for SplitIter {
     assert(it.next().is_none(), "the cursor is spent after it")
   }
 
-  #[test] fn split_whitespace_skips_runs_of_space() {
+  #[test]
+  fn split_whitespace_skips_runs_of_space() {
     mut it := "  a \t b  ".split_whitespace()
     assert(it.next().or_panic("two tokens") == "a", "leading runs are skipped")
     assert(
@@ -1103,11 +1156,13 @@ impl Iterator < str > for SplitIter {
     assert(it.next().is_none(), "the trailing run yields no token")
   }
 
-  #[test] fn split_whitespace_blank_text_yields_nothing() {
+  #[test]
+  fn split_whitespace_blank_text_yields_nothing() {
     assert("   \t ".split_whitespace().next().is_none(), "whitespace alone is no token")
   }
 
-  #[test] fn lines_separates_on_newline() {
+  #[test]
+  fn lines_separates_on_newline() {
     mut it := "a\nb".lines()
     assert(
       it.next().or_panic("two lines") == "a",
@@ -1117,13 +1172,15 @@ impl Iterator < str > for SplitIter {
     assert(it.next().is_none(), "the cursor is spent after the last line")
   }
 
-  #[test] fn trailing_newline_yields_no_empty_line() {
+  #[test]
+  fn trailing_newline_yields_no_empty_line() {
     mut it := "a\n".lines()
     assert(it.next().or_panic("one line") == "a", "the newline ends the last line")
     assert(it.next().is_none(), "what follows the newline is not a line")
   }
 
-  #[test] fn trailing_carriage_return_is_dropped() {
+  #[test]
+  fn trailing_carriage_return_is_dropped() {
     mut it := "a\r\nb".lines()
     assert(
       it.next().or_panic("two lines") == "a",
@@ -1132,11 +1189,13 @@ impl Iterator < str > for SplitIter {
     assert(it.next().or_panic("one more line") == "b", "the later line is untouched")
   }
 
-  #[test] fn blank_text_yields_no_lines() {
+  #[test]
+  fn blank_text_yields_no_lines() {
     assert("".lines().next().is_none(), "a view of no bytes has no line")
   }
 
-  #[test] fn bytes_yields_bytes_in_order() {
+  #[test]
+  fn bytes_yields_bytes_in_order() {
     mut it := "abc".bytes()
     assert(
       it.next().or_panic("three bytes") == 0x61u8,
@@ -1153,7 +1212,8 @@ impl Iterator < str > for SplitIter {
     assert(it.next().is_none(), "the cursor is spent after the last byte")
   }
 
-  #[test] fn bytes_multibyte_yields_all_bytes() {
+  #[test]
+  fn bytes_multibyte_yields_all_bytes() {
     mut n := 0 as usize
     for _ in "日本".bytes() {
       n = n + 1
@@ -1161,76 +1221,93 @@ impl Iterator < str > for SplitIter {
     assert(n == 6, "a cursor over bytes never groups a scalar")
   }
 
-  #[test] fn trim_removes_space_at_ends() {
+  #[test]
+  fn trim_removes_space_at_ends() {
     assert("  a b  ".trim() == "a b", "only the space outside the text goes")
   }
 
-  #[test] fn trim_start_removes_leading_space() {
+  #[test]
+  fn trim_start_removes_leading_space() {
     assert(" a ".trim_start() == "a ", "the trailing space stays")
   }
 
-  #[test] fn trim_end_removes_trailing_space() {
+  #[test]
+  fn trim_end_removes_trailing_space() {
     assert(" a ".trim_end() == " a", "the leading space stays")
   }
 
-  #[test] fn trim_strips_all_ascii_space() {
+  #[test]
+  fn trim_strips_all_ascii_space() {
     assert("\t\n\r a \r\n\t".trim() == "a", "tab, newline, and carriage return are whitespace too")
   }
 
-  #[test] fn trim_blank_text_is_empty() {
+  #[test]
+  fn trim_blank_text_is_empty() {
     assert(" \t\n\r".trim() == "", "a view of whitespace alone trims to nothing")
   }
 
-  #[test] fn trim_without_space_keeps_text() {
+  #[test]
+  fn trim_without_space_keeps_text() {
     assert("abc".trim() == "abc", "nothing outside the text is there to remove")
   }
 
-  #[test] fn trim_start_matches_removes_leading_hits() {
+  #[test]
+  fn trim_start_matches_removes_leading_hits() {
     assert("xxyxx".trim_start_matches("xx") == "yxx", "the whole leading run goes")
     assert("ababab".trim_start_matches("ab") == "", "the text can be a run all the way through")
   }
 
-  #[test] fn trim_end_matches_removes_trailing_hits() {
+  #[test]
+  fn trim_end_matches_removes_trailing_hits() {
     assert("xxyxx".trim_end_matches("xx") == "xxy", "the whole trailing run goes")
   }
 
-  #[test] fn trim_start_matches_empty_pattern_keeps_text() {
+  #[test]
+  fn trim_start_matches_empty_pattern_keeps_text() {
     assert("abc".trim_start_matches("") == "abc", "an empty pattern would never advance")
   }
 
-  #[test] fn trim_end_matches_empty_pattern_keeps_text() {
+  #[test]
+  fn trim_end_matches_empty_pattern_keeps_text() {
     assert("abc".trim_end_matches("") == "abc", "an empty pattern would never advance")
   }
 
-  #[test] fn eq_ignore_ascii_case_matches_differing_case() {
+  #[test]
+  fn eq_ignore_ascii_case_matches_differing_case() {
     assert("Hello".eq_ignore_ascii_case("hELLO"), "each ASCII letter folds to one case")
   }
 
-  #[test] fn eq_ignore_ascii_case_length_mismatch_is_false() {
+  #[test]
+  fn eq_ignore_ascii_case_length_mismatch_is_false() {
     assert(!"abc".eq_ignore_ascii_case("ab"), "views of different lengths differ")
   }
 
-  #[test] fn eq_ignore_ascii_case_letter_mismatch_is_false() {
+  #[test]
+  fn eq_ignore_ascii_case_letter_mismatch_is_false() {
     assert(
       !"abc".eq_ignore_ascii_case("abd"),
       "a letter that folds to neither case decides the answer",
     )
   }
 
-  #[test] fn eq_ignore_ascii_case_folds_only_ascii() {
+  #[test]
+  fn eq_ignore_ascii_case_folds_only_ascii() {
     assert(!"É".eq_ignore_ascii_case("é"), "a non-ASCII letter keeps its byte")
   }
 
-  #[test] fn is_ascii_plain_text_true() {
+  #[test]
+  fn is_ascii_plain_text_true() {
     assert("hello ~".is_ascii(), "every byte of the text is below 0x80")
     assert("".is_ascii(), "a view of no bytes has no byte above 0x80")
   }
 
-  #[test] fn is_ascii_multibyte_text_false() {
+  #[test]
+  fn is_ascii_multibyte_text_false() {
     assert(!"日本".is_ascii(), "a scalar above 0x7f spells a byte above 0x80")
   }
 
-  #[test] fn split_at_reports_both_sides() {
+  #[test]
+  fn split_at_reports_both_sides() {
     match "abcdef".split_at(3) {
       Option::Some((head, tail)) => {
         assert(head == "abc", "the head runs up to the offset")
@@ -1242,7 +1319,8 @@ impl Iterator < str > for SplitIter {
     }
   }
 
-  #[test] fn split_at_zero_whole_text_in_tail() {
+  #[test]
+  fn split_at_zero_whole_text_in_tail() {
     match "abcdef".split_at(0) {
       Option::Some((head, tail)) => {
         assert(head == "", "no byte precedes zero")
@@ -1254,7 +1332,8 @@ impl Iterator < str > for SplitIter {
     }
   }
 
-  #[test] fn split_at_end_whole_text_in_head() {
+  #[test]
+  fn split_at_end_whole_text_in_head() {
     match "abcdef".split_at(6) {
       Option::Some((head, tail)) => {
         assert(head == "abcdef", "the head is the whole view")
@@ -1266,46 +1345,55 @@ impl Iterator < str > for SplitIter {
     }
   }
 
-  #[test] fn split_at_inside_scalar_is_none() {
+  #[test]
+  fn split_at_inside_scalar_is_none() {
     assert("日本".split_at(1).is_none(), "the cut lands inside a scalar")
     assert("日本".split_at(4).is_none(), "the cut lands inside a scalar")
   }
 
-  #[test] fn count_reports_occurrences() {
+  #[test]
+  fn count_reports_occurrences() {
     assert("banana".count("a") == 3, "every a is counted")
     assert("banana".count("na") == 2, "a multi-byte needle counts the same way")
   }
 
-  #[test] fn count_missing_needle_is_zero() {
+  #[test]
+  fn count_missing_needle_is_zero() {
     assert("banana".count("zz") == 0, "a needle that never appears counts nothing")
     assert("".count("a") == 0, "a view of no bytes holds no occurrence")
   }
 
-  #[test] fn count_disjoint_hits() {
+  #[test]
+  fn count_disjoint_hits() {
     assert("aaa".count("aa") == 1, "the hit consumes the bytes it matched")
     assert("aaaa".count("aa") == 2, "the next hit starts after the first")
   }
 
-  #[test] fn count_empty_needle_is_zero() {
+  #[test]
+  fn count_empty_needle_is_zero() {
     assert("abc".count("") == 0, "an empty needle never advances")
     assert("".count("") == 0, "an empty view holds no occurrence")
   }
 
-  #[test] fn count_byte_reports_occurrences() {
+  #[test]
+  fn count_byte_reports_occurrences() {
     assert("banana".count_byte(0x61u8) == 3, "every a is counted")
   }
 
-  #[test] fn count_byte_absent_byte_is_zero() {
+  #[test]
+  fn count_byte_absent_byte_is_zero() {
     assert("banana".count_byte(0x7au8) == 0, "a byte the view lacks counts nothing")
   }
 
-  #[test] fn count_chars_counts_scalars_not_bytes() {
+  #[test]
+  fn count_chars_counts_scalars_not_bytes() {
     assert("日本語".count_chars() == 3, "three three-byte scalars are three characters")
     assert("hello".count_chars() == 5, "an ASCII letter is a character of its own")
     assert("".count_chars() == 0, "a view of no bytes holds no character")
   }
 
-  #[test] fn byte_slice_refuses_mid_scalar_cut() {
+  #[test]
+  fn byte_slice_refuses_mid_scalar_cut() {
     assert("日".byte_slice(0, 1).is_none(), "a view never holds half a scalar")
   }
 

@@ -78,35 +78,40 @@ pub fn from_errno(code: u32) -> Option<OsError> {
 }
 
 #[when(testing)] {
-  #[test] fn from_errno_keeps_reported_number() {
+  #[test]
+  fn from_errno_keeps_reported_number() {
     assert(
       from_errno(13).or_panic("13 is an errno").code() == 13,
       "the raw number is kept as it arrived",
     )
   }
 
-  #[test] fn from_errno_keeps_number_without_kind() {
+  #[test]
+  fn from_errno_keeps_number_without_kind() {
     assert(
       from_errno(9999999).or_panic("a large errno still reports").code() == 9999999,
       "no number is clamped on the way in",
     )
   }
 
-  #[test] fn unknown_number_kind_is_other() {
+  #[test]
+  fn unknown_number_kind_is_other() {
     assert(
       kind_is_other(from_errno(9999999).or_panic("a large errno still reports").kind()),
       "a number the table does not name is Other",
     )
   }
 
-  #[test] fn from_errno_takes_kind_from_number() {
+  #[test]
+  fn from_errno_takes_kind_from_number() {
     assert(
       kind_is_other(from_errno(9999999).or_panic("a large errno still reports").kind()),
       "an error carries the kind of its number",
     )
   }
 
-  #[test] fn from_errno_zero_is_none() {
+  #[test]
+  fn from_errno_zero_is_none() {
     assert(from_errno(0).is_none(), "zero reports no error")
   }
 

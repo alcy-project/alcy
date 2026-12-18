@@ -47,34 +47,41 @@ impl Fd {
 }
 
 #[when(testing)] {
-  #[test] fn stdin_names_descriptor_zero() {
+  #[test]
+  fn stdin_names_descriptor_zero() {
     assert(Fd::stdin().raw() == 0, "the standard input is descriptor zero")
   }
 
-  #[test] fn stdout_names_descriptor_one() {
+  #[test]
+  fn stdout_names_descriptor_one() {
     assert(Fd::stdout().raw() == 1, "the standard output is descriptor one")
   }
 
-  #[test] fn stderr_names_descriptor_two() {
+  #[test]
+  fn stderr_names_descriptor_two() {
     assert(Fd::stderr().raw() == 2, "the standard error is descriptor two")
   }
 
-  #[test] fn from_raw_keeps_given_number() {
+  #[test]
+  fn from_raw_keeps_given_number() {
     assert(unsafe { Fd::from_raw(7) }.raw() == 7, "a descriptor names the number it was built from")
   }
 
-  #[test] fn from_raw_round_trips_descriptor_number() {
+  #[test]
+  fn from_raw_round_trips_descriptor_number() {
     assert(
       unsafe { Fd::from_raw(Fd::stdout().raw()) }.raw() == 1,
       "the number comes back out unchanged",
     )
   }
 
-  #[test] fn try_from_raw_rejects_negative_number() {
+  #[test]
+  fn try_from_raw_rejects_negative_number() {
     assert(Fd::try_from_raw(-1).is_none(), "no descriptor is numbered below zero")
   }
 
-  #[test] fn try_from_raw_accepts_number() {
+  #[test]
+  fn try_from_raw_accepts_number() {
     assert(
       Fd::try_from_raw(7).or_panic("seven could name a descriptor").raw() == 7,
       "a non-negative number names a descriptor",

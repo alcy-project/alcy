@@ -428,42 +428,48 @@ pub fn xxh3_64(bytes: &[u8]) -> Xxh3Digest {
 }
 
 #[when(testing)] {
-  #[test] fn empty_text_hashes_known_digest() {
+  #[test]
+  fn empty_text_hashes_known_digest() {
     assert(
       xxh3_64(str_bytes("")).to_bits() == 0x2d06800538d394c2u64,
       "the empty text has the common digest",
     )
   }
 
-  #[test] fn one_byte_hashes_known_digest() {
+  #[test]
+  fn one_byte_hashes_known_digest() {
     assert(
       xxh3_64(str_bytes("a")).to_bits() == 0xe6c632b61e964e1fu64,
       "one byte has its own digest",
     )
   }
 
-  #[test] fn three_bytes_hash_known_digest() {
+  #[test]
+  fn three_bytes_hash_known_digest() {
     assert(
       xxh3_64(str_bytes("abc")).to_bits() == 0x78af5f94892f3950u64,
       "three bytes pack into the short path",
     )
   }
 
-  #[test] fn sixteen_bytes_hash_known_digest() {
+  #[test]
+  fn sixteen_bytes_hash_known_digest() {
     assert(
       xxh3_64(str_bytes("abcdefghijklmnop")).to_bits() == 0x3d3ccac9af14d8a8u64,
       "sixteen bytes are the widest short key",
     )
   }
 
-  #[test] fn seventeen_bytes_hash_known_digest() {
+  #[test]
+  fn seventeen_bytes_hash_known_digest() {
     assert(
       xxh3_64(str_bytes("abcdefghijklmnopq")).to_bits() == 0xca7f3571df47cacfu64,
       "seventeen bytes take the next path",
     )
   }
 
-  #[test] fn hundred_twenty_nine_bytes_hash_known_digest() {
+  #[test]
+  fn hundred_twenty_nine_bytes_hash_known_digest() {
     assert(
       xxh3_64(
         str_bytes(
@@ -476,7 +482,8 @@ pub fn xxh3_64(bytes: &[u8]) -> Xxh3Digest {
     )
   }
 
-  #[test] fn two_hundred_forty_one_bytes_hash_known_digest() {
+  #[test]
+  fn two_hundred_forty_one_bytes_hash_known_digest() {
     assert(
       xxh3_64(
         str_bytes(
@@ -489,7 +496,8 @@ pub fn xxh3_64(bytes: &[u8]) -> Xxh3Digest {
     )
   }
 
-  #[test] fn same_bytes_same_digest() {
+  #[test]
+  fn same_bytes_same_digest() {
     a := "abc"
     b := "abc"
     assert(
@@ -498,14 +506,16 @@ pub fn xxh3_64(bytes: &[u8]) -> Xxh3Digest {
     )
   }
 
-  #[test] fn differing_byte_changes_digest() {
+  #[test]
+  fn differing_byte_changes_digest() {
     assert(
       xxh3_64(str_bytes("abc")) != xxh3_64(str_bytes("abd")),
       "a different byte gives a different digest",
     )
   }
 
-  #[test] fn zero_byte_changes_hash() {
+  #[test]
+  fn zero_byte_changes_hash() {
     assert(
       xxh3_64(str_bytes("\0")) != xxh3_64(str_bytes("")),
       "one zero byte is not the empty text",

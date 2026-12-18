@@ -171,16 +171,19 @@ impl Hash for Vec<u8> {
 }
 
 #[when(testing)] {
-  #[test] fn digest_needs_no_equality() {
+  #[test]
+  fn digest_needs_no_equality() {
     d := DigestOnly { value: 7 }
     assert(d.hash().bits() == 7, "a value can be hashed without comparing equal")
   }
 
-  #[test] fn text_hash_matches_xxh3_digest() {
+  #[test]
+  fn text_hash_matches_xxh3_digest() {
     assert("abc".hash() == xxh3_64(str_bytes("abc")).into_hash(), "the impl uses the byte digest")
   }
 
-  #[test] fn integer_hashes_are_distinct_and_stable() {
+  #[test]
+  fn integer_hashes_are_distinct_and_stable() {
     assert(1u64.hash() != 2u64.hash(), "neighbouring keys differ")
     assert(1i32.hash() == 1i32.hash(), "a value has one digest")
     assert(1usize.hash() == 1usize.hash(), "the word width has a hash")

@@ -237,44 +237,51 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
 
 #[when(testing)] {
   #[when(target.os != "windows")]
-  #[test] fn from_str_round_trips_through_to_str() {
+  #[test]
+  fn from_str_round_trips_through_to_str() {
     p := Path::from_str("/usr/lib")
     text := p.to_str()
     assert(text.as_str() == "/usr/lib", "the text comes back out")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn from_bytes_refuses_non_utf8() {
+  #[test]
+  fn from_bytes_refuses_non_utf8() {
     bad := [0xffu8, 0xfeu8]
     assert(Path::from_bytes(bad.as_slice()).is_none(), "not scalar-shaped bytes are refused")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn relative_path_is_not_absolute() {
+  #[test]
+  fn relative_path_is_not_absolute() {
     assert(!Path::from_str("some/relative/name").is_absolute(), "no root, no absolute")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn root_path_is_absolute() {
+  #[test]
+  fn root_path_is_absolute() {
     assert(Path::from_str("/").is_absolute(), "the separator itself is a root")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn join_puts_separator_between_components() {
+  #[test]
+  fn join_puts_separator_between_components() {
     p := Path::from_str("/usr").join(&Path::from_str("lib"))
     text := p.to_str()
     assert(text.as_str() == "/usr/lib", "one separator between the components")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn join_prefers_absolute_argument() {
+  #[test]
+  fn join_prefers_absolute_argument() {
     p := Path::from_str("/usr").join(&Path::from_str("/etc"))
     text := p.to_str()
     assert(text.as_str() == "/etc", "an absolute component replaces the path")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn file_name_strips_trailing_separators() {
+  #[test]
+  fn file_name_strips_trailing_separators() {
     p := Path::from_str("/usr/lib/")
     match p.file_name() {
       Option::Some(name) => {
@@ -287,17 +294,20 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   }
 
   #[when(target.os != "windows")]
-  #[test] fn root_file_name_is_none() {
+  #[test]
+  fn root_file_name_is_none() {
     assert(Path::from_str("/").file_name().is_none(), "a root has no last component")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn root_parent_is_none() {
+  #[test]
+  fn root_parent_is_none() {
     assert(Path::from_str("/").parent().is_none(), "a root has no parent")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn relative_parent_is_empty_path() {
+  #[test]
+  fn relative_parent_is_empty_path() {
     match Path::from_str("one").parent() {
       Option::Some(p) => {
         assert(p.len_bytes() == 0, "the empty path is the parent")
@@ -309,7 +319,8 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   }
 
   #[when(target.os != "windows")]
-  #[test] fn parent_climbs_one_component() {
+  #[test]
+  fn parent_climbs_one_component() {
     match Path::from_str("/usr/lib").parent() {
       Option::Some(p) => {
         text := p.to_str()
@@ -322,7 +333,8 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   }
 
   #[when(target.os != "windows")]
-  #[test] fn extension_reads_suffix() {
+  #[test]
+  fn extension_reads_suffix() {
     match Path::from_str("lib/libz.a").extension() {
       Option::Some(ext) => {
         assert(ext.as_str() == "a", "the suffix after the last dot")
@@ -334,17 +346,20 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   }
 
   #[when(target.os != "windows")]
-  #[test] fn dotfile_extension_is_none() {
+  #[test]
+  fn dotfile_extension_is_none() {
     assert(Path::from_str(".hidden").extension().is_none(), "a leading dot is not an extension")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn name_without_dot_extension_is_none() {
+  #[test]
+  fn name_without_dot_extension_is_none() {
     assert(Path::from_str("Makefile").extension().is_none(), "no dot, no extension")
   }
 
   #[when(target.os != "windows")]
-  #[test] fn starts_with_matches_components_not_bytes() {
+  #[test]
+  fn starts_with_matches_components_not_bytes() {
     assert(
       Path::from_str("/usr/lib").starts_with(&Path::from_str("/usr")),
       "the prefix is a component",
@@ -356,7 +371,8 @@ fn slice_eq(a: &[u8], b: &[u8]) -> bool {
   }
 
   #[when(target.os != "windows")]
-  #[test] fn ends_with_matches_components_not_bytes() {
+  #[test]
+  fn ends_with_matches_components_not_bytes() {
     assert(
       Path::from_str("/usr/lib").ends_with(&Path::from_str("lib")),
       "the suffix is a component",

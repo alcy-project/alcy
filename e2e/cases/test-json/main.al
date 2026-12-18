@@ -3,7 +3,8 @@ fn main() -> i32 {
 }
 
 #[when(testing)] {
-  #[test] fn adds() {
+  #[test]
+  fn adds() {
     util::assert_eq(util::twice(2), 4)
   }
 }
