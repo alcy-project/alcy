@@ -735,8 +735,9 @@ void fold_addressed_memory(std::vector<MInst>& out) {
       }
       mem->base = Reg::Rbp;
       mem->disp += from->disp;
-      out.erase(out.begin() + at);
-      --at;
+      // Marked, not erased: an erase shifts the whole tail, and the
+      // final pass drops the unlabeled no-op for free.
+      out[at] = make_inst(MOp::Nop, 8);
       break;
     }
   }
@@ -775,8 +776,8 @@ void fold_store_load(std::vector<MInst>& out,
       continue;
     }
     load.ops[1] = Operand{*value};
-    out.erase(out.begin() + at);
-    --at;
+    // Marked, not erased: an erase shifts the whole tail.
+    out[at] = make_inst(MOp::Nop, 8);
   }
 }
 
@@ -853,7 +854,12 @@ void fold_bool_branch(std::vector<MInst>& out) {
         found != counts.end()) {
       found->second -= 2;
     }
-    out.erase(out.begin() + at + 1, out.begin() + at + 5);
+    // Marked, not erased: an erase shifts the whole tail. The four
+    // instructions the fold consumed sit behind the branch, which the
+    // walk reaches next and reads as no-ops.
+    for (u32 k = at + 1; k < at + 5; ++k) {
+      out[k] = make_inst(MOp::Nop, 8);
+    }
   }
 }
 
