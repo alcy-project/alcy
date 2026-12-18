@@ -572,6 +572,13 @@ jobs:
           nix: "false"
           os: Linux
 
+      # The gate measures retired instructions with perf, which the
+      # runner's default perf_event_paranoid denies to unprivileged
+      # processes; github-hosted runners allow sudo, and the VM is
+      # single-tenant and ephemeral.
+      - name: Enable Performance Counters
+        run: sudo sysctl -w kernel.perf_event_paranoid=-1
+
       - name: Check Compiler Instruction Count
         shell: bash
         run: uv run ./tools/check_perf.py --base ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'HEAD~1' }}

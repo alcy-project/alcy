@@ -85,7 +85,10 @@ def instructions(
             if (match := _INSTRUCTIONS.match(line)) is not None
         ]
         if not found:
-            raise SystemExit(f"perf reported no instructions for {argv!r}")
+            raise SystemExit(
+                f"perf reported no instructions for {argv!r}\n"
+                f"perf exited {done.returncode}; stderr:\n{done.stderr.strip()}"
+            )
         counts.append(sum(found))
     return min(counts) if reduce == "min" else sorted(counts)[len(counts) // 2]
 

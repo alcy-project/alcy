@@ -592,7 +592,10 @@ def instructions(
         if (found := INSTRUCTIONS.match(line))
     ]
     if not counts:
-        raise SystemExit(f"perf reported no instructions for {corpus}")
+        raise SystemExit(
+            f"perf reported no instructions for {corpus}\n"
+            f"perf exited {done.returncode}; stderr:\n{done.stderr.strip()}"
+        )
     return sum(counts)
 
 
