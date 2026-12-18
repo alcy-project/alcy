@@ -551,16 +551,20 @@ bool load_path_edge(PipelineContext& ctx,
     // A suite specifier reads the suite from the directory its source
     // names. A specifier with no source names the suite the package
     // itself sits in - the member is a sibling, and the suite root is
-    // where the package already is. Anything else has no fetcher, and
-    // the selection layer is what says so.
-    if (dep.source == pkg::DependencySource::Path) {
-      return load_suite_members(ctx, resolution, parent_dir.join(dep.path), dep,
-                                contributed);
-    }
-    if (enclosing_suite != nullptr &&
+    // where the package already is. The embedded standard library is
+    // the exception: its members stage from the table the compiler
+    // carries, so a specifier naming `alcy/std` is the selection
+    // layer's, never a read of the source tree - not even when the
+    // package being built is a member of that source tree.
+    const bool embedded_std = dep.owner == "alcy" && dep.suite == "std";
+    if (!embedded_std && enclosing_suite != nullptr &&
         enclosing_suite->manifest.owner == dep.owner &&
         enclosing_suite->manifest.name == dep.suite) {
       return load_suite_members(ctx, resolution, enclosing_suite->root, dep,
+                                contributed);
+    }
+    if (dep.source == pkg::DependencySource::Path) {
+      return load_suite_members(ctx, resolution, parent_dir.join(dep.path), dep,
                                 contributed);
     }
     return true;
