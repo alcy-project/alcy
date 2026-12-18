@@ -574,8 +574,19 @@ def validate(binary: Path, corpus: Path, command: str = DEFAULT_COMMAND) -> None
     reports that way: the other subcommands are measured as they run, because
     a formatter that rewrites files and a linter that reports findings both
     leave the parse path untouched.
+
+    A build without --no-cache answers from the cache the corpus's out/
+    directory already holds, and a cache hit costs a fifteenth of a full
+    compile: the count reads as a collapse, not a change. The runner
+    refuses the row; the cache-hit path is a process benchmark, which
+    tools/bench_compiler.py measures.
     """
     if command.split()[0] != "check":
+        if command.split()[0] == "build" and "--no-cache" not in command.split():
+            raise SystemExit(
+                f"{command!r} answers from the corpus's cache; pass --no-cache"
+                " inside --subcommand to measure a full compile"
+            )
         return
     key = (binary, corpus, command)
     if key in MEASURED:

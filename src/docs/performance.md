@@ -599,6 +599,16 @@ half of the walk to read next.
 | `perf_compiler.py callers CORPUS --symbol NAME` | who reaches a symbol, and what runs under it |
 | `perf_compiler.py determinism CORPUS` | one emitted-IR hash across job counts and repeats |
 
+Two refusals, both the same idea: a number that would read as a change
+but is the setup. A corpus that does not check cleanly measures the
+diagnostic path, and a build without `--no-cache` answers from the
+corpus's cache — a cache hit costs a fifteenth of a full compile, so
+the count collapses and reads as a fix. The runner refuses both and
+names the way out (`--no-cache` inside `--subcommand`; a deliberate
+cache-hit measurement is a process benchmark for
+`tools/bench_compiler.py`). Build measurements already default to
+`-j 1`, which the job count note above explains.
+
 All of them take `--binary`, defaulting to `out/build_release/alcy`. The two
 that read a callgrind dump take it of the unstripped copy the linker leaves
 beside that binary, because a stripped one has no names to attribute.
