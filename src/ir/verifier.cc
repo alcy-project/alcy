@@ -179,9 +179,45 @@ constexpr std::array<u8, OPCODE_BYTES> make_terminators() {
 
 constexpr std::array<u8, OPCODE_BYTES> TERMINATORS = make_terminators();
 
+constexpr std::array<InstrShape, OPCODE_BYTES> make_shapes() {
+  std::array<InstrShape, OPCODE_BYTES> shapes{};
+  for (usize value = 0; value < OPCODE_BYTES; ++value) {
+    shapes[value] = shape_of(static_cast<Opcode>(value));
+  }
+  return shapes;
+}
+
+constexpr std::array<InstrShape, OPCODE_BYTES> SHAPES = make_shapes();
+
+constexpr std::array<OperandArity, OPCODE_BYTES> make_arities() {
+  std::array<OperandArity, OPCODE_BYTES> arities{};
+  for (usize value = 0; value < OPCODE_BYTES; ++value) {
+    arities[value] = operand_arity(static_cast<Opcode>(value));
+  }
+  return arities;
+}
+
+constexpr std::array<OperandArity, OPCODE_BYTES> ARITIES = make_arities();
+
 constexpr bool ends_block(const Opcode op) {
   return TERMINATORS[static_cast<u8>(op)] != 0;
 }
+
+constexpr std::array<u8, OPCODE_BYTES> make_semantic_markers() {
+  std::array<u8, OPCODE_BYTES> markers{};
+  for (usize value = 0; value < OPCODE_BYTES; ++value) {
+    const Opcode op = static_cast<Opcode>(value);
+    markers[value] = static_cast<u8>(
+        op == Opcode::CompValue || op == Opcode::CompStrByte ||
+        op == Opcode::CompStrSlice || op == Opcode::CompVariantTag ||
+        op == Opcode::CompField || op == Opcode::CompArrayIndex ||
+        op == Opcode::CompMakeVariant || op == Opcode::CompStrLen);
+  }
+  return markers;
+}
+
+constexpr std::array<u8, OPCODE_BYTES> SEMANTIC_MARKERS =
+    make_semantic_markers();
 
 constexpr bool is_valid_symbol_kind(const SymbolKind kind) {
   using K = SymbolKind;
@@ -255,10 +291,7 @@ VerificationResult check_resolved_body(const Storage& storage,
     }
     for (const InstructionIdx iidx : block.instrs) {
       const Opcode op = storage.instrs()[iidx].op;
-      if (op == Opcode::CompValue || op == Opcode::CompStrByte ||
-          op == Opcode::CompStrSlice || op == Opcode::CompVariantTag ||
-          op == Opcode::CompField || op == Opcode::CompArrayIndex ||
-          op == Opcode::CompMakeVariant || op == Opcode::CompStrLen) {
+      if (SEMANTIC_MARKERS[static_cast<u8>(op)] != 0) {
         return err(VerificationErrorKind::MisplacedSemanticMarker, iidx.idx);
       }
     }
@@ -328,8 +361,15 @@ VerificationResult verify_storage(const Storage& storage) {
   // The global profiler is deliberate: this takes no context, so an
   // explicit instance would thread a pointer through StorageBuilder and
   // every caller. Thread it down once this slice earns its own timeline.
+  // The word count a register operand's check compares, read once per
+  // type: the operand loop asks it twice per register operand, and the
+  // switch behind the answer is what the table replaces.
+  std::vector<u8> type_words(storage.types().size(), u8{0});
+  std::vector<u8> type_tags(storage.types().size(), u8{0});
   for (TypeIdx tidx(0); tidx.idx < storage.types().size(); ++tidx) {
     const TypeNode& node = storage.types()[tidx];
+    type_tags[tidx.idx] = static_cast<u8>(node.tag);
+    type_words[tidx.idx] = static_cast<u8>(word_count(node.tag));
     if (node.tag == TypeTag::Struct) {
       const StructTypeIdx sidx = node.as_struct();
       if (sidx.idx >= storage.struct_types().size()) {
@@ -604,8 +644,10 @@ VerificationResult verify_storage(const Storage& storage) {
               // but a reader takes the tag as the width of the word.
               const TypeIdx row_type =
                   storage.registers()[operand.as_register()].type;
-              const TypeTag row_tag = storage.types()[row_type.idx].tag;
-              const TypeTag op_tag = storage.types()[operand.type.idx].tag;
+              const TypeTag row_tag =
+                  static_cast<TypeTag>(type_tags[row_type.idx]);
+              const TypeTag op_tag =
+                  static_cast<TypeTag>(type_tags[operand.type.idx]);
               const bool row_scalar =
                   static_cast<u8>(row_tag) < static_cast<u8>(TypeTag::Str);
               const bool op_scalar =
@@ -616,8 +658,10 @@ VerificationResult verify_storage(const Storage& storage) {
               }
               // A pair read as a word, or a word as a pair, reads past
               // the end of the value whatever the tags are called.
-              const WordCount row_words = word_count(row_tag);
-              const WordCount op_words = word_count(op_tag);
+              const WordCount row_words =
+                  static_cast<WordCount>(type_words[row_type.idx]);
+              const WordCount op_words =
+                  static_cast<WordCount>(type_words[operand.type.idx]);
               if (row_words != WordCount::Unknown &&
                   op_words != WordCount::Unknown && row_words != op_words) {
                 return err(VerificationErrorKind::OperandTypeMismatch,
@@ -662,7 +706,7 @@ VerificationResult verify_storage(const Storage& storage) {
                        first_operand + offset);
         }
       }
-      switch (shape_of(instr.op)) {
+      switch (SHAPES[static_cast<u8>(instr.op)]) {
         case InstrShape::Call: {
           if (instr.operands.empty()) {
             return err(VerificationErrorKind::InvalidCallee, iidx.idx);
@@ -897,7 +941,7 @@ VerificationResult verify_storage(const Storage& storage) {
       // The generic arity check runs last so an opcode's own shape check
       // above reports the narrower error where there is one.
 
-      const OperandArity arity = operand_arity(instr.op);
+      const OperandArity arity = ARITIES[static_cast<u8>(instr.op)];
       if (!arity.known) {
         return err(VerificationErrorKind::UnknownOpcode, iidx.idx);
       }
