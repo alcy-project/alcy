@@ -512,6 +512,14 @@ out that commit.
   answers in one compare, while the lookup table is paid on every
   instruction and read by none of them. The switch stays.
 
+- **Reordering `MInst` under the memcpy inline threshold.** A 136-byte
+  `MInst` pays a memcpy call per push, and moving the scalar header in
+  front of the operand array shrinks the struct to exactly 128 bytes,
+  where a copy inlines as vector moves. It costs `+0.31%` on
+  `generic300` (`669.6M` to `671.6M`): the copies still do not inline,
+  and the header the hot paths read moved behind the operand array's
+  stride. The layout stays.
+
 - **A missing-static memo in the lookup.** `lookup_static` re-asks
   `ensure_static_named` on every miss, and a miss walks the module's
   whole item list, so remembering the names a scan did not find looks
