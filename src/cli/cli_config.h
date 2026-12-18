@@ -60,7 +60,8 @@ struct ConfigProvenance {
   ConfigOrigin all_targets;
   ConfigOrigin fmt_stdin;
 
-  friend bool operator==(const ConfigProvenance&, const ConfigProvenance&) {
+  friend constexpr bool operator==(const ConfigProvenance&,
+                                   const ConfigProvenance&) {
     return true;
   }
 };
