@@ -62,11 +62,13 @@ ResultCode run_build(const CliConfig& config,
         resolve_link_options(config, pkg::Toolchain{}, ctx.target.triple);
     base::Result<pipeline::BuildProfile, diag::Reported> resolved =
         pipeline::resolve_profile(
-            pipeline::ProfileRequest{.name = config.profile,
-                                     .on_panic = config.on_panic,
-                                     .optimize = config.optimize,
-                                     .overflow_checks = config.overflow_checks,
-                                     .opt_overrides = config.opt_overrides},
+            pipeline::ProfileRequest{
+                .name = config.profile,
+                .name_origin = config.provenance.profile_origin,
+                .on_panic = config.on_panic,
+                .optimize = config.optimize,
+                .overflow_checks = config.overflow_checks,
+                .opt_overrides = config.opt_overrides},
             pkg::Profiles{}, ctx.bag);
     if (resolved.is_err() || ctx.bag.has_errors()) {
       return failed;
@@ -138,11 +140,13 @@ ResultCode run_build(const CliConfig& config,
   const pkg::Profiles tables = std::move(profiles).unwrap();
   base::Result<pipeline::BuildProfile, diag::Reported> profile =
       pipeline::resolve_profile(
-          pipeline::ProfileRequest{.name = config.profile,
-                                   .on_panic = config.on_panic,
-                                   .optimize = config.optimize,
-                                   .overflow_checks = config.overflow_checks,
-                                   .opt_overrides = config.opt_overrides},
+          pipeline::ProfileRequest{
+              .name = config.profile,
+              .name_origin = config.provenance.profile_origin,
+              .on_panic = config.on_panic,
+              .optimize = config.optimize,
+              .overflow_checks = config.overflow_checks,
+              .opt_overrides = config.opt_overrides},
           tables, ctx.bag);
   if (profile.is_err()) {
     return failed;

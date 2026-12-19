@@ -15,6 +15,7 @@
 #include "cli/stdin.h"
 #include "cli/trace.h"
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/io/io_util.h"
@@ -57,9 +58,13 @@ base::Result<pipeline::StdSelection, diag::Reported> compile_selection(
     }
     deps.push_back(std::move(suite).unwrap());
   }
-  for (std::string_view fragment : config.deps) {
+  for (usize i = 0; i < config.deps.size(); ++i) {
+    std::optional<diag::Origin> origin;
+    if (i < config.provenance.deps_origins.size()) {
+      origin = config.provenance.deps_origins[i];
+    }
     base::Result<pkg::Dependency, diag::Reported> parsed =
-        pkg::parse_dependency_flag(ctx.bag, ctx.arena, fragment);
+        pkg::parse_dependency_flag(ctx.bag, ctx.arena, config.deps[i], origin);
     if (parsed.is_err()) {
       return base::make_err(diag::Reported{});
     }
@@ -95,11 +100,13 @@ ResultCode run_compile(const CliConfig& config,
   // unknown here.
   base::Result<pipeline::BuildProfile, diag::Reported> resolved =
       pipeline::resolve_profile(
-          pipeline::ProfileRequest{.name = config.profile,
-                                   .on_panic = config.on_panic,
-                                   .optimize = config.optimize,
-                                   .overflow_checks = config.overflow_checks,
-                                   .opt_overrides = config.opt_overrides},
+          pipeline::ProfileRequest{
+              .name = config.profile,
+              .name_origin = config.provenance.profile_origin,
+              .on_panic = config.on_panic,
+              .optimize = config.optimize,
+              .overflow_checks = config.overflow_checks,
+              .opt_overrides = config.opt_overrides},
           pkg::Profiles{}, ctx.bag);
   if (resolved.is_err()) {
     return failed;

@@ -17,6 +17,7 @@
 #include "codegen/backend.h"
 #include "codegen/target.h"
 #include "debug/fatal.h"
+#include "diag/origin.h"
 #include "fpag/arg/arg.h"
 #include "fpag/arg/command.h"
 #include "fpag/arg/error_code.h"
@@ -262,11 +263,13 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   c.suite = matches.get<std::string_view>("suite").unwrap_or(c.suite);
   // `full` is declared on `new` and `init` only.
   c.full = matches.get<bool>("full").unwrap_or(c.full);
-  if (auto deps = matches.get_all<std::string_view>("deps"); deps.is_ok()) {
-    for (std::string_view fragment : std::move(deps).unwrap()) {
-      if (!fragment.empty()) {
-        c.deps.push_back(fragment);
-      }
+  for (const arg::MatchedValue& entry : matches.find_all("deps")) {
+    if (!entry.value.empty()) {
+      c.deps.push_back(entry.value);
+      c.provenance.deps_all.push_back(ConfigOrigin{
+          .argument_index = entry.argument_index,
+          .value_index = entry.value_index,
+      });
     }
   }
 
@@ -294,6 +297,44 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   return base::make_ok(c);
 }
 
+namespace {
+
+diag::Origin argument_origin_for(const ConfigOrigin& origin,
+                                 std::string_view name,
+                                 std::string_view value,
+                                 std::span<const std::string_view> args) {
+  diag::Origin out =
+      diag::argument_origin(static_cast<u32>(origin.argument_index), {});
+  diag::ArgumentOrigin& argument = out.storage.argument;
+  argument.value_index = static_cast<u32>(origin.value_index);
+  argument.name = name;
+  argument.has_name = true;
+  argument.value = value;
+  argument.has_value = true;
+  if (origin.argument_index < args.size()) {
+    argument.token = args[origin.argument_index];
+  }
+  return out;
+}
+
+// The tokens are still at hand only here, so the repeatable and named
+// selections a later stage may blame are resolved to origins now.
+void materialize_origins(CliConfig& config,
+                         std::span<const std::string_view> args) {
+  config.provenance.deps_origins.reserve(config.provenance.deps_all.size());
+  for (usize i = 0; i < config.provenance.deps_all.size(); ++i) {
+    config.provenance.deps_origins.push_back(argument_origin_for(
+        config.provenance.deps_all[i], "deps", config.deps[i], args));
+  }
+  if (config.profile_given &&
+      config.provenance.profile.argument_index != arg::NO_ARGUMENT_INDEX) {
+    config.provenance.profile_origin = argument_origin_for(
+        config.provenance.profile, "profile", config.profile, args);
+  }
+}
+
+}  // namespace
+
 ParseOutcome to_outcome(arg::Parser& parser,
                         std::span<const std::string_view> args,
                         arg::ParseResult<arg::Matches>&& result) {
@@ -304,6 +345,7 @@ ParseOutcome to_outcome(arg::Parser& parser,
         return std::move(extracted).unwrap_err();
       }
       CliConfig config = std::move(extracted).unwrap();
+      materialize_origins(config, args);
       // Package-target commands take a directory positionally; a single
       // file must be named with `--file` (compile alone keeps its file
       // positional, being the language's machine-facing entry point).

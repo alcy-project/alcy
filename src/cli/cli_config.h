@@ -10,6 +10,7 @@
 
 #include "codegen/backend.h"
 #include "codegen/target.h"
+#include "diag/origin.h"
 #include "fpag/arg/parse_error.h"
 #include "fpag/base/numeric.h"
 #include "fpag/term/color_mode.h"
@@ -56,6 +57,12 @@ struct ConfigProvenance {
   ConfigOrigin output;
   ConfigOrigin emit;
   ConfigOrigin deps;
+  // Every `--deps` occurrence, parallel to `CliConfig::deps`, and the
+  // argument origins materialized from them at parse time, when the
+  // argv tokens are still at hand.
+  std::vector<ConfigOrigin> deps_all;
+  std::vector<diag::Origin> deps_origins;
+  std::optional<diag::Origin> profile_origin = std::nullopt;
   ConfigOrigin file;
   ConfigOrigin all_targets;
   ConfigOrigin fmt_stdin;

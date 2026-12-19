@@ -11,6 +11,8 @@
 #include <vector>
 
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -132,6 +134,27 @@ TEST_CASE("Profile refuses a name nothing declares") {
       f.bag,
       "Unknown profile 'nope'; the built-in profiles are debug "
       "and release, and .alcy/profile.toml defines the rest"));
+}
+
+TEST_CASE("Profile unknown name points at the selecting argument") {
+  Fixture f;
+  diag::Origin origin = diag::argument_origin(3, "--profile");
+  origin.storage.argument.value_index = 4;
+  origin.storage.argument.name = "profile";
+  origin.storage.argument.has_name = true;
+  origin.storage.argument.value = "nope";
+  origin.storage.argument.has_value = true;
+  CHECK(resolve_profile(
+            ProfileRequest{
+                .name = "nope", .name_origin = origin, .opt_overrides = {}},
+            pkg::Profiles{}, f.bag)
+            .is_err());
+  const diag::Diagnostic* const only = f.bag.at(0);
+  CHECK(only != nullptr);
+  if (only != nullptr) {
+    CHECK(only->has_primary);
+    CHECK(only->primary.origin == origin);
+  }
 }
 
 TEST_CASE("Profile aborts a panic unless told otherwise") {

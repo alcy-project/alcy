@@ -89,9 +89,13 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
     }
   }
   if (table == nullptr && !is_builtin(name)) {
-    const u32 index = bag.emit<i18n::Key::PipelineUnknownProfile>(
-        DiagCode::UnknownProfile, name);
-    (void)index;
+    diag::DiagnosticBuilder builder =
+        bag.build<i18n::Key::PipelineUnknownProfile>(DiagCode::UnknownProfile,
+                                                     name);
+    if (request.name_origin.has_value()) {
+      builder.primary(*request.name_origin);
+    }
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   pkg::ProfileSettings settings = builtin_base(name);

@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/result.h"
 #include "opt/options.h"
 #include "path/path.h"
@@ -36,6 +37,9 @@ struct BuildProfile {
 // override leaves the profile's value standing.
 struct ProfileRequest {
   std::string_view name = DEFAULT_PROFILE_NAME;
+  // Where the name was selected, when a command line carried it: the
+  // origin an unknown profile points at.
+  std::optional<diag::Origin> name_origin = std::nullopt;
   std::optional<pkg::OnPanic> on_panic = std::nullopt;
   std::optional<bool> optimize = std::nullopt;
   std::optional<bool> overflow_checks = std::nullopt;

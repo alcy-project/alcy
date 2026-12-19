@@ -164,11 +164,13 @@ i32 run_run(const CliConfig& config,
     const pkg::Profiles tables = std::move(profiles).unwrap();
     base::Result<pipeline::BuildProfile, diag::Reported> profile =
         pipeline::resolve_profile(
-            pipeline::ProfileRequest{.name = config.profile,
-                                     .on_panic = config.on_panic,
-                                     .optimize = config.optimize,
-                                     .overflow_checks = config.overflow_checks,
-                                     .opt_overrides = config.opt_overrides},
+            pipeline::ProfileRequest{
+                .name = config.profile,
+                .name_origin = config.provenance.profile_origin,
+                .on_panic = config.on_panic,
+                .optimize = config.optimize,
+                .overflow_checks = config.overflow_checks,
+                .opt_overrides = config.opt_overrides},
 
             tables, ctx.bag);
     if (profile.is_err()) {

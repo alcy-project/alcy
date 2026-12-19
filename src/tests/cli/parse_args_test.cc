@@ -11,6 +11,7 @@
 #include "cli/cli_config.h"
 #include "codegen/backend.h"
 #include "codegen/target.h"
+#include "diag/origin.h"
 #include "doctest/doctest.h"
 #include "fpag/arg/arg.h"
 #include "fpag/arg/command.h"
@@ -113,6 +114,40 @@ TEST_CASE("Parse profile flag") {
   CHECK(config.profile == "fast");
   CHECK(config.profile_given);
   CHECK(!config.release);
+}
+
+TEST_CASE("Parse materializes deps and profile argument origins") {
+  const std::string_view deps_args[] = {
+      "alcy",          "compile",          "--deps",
+      "alcy/std/core", "--deps=acme/json", "main.al"};
+  const CliConfig deps_config = parse_ok(deps_args);
+  CHECK(deps_config.deps.size() == 2);
+  CHECK(deps_config.provenance.deps_origins.size() == 2);
+  if (deps_config.provenance.deps_origins.size() == 2) {
+    const diag::Origin& first = deps_config.provenance.deps_origins[0];
+    CHECK(first.kind == diag::OriginKind::Argument);
+    CHECK(first.storage.argument.argv_index == 2);
+    CHECK(first.storage.argument.value_index == 3);
+    CHECK(first.storage.argument.token == "--deps");
+    CHECK(first.storage.argument.value == "alcy/std/core");
+    const diag::Origin& second = deps_config.provenance.deps_origins[1];
+    CHECK(second.storage.argument.argv_index == 4);
+    CHECK(second.storage.argument.value_index == 4);
+    CHECK(second.storage.argument.token == "--deps=acme/json");
+    CHECK(second.storage.argument.value == "acme/json");
+  }
+  const std::string_view profile_args[] = {"alcy", "build", "--profile", "fast",
+                                           "mydir"};
+  const CliConfig profile_config = parse_ok(profile_args);
+  CHECK(profile_config.provenance.profile_origin.has_value());
+  if (profile_config.provenance.profile_origin.has_value()) {
+    const diag::ArgumentOrigin& origin =
+        profile_config.provenance.profile_origin->storage.argument;
+    CHECK(origin.argv_index == 2);
+    CHECK(origin.value_index == 3);
+    CHECK(origin.token == "--profile");
+    CHECK(origin.value == "fast");
+  }
 }
 
 TEST_CASE("Parse without a profile flag means the default") {
