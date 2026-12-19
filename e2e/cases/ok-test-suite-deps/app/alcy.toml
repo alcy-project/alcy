@@ -1,0 +1,15 @@
+[package]
+name = "app"
+version = "0.1.0"
+license = ""
+
+[modules]
+include = ["*"]
+
+[dependencies]
+"alcy/std/*" = {}
+"demo/pair/util" = {}
+
+[[bin]]
+name = "app"
+path = "main.al"

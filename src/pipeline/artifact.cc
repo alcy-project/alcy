@@ -1192,11 +1192,11 @@ base::Result<TestPackage, diag::Reported> resolve_test_package(
   // artifact of its own - every member of a suite is one - still has
   // tests, so this resolves the selection rather than a target's tree.
   base::Result<PackageSources, diag::Reported> collected =
-      collect_package_sources(ctx, root, package.manifest, member,
-                              EmitMode::Executable, source::UNKNOWN_FILE,
-                              root.join(path::DEFAULT_OUT_DIR),
-                              /*enclosing_suite=*/nullptr,
-                              /*cached_out=*/nullptr);
+      collect_package_sources(
+          ctx, root, package.manifest, member, EmitMode::Executable,
+          source::UNKNOWN_FILE, root.join(path::DEFAULT_OUT_DIR),
+          package.suite.has_value() ? &*package.suite : nullptr,
+          /*cached_out=*/nullptr);
   if (collected.is_err() || ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }
