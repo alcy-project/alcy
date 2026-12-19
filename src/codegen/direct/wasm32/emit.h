@@ -7,6 +7,7 @@
 #include <span>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "codegen/backend.h"
@@ -142,10 +143,18 @@ class Emitter {
 
   // --- module phases ---
   void declare_runtime();
-  // Imports the program's extern "C" declarations that are not the
-  // runtime's own from wasi_snapshot_preview1 (preview1 only). Returns
-  // how many imports were added; the indices land in extern_imports_.
-  u32 declare_extern_imports();
+  // Records where each extern "C" declaration binds: an extern the
+  // runtime's slot answers, when its signature is the slot's, reuses the
+  // runtime's slot; everything else stays NO_LOCAL.
+  void alias_runtime_imports();
+  // Imports the unbound extern "C" declarations from
+  // wasi_snapshot_preview1 (preview1 only). Returns how many imports
+  // were added; the indices land in extern_imports_.
+  u32 import_unbound_externs();
+  // The slot the runtime reserves for `name`, and the signature the slot
+  // carries, when `name` is one the runtime answers itself.
+  [[nodiscard]] std::optional<std::pair<FuncType, u32>> runtime_slot(
+      std::string_view name) const;
   [[nodiscard]] std::optional<FuncType> wasm_extern_type(
       const ir::ExternalFunction& external) const;
   EmitResult choose_roots();
@@ -293,8 +302,9 @@ class Emitter {
   ModuleBuilder builder_;
   std::vector<bool> reachable_;
   std::vector<u32> function_index_;  // FunctionIdx -> wasm index, NO_LOCAL
-  // FunctionIdx -> wasm import index for the extern "C" declarations that
-  // resolve to wasi_snapshot_preview1 imports (preview1 only). NO_LOCAL
+  // Extern "C" declaration index -> wasm function index: the runtime's
+  // own slot when the signature matches it, else a wasi_snapshot_preview1
+  // import (preview1 only). NO_LOCAL
   // when the declaration does not map to one.
   std::vector<u32> extern_imports_;
   ir::FunctionIdx entry_ = ir::FunctionIdx::invalid();

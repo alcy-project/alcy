@@ -22,7 +22,6 @@
 #include "fpag/str/string_pool_id.h"
 #include "i18n/language.h"
 #include "ir/common.h"
-#include "ir/external_function.h"
 #include "ir/function.h"
 #include "ir/opcode.h"
 #include "ir/operand.h"
@@ -383,14 +382,19 @@ ir::VerifiedStorage main_storage(ir::SymbolTable& strings) {
 // A module whose `main` calls one extern "C" declaration with four
 // word-sized parameters and a single-word result, the shape libc-style
 // imports take. `name` is the symbol the call imports.
+// `mismatched_signature` widens the result to 64 bits, so the
+// declaration's shape is not the runtime slot's.
 ir::VerifiedStorage extern_storage(ir::SymbolTable& strings,
                                    std::string_view name,
-                                   bool aggregate_result) {
+                                   bool aggregate_result,
+                                   bool mismatched_signature = false) {
   ir::StorageBuilder builder;
   const ir::TypeIdx i32 = builder.primitive(ir::TypeTag::I32);
-  const ir::TypeIdx ret = aggregate_result
-                              ? builder.array_type(i32, 1)
-                              : builder.primitive(ir::TypeTag::U16);
+  const ir::TypeIdx ret =
+      aggregate_result
+          ? builder.array_type(i32, 1)
+          : builder.primitive(mismatched_signature ? ir::TypeTag::U64
+                                                   : ir::TypeTag::U16);
 
   // The parameter range must name consecutive type indices, so the four
   // pointer types are created in one run, after their pointees.
@@ -533,6 +537,29 @@ TEST_CASE("A wasip1 module declines an extern a preview1 import cannot carry") {
   // than written with a mismatched signature.
   const auto emitted = emit_test_module(
       extern_storage(strings, "my_host_call", true), strings, "wasm32-wasip1");
+  CHECK(emitted.is_err());
+}
+
+TEST_CASE(
+    "A wasip1 module refuses the runtime's fd_write with another signature") {
+  ir::SymbolTable strings;
+  // The runtime answers `fd_write` itself; an extern that names it with
+  // a different signature must not bind to the runtime's import.
+  const auto emitted = emit_test_module(
+      extern_storage(strings, "fd_write", false, /*mismatched_signature=*/true),
+      strings, "wasm32-wasip1");
+  CHECK(emitted.is_err());
+}
+
+TEST_CASE(
+    "A wasip2 module refuses the runtime's alcy_alloc with another signature") {
+  ir::SymbolTable strings;
+  // Same rule for the runtime's own slots on wasip2: a signature that
+  // is not the slot's is refused, not bound.
+  const auto emitted =
+      emit_test_module(extern_storage(strings, "alcy_alloc", false,
+                                      /*mismatched_signature=*/true),
+                       strings, "wasm32-wasip2");
   CHECK(emitted.is_err());
 }
 

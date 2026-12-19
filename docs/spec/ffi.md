@@ -130,7 +130,11 @@ In one place, what the opt-in covers and what it leaves intact:
   under the declared name. `fd_write`, `fd_read`, and `proc_exit`
   name the imports the runtime itself already uses, so an extern that
   declares one of those three reuses the runtime's slot instead of
-  growing a second import of the same function.
+  growing a second import of the same function. The same reuse holds
+  for the runtime's own slots on every target, when the declared
+  signature is the slot's signature; a declaration that names a
+  runtime slot with a different signature is rejected rather than
+  bound to an import whose type does not match the operands.
 - The import's signature is the extern's signature. Scalars and raw
   pointers map one word per value; zero-sized parameters carry no
   word. Aggregates, `str`, slices, references, and functions do not

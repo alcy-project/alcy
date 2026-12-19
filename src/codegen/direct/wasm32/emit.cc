@@ -99,12 +99,35 @@ constexpr std::string_view SHIFT_FAILURE = "shift out of range";
 // frame guard reports the reserve's name instead of corrupting.
 constexpr std::string_view STACK_FAILURE = "stack overflow";
 
-// The externs the runtime answers itself keep their slots; anything
-// else an extern "C" declaration names is a WASI import on wasip1.
+// The wasm signature of the imports the runtime provides itself, spelled
+// once so the import declarations and the extern aliasing cannot drift.
+FuncType fd_io_type() {
+  return FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
+                  {ValType::I32}};
+}
+FuncType proc_exit_type() {
+  return FuncType{{ValType::I32}, {}};
+}
+FuncType panic_type() {
+  return FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32}, {}};
+}
+FuncType io_type() {
+  return FuncType{{ValType::I32, ValType::I32, ValType::I32}, {ValType::I64}};
+}
+FuncType alloc_type() {
+  return FuncType{{ValType::I32, ValType::I32}, {ValType::I32}};
+}
+FuncType three_word_void_type() {
+  return FuncType{{ValType::I32, ValType::I32, ValType::I32}, {}};
+}
+
+// The externs the runtime answers itself never become WASI imports;
+// anything else an extern "C" declaration names is one on wasip1.
 bool is_runtime_export(std::string_view name) {
   return name == "alcy_panic" || name == "alcy_sys_write" ||
          name == "alcy_sys_read" || name == "alcy_alloc" ||
-         name == "alcy_dealloc";
+         name == "alcy_dealloc" || name == "fd_write" || name == "fd_read" ||
+         name == "proc_exit";
 }
 
 // Whether a type crosses the wasip1 extern boundary as one wasm word.
@@ -282,34 +305,80 @@ base::Result<std::vector<u8>, codegen::EmitError> Emitter::run() {
   return base::make_ok(std::move(module));
 }
 
-// Imports the extern "C" declarations that are not the runtime's own
-// from wasi_snapshot_preview1, in declaration order, and records where
-// each landed. A declaration whose signature does not fit the preview1
-// shape (scalars and raw pointers only) is left alone; the call site
-// reports it. Only meaningful in the preview1 direction.
-u32 Emitter::declare_extern_imports() {
+// The slot the runtime reserves for `name`, and the signature the slot
+// carries, when `name` is one the runtime answers itself. The runtime
+// answers the alcy_* symbols on every target; the preview1 imports
+// exist on wasip1 only.
+std::optional<std::pair<FuncType, u32>> Emitter::runtime_slot(
+    std::string_view name) const {
+  if (name == "alcy_panic") {
+    return std::pair{panic_type(), PANIC};
+  }
+  if (name == "alcy_sys_write") {
+    return std::pair{io_type(), SYS_WRITE};
+  }
+  if (name == "alcy_sys_read") {
+    return std::pair{io_type(), SYS_READ};
+  }
+  if (name == "alcy_alloc") {
+    return std::pair{alloc_type(), ALLOC};
+  }
+  if (name == "alcy_dealloc") {
+    return std::pair{three_word_void_type(), DEALLOC};
+  }
+  if (p2_) {
+    return std::nullopt;
+  }
+  if (name == "fd_write") {
+    return std::pair{fd_io_type(), FD_WRITE};
+  }
+  if (name == "fd_read") {
+    return std::pair{fd_io_type(), FD_READ};
+  }
+  if (name == "proc_exit") {
+    return std::pair{proc_exit_type(), PROC_EXIT};
+  }
+  return std::nullopt;
+}
+
+// Records the runtime's slot for each extern "C" declaration whose
+// signature is the slot's; everything else keeps its current value. An
+// extern that names a runtime symbol with a different signature is not
+// bound; binding it would write a call whose operands do not match the
+// import's type. Runs once the slots are known.
+void Emitter::alias_runtime_imports() {
+  const auto& externs = storage_.external_functions();
+  for (u32 index = 0; index < externs.size(); ++index) {
+    const std::string_view name = strings_->get(externs[index].meta.name);
+    const std::optional<std::pair<FuncType, u32>> slot = runtime_slot(name);
+    if (!slot.has_value()) {
+      continue;
+    }
+    const std::optional<FuncType> type = wasm_extern_type(externs[index]);
+    if (type.has_value() && *type == slot->first) {
+      extern_imports_[index] = slot->second;
+    }
+  }
+}
+
+// Assigns NO_LOCAL to every extern, then imports the ones the runtime
+// does not answer from wasi_snapshot_preview1, in declaration order, and
+// records where each landed. A declaration whose signature does not fit
+// the preview1 shape (scalars and raw pointers only) is left for the
+// call site to report. Only meaningful in the preview1 direction.
+u32 Emitter::import_unbound_externs() {
   const auto& externs = storage_.external_functions();
   extern_imports_.assign(externs.size(), NO_LOCAL);
   u32 count = 0;
   for (u32 index = 0; index < externs.size(); ++index) {
-    const ir::ExternalFunction& external = externs[index];
-    const std::string_view name = strings_->get(external.meta.name);
-    if (name == "fd_write") {
-      extern_imports_[index] = FD_WRITE;
+    if (extern_imports_[index] != NO_LOCAL) {
       continue;
     }
-    if (name == "fd_read") {
-      extern_imports_[index] = FD_READ;
-      continue;
-    }
-    if (name == "proc_exit") {
-      extern_imports_[index] = PROC_EXIT;
-      continue;
-    }
+    const std::string_view name = strings_->get(externs[index].meta.name);
     if (is_runtime_export(name)) {
       continue;
     }
-    const std::optional<FuncType> type = wasm_extern_type(external);
+    const std::optional<FuncType> type = wasm_extern_type(externs[index]);
     if (!type.has_value()) {
       continue;
     }
@@ -371,14 +440,14 @@ void Emitter::declare_runtime() {
                                exit_type);
     SHIM_WRITE = builder_.add_import("wasi:cli/shim", "write", write_imp);
     SHIM_READ = builder_.add_import("wasi:cli/shim", "read", read_imp);
+    // The extern "C" declarations that name the runtime's slots bind to
+    // them; nothing else is imported on this target.
+    extern_imports_.assign(storage_.external_functions().size(), NO_LOCAL);
+    alias_runtime_imports();
   } else {
-    const u32 fd_write = builder_.add_type(
-        FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
-                 {ValType::I32}});
-    const u32 fd_read = builder_.add_type(
-        FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
-                 {ValType::I32}});
-    const u32 proc_exit = builder_.add_type(FuncType{{ValType::I32}, {}});
+    const u32 fd_write = builder_.add_type(fd_io_type());
+    const u32 fd_read = builder_.add_type(fd_io_type());
+    const u32 proc_exit = builder_.add_type(proc_exit_type());
     FD_WRITE =
         builder_.add_import("wasi_snapshot_preview1", "fd_write", fd_write);
     FD_READ = builder_.add_import("wasi_snapshot_preview1", "fd_read", fd_read);
@@ -386,8 +455,9 @@ void Emitter::declare_runtime() {
         builder_.add_import("wasi_snapshot_preview1", "proc_exit", proc_exit);
     // The extern "C" declarations the program carries import from
     // wasi_snapshot_preview1 too; they follow the runtime's own imports
-    // and the defined functions shift past them.
-    const u32 count = declare_extern_imports();
+    // and the defined functions shift past them. The runtime's slots are
+    // recorded once they are known.
+    const u32 count = import_unbound_externs();
     const u32 base = 3 + count;
     WRITE_ALL = base + 0;
     PANIC = base + 1;
@@ -398,19 +468,15 @@ void Emitter::declare_runtime() {
     CHECK_SHIFT = base + 6;
     SYS_READ = base + 7;
     RUNTIME_FUNCTIONS = base + 8;
+    alias_runtime_imports();
   }
-  const u32 panic = builder_.add_type(
-      FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32}, {}});
-  const u32 write_all = builder_.add_type(
-      FuncType{{ValType::I32, ValType::I32, ValType::I32}, {}});
-  const u32 check = builder_.add_type(
-      FuncType{{ValType::I32, ValType::I32, ValType::I32}, {}});
-  const u32 alloc =
-      builder_.add_type(FuncType{{ValType::I32, ValType::I32}, {ValType::I32}});
+  const u32 panic = builder_.add_type(panic_type());
+  const u32 write_all = builder_.add_type(three_word_void_type());
+  const u32 check = builder_.add_type(three_word_void_type());
+  const u32 alloc = builder_.add_type(alloc_type());
   // The faithful descriptor calls answer the bytes or the negated errno
   // in an i64.
-  const u32 sys_io = builder_.add_type(
-      FuncType{{ValType::I32, ValType::I32, ValType::I32}, {ValType::I64}});
+  const u32 sys_io = builder_.add_type(io_type());
 
   const u32 write_all_index = builder_.add_function(write_all);
   DCHECK_EQ(write_all_index, WRITE_ALL);
@@ -429,9 +495,7 @@ void Emitter::declare_runtime() {
   const u32 sys_read_index = builder_.add_function(sys_io);
   DCHECK_EQ(sys_read_index, SYS_READ);
   if (p2_) {
-    const u32 cabi = builder_.add_type(
-        FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
-                 {ValType::I32}});
+    const u32 cabi = builder_.add_type(fd_io_type());
     CABI_REALLOC = builder_.add_function(cabi);
   }
 }
@@ -1207,18 +1271,8 @@ Emitter::EmitResult Emitter::emit_call(const ir::Instruction& instr) {
     const ir::ExternalFunction& external =
         storage_.external_functions()[callee.as_external_function()];
     const std::string_view name = strings_->get(external.meta.name);
-    if (name == "alcy_panic") {
-      callee_index = PANIC;
-    } else if (name == "alcy_sys_write") {
-      callee_index = SYS_WRITE;
-    } else if (name == "alcy_sys_read") {
-      callee_index = SYS_READ;
-    } else if (name == "alcy_alloc") {
-      callee_index = ALLOC;
-    } else if (name == "alcy_dealloc") {
-      callee_index = DEALLOC;
-    } else if (extern_index < extern_imports_.size() &&
-               extern_imports_[extern_index] != NO_LOCAL) {
+    if (extern_index < extern_imports_.size() &&
+        extern_imports_[extern_index] != NO_LOCAL) {
       callee_index = extern_imports_[extern_index];
     } else {
       return unsupported(current_span_, name);
