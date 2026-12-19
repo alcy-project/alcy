@@ -74,3 +74,12 @@ impl isize {
   #[when(target.width == 32)]
   pub const MAX: isize := 2147483647isize
 }
+
+impl f64 {
+  // The largest finite f64 value.
+  pub const MAX: f64 := 1.7976931348623157e308f64
+
+  // The largest f64 value for which every integer up to that value is
+  // exactly representable: 2^53.
+  pub const SAFE_INTEGER_MAX: f64 := 9007199254740992.0f64
+}

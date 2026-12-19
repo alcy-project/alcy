@@ -21,6 +21,10 @@ fn spare_view(out: &mut String, off: usize) -> &mut [u8] {
   }
 }
 
+// A format precision of `255` means "not specified": the value is
+// rendered with its default precision instead.
+const PRECISION_DEFAULT: usize := 255usize
+
 // The expansion body measures every piece first, then reserves exactly
 // that many bytes and writes into the spare capacity. A rendering must
 // not depend on the destination length, so both passes agree.
@@ -28,13 +32,13 @@ pub fn format(comp fmt: str, args: ..) -> String {
   mut total := 0usize
   comp for p in comp_pieces(fmt) {
     comp if p.is_arg {
-      comp if p.precision == 255 {
+      comp if p.precision == PRECISION_DEFAULT {
         mut empty := [0u8; 0]
         total += args[p.arg].display(&mut empty[..])
       } else {
         mut empty := [0u8; 0]
         mut float_fmt := FloatFormat::trimmed()
-        if p.precision != 255 {
+        if p.precision != PRECISION_DEFAULT {
           float_fmt = FloatFormat::fixed(p.precision as u8)
         }
         total += args[p.arg].display_precision(float_fmt, &mut empty[..])
@@ -47,11 +51,11 @@ pub fn format(comp fmt: str, args: ..) -> String {
   mut off := 0usize
   comp for p in comp_pieces(fmt) {
     comp if p.is_arg {
-      comp if p.precision == 255 {
+      comp if p.precision == PRECISION_DEFAULT {
         off += args[p.arg].display(spare_view(&mut out, off))
       } else {
         mut float_fmt := FloatFormat::trimmed()
-        if p.precision != 255 {
+        if p.precision != PRECISION_DEFAULT {
           float_fmt = FloatFormat::fixed(p.precision as u8)
         }
         off += args[p.arg].display_precision(float_fmt, spare_view(&mut out, off))

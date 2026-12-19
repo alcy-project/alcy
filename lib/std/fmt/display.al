@@ -259,7 +259,7 @@ struct FixedResult {
 fn float_fixed(v: f64, digits: usize, trim: bool, out: *mut u8, cap: usize, fold: bool) -> FixedResult {
   whole := v as u64
   diff := v - (whole as f64)
-  integral := v >= 9007199254740992.0f64
+  integral := v >= f64::SAFE_INTEGER_MAX
   mut fraction := diff
   if integral {
     fraction = 0.0f64
@@ -476,7 +476,7 @@ fn exp_digits(magnitude: f64, big: bool, digits: usize, trim: bool, out: *mut u8
     places = 0i32 - e
   }
   whole := decimal_scale(places)
-  overflowed := whole > 1.7976931348623157e308f64
+  overflowed := whole > f64::MAX
   direct_tiny := magnitude * whole
   lower_places := places / 2
   upper_places := places - lower_places
