@@ -121,6 +121,7 @@ inline constexpr std::string_view UNSUPPORTED_REFUSALS[] = {
     "function that is not lowered yet",
     "getelementptr through a non-aggregate in comp evaluation",
     "indirect call in comp evaluation",
+    "inline asm is not evaluable at compile time",
     "niche enum in comp evaluation",
     "non-integer constant in comp evaluation",
     "ordering of references in comp evaluation",

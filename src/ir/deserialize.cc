@@ -1407,7 +1407,7 @@ bool read_section(Parsed& parsed, Section kind, std::span<const u8> payload) {
 
 bool known_kind(u32 kind) {
   return kind >= static_cast<u32>(Section::Strings) &&
-         kind <= static_cast<u32>(Section::InlineAsmClobbers);
+         kind <= static_cast<u32>(Section::InlineAsms);
 }
 
 base::Result<LoadedIr, IrLoadError> load(std::span<const u8> bytes) {
@@ -1523,7 +1523,7 @@ base::Result<LoadedIr, IrLoadError> load(std::span<const u8> bytes) {
   }
 
   for (u32 kind = static_cast<u32>(Section::Strings);
-       kind <= static_cast<u32>(Section::LayoutHints); ++kind) {
+       kind <= static_cast<u32>(Section::InlineAsms); ++kind) {
     if (!sections[kind].present) {
       continue;
     }

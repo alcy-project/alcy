@@ -18,6 +18,7 @@
 #include "ir/binary_format.h"
 #include "ir/common.h"
 #include "ir/function.h"
+#include "ir/inline_asm.h"
 #include "ir/opcode.h"
 #include "ir/parametric.h"
 #include "ir/seq_builder.h"
@@ -230,6 +231,86 @@ TEST_CASE("A const argument survives the binary form") {
     CHECK(read.const_types()[ConstTypeIdx(0)].value == 4);
     CHECK(read.const_types()[ConstTypeIdx(1)].value == 8);
   }
+
+  LoadedInput reinput(package);
+  CHECK(serialize(reinput.input) == bytes);
+}
+
+TEST_CASE("An inline asm survives the binary form") {
+  // A module with one InlineAsm instruction: the descriptor operand,
+  // one input value, and the side tables the descriptor points at all
+  // have to make it through the reader.
+  StorageBuilder builder;
+  ir::SymbolTable strings;
+  const TypeIdx i32 = builder.primitive(TypeTag::I32);
+  const TypeIdx void_ty = builder.primitive(TypeTag::Void);
+
+  const str::StringPoolId templ = strings.intern("syscall");
+  const str::StringPoolId rax = strings.intern("rax");
+  const str::StringPoolId rcx = strings.intern("rcx");
+  const InlineAsmOperandIdxRange operands_range{InlineAsmOperandIdx(0), 1};
+  const InlineAsmClobberIdxRange clobbers_range{InlineAsmClobberIdx(0), 1};
+  builder.inline_asm_operand({.kind = InlineAsmOperandKind::In, .reg = rax});
+  builder.inline_asm_clobber({.name = rcx});
+  const InlineAsmIdx asm_idx = builder.inline_asm(
+      {.templ = templ, .operands = operands_range, .clobbers = clobbers_range});
+
+  const ImmutableIdx one =
+      builder.immutable({.type = i32, .data = {.i32_value = 1}});
+  const OperandIdx descriptor =
+      builder.operand(Operand::from_inline_asm(asm_idx, void_ty));
+  (void)builder.operand(Operand::from_immutable(one, i32));
+  const InstructionIdx asm_instr = builder.instr({
+      .op = Opcode::InlineAsm,
+      .flags = {},
+      .dst = RegisterIdx::invalid(),
+      .measure = TypeIdx::invalid(),
+      .operands = {descriptor, 2},
+  });
+  const OperandIdx ret_value =
+      builder.operand(Operand::from_immutable(one, i32));
+  (void)builder.instr({
+      .op = Opcode::Ret,
+      .flags = {},
+      .dst = RegisterIdx::invalid(),
+      .measure = TypeIdx::invalid(),
+      .operands = {ret_value, 1},
+  });
+  const BlockIdx block = builder.block({
+      .instrs = ir::InstructionIdxRange{asm_instr, 2},
+      .block_params = {},
+  });
+  builder.function({.meta = {.return_type = i32,
+                             .param_types = {},
+                             .name = strings.intern("main"),
+                             .path = str::EMPTY_STRING_ID,
+                             .kind = SymbolKind::Free,
+                             .generics = {}},
+                    .blocks = {block, 1}});
+  const Storage storage = std::move(builder).build().unwrap().unwrap();
+  const WriteInput input{
+      .storage = &storage,
+      .strings = &strings,
+      .instr_spans = {},
+      .files = {},
+      .addr_names = {},
+      .summary = {},
+      .prelude_functions = 0,
+      .width = PointerWidth::W64,
+      .compiler_version = "0.0.0-test",
+  };
+  const std::vector<u8> bytes = serialize(input);
+
+  base::Result<LoadedIr, IrLoadError> loaded = deserialize(bytes);
+  CHECK(loaded.is_ok());
+  if (loaded.is_err()) {
+    return;
+  }
+  LoadedIr package = std::move(loaded).unwrap();
+  const Storage& read = *package.storage;
+  CHECK(read.inline_asms().size() == 1);
+  CHECK(read.inline_asm_operands().size() == 1);
+  CHECK(read.inline_asm_clobbers().size() == 1);
 
   LoadedInput reinput(package);
   CHECK(serialize(reinput.input) == bytes);
