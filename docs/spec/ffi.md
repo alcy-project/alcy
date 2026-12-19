@@ -139,7 +139,7 @@ In one place, what the opt-in covers and what it leaves intact:
   pointers map one word per value; zero-sized parameters carry no
   word. Aggregates, `str`, slices, references, and functions do not
   cross, and a declaration whose shape cannot lower to a preview1
-  signature is reported rather than mis-imported.
+  signature is reported rather than emitted as a wrong import.
 - On `wasm32-wasip2`, extern "C" declarations that are not the
   runtime's own are not supported; the component-model ABI an import
   there would need is a separate, later step. Unknown externs there
