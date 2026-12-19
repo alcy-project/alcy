@@ -356,6 +356,75 @@ arg::Arg full_arg(const UsageText& usage) {
       .build();
 }
 
+// The flags every command that compiles accepts, kept in one place so a
+// new build-shaping flag is spelled the same way everywhere it is
+// accepted. Commands that never reach the code generator take none of
+// these: `check` and `lint` analyze without emitting, so they refuse the
+// flags rather than accept dead ones.
+void add_profile_args(arg::CommandBuilder& cmd, const UsageText& usage) {
+  cmd.add_arg(arg::ArgBuilder("release")
+                  .help(usage.text(i18n::Key::CliReleaseHelp))
+                  .is_flag(true)
+                  .build())
+      .add_arg(arg::ArgBuilder("profile")
+                   .help(usage.text(i18n::Key::CliProfileHelp))
+                   .value_name("NAME")
+                   .build())
+      .add_arg(arg::ArgBuilder("on-panic")
+                   .help(usage.text(i18n::Key::CliOnPanicHelp))
+                   .choices({"abort", "backtrace"})
+                   .build())
+      .add_arg(arg::ArgBuilder("optimize")
+                   .help(usage.text(i18n::Key::CliOptimizeHelp))
+                   .choices({"on", "off"})
+                   .build())
+      .add_arg(arg::ArgBuilder("overflow-checks")
+                   .help(usage.text(i18n::Key::CliOverflowChecksHelp))
+                   .choices({"on", "off"})
+                   .build())
+      .add_arg(arg::ArgBuilder("freestanding")
+                   .help(usage.text(i18n::Key::CliFreestandingHelp))
+                   .is_flag(true)
+                   .build());
+}
+
+void add_optimizer_args(arg::CommandBuilder& cmd, const UsageText& usage) {
+  cmd.add_arg(arg::ArgBuilder("opt")
+                  .help(usage.text(i18n::Key::CliOptHelp))
+                  .value_name("NAME=on|off")
+                  .build())
+      .add_arg(arg::ArgBuilder("list-optimizations")
+                   .help(usage.text(i18n::Key::CliListOptimizationsHelp))
+                   .is_flag(true)
+                   .build());
+}
+
+void add_backend_arg(arg::CommandBuilder& cmd, const UsageText& usage) {
+  cmd.add_arg(arg::ArgBuilder("backend")
+                  .help(usage.text(i18n::Key::CliBackendHelp))
+                  .choices({"llvm", "direct"})
+                  .build());
+}
+
+void add_target_arg(arg::CommandBuilder& cmd, const UsageText& usage) {
+  cmd.add_arg(arg::ArgBuilder("target")
+                  .help(usage.text(i18n::Key::CliTargetHelp))
+                  .choices(codegen::target_names())
+                  .value_name("TRIPLE")
+                  .build());
+}
+
+void add_link_args(arg::CommandBuilder& cmd, const UsageText& usage) {
+  cmd.add_arg(arg::ArgBuilder("linker")
+                  .help(usage.text(i18n::Key::CliLinkerOverrideHelp))
+                  .default_value("")
+                  .build())
+      .add_arg(arg::ArgBuilder("link-args")
+                   .help(usage.text(i18n::Key::CliLinkArgsOverrideHelp))
+                   .default_value("")
+                   .build());
+}
+
 // The tags `--lang` accepts, taken from the catalog rather than written
 // out here: a language the cli does not offer is a language the catalogs
 // do not cover.
@@ -399,218 +468,114 @@ arg::Parser build_parser(i18n::Language language) {
                       .help(usage.text(i18n::Key::CliJobsHelp))
                       .value_name("N")
                       .build());
-  builder.add_subcommand(
-      build_subcommand("build",
-                       std::string(usage.text(i18n::Key::CliBuildAbout)))
-          .add_arg(arg::ArgBuilder("release")
-                       .help(usage.text(i18n::Key::CliReleaseHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("profile")
-                       .help(usage.text(i18n::Key::CliProfileHelp))
-                       .value_name("NAME")
-                       .build())
-          .add_arg(arg::ArgBuilder("on-panic")
-                       .help(usage.text(i18n::Key::CliOnPanicHelp))
-                       .choices({"abort", "backtrace"})
-                       .build())
-          .add_arg(arg::ArgBuilder("optimize")
-                       .help(usage.text(i18n::Key::CliOptimizeHelp))
-                       .choices({"on", "off"})
-                       .build())
-          .add_arg(arg::ArgBuilder("overflow-checks")
-                       .help(usage.text(i18n::Key::CliOverflowChecksHelp))
-                       .choices({"on", "off"})
-                       .build())
-          .add_arg(arg::ArgBuilder("opt")
-                       .help(usage.text(i18n::Key::CliOptHelp))
-                       .value_name("NAME=on|off")
-                       .build())
-          .add_arg(arg::ArgBuilder("list-optimizations")
-                       .help(usage.text(i18n::Key::CliListOptimizationsHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("freestanding")
-                       .help(usage.text(i18n::Key::CliFreestandingHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("output")
-                       .short_name('o')
-                       .help(usage.text(i18n::Key::CliBuildOutputHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("emit")
-                       .help(usage.text(i18n::Key::CliEmitHelp))
-                       .choices({"executable", "object", "asm", "llvm-ir",
-                                 "llvm-bc", "ir", "ir-bc"})
-                       .default_value("executable")
-                       .build())
-          .add_arg(arg::ArgBuilder("backend")
-                       .help(usage.text(i18n::Key::CliBackendHelp))
-                       .choices({"llvm", "direct"})
-                       .build())
-          .add_arg(arg::ArgBuilder("asm-syntax")
-                       .help(usage.text(i18n::Key::CliAsmSyntaxHelp))
-                       .choices({"att", "intel"})
-                       .default_value("att")
-                       .build())
-          .add_arg(arg::ArgBuilder("target")
-                       .help(usage.text(i18n::Key::CliTargetHelp))
-                       .choices(codegen::target_names())
-                       .value_name("TRIPLE")
-                       .build())
-          .add_arg(
-              arg::ArgBuilder("allow-unsupported-targets")
-                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
-                  .is_flag(true)
-                  .build())
-          .add_arg(arg::ArgBuilder("linker")
-                       .help(usage.text(i18n::Key::CliLinkerOverrideHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("link-args")
-                       .help(usage.text(i18n::Key::CliLinkArgsOverrideHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("no-cache")
-                       .help(usage.text(i18n::Key::CliNoCacheHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("file")
-                       .help(usage.text(i18n::Key::CliBuildFileHelp))
-                       .default_value("")
-                       .build())
-          .build());
-  builder.add_subcommand(
-      build_subcommand("compile",
-                       std::string(usage.text(i18n::Key::CliCompileAbout)))
-          .add_arg(arg::ArgBuilder("release")
-                       .help(usage.text(i18n::Key::CliReleaseHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("profile")
-                       .help(usage.text(i18n::Key::CliProfileHelp))
-                       .value_name("NAME")
-                       .build())
-          .add_arg(arg::ArgBuilder("on-panic")
-                       .help(usage.text(i18n::Key::CliOnPanicHelp))
-                       .choices({"abort", "backtrace"})
-                       .build())
-          .add_arg(arg::ArgBuilder("optimize")
-                       .help(usage.text(i18n::Key::CliOptimizeHelp))
-                       .choices({"on", "off"})
-                       .build())
-          .add_arg(arg::ArgBuilder("overflow-checks")
-                       .help(usage.text(i18n::Key::CliOverflowChecksHelp))
-                       .choices({"on", "off"})
-                       .build())
-          .add_arg(arg::ArgBuilder("opt")
-                       .help(usage.text(i18n::Key::CliOptHelp))
-                       .value_name("NAME=on|off")
-                       .build())
-          .add_arg(arg::ArgBuilder("list-optimizations")
-                       .help(usage.text(i18n::Key::CliListOptimizationsHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("freestanding")
-                       .help(usage.text(i18n::Key::CliFreestandingHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("output")
-                       .short_name('o')
-                       .help(usage.text(i18n::Key::CliCompileOutputHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("emit")
-                       .help(usage.text(i18n::Key::CliEmitHelp))
-                       .choices({"executable", "object", "asm", "llvm-ir",
-                                 "llvm-bc", "ir", "ir-bc"})
-                       .default_value("executable")
-                       .build())
-          .add_arg(arg::ArgBuilder("backend")
-                       .help(usage.text(i18n::Key::CliBackendHelp))
-                       .choices({"llvm", "direct"})
-                       .build())
-          .add_arg(arg::ArgBuilder("asm-syntax")
-                       .help(usage.text(i18n::Key::CliAsmSyntaxHelp))
-                       .choices({"att", "intel"})
-                       .default_value("att")
-                       .build())
-          .add_arg(arg::ArgBuilder("target")
-                       .help(usage.text(i18n::Key::CliTargetHelp))
-                       .choices(codegen::target_names())
-                       .value_name("TRIPLE")
-                       .build())
-          .add_arg(arg::ArgBuilder("linker")
-                       .help(usage.text(i18n::Key::CliCompileLinkerHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("link-args")
-                       .help(usage.text(i18n::Key::CliCompileLinkArgsHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("stdin")
-                       .help(usage.text(i18n::Key::CliStdinHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("no-std")
-                       .help(usage.text(i18n::Key::CliNoStdHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("deps")
-                       .help(usage.text(i18n::Key::CliDepsHelp))
-                       .default_value("")
-                       .build())
-          .build());
-  builder.add_subcommand(
-      build_subcommand("run", std::string(usage.text(i18n::Key::CliRunAbout)))
-          .add_arg(arg::ArgBuilder("release")
-                       .help(usage.text(i18n::Key::CliReleaseHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("profile")
-                       .help(usage.text(i18n::Key::CliProfileHelp))
-                       .value_name("NAME")
-                       .build())
-          .add_arg(arg::ArgBuilder("on-panic")
-                       .help(usage.text(i18n::Key::CliOnPanicHelp))
-                       .choices({"abort", "backtrace"})
-                       .build())
-          .add_arg(arg::ArgBuilder("no-cache")
-                       .help(usage.text(i18n::Key::CliNoCacheHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("optimize")
-                       .help(usage.text(i18n::Key::CliOptimizeHelp))
-                       .choices({"on", "off"})
-                       .build())
-          .add_arg(arg::ArgBuilder("overflow-checks")
-                       .help(usage.text(i18n::Key::CliOverflowChecksHelp))
-                       .choices({"on", "off"})
-                       .build())
-          .add_arg(arg::ArgBuilder("freestanding")
-                       .help(usage.text(i18n::Key::CliFreestandingHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("target")
-                       .help(usage.text(i18n::Key::CliTargetHelp))
-                       .choices(codegen::target_names())
-                       .value_name("TRIPLE")
-                       .build())
-          .add_arg(
-              arg::ArgBuilder("allow-unsupported-targets")
-                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
-                  .is_flag(true)
-                  .build())
-          .add_arg(arg::ArgBuilder("linker")
-                       .help(usage.text(i18n::Key::CliLinkerOverrideHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("link-args")
-                       .help(usage.text(i18n::Key::CliLinkArgsOverrideHelp))
-                       .default_value("")
-                       .build())
-          .build());
+  {
+    arg::CommandBuilder build_cmd = build_subcommand(
+        "build", std::string(usage.text(i18n::Key::CliBuildAbout)));
+    add_profile_args(build_cmd, usage);
+    add_optimizer_args(build_cmd, usage);
+    build_cmd
+        .add_arg(arg::ArgBuilder("output")
+                     .short_name('o')
+                     .help(usage.text(i18n::Key::CliBuildOutputHelp))
+                     .default_value("")
+                     .build())
+        .add_arg(arg::ArgBuilder("emit")
+                     .help(usage.text(i18n::Key::CliEmitHelp))
+                     .choices({"executable", "object", "asm", "llvm-ir",
+                               "llvm-bc", "ir", "ir-bc"})
+                     .default_value("executable")
+                     .build());
+    add_backend_arg(build_cmd, usage);
+    build_cmd.add_arg(arg::ArgBuilder("asm-syntax")
+                          .help(usage.text(i18n::Key::CliAsmSyntaxHelp))
+                          .choices({"att", "intel"})
+                          .default_value("att")
+                          .build());
+    add_target_arg(build_cmd, usage);
+    build_cmd.add_arg(
+        arg::ArgBuilder("allow-unsupported-targets")
+            .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
+            .is_flag(true)
+            .build());
+    add_link_args(build_cmd, usage);
+    build_cmd
+        .add_arg(arg::ArgBuilder("no-cache")
+                     .help(usage.text(i18n::Key::CliNoCacheHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("file")
+                     .help(usage.text(i18n::Key::CliBuildFileHelp))
+                     .default_value("")
+                     .build());
+    builder.add_subcommand(std::move(build_cmd).build());
+  }
+  {
+    arg::CommandBuilder compile_cmd = build_subcommand(
+        "compile", std::string(usage.text(i18n::Key::CliCompileAbout)));
+    add_profile_args(compile_cmd, usage);
+    add_optimizer_args(compile_cmd, usage);
+    compile_cmd
+        .add_arg(arg::ArgBuilder("output")
+                     .short_name('o')
+                     .help(usage.text(i18n::Key::CliCompileOutputHelp))
+                     .default_value("")
+                     .build())
+        .add_arg(arg::ArgBuilder("emit")
+                     .help(usage.text(i18n::Key::CliEmitHelp))
+                     .choices({"executable", "object", "asm", "llvm-ir",
+                               "llvm-bc", "ir", "ir-bc"})
+                     .default_value("executable")
+                     .build());
+    add_backend_arg(compile_cmd, usage);
+    compile_cmd.add_arg(arg::ArgBuilder("asm-syntax")
+                            .help(usage.text(i18n::Key::CliAsmSyntaxHelp))
+                            .choices({"att", "intel"})
+                            .default_value("att")
+                            .build());
+    add_target_arg(compile_cmd, usage);
+    compile_cmd
+        .add_arg(arg::ArgBuilder("linker")
+                     .help(usage.text(i18n::Key::CliCompileLinkerHelp))
+                     .default_value("")
+                     .build())
+        .add_arg(arg::ArgBuilder("link-args")
+                     .help(usage.text(i18n::Key::CliCompileLinkArgsHelp))
+                     .default_value("")
+                     .build())
+        .add_arg(arg::ArgBuilder("stdin")
+                     .help(usage.text(i18n::Key::CliStdinHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("no-std")
+                     .help(usage.text(i18n::Key::CliNoStdHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("deps")
+                     .help(usage.text(i18n::Key::CliDepsHelp))
+                     .default_value("")
+                     .build());
+    builder.add_subcommand(std::move(compile_cmd).build());
+  }
+  {
+    arg::CommandBuilder run_cmd = build_subcommand(
+        "run", std::string(usage.text(i18n::Key::CliRunAbout)));
+    add_profile_args(run_cmd, usage);
+    add_optimizer_args(run_cmd, usage);
+    add_backend_arg(run_cmd, usage);
+    add_target_arg(run_cmd, usage);
+    add_link_args(run_cmd, usage);
+    run_cmd
+        .add_arg(arg::ArgBuilder("no-cache")
+                     .help(usage.text(i18n::Key::CliNoCacheHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(
+            arg::ArgBuilder("allow-unsupported-targets")
+                .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
+                .is_flag(true)
+                .build());
+    builder.add_subcommand(std::move(run_cmd).build());
+  }
   builder.add_subcommand(
       build_subcommand("new", std::string(usage.text(i18n::Key::CliNewAbout)))
           .add_arg(vcs_arg(usage))
@@ -645,68 +610,44 @@ arg::Parser build_parser(i18n::Language language) {
                   .is_flag(true)
                   .build())
           .build());
-  builder.add_subcommand(
-      build_subcommand("test", std::string(usage.text(i18n::Key::CliTestAbout)))
-          .add_arg(arg::ArgBuilder("release")
-                       .help(usage.text(i18n::Key::CliReleaseHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("profile")
-                       .help(usage.text(i18n::Key::CliProfileHelp))
-                       .value_name("NAME")
-                       .build())
-          .add_arg(arg::ArgBuilder("on-panic")
-                       .help(usage.text(i18n::Key::CliOnPanicHelp))
-                       .choices({"abort", "backtrace"})
-                       .build())
-          .add_arg(arg::ArgBuilder("optimize")
-                       .help(usage.text(i18n::Key::CliOptimizeHelp))
-                       .choices({"on", "off"})
-                       .build())
-          .add_arg(arg::ArgBuilder("overflow-checks")
-                       .help(usage.text(i18n::Key::CliOverflowChecksHelp))
-                       .choices({"on", "off"})
-                       .build())
-          .add_arg(arg::ArgBuilder("freestanding")
-                       .help(usage.text(i18n::Key::CliFreestandingHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("linker")
-                       .help(usage.text(i18n::Key::CliLinkerOverrideHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("link-args")
-                       .help(usage.text(i18n::Key::CliLinkArgsOverrideHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("no-cache")
-                       .help(usage.text(i18n::Key::CliNoCacheHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(
-              arg::ArgBuilder("allow-unsupported-targets")
-                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
-                  .is_flag(true)
-                  .build())
-          .add_arg(arg::ArgBuilder("filter")
-                       .help(usage.text(i18n::Key::CliTestFilterHelp))
-                       .value_name("TEXT")
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("list")
-                       .help(usage.text(i18n::Key::CliTestListHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("no-run")
-                       .help(usage.text(i18n::Key::CliTestNoRunHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("execution")
-                       .help(usage.text(i18n::Key::CliTestExecutionHelp))
-                       .choices({"multi-process", "single-thread"})
-                       .default_value("multi-process")
-                       .build())
-          .build());
+  {
+    arg::CommandBuilder test_cmd = build_subcommand(
+        "test", std::string(usage.text(i18n::Key::CliTestAbout)));
+    add_profile_args(test_cmd, usage);
+    add_optimizer_args(test_cmd, usage);
+    add_backend_arg(test_cmd, usage);
+    add_target_arg(test_cmd, usage);
+    add_link_args(test_cmd, usage);
+    test_cmd
+        .add_arg(arg::ArgBuilder("no-cache")
+                     .help(usage.text(i18n::Key::CliNoCacheHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(
+            arg::ArgBuilder("allow-unsupported-targets")
+                .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
+                .is_flag(true)
+                .build())
+        .add_arg(arg::ArgBuilder("filter")
+                     .help(usage.text(i18n::Key::CliTestFilterHelp))
+                     .value_name("TEXT")
+                     .default_value("")
+                     .build())
+        .add_arg(arg::ArgBuilder("list")
+                     .help(usage.text(i18n::Key::CliTestListHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("no-run")
+                     .help(usage.text(i18n::Key::CliTestNoRunHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("execution")
+                     .help(usage.text(i18n::Key::CliTestExecutionHelp))
+                     .choices({"multi-process", "single-thread"})
+                     .default_value("multi-process")
+                     .build());
+    builder.add_subcommand(std::move(test_cmd).build());
+  }
   builder.add_subcommand(
       build_subcommand("fmt", std::string(usage.text(i18n::Key::CliFmtAbout)))
           .add_arg(arg::ArgBuilder("file")

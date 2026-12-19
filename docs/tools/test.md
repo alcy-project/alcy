@@ -15,6 +15,13 @@ $ alcy test [--release | --profile <NAME>] [DIR]
            [--freestanding]
            [--on-panic abort|backtrace] [--optimize on|off]
            [--overflow-checks on|off]
+           [--opt NAME=on|off]... [--list-optimizations] [--backend llvm|direct]
+           [--target TRIPLE]
+
+The build knobs are the same ones [`alcy build`](build.md) takes.
+`--target` picks the machine the test binary is built for; a target
+whose artifact cannot run here is refused, the same as running it
+would be.
 ```
 
 `DIR` defaults to the current directory; it names a package or a

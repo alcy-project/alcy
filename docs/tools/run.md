@@ -9,8 +9,12 @@ exit status stand.
 ```console
 $ alcy run [--release | --profile <NAME>] [--linker DRIVER] [--link-args ARG]...
          [--on-panic abort|backtrace] [--optimize on|off] [--overflow-checks on|off]
+         [--opt NAME=on|off]... [--list-optimizations] [--backend llvm|direct]
          [--target TRIPLE] [--no-cache] [--freestanding]
          [DIR] [-- ARGS...]
+
+The build knobs are the same ones [`alcy build`](build.md) takes:
+`--opt`, `--list-optimizations` and `--backend` behave exactly as there.
 ```
 
 `DIR` defaults to the current directory; it names a package or a

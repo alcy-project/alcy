@@ -545,7 +545,7 @@ TEST_CASE("Only the target flags override their choice list in help") {
   arg::Parser parser = build_parser();
   usize overrides = 0;
   CHECK(count_overrides(parser.root_command(), overrides));
-  CHECK(overrides == 4);
+  CHECK(overrides == 5);
 }
 
 }  // namespace cli
