@@ -336,7 +336,7 @@ changes no semantics: the program behaves the same with or without it.
 - `memcopy_bytes`, `str_from_parts`, `slice_from_parts`,
   `slice_from_parts_mut`, `alloc`, `dealloc`, `elem_ptr`, `elem_ref`,
   `uninit_assume`, `uninit_ref`, `ptr_offset`, `ptr_offset_mut`, `sys_read`,
-  `arg_count`, and `arg` carry a precondition
+  `environ_exists`, and `environ_value` carry a precondition
   the compiler cannot check, so their
   declarations say `unsafe` and a call needs an `unsafe` block
   (`ffi.md`). The checker verifies the marker against the set the way

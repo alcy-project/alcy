@@ -18,6 +18,7 @@ export = ["prelude", "env"]
 
 [dependencies]
 "alcy/std/core" = {}
+"alcy/std/sys" = {}
 "alcy/std/alloc" = {}
 "alcy/std/sort" = {}
 "alcy/std/text" = {}

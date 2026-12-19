@@ -268,13 +268,6 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     }
   }
 
-  // The env wrappers call alcy_env_find; make sure it is emitted too.
-  const bool uses_env = runtime_name_set.contains("alcy_env_exists") ||
-                        runtime_name_set.contains("alcy_env_get");
-  if (uses_env && runtime_name_set.insert("alcy_env_find").second) {
-    runtime_names.push_back("alcy_env_find");
-  }
-
   // The runtime, for the names the program reaches. A body is built
   // before the data section is written, because the text it prints is
   // data too.
@@ -571,11 +564,9 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   // The process arguments the entry wrapper saved, in the third section.
   // Only an object that actually uses the argument runtime carries them,
   // so a library that never asks for args leaves these to the binary.
-  const bool uses_args = runtime_name_set.contains("alcy_arg") ||
+  const bool uses_args = runtime_name_set.contains("alcy_arg_ptr") ||
                          runtime_name_set.contains("alcy_arg_count") ||
-                         runtime_name_set.contains("alcy_env_find") ||
-                         runtime_name_set.contains("alcy_env_exists") ||
-                         runtime_name_set.contains("alcy_env_get");
+                         runtime_name_set.contains("alcy_environ_entry");
   if (request.emit_entry || uses_args) {
     object::Section globals{.name = ".data",
                             .bytes = std::vector<u8>(24, 0),

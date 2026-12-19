@@ -175,11 +175,16 @@ class RuntimeBuilder {
     if (declared("alcy_arg_count")) {
       build_arg_count();
     }
-    if (declared("alcy_arg")) {
-      build_arg();
+    if (declared("alcy_arg_ptr")) {
+      build_arg_ptr();
     }
-    // The environment lookups are defined when something asked for them.
-    build_environ();
+    // Windows keeps its own accessor for the wide block; elsewhere the
+    // environment entry accessor is defined when something asked for it.
+    if (windows_) {
+      build_environ();
+    } else if (declared("alcy_environ_entry")) {
+      build_environ_entry();
+    }
     if (panic) {
       build_panic();
     }
@@ -771,83 +776,39 @@ class RuntimeBuilder {
     builder_.CreateRet(
         builder_.CreateSExt(count, builder_.getInt64Ty(), "wide"));
   }
-  // `alcy_arg(i)` answers the i-th argument as a `str` view, or an empty
-  // view when `i` is out of range. The bytes belong to the process.
-  void build_arg() {
-    ::llvm::StructType* view = ::llvm::StructType::get(
-        module_.getContext(), {builder_.getPtrTy(), usize_});
-    ::llvm::FunctionType* type =
-        ::llvm::FunctionType::get(view, {builder_.getInt64Ty()}, false);
-    ::llvm::Function* function = runtime("alcy_arg", type);
+  // `alcy_arg_ptr(index)` answers the bytes of the `index`th argument,
+  // or a null pointer past the end. The bytes belong to the process.
+  void build_arg_ptr() {
+    ::llvm::Type* i32 = builder_.getInt32Ty();
+    ::llvm::Type* i64 = builder_.getInt64Ty();
+    ::llvm::Type* ptr = builder_.getPtrTy();
+    ::llvm::FunctionType* type = ::llvm::FunctionType::get(ptr, {i64}, false);
+    ::llvm::Function* function = runtime("alcy_arg_ptr", type);
     function->setDoesNotThrow();
     ::llvm::LLVMContext& context = module_.getContext();
     ::llvm::BasicBlock* entry =
         ::llvm::BasicBlock::Create(context, "entry", function);
-    builder_.SetInsertPoint(entry);
-    ::llvm::BasicBlock* empty =
-        ::llvm::BasicBlock::Create(context, "empty", function);
     ::llvm::BasicBlock* have =
         ::llvm::BasicBlock::Create(context, "have", function);
-    ::llvm::BasicBlock* scan =
-        ::llvm::BasicBlock::Create(context, "scan", function);
-    ::llvm::BasicBlock* scan_done =
-        ::llvm::BasicBlock::Create(context, "scan_done", function);
+    ::llvm::BasicBlock* empty =
+        ::llvm::BasicBlock::Create(context, "empty", function);
+    builder_.SetInsertPoint(entry);
     ::llvm::Value* index = function->getArg(0);
-    ::llvm::Value* count = builder_.CreateLoad(
-        builder_.getInt32Ty(),
-        module_.getOrInsertGlobal("alcy_argc", builder_.getInt32Ty()), "argc");
-    ::llvm::Value* wide =
-        builder_.CreateSExt(count, builder_.getInt64Ty(), "wide");
-    ::llvm::Value* below = builder_.CreateICmpSGE(
-        index, ::llvm::ConstantInt::get(builder_.getInt64Ty(), 0), "below");
-    ::llvm::Value* inside = builder_.CreateICmpSLT(index, wide, "inside");
-    builder_.CreateCondBr(builder_.CreateAnd(below, inside, "ok"), have, empty);
-    builder_.SetInsertPoint(empty);
-    builder_.CreateRet(::llvm::ConstantAggregateZero::get(view));
+    ::llvm::Value* negative = builder_.CreateICmpSLT(
+        index, ::llvm::ConstantInt::get(i64, 0), "negative");
+    ::llvm::Value* argc32 = builder_.CreateLoad(
+        i32, module_.getOrInsertGlobal("alcy_argc", i32), "argc");
+    ::llvm::Value* argc = builder_.CreateSExt(argc32, i64, "wide");
+    ::llvm::Value* too_big = builder_.CreateICmpSGE(index, argc, "too_big");
+    ::llvm::Value* bad = builder_.CreateOr(negative, too_big, "bad");
+    builder_.CreateCondBr(bad, empty, have);
     builder_.SetInsertPoint(have);
     ::llvm::Value* argv = builder_.CreateLoad(
-        builder_.getPtrTy(),
-        module_.getOrInsertGlobal("alcy_argv", builder_.getPtrTy()), "argv");
-    ::llvm::Value* slot =
-        builder_.CreateGEP(builder_.getPtrTy(), argv, index, "slot");
-    ::llvm::Value* text =
-        builder_.CreateLoad(builder_.getPtrTy(), slot, "text");
-    builder_.CreateBr(scan);
-    builder_.SetInsertPoint(scan);
-    ::llvm::PHINode* at = builder_.CreatePHI(usize_, 2, "at");
-    ::llvm::PHINode* length = builder_.CreatePHI(usize_, 2, "length");
-    at->addIncoming(::llvm::ConstantInt::get(usize_, 0), have);
-    length->addIncoming(::llvm::ConstantInt::get(usize_, 0), have);
-    ::llvm::Value* byte = builder_.CreateLoad(
-        builder_.getInt8Ty(),
-        builder_.CreateGEP(builder_.getInt8Ty(), text, at), "byte");
-    ::llvm::Value* is_zero = builder_.CreateICmpEQ(
-        byte, ::llvm::ConstantInt::get(builder_.getInt8Ty(), 0), "zero");
-    ::llvm::Value* next_at =
-        builder_.CreateAdd(at, ::llvm::ConstantInt::get(usize_, 1), "next_at");
-    ::llvm::Value* next_count = builder_.CreateAdd(
-        length, ::llvm::ConstantInt::get(usize_, 1), "next_count");
-    at->addIncoming(next_at, scan);
-    length->addIncoming(next_count, scan);
-    builder_.CreateCondBr(is_zero, scan_done, scan);
-    builder_.SetInsertPoint(scan_done);
-    ::llvm::Value* len = length;
-    ::llvm::Value* with_ptr =
-        builder_.CreateInsertValue(::llvm::UndefValue::get(view), text, 0);
-    builder_.CreateRet(builder_.CreateInsertValue(with_ptr, len, 1));
-  }
-  // A `str` path is not NUL-terminated, so it is copied into a slot
-  // with the terminator `fopen` wants.
-  ::llvm::Value* nul_terminated_path(::llvm::Value* data, ::llvm::Value* len) {
-    ::llvm::Value* bytes = builder_.CreateAdd(
-        len, ::llvm::ConstantInt::get(usize_, 1), "path_len");
-    ::llvm::AllocaInst* buf =
-        builder_.CreateAlloca(builder_.getInt8Ty(), bytes, "path");
-    builder_.CreateMemCpy(buf, ::llvm::MaybeAlign(1), data,
-                          ::llvm::MaybeAlign(1), len);
-    builder_.CreateStore(::llvm::ConstantInt::get(builder_.getInt8Ty(), 0),
-                         builder_.CreateGEP(builder_.getInt8Ty(), buf, len));
-    return buf;
+        ptr, module_.getOrInsertGlobal("alcy_argv", ptr), "argv");
+    ::llvm::Value* slot = builder_.CreateGEP(ptr, argv, index, "slot");
+    builder_.CreateRet(builder_.CreateLoad(ptr, slot, "text"));
+    builder_.SetInsertPoint(empty);
+    builder_.CreateRet(::llvm::ConstantPointerNull::get(ptr));
   }
 
   // `__chkstk`, the stack prober the CRT used to provide: every page
@@ -909,24 +870,70 @@ class RuntimeBuilder {
     builder_.CreateRetVoid();
   }
 
-  // The environment of the process, as the platform handed it out.
-  // `alcy_env_exists` answers whether a variable is set;
-  // `alcy_env_get` answers its raw bytes, with a null pointer when it
-  // is not set. `alcy_env_find` is the one place the platform's
-  // layout is read.
+  // The environment of the process. On unix, `alcy_environ_entry`
+  // answers the `index`th entry ("NAME=VALUE", NUL-terminated) or a
+  // null pointer past the end of the table; the scan over both lives
+  // in the std. Windows keeps its own accessor below.
   void build_environ() {
+    if (!windows_) {
+      return;
+    }
     if (!declared("alcy_env_exists") && !declared("alcy_env_get")) {
       return;
     }
-    if (mach_o_) {
-      build_environ_macho();
-      return;
-    }
-    if (windows_) {
-      build_environ_windows();
-      return;
-    }
-    build_environ_linux();
+    build_environ_windows();
+  }
+
+  void build_environ_entry() {
+    ::llvm::Type* i64 = builder_.getInt64Ty();
+    ::llvm::Type* ptr = builder_.getPtrTy();
+    ::llvm::FunctionType* type = ::llvm::FunctionType::get(ptr, {i64}, false);
+    ::llvm::Function* function = runtime("alcy_environ_entry", type);
+    function->setDoesNotThrow();
+    ::llvm::LLVMContext& context = module_.getContext();
+    ::llvm::BasicBlock* entry =
+        ::llvm::BasicBlock::Create(context, "entry", function);
+    ::llvm::BasicBlock* scan =
+        ::llvm::BasicBlock::Create(context, "scan", function);
+    ::llvm::BasicBlock* advance =
+        ::llvm::BasicBlock::Create(context, "advance", function);
+    ::llvm::BasicBlock* check_end =
+        ::llvm::BasicBlock::Create(context, "check_end", function);
+    ::llvm::BasicBlock* have =
+        ::llvm::BasicBlock::Create(context, "have", function);
+    ::llvm::BasicBlock* missing =
+        ::llvm::BasicBlock::Create(context, "missing", function);
+    builder_.SetInsertPoint(entry);
+    ::llvm::Value* index = function->getArg(0);
+    ::llvm::Value* negative = builder_.CreateICmpSLT(
+        index, ::llvm::ConstantInt::get(i64, 0), "negative");
+    ::llvm::Value* envp = builder_.CreateLoad(
+        ptr, module_.getOrInsertGlobal("alcy_environ", ptr), "envp");
+    builder_.CreateCondBr(negative, missing, scan);
+    builder_.SetInsertPoint(scan);
+    ::llvm::PHINode* at = builder_.CreatePHI(i64, 2, "at");
+    ::llvm::PHINode* slot = builder_.CreatePHI(ptr, 2, "slot");
+    at->addIncoming(::llvm::ConstantInt::get(i64, 0), entry);
+    slot->addIncoming(envp, entry);
+    ::llvm::Value* current = builder_.CreateLoad(ptr, slot, "current");
+    ::llvm::Value* found = builder_.CreateICmpEQ(at, index, "found");
+    builder_.CreateCondBr(found, have, check_end);
+    builder_.SetInsertPoint(check_end);
+    ::llvm::Value* is_null = builder_.CreateICmpEQ(
+        current, ::llvm::ConstantPointerNull::get(ptr), "is_null");
+    builder_.CreateCondBr(is_null, missing, advance);
+    builder_.SetInsertPoint(advance);
+    ::llvm::Value* next_slot = builder_.CreateGEP(
+        ptr, slot, ::llvm::ConstantInt::get(i64, 1), "next_slot");
+    ::llvm::Value* next =
+        builder_.CreateAdd(at, ::llvm::ConstantInt::get(i64, 1), "next");
+    at->addIncoming(next, advance);
+    slot->addIncoming(next_slot, advance);
+    builder_.CreateBr(scan);
+    builder_.SetInsertPoint(have);
+    builder_.CreateRet(current);
+    builder_.SetInsertPoint(missing);
+    builder_.CreateRet(::llvm::ConstantPointerNull::get(ptr));
   }
 
   void build_env_exists(::llvm::Function* find, ::llvm::StructType* view) {
@@ -998,153 +1005,6 @@ class RuntimeBuilder {
     if (declared("alcy_env_get")) {
       build_env_get(find, view);
     }
-  }
-
-  void build_environ_linux() {
-    ::llvm::LLVMContext& context = module_.getContext();
-    ::llvm::Type* i8 = builder_.getInt8Ty();
-    ::llvm::Type* ptr = builder_.getPtrTy();
-    ::llvm::StructType* view = ::llvm::StructType::get(context, {ptr, usize_});
-    ::llvm::Function* find = new_find(view);
-    ::llvm::BasicBlock* entry =
-        ::llvm::BasicBlock::Create(context, "entry", find);
-    ::llvm::BasicBlock* iter =
-        ::llvm::BasicBlock::Create(context, "iter", find);
-    ::llvm::BasicBlock* compare =
-        ::llvm::BasicBlock::Create(context, "compare", find);
-    ::llvm::BasicBlock* byte_compare =
-        ::llvm::BasicBlock::Create(context, "byte_compare", find);
-    ::llvm::BasicBlock* advance =
-        ::llvm::BasicBlock::Create(context, "advance", find);
-    ::llvm::BasicBlock* at_equals =
-        ::llvm::BasicBlock::Create(context, "at_equals", find);
-    ::llvm::BasicBlock* value_scan =
-        ::llvm::BasicBlock::Create(context, "value_scan", find);
-    ::llvm::BasicBlock* value_scan_loop =
-        ::llvm::BasicBlock::Create(context, "value_scan_loop", find);
-    ::llvm::BasicBlock* done =
-        ::llvm::BasicBlock::Create(context, "done", find);
-    ::llvm::BasicBlock* next_entry =
-        ::llvm::BasicBlock::Create(context, "next_entry", find);
-    ::llvm::BasicBlock* missing =
-        ::llvm::BasicBlock::Create(context, "missing", find);
-    builder_.SetInsertPoint(entry);
-    ::llvm::Value* name = builder_.CreateExtractValue(find->getArg(0), 0);
-    ::llvm::Value* name_len = builder_.CreateExtractValue(find->getArg(0), 1);
-    ::llvm::Value* table = builder_.CreateLoad(
-        ptr, module_.getOrInsertGlobal("alcy_environ", ptr), "table");
-    builder_.CreateBr(iter);
-    builder_.SetInsertPoint(iter);
-    ::llvm::PHINode* at = builder_.CreatePHI(usize_, 2, "at");
-    at->addIncoming(::llvm::ConstantInt::get(usize_, 0), entry);
-    ::llvm::Value* slot = builder_.CreateGEP(ptr, table, at, "slot");
-    ::llvm::Value* entry_ptr = builder_.CreateLoad(ptr, slot, "entry");
-    ::llvm::Value* is_null = builder_.CreateICmpEQ(
-        entry_ptr, ::llvm::ConstantPointerNull::get(ptr), "is_null");
-    builder_.CreateCondBr(is_null, missing, compare);
-    builder_.SetInsertPoint(compare);
-    ::llvm::PHINode* j = builder_.CreatePHI(usize_, 2, "j");
-    j->addIncoming(::llvm::ConstantInt::get(usize_, 0), iter);
-    ::llvm::Value* at_equal = builder_.CreateICmpUGE(j, name_len, "at_equal");
-    builder_.CreateCondBr(at_equal, at_equals, byte_compare);
-    builder_.SetInsertPoint(byte_compare);
-    ::llvm::Value* nb = builder_.CreateLoad(
-        i8, builder_.CreateGEP(i8, entry_ptr, j, "nb_at"), "nb");
-    ::llvm::Value* mb =
-        builder_.CreateLoad(i8, builder_.CreateGEP(i8, name, j, "mb_at"), "mb");
-    ::llvm::Value* eq = builder_.CreateICmpEQ(nb, mb, "eq");
-    builder_.CreateCondBr(eq, advance, next_entry);
-    builder_.SetInsertPoint(advance);
-    j->addIncoming(
-        builder_.CreateAdd(j, ::llvm::ConstantInt::get(usize_, 1), "j_next"),
-        advance);
-    builder_.CreateBr(compare);
-    builder_.SetInsertPoint(at_equals);
-    ::llvm::Value* at_byte = builder_.CreateLoad(
-        i8, builder_.CreateGEP(i8, entry_ptr, j, "at_byte_at"), "at_byte");
-    ::llvm::Value* is_equals = builder_.CreateICmpEQ(
-        at_byte, ::llvm::ConstantInt::get(i8, '='), "is_equals");
-    builder_.CreateCondBr(is_equals, value_scan, next_entry);
-    builder_.SetInsertPoint(value_scan);
-    ::llvm::Value* value = builder_.CreateGEP(
-        i8, entry_ptr,
-        builder_.CreateAdd(j, ::llvm::ConstantInt::get(usize_, 1), "value_at"),
-        "value");
-    builder_.CreateBr(value_scan_loop);
-    builder_.SetInsertPoint(value_scan_loop);
-    ::llvm::PHINode* loop_at = builder_.CreatePHI(usize_, 2, "loop_at");
-    loop_at->addIncoming(::llvm::ConstantInt::get(usize_, 0), value_scan);
-    ::llvm::Value* byte = builder_.CreateLoad(
-        i8, builder_.CreateGEP(i8, value, loop_at, "byte_at"), "byte");
-    ::llvm::Value* is_zero =
-        builder_.CreateICmpEQ(byte, ::llvm::ConstantInt::get(i8, 0), "is_zero");
-    ::llvm::Value* next_loop = builder_.CreateAdd(
-        loop_at, ::llvm::ConstantInt::get(usize_, 1), "next_loop");
-    loop_at->addIncoming(next_loop, value_scan_loop);
-    builder_.CreateCondBr(is_zero, done, value_scan_loop);
-    builder_.SetInsertPoint(done);
-    ::llvm::Value* found = ::llvm::UndefValue::get(view);
-    found = builder_.CreateInsertValue(found, value, 0);
-    found = builder_.CreateInsertValue(found, loop_at, 1);
-    builder_.CreateRet(found);
-    builder_.SetInsertPoint(next_entry);
-    at->addIncoming(
-        builder_.CreateAdd(at, ::llvm::ConstantInt::get(usize_, 1), "at_next"),
-        next_entry);
-    builder_.CreateBr(iter);
-    builder_.SetInsertPoint(missing);
-    builder_.CreateRet(null_view(view));
-    finish_environ(find, view);
-  }
-
-  void build_environ_macho() {
-    ::llvm::LLVMContext& context = module_.getContext();
-    ::llvm::Type* i8 = builder_.getInt8Ty();
-    ::llvm::Type* ptr = builder_.getPtrTy();
-    ::llvm::StructType* view = ::llvm::StructType::get(context, {ptr, usize_});
-    ::llvm::Function* find = new_find(view);
-    ::llvm::BasicBlock* entry =
-        ::llvm::BasicBlock::Create(context, "entry", find);
-    ::llvm::BasicBlock* found =
-        ::llvm::BasicBlock::Create(context, "found", find);
-    ::llvm::BasicBlock* scan =
-        ::llvm::BasicBlock::Create(context, "scan", find);
-    ::llvm::BasicBlock* getenv_done =
-        ::llvm::BasicBlock::Create(context, "getenv_done", find);
-    ::llvm::BasicBlock* missing =
-        ::llvm::BasicBlock::Create(context, "missing", find);
-    builder_.SetInsertPoint(entry);
-    ::llvm::Value* name = builder_.CreateExtractValue(find->getArg(0), 0);
-    ::llvm::Value* name_len = builder_.CreateExtractValue(find->getArg(0), 1);
-    ::llvm::Value* cname = nul_terminated_path(name, name_len);
-    ::llvm::Function* getenv_fn =
-        libc("getenv", ::llvm::FunctionType::get(ptr, {ptr}, false));
-    ::llvm::Value* found_ptr = builder_.CreateCall(getenv_fn, {cname}, "found");
-    builder_.CreateCondBr(
-        builder_.CreateICmpEQ(found_ptr, ::llvm::ConstantPointerNull::get(ptr),
-                              "is_missing"),
-        missing, found);
-    builder_.SetInsertPoint(found);
-    builder_.CreateBr(scan);
-    builder_.SetInsertPoint(scan);
-    ::llvm::PHINode* scan_at = builder_.CreatePHI(usize_, 2, "scan_at");
-    scan_at->addIncoming(::llvm::ConstantInt::get(usize_, 0), found);
-    ::llvm::Value* byte = builder_.CreateLoad(
-        i8, builder_.CreateGEP(i8, found_ptr, scan_at, "byte_at"), "byte");
-    ::llvm::Value* is_zero =
-        builder_.CreateICmpEQ(byte, ::llvm::ConstantInt::get(i8, 0), "is_zero");
-    ::llvm::Value* next_at = builder_.CreateAdd(
-        scan_at, ::llvm::ConstantInt::get(usize_, 1), "next_at");
-    scan_at->addIncoming(next_at, scan);
-    builder_.CreateCondBr(is_zero, getenv_done, scan);
-    builder_.SetInsertPoint(getenv_done);
-    ::llvm::Value* aggregate = ::llvm::UndefValue::get(view);
-    aggregate = builder_.CreateInsertValue(aggregate, found_ptr, 0);
-    aggregate = builder_.CreateInsertValue(aggregate, scan_at, 1);
-    builder_.CreateRet(aggregate);
-    builder_.SetInsertPoint(missing);
-    builder_.CreateRet(null_view(view));
-    finish_environ(find, view);
   }
 
   void build_environ_windows() {

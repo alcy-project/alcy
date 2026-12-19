@@ -160,6 +160,11 @@ TEST_CASE("Runtime defines every entry point") {
   declare(module, "alcy_error_kind", signature(i32, {i32}));
   declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
   declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
+  declare(module, "alcy_arg_count", signature(usize, {}));
+  declare(module, "alcy_arg_ptr",
+          signature(pointer, {::llvm::Type::getInt64Ty(context)}));
+  declare(module, "alcy_environ_entry",
+          signature(pointer, {::llvm::Type::getInt64Ty(context)}));
 
   const codegen::llvm::Target target = target_of(ir::PointerWidth::W64);
   add_runtime_definitions(module, target);
@@ -177,6 +182,10 @@ TEST_CASE("Runtime defines every entry point") {
   check_definition(module, target, "alcy_sys_read",
                    signature(usize, {i32, pointer, usize}));
   check_definition(module, target, "alcy_error_kind", signature(i32, {i32}));
+  check_definition(module, target, "alcy_arg_ptr",
+                   signature(pointer, {::llvm::Type::getInt64Ty(context)}));
+  check_definition(module, target, "alcy_environ_entry",
+                   signature(pointer, {::llvm::Type::getInt64Ty(context)}));
   check_definition(module, target, "alcy_alloc",
                    signature(pointer, {usize, usize}));
   check_definition(module, target, "alcy_dealloc",
@@ -522,7 +531,8 @@ TEST_CASE("A Windows COFF runtime carries the kernel and nothing else") {
   declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
   declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
   declare(module, "alcy_arg_count", signature(usize, {}));
-  declare(module, "alcy_arg", signature(view, {usize}));
+  declare(module, "alcy_arg_ptr",
+          signature(pointer, {::llvm::Type::getInt64Ty(context)}));
   declare(module, "alcy_env_exists", signature(i32, {view}));
   declare(module, "alcy_env_get", signature(view, {view}));
 
@@ -602,7 +612,7 @@ TEST_CASE("A 32-bit Windows runtime carries the same kernel set") {
   declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
   declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
   declare(module, "alcy_arg_count", signature(i64, {}));
-  declare(module, "alcy_arg", signature(view, {i64}));
+  declare(module, "alcy_arg_ptr", signature(pointer, {i64}));
   declare(module, "alcy_env_exists", signature(i32, {view}));
   declare(module, "alcy_env_get", signature(view, {view}));
 

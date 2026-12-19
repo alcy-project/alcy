@@ -1,0 +1,22 @@
+[package]
+name = "exe-env"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[modules]
+include = ["main"]
+
+[[bin]]
+name = "exe-env"
+path = "main.al"
+
+[dependencies]
+"alcy/std/core" = {}
+"alcy/std/alloc" = {}
+"alcy/std/sys" = {}
+"alcy/std/env" = {}
+"alcy/std/sort" = {}
+"alcy/std/collections" = {}
+"alcy/std/hash" = {}
+"alcy/std/text" = {}
+"alcy/std/unicode" = {}

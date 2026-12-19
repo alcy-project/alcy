@@ -61,7 +61,7 @@ TEST_CASE("A multi-process driver calls one test by the index it was given") {
   // tree the driver joins to parse it.
   CHECK(source.find("fn alcy_test_index(bytes: &[u8]) -> i64 {") !=
         std::string::npos);
-  CHECK(source.find("if unsafe { arg_count() } < 2 {\n    ret ") !=
+  CHECK(source.find("if unsafe { alcy_arg_count() } < 2 {\n    ret ") !=
         std::string::npos);
   CHECK(source.find("ret " + std::to_string(testgen::UNKNOWN_TEST_EXIT)) !=
         std::string::npos);
@@ -94,7 +94,7 @@ TEST_CASE("A single-thread driver says which test it is about to run") {
   // The one process walks the indices the run passed it and enters none of
   // them by argument.
   CHECK(source.find("mut at := 1 as i64;") != std::string::npos);
-  CHECK(source.find("while at < unsafe { arg_count() } {") !=
+  CHECK(source.find("while at < unsafe { alcy_arg_count() } {") !=
         std::string::npos);
 }
 
@@ -127,9 +127,10 @@ TEST_CASE("driver_item_name reserves the driver's own items") {
                                   testgen::Execution::MultiProcess));
   CHECK(testgen::driver_item_name("alcy_test_",
                                   testgen::Execution::MultiProcess));
-  CHECK(
-      testgen::driver_item_name("arg_count", testgen::Execution::MultiProcess));
-  CHECK(testgen::driver_item_name("arg", testgen::Execution::MultiProcess));
+  CHECK(testgen::driver_item_name("alcy_arg_count",
+                                  testgen::Execution::MultiProcess));
+  CHECK(testgen::driver_item_name("alcy_arg_ptr",
+                                  testgen::Execution::MultiProcess));
   CHECK(testgen::driver_item_name("str_len", testgen::Execution::MultiProcess));
   CHECK(
       testgen::driver_item_name("str_byte", testgen::Execution::MultiProcess));
@@ -139,6 +140,11 @@ TEST_CASE("driver_item_name reserves the driver's own items") {
       testgen::driver_item_name("slice_len", testgen::Execution::MultiProcess));
   CHECK(
       testgen::driver_item_name("slice_at", testgen::Execution::MultiProcess));
+  CHECK(testgen::driver_item_name("slice_from_parts",
+                                  testgen::Execution::MultiProcess));
+  CHECK(testgen::driver_item_name("read", testgen::Execution::MultiProcess));
+  CHECK(testgen::driver_item_name("ptr_offset",
+                                  testgen::Execution::MultiProcess));
   CHECK_FALSE(
       testgen::driver_item_name("main", testgen::Execution::MultiProcess));
   CHECK_FALSE(testgen::driver_item_name("alcy_testing",
@@ -171,26 +177,30 @@ std::vector<std::string> declared_names(const std::string& source) {
     at = newline == std::string::npos ? source.size() : newline + 1;
     usize name_at = std::string_view::npos;
     usize name_end = std::string_view::npos;
-    if (line.starts_with("fn ") || line.starts_with("intrinsic fn ") ||
-        line.starts_with("unsafe intrinsic fn ")) {
-      name_at = line.find("fn ") + 3;
-      const usize paren = line.find('(', name_at);
-      const usize angle = line.find('<', name_at);
+    const usize indent = line.find_first_not_of(' ');
+    const std::string_view item = indent == std::string_view::npos
+                                      ? std::string_view{}
+                                      : line.substr(indent);
+    if (item.starts_with("fn ") || item.starts_with("intrinsic fn ") ||
+        item.starts_with("unsafe intrinsic fn ")) {
+      name_at = item.find("fn ") + 3;
+      const usize paren = item.find('(', name_at);
+      const usize angle = item.find('<', name_at);
       name_end = angle == std::string_view::npos   ? paren
                  : paren == std::string_view::npos ? angle
                                                    : std::min(angle, paren);
-    } else if (line.starts_with("use ")) {
-      const usize as_at = line.find(" as ");
+    } else if (item.starts_with("use ")) {
+      const usize as_at = item.find(" as ");
       if (as_at != std::string_view::npos) {
         name_at = as_at + 4;
-        name_end = line.find(';', name_at);
+        name_end = item.find(';', name_at);
       }
     }
     if (name_at == std::string_view::npos ||
         name_end == std::string_view::npos) {
       continue;
     }
-    std::string name(line.substr(name_at, name_end - name_at));
+    std::string name(item.substr(name_at, name_end - name_at));
     if (name == "main") {
       continue;
     }

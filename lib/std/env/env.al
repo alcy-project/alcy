@@ -6,9 +6,77 @@
 // first. A variable that holds no bytes is still set: `env` says
 // `Some` of an empty vector.
 
-unsafe intrinsic fn environ_exists(name: &[u8]) -> i32
+#[when(target.os != "windows")]
+use sys::environ::environ_entry
+use sys::raw::cstr_len
 
-unsafe intrinsic fn environ_value(name: &[u8]) -> &[u8]
+#[when(target.os != "windows")]
+{
+  // The bytes of entry `index`; the scan below walks them by pointer.
+  fn entry_bytes(entry: *u8) -> &[u8] {
+    n := unsafe { cstr_len(entry) }
+    ret unsafe { slice_from_parts(&*entry, n) }
+  }
+
+  fn name_matches(entry: &[u8], name: &[u8], split: usize) -> bool {
+    if split != name.len() {
+      ret false
+    }
+    mut at := 0usize
+    while at < split {
+      if entry[at] != name[at] {
+        ret false
+      }
+      at = at + 1
+    }
+    ret true
+  }
+
+  fn lookup(name: &[u8]) -> Option<Vec<u8>> {
+    mut index := 0i64
+    loop {
+      entry := unsafe { environ_entry(index) }
+      if entry as usize == 0 {
+        ret Option::None
+      }
+      bytes := entry_bytes(entry)
+      // The '=' splitting the name from the value; a NUL ends the
+      // entry without one.
+      mut split := 0usize
+      while split < bytes.len() && bytes[split] != 61u8 {
+        split = split + 1
+      }
+      if split < bytes.len() && name_matches(bytes, name, split) {
+        mut value := Vec::<u8>::new()
+        mut inner := split + 1
+        while inner < bytes.len() {
+          value.push(bytes[inner])
+          inner = inner + 1
+        }
+        ret Option::Some(value)
+      }
+      index = index + 1
+    }
+  }
+}
+
+#[when(target.os == "windows")]
+{
+  // The platform compares the names case-insensitively against its wide
+  // block; the bytes that come back are UTF-8, the same contract the
+  // unix arm answers.
+  unsafe intrinsic fn environ_exists(name: &[u8]) -> i32
+
+  unsafe intrinsic fn environ_value(name: &[u8]) -> &[u8]
+
+  fn lookup(name: &[u8]) -> Option<Vec<u8>> {
+    if unsafe { environ_exists(name) } != 1 {
+      ret Option::None
+    }
+    bytes := unsafe { environ_value(name) }
+    ret Option::Some(Vec::<u8>::from_slice(bytes))
+  }
+}
 
 // The bytes of the variable called `name`, or `None` when it is not
 // set. The bytes are the platform's own spelling: on Unix they are
@@ -16,10 +84,7 @@ unsafe intrinsic fn environ_value(name: &[u8]) -> &[u8]
 // encoding of the wide value.
 pub fn env(name: str) -> Option<Vec<u8>> {
   bytes := String::from(name).as_bytes()
-  if unsafe { environ_exists(bytes) } == 1 {
-    ret Option::Some(Vec::<u8>::from_slice(unsafe { environ_value(bytes) }))
-  }
-  ret Option::None
+  ret lookup(bytes)
 }
 
 // Why a variable did not arrive as text: it is not set, or its bytes

@@ -3,6 +3,7 @@
 
 // `alcy/std/sys`: the faithful descriptor calls.
 
+use core::mem::read as intrinsic_read
 use package::error::from_errno
 
 // One `write(2)`, answering the byte count or the negated error
@@ -66,5 +67,20 @@ pub fn read(fd: Fd, out: &mut [u8]) -> Result<usize, OsError> {
     if !ok {
       panic(what)
     }
+  }
+}
+
+// The byte length of a NUL-terminated string, counted from `ptr`.
+// Nothing about the buffer is known but the terminator; the bytes are
+// read one at a time because the length is what the kernel did not
+// tell us.
+pub unsafe fn cstr_len(ptr: *u8) -> usize {
+  mut n := 0usize
+  loop {
+    b := unsafe { intrinsic_read(ptr_offset(ptr, n as isize)) }
+    if b == 0u8 {
+      ret n
+    }
+    n = n + 1
   }
 }

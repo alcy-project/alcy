@@ -2183,17 +2183,11 @@ Val Lowerer::lower_intrinsic_call(ast::ExprIdx expr,
   if (name == "read") {
     return lower_read_intrinsic(expr, sig, type_args);
   }
-  if (name == "str_len" || name == "str_byte" || name == "str_slice") {
-    return lower_str_intrinsic(expr, name);
-  }
-  if (name == "arg") {
-    return lower_arg_intrinsic(expr, sig, type_args);
-  }
   if (name == "environ_exists" || name == "environ_value") {
     return lower_environ_intrinsic(expr, sig, type_args);
   }
-  if (name == "arg_count") {
-    return lower_arg_count_intrinsic(expr, sig, type_args);
+  if (name == "str_len" || name == "str_byte" || name == "str_slice") {
+    return lower_str_intrinsic(expr, name);
   }
   if (name == "elem_ptr" || name == "elem_ref" || name == "ptr_offset" ||
       name == "ptr_offset_mut") {
@@ -2527,6 +2521,10 @@ Val Lowerer::lower_read_intrinsic(
 // The environment lookups: one asks whether a variable is set, the
 // other asks for its bytes. Both are answered by the runtime against
 // what the platform handed the process.
+
+// The environment lookups: one asks whether a variable is set, the
+// other asks for its bytes. Both are answered by the runtime against
+// what the platform handed the process.
 Val Lowerer::lower_environ_intrinsic(
     ast::ExprIdx expr,
     const analyzer::CheckedModule::FnSig& sig,
@@ -2554,56 +2552,6 @@ Val Lowerer::lower_environ_intrinsic(
     return Val{size_one, error_type(), false, false};
   }
   return Val{to_operand(dst, sig.ret), sig.ret, false, false};
-}
-
-Val Lowerer::lower_arg_intrinsic(
-    ast::ExprIdx expr,
-    const analyzer::CheckedModule::FnSig& sig,
-    const std::vector<ir::TypeIdx>& /*type_args*/) {
-  const ast::ExprNode& node = ast.exprs[expr];
-  const ast::ExprCall& call = node.payload.get<ast::ExprCall>();
-  if (call.args.size() != 1) {
-    internal(node.span, "intrinsic arity");
-    return Val{size_one, error_type(), false, false};
-  }
-  Val index = lower_expr(call.args[0], &sig.params[0]);
-  if (failed || terminated_cur()) {
-    return stopped_value();
-  }
-  const ir::ExternalFunctionIdx ext =
-      declare_external("alcy_arg", sig.ret, {sig.params[0]});
-  const ir::RegisterIdx dst =
-      emit(ir::Opcode::Call, sig.ret,
-           {builder.operand(ir::Operand::from_external_function(
-                ext, builder.primitive(ir::TypeTag::Function))),
-            arg_for(index, sig.params[0])});
-  if (failed) {
-    return Val{size_one, error_type(), false, false};
-  }
-  return Val{to_operand(dst, sig.ret), sig.ret, false, false};
-}
-
-Val Lowerer::lower_arg_count_intrinsic(
-    ast::ExprIdx expr,
-    const analyzer::CheckedModule::FnSig& /*sig*/,
-    const std::vector<ir::TypeIdx>& /*type_args*/) {
-  const ast::ExprNode& node = ast.exprs[expr];
-  const ast::ExprCall& call = node.payload.get<ast::ExprCall>();
-  if (!call.args.empty()) {
-    internal(node.span, "intrinsic arity");
-    return Val{size_one, error_type(), false, false};
-  }
-  const ir::TypeIdx i64_ty = builder.primitive(ir::TypeTag::I64);
-  const ir::ExternalFunctionIdx ext =
-      declare_external("alcy_arg_count", i64_ty, {});
-  const ir::RegisterIdx dst =
-      emit(ir::Opcode::Call, i64_ty,
-           {builder.operand(ir::Operand::from_external_function(
-               ext, builder.primitive(ir::TypeTag::Function)))});
-  if (failed) {
-    return Val{size_one, error_type(), false, false};
-  }
-  return Val{to_operand(dst, i64_ty), i64_ty, false, false};
 }
 
 Val Lowerer::lower_elem_ptr_intrinsic(
@@ -6360,7 +6308,10 @@ Val Lowerer::lower_asm(ast::ExprIdx expr) {
     if (target_arch == "x86_64") {
       return name == "rsp" || name == frame_base;
     }
-    return name == "sp" || name == "x2" || name == frame_base || name == "x9";
+    // sp/x2 and s1/x9 anchor the frame; tp/x4 and s5/x21 are pinned by
+    // the entry wrapper for argv and argc, which the runtime reads.
+    return name == "sp" || name == "x2" || name == frame_base || name == "x9" ||
+           name == "tp" || name == "x4" || name == "s5" || name == "x21";
   };
   const auto reject_reserved = [this, is_reserved](std::string_view name,
                                                    diag::Span span) {

@@ -545,8 +545,7 @@ Body build_dealloc_fs() {
   return body;
 }
 
-// The process arguments were saved by the entry wrapper. `alcy_arg`
-// answers a borrowed slice into the process's own argument strings.
+// The process arguments were saved by the entry wrapper.
 Body build_arg_count() {
   Body body;
   const SymbolRef argc = callee(body, "alcy_argc");
@@ -559,50 +558,55 @@ Body build_arg_count() {
   return body;
 }
 
-Body build_arg() {
+// alcy_arg_ptr(index: i64) -> *u8 - the `index`th argument's bytes,
+// or null past the end. The bytes belong to the process.
+Body build_arg_ptr() {
   Body body;
-  const auto mov = [&](MOp op, u8 width, Operand dst, Operand src) {
-    body.insts.push_back(make_inst(op, width, dst, src));
-  };
+  const SymbolRef argc = callee(body, "alcy_argc");
   const SymbolRef argv = callee(body, "alcy_argv");
-  mov(MOp::Mov, 8, Operand{Reg::Rax}, Operand{argv});
-  mov(MOp::Mov, 8, Operand{Reg::Rax},
-      Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)});
-  mov(MOp::Mov, 8, Operand{Reg::Rcx}, Operand{Reg::Rdi});
-  mov(MOp::Lea, 8, Operand{Reg::Rdx},
-      Operand{make_mem(Reg::Rax, Reg::Rcx, 8, 0)});
-  mov(MOp::Mov, 8, Operand{Reg::Rdx},
-      Operand{make_mem(Reg::Rdx, std::nullopt, 1, 0)});
-  mov(MOp::Mov, 8, Operand{Reg::Rsi}, Operand{Reg::Rdx});
-  const u32 scan = body.label_count++;
-  const u32 done = body.label_count++;
-  MInst at_scan = make_inst(MOp::Movzx, 1, Operand{Reg::Rcx},
-                            Operand{make_mem(Reg::Rsi, std::nullopt, 1, 0)});
-  at_scan.label = scan;
-  body.insts.push_back(at_scan);
+  const auto ret_null = [&body]() {
+    body.insts.push_back(
+        make_inst(MOp::Xor, 8, Operand{Reg::Rax}, Operand{Reg::Rax}));
+    body.insts.push_back(make_inst(MOp::Ret, 8));
+  };
+  // A negative index or one past argc answers null.
   body.insts.push_back(
-      make_inst(MOp::Cmp, 1, Operand{Reg::Rcx}, Operand{Imm{0}}));
-  body.insts.push_back(make_jcc(Cond::E, Operand{Label{done}}));
+      make_inst(MOp::Test, 8, Operand{Reg::Rdi}, Operand{Reg::Rdi}));
+  const u32 negative = body.label_count++;
+  body.insts.push_back(make_jcc(Cond::S, Operand{Label{negative}}));
   body.insts.push_back(
-      make_inst(MOp::Add, 8, Operand{Reg::Rsi}, Operand{Imm{1}}));
-  body.insts.push_back(make_inst(MOp::Jmp, 8, Operand{Label{scan}}));
-  MInst at_done = make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{Reg::Rdx});
-  at_done.label = done;
-  body.insts.push_back(at_done);
+      make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{argc}));
   body.insts.push_back(
-      make_inst(MOp::Sub, 8, Operand{Reg::Rsi}, Operand{Reg::Rax}));
+      make_inst(MOp::Mov, 8, Operand{Reg::Rax},
+                Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)}));
   body.insts.push_back(
-      make_inst(MOp::Mov, 8, Operand{Reg::Rdx}, Operand{Reg::Rsi}));
+      make_inst(MOp::Cmp, 8, Operand{Reg::Rdi}, Operand{Reg::Rax}));
+  const u32 past_end = body.label_count++;
+  body.insts.push_back(make_jcc(Cond::Ae, Operand{Label{past_end}}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{argv}));
+  body.insts.push_back(
+      make_inst(MOp::Mov, 8, Operand{Reg::Rax},
+                Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)}));
+  body.insts.push_back(make_inst(MOp::Mov, 8, Operand{Reg::Rax},
+                                 Operand{make_mem(Reg::Rax, Reg::Rdi, 8, 0)}));
   body.insts.push_back(make_inst(MOp::Ret, 8));
+  MInst at_negative = make_inst(MOp::Nop, 8);
+  at_negative.label = negative;
+  body.insts.push_back(at_negative);
+  ret_null();
+  MInst at_past = make_inst(MOp::Nop, 8);
+  at_past.label = past_end;
+  body.insts.push_back(at_past);
+  ret_null();
   return body;
 }
 
-// alcy_env_find(name: str) -> str: scan the process environment for
-// NAME=VALUE and answer VALUE as a borrowed view. A null pointer means
-// not found. The table pointer was saved by the entry wrapper; hosted
-// builds leave it null. On a freestanding ELF entry the kernel hands us
-// envp as an array of NUL-terminated pointers ending in null.
-Body build_env_find() {
+// alcy_environ_entry(index: i64) -> *u8 - the `index`th environment
+// entry ("NAME=VALUE", NUL-terminated), or null past the end of the
+// table. The table the entry wrapper saved is walked fresh each call;
+// the environment is small and this is rare.
+Body build_environ_entry() {
   Body body;
   const auto mov = [&](MOp op, u8 width, Operand dst, Operand src) {
     body.insts.push_back(make_inst(op, width, dst, src));
@@ -618,116 +622,37 @@ Body build_env_find() {
   };
 
   const SymbolRef environ_symbol = callee(body, "alcy_environ");
-  // rdi = name pointer, rsi = name length. Keep the name in r10/r11 so
-  // the byte comparison can use rax/rcx/rdx freely.
-  mov(MOp::Mov, 8, Operand{Reg::R10}, Operand{Reg::Rdi});
-  mov(MOp::Mov, 8, Operand{Reg::R11}, Operand{Reg::Rsi});
-  mov(MOp::Mov, 8, Operand{Reg::Rax}, Operand{environ_symbol});
-  mov(MOp::Mov, 8, Operand{Reg::Rax},
-      Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)});
-  const u32 walk = label();
-  const u32 compare = label();
-  const u32 next_entry = label();
-  const u32 at_equals = label();
-  const u32 value_scan = label();
-  const u32 entry_mismatch = label();
-  const u32 missing = label();
-  const u32 done = label();
-
-  at_label(walk);
-  // rcx = *envp; null terminates the table.
+  // rcx = the table, or null when the platform handed over none.
+  mov(MOp::Mov, 8, Operand{Reg::Rcx}, Operand{environ_symbol});
   mov(MOp::Mov, 8, Operand{Reg::Rcx},
-      Operand{make_mem(Reg::Rax, std::nullopt, 1, 0)});
+      Operand{make_mem(Reg::Rcx, std::nullopt, 1, 0)});
+  const u32 no_table = label();
   mov(MOp::Test, 8, Operand{Reg::Rcx}, Operand{Reg::Rcx});
-  jcc(Cond::E, missing);
-  // Compare name bytes. rdx indexes within this entry.
-  mov(MOp::Mov, 8, Operand{Reg::Rdx}, Operand{Imm{0}});
-  at_label(compare);
-  mov(MOp::Mov, 8, Operand{Reg::R8}, Operand{Reg::Rdx});
-  mov(MOp::Cmp, 8, Operand{Reg::R8}, Operand{Reg::R11});
-  jcc(Cond::Ae, at_equals);
-  mov(MOp::Movzx, 1, Operand{Reg::R8},
-      Operand{make_mem(Reg::Rcx, Reg::R8, 1, 0)});
-  mov(MOp::Movzx, 1, Operand{Reg::R9},
-      Operand{make_mem(Reg::R10, Reg::Rdx, 1, 0)});
-  mov(MOp::Cmp, 1, Operand{Reg::R8}, Operand{Reg::R9});
-  jcc(Cond::Ne, entry_mismatch);
-  mov(MOp::Add, 8, Operand{Reg::Rdx}, Operand{Imm{1}});
-  body.insts.push_back(make_inst(MOp::Jmp, 8, Operand{Label{compare}}));
-
-  at_label(at_equals);
-  // entry[name_len] must be '='.
-  mov(MOp::Movzx, 1, Operand{Reg::R8},
-      Operand{make_mem(Reg::Rcx, Reg::R11, 1, 0)});
-  mov(MOp::Cmp, 1, Operand{Reg::R8}, Operand{Imm{'='}});
-  jcc(Cond::Ne, entry_mismatch);
-  // VALUE starts at name_len + 1; find its NUL for the length.
-  mov(MOp::Lea, 8, Operand{Reg::R9},
-      Operand{make_mem(Reg::Rcx, Reg::R11, 1, 1)});
-  mov(MOp::Mov, 8, Operand{Reg::Rdx}, Operand{Imm{0}});
-  const u32 found_value = label();
-  at_label(value_scan);
-  mov(MOp::Movzx, 1, Operand{Reg::R8},
-      Operand{make_mem(Reg::R9, Reg::Rdx, 1, 0)});
-  body.insts.push_back(
-      make_inst(MOp::Test, 1, Operand{Reg::R8}, Operand{Reg::R8}));
-  jcc(Cond::E, found_value);
-  mov(MOp::Add, 8, Operand{Reg::Rdx}, Operand{Imm{1}});
-  body.insts.push_back(make_inst(MOp::Jmp, 8, Operand{Label{value_scan}}));
-
-  at_label(entry_mismatch);
-  at_label(next_entry);
-  mov(MOp::Add, 8, Operand{Reg::Rax}, Operand{Imm{8}});
-  body.insts.push_back(make_inst(MOp::Jmp, 8, Operand{Label{walk}}));
-
-  at_label(found_value);
-  mov(MOp::Mov, 8, Operand{Reg::Rax}, Operand{Reg::R9});
-  const u32 after_found = label();
-  body.insts.push_back(make_inst(MOp::Jmp, 8, Operand{Label{after_found}}));
-  at_label(missing);
+  jcc(Cond::E, no_table);
+  // A negative index is out of range.
+  mov(MOp::Test, 8, Operand{Reg::Rdi}, Operand{Reg::Rdi});
+  jcc(Cond::S, no_table);
+  // rdx = index; walk rcx forward, one entry per step.
+  mov(MOp::Mov, 8, Operand{Reg::Rdx}, Operand{Reg::Rdi});
   mov(MOp::Xor, 8, Operand{Reg::Rax}, Operand{Reg::Rax});
-  mov(MOp::Xor, 8, Operand{Reg::Rdx}, Operand{Reg::Rdx});
-  at_label(after_found);
-  at_label(done);
-  // Setcc-style return: the view is {rax, rdx}.
+  const u32 walk = label();
+  const u32 have = label();
+  at_label(walk);
+  mov(MOp::Cmp, 8, Operand{Reg::Rax}, Operand{Reg::Rdx});
+  jcc(Cond::E, have);
+  mov(MOp::Mov, 8, Operand{Reg::R8},
+      Operand{make_mem(Reg::Rcx, std::nullopt, 1, 0)});
+  mov(MOp::Test, 8, Operand{Reg::R8}, Operand{Reg::R8});
+  jcc(Cond::E, no_table);
+  mov(MOp::Add, 8, Operand{Reg::Rcx}, Operand{Imm{8}});
+  mov(MOp::Add, 8, Operand{Reg::Rax}, Operand{Imm{1}});
+  body.insts.push_back(make_inst(MOp::Jmp, 8, Operand{Label{walk}}));
+  at_label(have);
+  mov(MOp::Mov, 8, Operand{Reg::Rax},
+      Operand{make_mem(Reg::Rcx, std::nullopt, 1, 0)});
   body.insts.push_back(make_inst(MOp::Ret, 8));
-  return body;
-}
-
-// alcy_env_exists(name) -> i32: 1 when the find answers a non-null
-// pointer. alcy_env_get(name) -> str returns the found view or an empty
-// one; both share the find body's convention through an internal call.
-Body build_env_exists() {
-  Body body;
-  // Inline the find by calling it as a local subroutine would need an
-  // extra symbol; instead duplicate its result test by checking the
-  // environment directly through the shared find body name.
-  const SymbolRef find = callee(body, "alcy_env_find");
-  body.insts.push_back(make_inst(MOp::Call, 8, Operand{find}));
-  body.insts.push_back(
-      make_inst(MOp::Test, 8, Operand{Reg::Rax}, Operand{Reg::Rax}));
-  const u32 present = body.label_count++;
-  const u32 join = body.label_count++;
-  body.insts.push_back(make_jcc(Cond::Ne, Operand{Label{present}}));
-  body.insts.push_back(
-      make_inst(MOp::Xor, 4, Operand{Reg::Rax}, Operand{Reg::Rax}));
-  body.insts.push_back(make_inst(MOp::Jmp, 8, Operand{Label{join}}));
-  MInst at_present = make_inst(MOp::Nop, 8);
-  at_present.label = present;
-  body.insts.push_back(at_present);
-  body.insts.push_back(
-      make_inst(MOp::Mov, 4, Operand{Reg::Rax}, Operand{Imm{1}}));
-  MInst at_join = make_inst(MOp::Nop, 8);
-  at_join.label = join;
-  body.insts.push_back(at_join);
-  body.insts.push_back(make_inst(MOp::Ret, 8));
-  return body;
-}
-
-Body build_env_get() {
-  Body body;
-  const SymbolRef find = callee(body, "alcy_env_find");
-  body.insts.push_back(make_inst(MOp::Call, 8, Operand{find}));
+  at_label(no_table);
+  mov(MOp::Xor, 8, Operand{Reg::Rax}, Operand{Reg::Rax});
   body.insts.push_back(make_inst(MOp::Ret, 8));
   return body;
 }
@@ -763,7 +688,7 @@ constexpr RuntimeEntry RUNTIME[] = {
     {"alcy_sys_read", [](RoData&, bool) { return build_syscall_body(0); }},
     {"alcy_error_kind", [](RoData&, bool) { return build_error_kind(); }},
     {"alcy_arg_count", [](RoData&, bool) { return build_arg_count(); }},
-    {"alcy_arg", [](RoData&, bool) { return build_arg(); }},
+    {"alcy_arg_ptr", [](RoData&, bool) { return build_arg_ptr(); }},
     {"alcy_alloc",
      [](RoData& rodata, bool freestanding) {
        return freestanding ? build_alloc_fs(rodata) : build_alloc(rodata);
@@ -772,9 +697,7 @@ constexpr RuntimeEntry RUNTIME[] = {
      [](RoData& rodata, bool freestanding) {
        return freestanding ? build_dealloc_fs() : build_dealloc(rodata);
      }},
-    {"alcy_env_find", [](RoData&, bool) { return build_env_find(); }},
-    {"alcy_env_exists", [](RoData&, bool) { return build_env_exists(); }},
-    {"alcy_env_get", [](RoData&, bool) { return build_env_get(); }},
+    {"alcy_environ_entry", [](RoData&, bool) { return build_environ_entry(); }},
 };
 
 const RuntimeEntry* find(const std::string_view name) {

@@ -146,14 +146,15 @@ In one place, what the opt-in covers and what it leaves intact:
   integer for `out` (the widest the register holds), or the input
   operand's type for `inout`. With no output the expression's value
   is `()`.
-- Registers are named by arch-specific spellings: the x86-64 GPRs
-  `rax` … `r15`, the riscv64 GPRs `zero`, `ra`, `sp`, `gp`, `tp`,
-  `t0`–`t6`, `s0`–`s11`, `a0`–`a7`, and the `x0`–`x31` aliases. A
-  register the target does not have is a diagnostic; a register the
-  program's syntax reserves for the frame (`rsp` and `rbp` on x86-64,
-  `sp`/`x2` and `s1`/`x9` on riscv64) is rejected even where it is
-  spelled differently on the other target. Every register named in an
-  operand or a `clobber` list may be named once across the whole list.
+- Registers are named by arch-specific spellings: the x86-64 GPRs `rax` … `r15`,
+  the riscv64 GPRs `zero`, `ra`, `sp`, `gp`, `tp`, `t0`–`t6`, `s0`–`s11`,
+  `a0`–`a7`, and the `x0`–`x31` aliases. A register the target does not have is
+  a diagnostic; a register the program's syntax reserves for the frame (`rsp`
+  and `rbp` on x86-64, `sp`/`x2` and `s1`/`x9` on riscv64) is rejected, as is a
+  register the entry wrapper pins for the argument vector (`tp`/`x4` for argv,
+  `s5`/`x21` for argc on riscv64; x86-64 keeps them in memory), even where it is
+  spelled differently on the other target. Every register named in an operand or
+  a `clobber` list may be named once across the whole list.
 - `clobber("reg", ...)` names registers the template may write beyond
   its output. `clobber("memory")` is the memory clobber: the template
   may read or write memory the compiler cannot see, which is the

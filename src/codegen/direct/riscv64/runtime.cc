@@ -522,61 +522,95 @@ Body build_error_kind() {
   return body;
 }
 
-Body build_arg() {
+// alcy_arg_ptr(index: i64) -> *u8 - the `index`th argument's bytes,
+// or null past the end. _start pinned argc in s6 and argv in tp; 0 past
+// the end.
+Body build_arg_ptr() {
   Body body;
-  // _start left argc in x21 and the argv base in x4. An index past the
-  // end answers null, like the other implementations.
-  const u32 past_end = body.label_count++;
+  const u32 bad = body.label_count++;
   const u32 done = body.label_count++;
-  MInst branch = make_inst(MOp::Bgeu, 8, Operand{A0}, Operand{Reg::X21},
-                           Operand{Label{past_end}});
-  branch.cond = Cond::Geu;
-  body.insts.push_back(branch);
+  MInst neg =
+      make_inst(MOp::Blt, 8, Operand{A0}, Operand{ZERO}, Operand{Label{bad}});
+  neg.cond = Cond::Lt;
+  body.insts.push_back(neg);
+  MInst past = make_inst(MOp::Bgeu, 8, Operand{A0}, Operand{Reg::X21},
+                         Operand{Label{bad}});
+  past.cond = Cond::Geu;
+  body.insts.push_back(past);
   body.insts.push_back(
       make_inst(MOp::Slli, 8, Operand{T0}, Operand{A0}, Operand{Imm{3}}));
   body.insts.push_back(
       make_inst(MOp::Add, 8, Operand{T0}, Operand{Reg::X4}, Operand{T0}));
   body.insts.push_back(
       make_inst(MOp::Ld, 8, Operand{A0}, Operand{make_mem(RegRef{T0}, 0)}));
-  // The result is a byte slice: a0 is the pointer, a1 its length.
-  constexpr Reg CURSOR = Reg::X22;
-  constexpr Reg LENGTH = Reg::X23;
-  constexpr Reg BYTE = Reg::X25;
-  const u32 scan = body.label_count++;
-  const u32 have_length = body.label_count++;
-  body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{CURSOR}, Operand{A0}, Operand{Imm{0}}));
-  body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{LENGTH}, Operand{ZERO}, Operand{Imm{0}}));
-  MInst at_scan = make_inst(MOp::Nop, 8);
-  at_scan.label = scan;
-  body.insts.push_back(at_scan);
-  body.insts.push_back(make_inst(MOp::Lbu, 1, Operand{BYTE},
-                                 Operand{make_mem(RegRef{CURSOR}, 0)}));
-  MInst end_scan = make_inst(MOp::Beq, 8, Operand{BYTE}, Operand{ZERO},
-                             Operand{Label{have_length}});
-  end_scan.cond = Cond::Eq;
-  body.insts.push_back(end_scan);
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{CURSOR}, Operand{CURSOR},
-                                 Operand{Imm{1}}));
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{LENGTH}, Operand{LENGTH},
-                                 Operand{Imm{1}}));
-  body.insts.push_back(
-      make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{scan}}));
-  MInst at_length = make_inst(MOp::Nop, 8);
-  at_length.label = have_length;
-  body.insts.push_back(at_length);
-  body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{A1}, Operand{LENGTH}, Operand{Imm{0}}));
   body.insts.push_back(
       make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{done}}));
-  MInst at_end = make_inst(MOp::Nop, 8);
-  at_end.label = past_end;
-  body.insts.push_back(at_end);
+  MInst at_bad = make_inst(MOp::Nop, 8);
+  at_bad.label = bad;
+  body.insts.push_back(at_bad);
   body.insts.push_back(
       make_inst(MOp::Addi, 8, Operand{A0}, Operand{ZERO}, Operand{Imm{0}}));
+  MInst at_done = make_inst(MOp::Nop, 8);
+  at_done.label = done;
+  body.insts.push_back(at_done);
+  return body;
+}
+
+// alcy_environ_entry(index: i64) -> *u8 - the `index`th environment
+// entry ("NAME=VALUE", NUL-terminated), or null past the end of the
+// table. The table the entry wrapper pinned (argc in s5, argv in tp)
+// is followed by NULL and then the environment pointers, so envp is
+// argv + argc + 1; nothing in the runtime pins it separately.
+Body build_environ_entry() {
+  Body body;
+  const u32 walk = body.label_count++;
+  const u32 have = body.label_count++;
+  const u32 none = body.label_count++;
+  const u32 done = body.label_count++;
+  MInst neg =
+      make_inst(MOp::Blt, 8, Operand{A0}, Operand{ZERO}, Operand{Label{none}});
+  neg.cond = Cond::Lt;
+  body.insts.push_back(neg);
+  // t0 = envp = argv + (argc + 1) * 8
   body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{A1}, Operand{ZERO}, Operand{Imm{0}}));
+      make_inst(MOp::Slli, 8, Operand{T0}, Operand{Reg::X21}, Operand{Imm{3}}));
+  body.insts.push_back(
+      make_inst(MOp::Add, 8, Operand{T0}, Operand{T0}, Operand{Reg::X4}));
+  body.insts.push_back(
+      make_inst(MOp::Addi, 8, Operand{T0}, Operand{T0}, Operand{Imm{8}}));
+  body.insts.push_back(
+      make_inst(MOp::Addi, 8, Operand{T1}, Operand{ZERO}, Operand{Imm{0}}));
+  MInst at_walk = make_inst(MOp::Nop, 8);
+  at_walk.label = walk;
+  body.insts.push_back(at_walk);
+  MInst at_index =
+      make_inst(MOp::Beq, 8, Operand{T1}, Operand{A0}, Operand{Label{have}});
+  at_index.cond = Cond::Eq;
+  body.insts.push_back(at_index);
+  body.insts.push_back(
+      make_inst(MOp::Ld, 8, Operand{T2}, Operand{make_mem(RegRef{T0}, 0)}));
+  MInst end =
+      make_inst(MOp::Beq, 8, Operand{T2}, Operand{ZERO}, Operand{Label{none}});
+  end.cond = Cond::Eq;
+  body.insts.push_back(end);
+  body.insts.push_back(
+      make_inst(MOp::Addi, 8, Operand{T0}, Operand{T0}, Operand{Imm{8}}));
+  body.insts.push_back(
+      make_inst(MOp::Addi, 8, Operand{T1}, Operand{T1}, Operand{Imm{1}}));
+  body.insts.push_back(
+      make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{walk}}));
+  MInst at_have = make_inst(MOp::Nop, 8);
+  at_have.label = have;
+  body.insts.push_back(at_have);
+  body.insts.push_back(
+      make_inst(MOp::Ld, 8, Operand{A0}, Operand{make_mem(RegRef{T0}, 0)}));
+  body.insts.push_back(
+      make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{done}}));
+  MInst at_none = make_inst(MOp::Nop, 8);
+  at_none.label = none;
+  body.insts.push_back(at_none);
+  body.insts.push_back(
+      make_inst(MOp::Addi, 8, Operand{A0}, Operand{ZERO}, Operand{Imm{0}}));
   MInst at_done = make_inst(MOp::Nop, 8);
   at_done.label = done;
   body.insts.push_back(at_done);
@@ -611,7 +645,8 @@ constexpr RuntimeEntry RUNTIME[] = {
        return build_panic(rodata, backtrace);
      }},
     {"alcy_arg_count", [](RoData&, bool) { return build_arg_count(); }},
-    {"alcy_arg", [](RoData&, bool) { return build_arg(); }},
+    {"alcy_arg_ptr", [](RoData&, bool) { return build_arg_ptr(); }},
+    {"alcy_environ_entry", [](RoData&, bool) { return build_environ_entry(); }},
     {"alcy_sys_write", [](RoData&, bool) { return build_syscall(SYS_WRITE); }},
     {"alcy_sys_read", [](RoData&, bool) { return build_syscall(SYS_READ); }},
     {"alcy_error_kind", [](RoData&, bool) { return build_error_kind(); }},

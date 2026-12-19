@@ -1688,9 +1688,17 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
     emit_entry_body(outer, entry_function, entry_return);
     return;
   }
+  const bool hosted_unix =
+      !freestanding_ && triple_view.find("windows") == std::string_view::npos &&
+      triple_view.find("wasm") == std::string_view::npos;
   ::llvm::FunctionType* wrapper_type =
-      freestanding_
-          ? ::llvm::FunctionType::get(builder_->getInt32Ty(), false)
+      freestanding_ ? ::llvm::FunctionType::get(builder_->getInt32Ty(), false)
+      : hosted_unix
+          ? ::llvm::FunctionType::get(
+                builder_->getInt32Ty(),
+                {builder_->getInt32Ty(), builder_->getPtrTy(),
+                 builder_->getPtrTy()},
+                false)
           : ::llvm::FunctionType::get(
                 builder_->getInt32Ty(),
                 {builder_->getInt32Ty(), builder_->getPtrTy()}, false);
@@ -1698,7 +1706,7 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
       ::llvm::Function::Create(wrapper_type, ::llvm::Function::ExternalLinkage,
                                freestanding_ ? "_start" : "main", module_);
   ::llvm::BasicBlock* entry_block =
-      ::llvm::BasicBlock::Create(context, "", wrapper);
+      ::llvm::BasicBlock::Create(context, "entry", wrapper);
   builder_->SetInsertPoint(entry_block);
   if (!freestanding_) {
     builder_->CreateStore(
@@ -1707,6 +1715,14 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
     builder_->CreateStore(
         wrapper->getArg(1),
         module_->getOrInsertGlobal("alcy_argv", builder_->getPtrTy()));
+    if (hosted_unix) {
+      // SysV hands the environment pointer over as the third argument;
+      // the freestanding trampoline stores it the same way, so the
+      // runtime reads one global either way.
+      builder_->CreateStore(
+          wrapper->getArg(2),
+          module_->getOrInsertGlobal("alcy_environ", builder_->getPtrTy()));
+    }
   }
   emit_entry_body(wrapper, entry_function, entry_return);
   return;

@@ -1571,9 +1571,9 @@ bool Checker::is_known_intrinsic(std::string_view name) {
          name == "ptr_offset_mut" || name == "drop_in_place" ||
          name == "slice_at" || name == "slice_at_mut" || name == "read" ||
          name == "wrapping_add" || name == "wrapping_sub" ||
-         name == "wrapping_mul" || name == "arg_count" || name == "arg" ||
-         name == "environ_exists" || name == "environ_value" ||
-         name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked";
+         name == "wrapping_mul" || name == "environ_exists" ||
+         name == "environ_value" || name == "char_from_u8_unchecked" ||
+         name == "rune_from_u32_unchecked";
 }
 
 // The intrinsics whose preconditions the compiler cannot check
@@ -1587,9 +1587,9 @@ static bool intrinsic_is_unsafe(std::string_view name) {
          name == "slice_from_parts_mut" || name == "ptr_offset" ||
          name == "ptr_offset_mut" || name == "drop_in_place" ||
          name == "slice_at" || name == "slice_at_mut" || name == "read" ||
-         name == "sys_read" || name == "arg_count" || name == "arg" ||
-         name == "environ_exists" || name == "environ_value" ||
-         name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked";
+         name == "sys_read" || name == "environ_exists" ||
+         name == "environ_value" || name == "char_from_u8_unchecked" ||
+         name == "rune_from_u32_unchecked";
 }
 
 // Verifies the parameter and return types of an `extern "C" fn`
@@ -1674,7 +1674,6 @@ bool Checker::check_intrinsic_signature(u32 module,
     return false;
   }
   const ir::TypeIdx str = builder.primitive(ir::TypeTag::Str);
-  // `&[u8]` for the intrinsics that walk a raw byte view.
   const ir::TypeIdx slice_ref = builder.reference_type(
       builder.slice_type(builder.primitive(ir::TypeTag::U8)), false);
   const ir::TypeIdx u8 = builder.primitive(ir::TypeTag::U8);
@@ -1946,13 +1945,6 @@ bool Checker::check_intrinsic_signature(u32 module,
   } else if (name == "rune_from_u32_unchecked") {
     expected.push_back(builder.primitive(ir::TypeTag::U32));
     expected_ret = builder.primitive(ir::TypeTag::Rune);
-  } else if (name == "arg_count") {
-    expected_ret = builder.primitive(ir::TypeTag::I64);
-  } else if (name == "arg") {
-    // `arg(i: i64) -> &[u8]`, the raw bytes of the process's argument.
-    const ir::TypeIdx u8_ty = builder.primitive(ir::TypeTag::U8);
-    expected.push_back(builder.primitive(ir::TypeTag::I64));
-    expected_ret = builder.reference_type(builder.slice_type(u8_ty), false);
   } else if (name == "environ_exists") {
     // `environ_exists(name: &[u8]) -> i32`, 1 when the variable is
     // set, whatever its value.
