@@ -107,19 +107,15 @@
 
 ## Item attributes
 
-The names are a closed set, and each one names its own section or
-ruler: `when(EXPR)` on an item gates it on the build descriptor,
-`repr(C)` on a `struct` fixes its FFI layout, `layout(...)` names
-layout settings, `inline(...)` hints at inlining a function,
-`allow(...)` sets lint rules to the allow level for the item, and
-`test` on a `fn` marks the function a test.
-Other names are rejected with guidance
-naming the known set; they are not read past or remembered silently.
-An attribute sits on the line above the item, one attribute per line; a
-field layout attribute sits on the line above its field. Attributes may
-repeat, but a repeated layout setting on one item is refused. The one
-exception is the attribute that opens a conditional group: it stays on the
-group's header line, glued to the brace.
+The names are a closed set, and each one names its own section or ruler:
+`when(EXPR)` on an item gates it on the build descriptor, `repr(C)` on a
+`struct` fixes its FFI layout, `layout(...)` names layout settings,
+`inline(...)` hints at inlining a function, `allow(...)` sets lint rules to the
+allow level for the item, and `test` on a `fn` marks the function a test. Other
+names are rejected with guidance naming the known set; they are not read past or
+remembered silently. An attribute sits on the line above the item; a field
+layout attribute sits on the line above its field. Attributes may repeat, but a
+repeated layout setting on one item is refused.
 
 ## The `layout` attribute
 
