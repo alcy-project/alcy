@@ -66,8 +66,8 @@ pub use package::scalar::rune_from_u32
 pub use package::scalar::rune_from_char
 pub use package::scalar::rune_from_utf8
 pub use package::scalar::rune_from_str
-pub use package::string::from_utf8
 pub use package::string::is_utf8
+pub use package::string::from_utf8
 pub use package::string::utf8_scalar_length
 pub use package::string::Utf8Error
 pub use package::range::Bound

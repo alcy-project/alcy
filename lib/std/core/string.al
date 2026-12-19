@@ -132,6 +132,19 @@ pub fn is_utf8(bytes: &[u8]) -> bool {
   ret utf8_scan(bytes).is_none()
 }
 
+// An ASCII letter folded to lower case; other bytes pass through.
+fn ascii_lower(b: u8) -> u8 {
+  if b >= 0x41u8 && b <= 0x5au8 {
+    ret b + 0x20u8
+  }
+  ret b
+}
+
+// The ASCII whitespace `trim` strips, defined once with `trim_ascii`.
+fn is_ascii_space(b: u8) -> bool {
+  ret is_ascii_whitespace_byte(b)
+}
+
 // The view over `bytes`, or the first offset that did not decode.
 pub fn from_utf8(bytes: &[u8]) -> Result<str, Utf8Error> {
   match utf8_scan(bytes) {
@@ -147,20 +160,12 @@ pub fn from_utf8(bytes: &[u8]) -> Result<str, Utf8Error> {
   ret Result::Ok(unsafe { str_from_parts(slice_at(bytes, 0), n) })
 }
 
-// An ASCII letter folded to lower case; other bytes pass through.
-fn ascii_lower(b: u8) -> u8 {
-  if b >= 0x41u8 && b <= 0x5au8 {
-    ret b + 0x20u8
-  }
-  ret b
-}
-
-// The ASCII whitespace `trim` strips, defined once with `trim_ascii`.
-fn is_ascii_space(b: u8) -> bool {
-  ret is_ascii_whitespace_byte(b)
-}
-
 impl str {
+  // The view over `bytes`, or the first offset that did not decode.
+  pub fn from_utf8(bytes: &[u8]) -> Result<str, Utf8Error> {
+    ret from_utf8(bytes)
+  }
+
   // The number of bytes.
   pub fn len_bytes(self: &Self) -> usize {
     ret str_len(*self)
