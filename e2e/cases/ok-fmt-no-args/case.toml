@@ -1,0 +1,8 @@
+[cli]
+subcommand = "fmt"
+args = ["--check"]
+cwd = "."
+
+[cli.expect]
+exit = 8
+stderr_contains = ["main.al"]

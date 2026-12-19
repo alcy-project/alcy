@@ -18,7 +18,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-CLI_KEYS = frozenset({"subcommand", "args", "env", "expect"})
+CLI_KEYS = frozenset({"subcommand", "args", "env", "expect", "cwd"})
 PROGRAM_KEYS = frozenset(
     {"build_args", "input", "target", "backend", "expect", "sweep", "member"}
 )
@@ -57,6 +57,11 @@ class CliStep:
     args: tuple[str, ...] = ()
     env: dict[str, str] = field(default_factory=dict)
     expect: Expect | None = None
+    # Runs the command with the staged case root as its directory by
+    # default; a relative path runs it in that directory instead, and
+    # no positional is appended in that mode (the case names its own
+    # arguments).
+    cwd: str = ""
 
 
 @dataclass(frozen=True)
@@ -151,11 +156,19 @@ def read_case(path: Path) -> Case:
             isinstance(k, str) and isinstance(v, str) for k, v in env.items()
         ):
             raise CaseError(f"{config}: [cli.env] must map strings to strings")
+        cwd = step.get("cwd", "")
+        if not isinstance(cwd, str):
+            raise CaseError(f"{config}: [cli] 'cwd' must be a string")
+        if cwd and (Path(cwd).is_absolute() or ".." in Path(cwd).parts):
+            raise CaseError(
+                f"{config}: [cli] 'cwd' must stay inside the case directory"
+            )
         cli = CliStep(
             subcommand=subcommand,
             args=_strings(f"{config}: [cli]", step.get("args"), "args"),
             env=dict(env),
             expect=_expect(f"{config}: [cli]", step.get("expect")),
+            cwd=cwd,
         )
 
     program = None

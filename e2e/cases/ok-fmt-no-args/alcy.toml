@@ -1,0 +1,11 @@
+[package]
+name = "fmt-no-args"
+version = "0.1.0"
+license = ""
+
+[modules]
+include = ["*"]
+
+[[bin]]
+name = "fmt-no-args"
+path = "main.al"

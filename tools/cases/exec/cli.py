@@ -3,7 +3,12 @@
 # Copyright 2026 The Alcy Project Authors
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""The `[cli]` step: ask alcy for a verdict and read what it says."""
+"""The `[cli]` step: ask alcy for a verdict and read what it says.
+
+`cwd` in a case names a directory below the staged case root to run in.
+A case that sets it gets exactly the arguments it lists: the implicit
+positional is not appended, which is what pins `alcy fmt` with no file
+argument to a directory it can discover on its own."""
 
 from __future__ import annotations
 
@@ -17,7 +22,15 @@ def run(alcy: Path, case: Case, work: Path, env: dict[str, str]) -> tuple[bool, 
     step = case.cli
     if step is None:
         return True, ""
-    if (work / "alcy.toml").is_file():
+    cwd = work
+    if step.cwd:
+        cwd = (work / step.cwd).resolve()
+        if cwd != work and work not in cwd.parents:
+            return False, f"cwd {step.cwd!r} leaves the case directory"
+        if not cwd.is_dir():
+            return False, f"cwd {step.cwd!r} is not a directory in the case"
+        argv = [str(alcy), step.subcommand, *step.args]
+    elif (work / "alcy.toml").is_file():
         argv = [str(alcy), step.subcommand, *step.args, "."]
     elif (work / "main.al").is_file():
         verb = "compile" if step.subcommand == "build" else step.subcommand
@@ -33,7 +46,7 @@ def run(alcy: Path, case: Case, work: Path, env: dict[str, str]) -> tuple[bool, 
         capture_output=True,
         text=True,
         encoding="utf-8",
-        cwd=work,
+        cwd=cwd,
         env=run_env,
     )
     output = proc.stdout + proc.stderr

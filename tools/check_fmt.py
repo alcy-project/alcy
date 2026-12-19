@@ -44,6 +44,15 @@ from utils.paths import project_root_dir
 
 SOURCE_ROOTS = ["lib", "e2e", "samples", "benchmarks"]
 
+# Files the tree holds unformatted on purpose: a fixture whose bytes a
+# case reads, like the tab-indented package a no-argument fmt check is
+# asked to name. The layout check skips them; the sweep still formats
+# and reads them, so the formatter's own properties are asked of their
+# bytes too.
+LAYOUT_FIXTURES = [
+    "e2e/cases/ok-fmt-no-args/main.al",
+]
+
 # One command line per this many paths: the corpus is a few hundred
 # files, and a command line carries only so much of it at once.
 CHUNK = 64
@@ -141,8 +150,12 @@ def main() -> int:
 
     timing.mark("setup")
 
-    # The layout check: the tree as it stands is what fmt would write.
-    needs_formatting = unformatted(alcy, corpus)
+    # The layout check: the tree as it stands is what fmt would write,
+    # beside the fixtures the tree holds unformatted on purpose.
+    exempt = {project_root_dir / name for name in LAYOUT_FIXTURES}
+    needs_formatting = unformatted(
+        alcy, [path for path in corpus if path not in exempt]
+    )
     timing.mark("layout")
 
     # The property sweep: format every file once, then ask --check of
