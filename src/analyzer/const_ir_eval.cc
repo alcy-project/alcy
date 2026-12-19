@@ -4497,26 +4497,38 @@ comp::IrRunError emit_failure(ConstEmitter::EmitError kind,
   const ir::InstructionIdx no_instr(base::INVALID_IDX);
   switch (kind) {
     case ConstEmitter::EmitError::Budget:
-      return {comp::IrRunError::Kind::Quota, no_instr,
-              "comp evaluation quota exhausted"};
+      return {comp::IrRunError::Kind::Quota,
+              no_instr,
+              "comp evaluation quota exhausted",
+              {}};
     case ConstEmitter::EmitError::OutOfBounds:
-      return {comp::IrRunError::Kind::OutOfBounds, no_instr,
-              "index out of bounds in comp evaluation"};
+      return {comp::IrRunError::Kind::OutOfBounds,
+              no_instr,
+              "index out of bounds in comp evaluation",
+              {}};
     case ConstEmitter::EmitError::Overflow:
-      return {comp::IrRunError::Kind::Overflow, no_instr,
-              "integer overflow in comp evaluation"};
+      return {comp::IrRunError::Kind::Overflow,
+              no_instr,
+              "integer overflow in comp evaluation",
+              {}};
     case ConstEmitter::EmitError::UnresolvedPath:
-      return {comp::IrRunError::Kind::Unsupported, no_instr,
-              "path is not comp-evaluable"};
+      return {comp::IrRunError::Kind::Unsupported,
+              no_instr,
+              "path is not comp-evaluable",
+              {}};
     case ConstEmitter::EmitError::SliceBoundary:
-      return {comp::IrRunError::Kind::Unsupported, no_instr,
-              "slice not on a scalar boundary"};
+      return {comp::IrRunError::Kind::Unsupported,
+              no_instr,
+              "slice not on a scalar boundary",
+              {}};
     case ConstEmitter::EmitError::ExpansionCap:
-      return {comp::IrRunError::Kind::ExpansionCap, no_instr,
-              "comp expansion exceeded its iteration cap"};
+      return {comp::IrRunError::Kind::ExpansionCap,
+              no_instr,
+              "comp expansion exceeded its iteration cap",
+              {}};
     case ConstEmitter::EmitError::None: break;
   }
-  return {comp::IrRunError::Kind::Unsupported, no_instr, fallback};
+  return {comp::IrRunError::Kind::Unsupported, no_instr, fallback, {}};
 }
 
 }  // namespace
@@ -4605,7 +4617,7 @@ bool evaluate_const_ir(const ast::AstArena& ast,
       }
     }
     if (error != nullptr) {
-      *error = run_error;
+      *error = std::move(run_error);
     }
     return false;
   }

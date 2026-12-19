@@ -381,6 +381,7 @@
   F(LowerCompBudget, Error, Lowering, "Constant evaluation exhausted its budget") \
   F(LowerCompExpansionCap, Error, Lowering, "Constant evaluation exceeded its expansion cap") \
   F(LowerCompNotEvaluable, Error, Lowering, "Constant evaluation cannot continue: {}") \
+  F(LowerCompCallPath, Note, Lowering, "called from here") \
   F(LowerFunctionBudgetExhausted, Error, Lowering, "The compiler's function budget cannot hold the functions this package needs") \
   F(LowerGuardMovesBinding, Error, Lowering, "A guard cannot bind '{}' by value: a false guard falls through to the next arm after the value is taken") \
   F(LowerIrVerificationFailed, Error, Lowering, "Lowered IR failed verification") \

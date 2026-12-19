@@ -226,21 +226,22 @@ bool Lowerer::Comp::bind_pattern(u32 mod,
 }
 
 void Lowerer::Comp::report_failure(const analyzer::CompEval::EvalFailure& err) {
+  const std::span<const diag::Span> trace(err.trace.data(), err.trace.size());
   switch (err.kind) {
     case analyzer::CompEval::Failure::Internal:
       owner_.internal(err.span, err.what);
       return;
     case analyzer::CompEval::Failure::Overflow:
-      owner_.comp_overflow(err.span);
+      owner_.comp_overflow(err.span, trace);
       return;
     case analyzer::CompEval::Failure::DivZero:
-      owner_.comp_div_zero(err.span);
+      owner_.comp_div_zero(err.span, trace);
       return;
     case analyzer::CompEval::Failure::OutOfBounds:
-      owner_.comp_oob(err.span);
+      owner_.comp_oob(err.span, trace);
       return;
     case analyzer::CompEval::Failure::Budget:
-      owner_.comp_budget(err.span);
+      owner_.comp_budget(err.span, trace);
       return;
     case analyzer::CompEval::Failure::ExpansionCap:
       owner_.comp_expansion_cap(err.span);
@@ -248,13 +249,13 @@ void Lowerer::Comp::report_failure(const analyzer::CompEval::EvalFailure& err) {
     case analyzer::CompEval::Failure::Program:
     case analyzer::CompEval::Failure::None: break;
   }
-  owner_.comp_not_evaluable(err.span, err.what);
+  owner_.comp_not_evaluable(err.span, err.what, trace);
 }
 
 void Lowerer::Comp::report_failure() {
   report_failure(analyzer::CompEval::EvalFailure{
       owner_.comp_.failure_kind(), owner_.comp_.failure_span(),
-      std::string(owner_.comp_.failure())});
+      std::string(owner_.comp_.failure()), owner_.comp_.failure_trace()});
 }
 
 }  // namespace lowering

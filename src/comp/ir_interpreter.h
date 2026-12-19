@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include "comp/comp_value.h"
 #include "fpag/base/numeric.h"
@@ -58,6 +59,11 @@ struct IrRunError {
   // Static wording. The engine composes no message of its own, so a
   // caller may report this view as it is.
   std::string_view what;
+  // The call instructions on the stack when the failure was recorded,
+  // innermost first: the route a reader walks from the failure back
+  // to the entry point. Empty unless the failure came from inside a
+  // call.
+  std::vector<ir::InstructionIdx> call_trace;
 };
 
 // A register limit of zero means the whole frame; a synthetic

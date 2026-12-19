@@ -134,7 +134,8 @@ class Interpreter {
       DCHECK(declared_refusal(what));
     }
     if (!error_.has_value()) {
-      error_ = IrRunError{kind, instr, what};
+      error_ = IrRunError{kind, instr, what, {}};
+      error_->call_trace.assign(call_stack_.rbegin(), call_stack_.rend());
     }
     return false;
   }
@@ -143,7 +144,8 @@ class Interpreter {
     if (!error_.has_value()) {
       return base::make_err(IrRunError{IrRunError::Kind::Internal,
                                        ir::InstructionIdx(base::INVALID_IDX),
-                                       "interpreter failed without an error"});
+                                       "interpreter failed without an error",
+                                       {}});
     }
     const IrRunError error = *error_;
     error_.reset();
@@ -239,6 +241,10 @@ class Interpreter {
   // here, indexed by place and type, so a Store/Load round trip is lossless.
   std::unordered_map<u64, std::unordered_map<u32, CompVal>> semantic_memory_;
   std::optional<IrRunError> error_;
+  // The call instructions currently executing, outermost first. A
+  // failure snapshots it reversed into its trace before unwinding
+  // pops it.
+  std::vector<ir::InstructionIdx> call_stack_;
   bool jumped_ = false;
   ir::BlockIdx jump_target_ = ir::BlockIdx(base::INVALID_IDX);
   bool returned_ = false;
@@ -1697,7 +1703,10 @@ bool Interpreter::execute_call(ir::InstructionIdx instr, Frame& frame) {
     args.push_back(value);
   }
   Returned returned;
-  if (!execute_function(target, args, instr, returned)) {
+  call_stack_.push_back(instr);
+  const bool called = execute_function(target, args, instr, returned);
+  call_stack_.pop_back();
+  if (!called) {
     return false;
   }
   // The callee's terminator left its flow in the shared slots; this call

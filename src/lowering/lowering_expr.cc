@@ -20,6 +20,7 @@
 #include "comp/comp_value.h"
 #include "debug/dcheck.h"
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "diag/render.h"
 #include "diag/span.h"
 #include "fmt/format.h"
@@ -27,6 +28,7 @@
 #include "fpag/base/numeric.h"
 #include "fpag/str/string_interner.h"
 #include "fpag/str/string_pool_id.h"
+#include "i18n/language.h"
 #include "i18n/messages.h"
 #include "ir/common.h"
 #include "ir/external_function.h"
@@ -79,6 +81,21 @@ constexpr usize NAME_WALK_LIMIT = 8;
 
 namespace lowering {
 
+// The evaluator's call path, innermost first: each frame's span
+// becomes one evaluation annotation, so the reader walks the chain
+// from the failure out to the expression that asked for it. An
+// evaluation role keeps it apart from an ordinary related label, and
+// the trace is producer order, never re-sorted.
+static void attach_eval_trace(diag::DiagnosticBuilder& builder,
+                              i18n::Language language,
+                              std::span<const diag::Span> trace) {
+  for (const diag::Span span : trace) {
+    builder.related(diag::text_origin(span),
+                    i18n::text<i18n::Key::LowerCompCallPath>(language),
+                    diag::AnnotationRole::Evaluation);
+  }
+}
+
 void Lowerer::unsupported(diag::Span span, std::string_view what) {
   const u32 index = bag.emit<i18n::Key::LowerUnsupportedConstruct>(
       DiagCode::Unsupported, span, what);
@@ -97,31 +114,41 @@ void Lowerer::summary_drop_not_carried(diag::Span span, ir::TypeIdx type) {
   failed = true;
 }
 
-void Lowerer::comp_overflow(diag::Span span) {
-  const u32 index =
-      bag.emit<i18n::Key::LowerCompOverflow>(DiagCode::CompOverflow, span);
-  (void)index;
+void Lowerer::comp_overflow(diag::Span span,
+                            std::span<const diag::Span> trace) {
+  diag::DiagnosticBuilder builder =
+      bag.build<i18n::Key::LowerCompOverflow>(DiagCode::CompOverflow);
+  builder.primary(span);
+  attach_eval_trace(builder, bag.language(), trace);
+  (void)builder.emit();
   failed = true;
 }
 
-void Lowerer::comp_div_zero(diag::Span span) {
-  const u32 index =
-      bag.emit<i18n::Key::LowerCompDivisionByZero>(DiagCode::CompDivZero, span);
-  (void)index;
+void Lowerer::comp_div_zero(diag::Span span,
+                            std::span<const diag::Span> trace) {
+  diag::DiagnosticBuilder builder =
+      bag.build<i18n::Key::LowerCompDivisionByZero>(DiagCode::CompDivZero);
+  builder.primary(span);
+  attach_eval_trace(builder, bag.language(), trace);
+  (void)builder.emit();
   failed = true;
 }
 
-void Lowerer::comp_oob(diag::Span span) {
-  const u32 index = bag.emit<i18n::Key::LowerCompOutOfBounds>(
-      DiagCode::CompOutOfBounds, span);
-  (void)index;
+void Lowerer::comp_oob(diag::Span span, std::span<const diag::Span> trace) {
+  diag::DiagnosticBuilder builder =
+      bag.build<i18n::Key::LowerCompOutOfBounds>(DiagCode::CompOutOfBounds);
+  builder.primary(span);
+  attach_eval_trace(builder, bag.language(), trace);
+  (void)builder.emit();
   failed = true;
 }
 
-void Lowerer::comp_budget(diag::Span span) {
-  const u32 index =
-      bag.emit<i18n::Key::LowerCompBudget>(DiagCode::CompBudget, span);
-  (void)index;
+void Lowerer::comp_budget(diag::Span span, std::span<const diag::Span> trace) {
+  diag::DiagnosticBuilder builder =
+      bag.build<i18n::Key::LowerCompBudget>(DiagCode::CompBudget);
+  builder.primary(span);
+  attach_eval_trace(builder, bag.language(), trace);
+  (void)builder.emit();
   failed = true;
 }
 
@@ -132,10 +159,14 @@ void Lowerer::comp_expansion_cap(diag::Span span) {
   failed = true;
 }
 
-void Lowerer::comp_not_evaluable(diag::Span span, std::string_view what) {
-  const u32 index = bag.emit<i18n::Key::LowerCompNotEvaluable>(
-      DiagCode::CompNotEvaluable, span, what);
-  (void)index;
+void Lowerer::comp_not_evaluable(diag::Span span,
+                                 std::string_view what,
+                                 std::span<const diag::Span> trace) {
+  diag::DiagnosticBuilder builder = bag.build<i18n::Key::LowerCompNotEvaluable>(
+      DiagCode::CompNotEvaluable, what);
+  builder.primary(span);
+  attach_eval_trace(builder, bag.language(), trace);
+  (void)builder.emit();
   failed = true;
 }
 

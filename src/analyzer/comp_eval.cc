@@ -134,11 +134,15 @@ ir::TypeIdx CompEval::field_type_of(ir::TypeIdx base,
   return error_type();
 }
 
-bool CompEval::fail_as(Failure kind, diag::Span span, std::string_view what) {
+bool CompEval::fail_as(Failure kind,
+                       diag::Span span,
+                       std::string_view what,
+                       std::vector<diag::Span> trace) {
   if (failure_ == Failure::None) {
     failure_ = kind;
     fail_span_ = span;
     fail_what_ = what;
+    fail_trace_ = std::move(trace);
   }
   return false;
 }
@@ -147,24 +151,34 @@ bool CompEval::fail(diag::Span span, std::string_view what) {
   return fail_as(Failure::Program, span, what);
 }
 
-bool CompEval::fail_internal(diag::Span span, std::string_view what) {
-  return fail_as(Failure::Internal, span, what);
+bool CompEval::fail_internal(diag::Span span,
+                             std::string_view what,
+                             std::vector<diag::Span> trace) {
+  return fail_as(Failure::Internal, span, what, std::move(trace));
 }
 
-bool CompEval::fail_overflow(diag::Span span, std::string_view what) {
-  return fail_as(Failure::Overflow, span, what);
+bool CompEval::fail_overflow(diag::Span span,
+                             std::string_view what,
+                             std::vector<diag::Span> trace) {
+  return fail_as(Failure::Overflow, span, what, std::move(trace));
 }
 
-bool CompEval::fail_div_zero(diag::Span span, std::string_view what) {
-  return fail_as(Failure::DivZero, span, what);
+bool CompEval::fail_div_zero(diag::Span span,
+                             std::string_view what,
+                             std::vector<diag::Span> trace) {
+  return fail_as(Failure::DivZero, span, what, std::move(trace));
 }
 
-bool CompEval::fail_oob(diag::Span span, std::string_view what) {
-  return fail_as(Failure::OutOfBounds, span, what);
+bool CompEval::fail_oob(diag::Span span,
+                        std::string_view what,
+                        std::vector<diag::Span> trace) {
+  return fail_as(Failure::OutOfBounds, span, what, std::move(trace));
 }
 
-bool CompEval::fail_budget(diag::Span span, std::string_view what) {
-  return fail_as(Failure::Budget, span, what);
+bool CompEval::fail_budget(diag::Span span,
+                           std::string_view what,
+                           std::vector<diag::Span> trace) {
+  return fail_as(Failure::Budget, span, what, std::move(trace));
 }
 
 bool CompEval::fail_expansion_cap(diag::Span span) {
@@ -176,6 +190,7 @@ void CompEval::clear_failure() {
   failure_ = Failure::None;
   fail_span_ = diag::Span{};
   fail_what_ = {};
+  fail_trace_.clear();
 }
 
 const CheckedModule::StaticInfo* CompEval::lookup_static_in(
@@ -267,7 +282,7 @@ CompEval::EvalResult CompEval::evaluate(
   CompVal value;
   if (!try_ir_eval(module, expr, scope, value)) {
     return base::make_err(
-        EvalFailure{failure_, fail_span_, std::move(fail_what_)});
+        EvalFailure{failure_, fail_span_, std::move(fail_what_), fail_trace_});
   }
   return base::make_ok(std::move(value));
 }
@@ -284,7 +299,7 @@ CompEval::EvalResult CompEval::evaluate_item(u32 module,
   CompVal value;
   if (!try_ir_eval(module, init, scope, value)) {
     return base::make_err(
-        EvalFailure{failure_, fail_span_, std::move(fail_what_)});
+        EvalFailure{failure_, fail_span_, std::move(fail_what_), fail_trace_});
   }
   return base::make_ok(std::move(value));
 }
@@ -778,24 +793,35 @@ bool CompEval::try_ir_eval(u32 mod,
   diag::Span span = ast.exprs[expr].span;
   if (!evaluate_const_ir(ast, expr, type, builder, width, ctx, quota_,
                          call_depth_, ir_value, &ir_error, &span)) {
+    // The interpreter's call instructions each came from a nested comp
+    // call: one frame per entry on the trace, spelled at the outer
+    // expression's span. A depth-exhausted stack repeats its top call,
+    // so consecutive duplicates collapse to one entry.
+    std::vector<diag::Span> trace;
+    trace.reserve(ir_error.call_trace.size());
+    for (usize depth = 0; depth < ir_error.call_trace.size(); ++depth) {
+      if (trace.empty() || trace.back() != span) {
+        trace.push_back(span);
+      }
+    }
     switch (ir_error.kind) {
       case comp::IrRunError::Kind::DivisionByZero:
-        fail_div_zero(span, ir_error.what);
+        fail_div_zero(span, ir_error.what, std::move(trace));
         break;
       case comp::IrRunError::Kind::OutOfBounds:
-        fail_oob(span, ir_error.what);
+        fail_oob(span, ir_error.what, std::move(trace));
         break;
       case comp::IrRunError::Kind::Overflow:
-        fail_overflow(span, ir_error.what);
+        fail_overflow(span, ir_error.what, std::move(trace));
         break;
       case comp::IrRunError::Kind::Quota:
-        fail_budget(span, ir_error.what);
+        fail_budget(span, ir_error.what, std::move(trace));
+        break;
+      case comp::IrRunError::Kind::Depth:
+        fail_budget(span, ir_error.what, std::move(trace));
         break;
       case comp::IrRunError::Kind::ExpansionCap:
         fail_expansion_cap(span);
-        break;
-      case comp::IrRunError::Kind::Depth:
-        fail_budget(span, ir_error.what);
         break;
       case comp::IrRunError::Kind::Unsupported:
         fail(span, ir_error.what.empty() ? "comp expression is not evaluable"

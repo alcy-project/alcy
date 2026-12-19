@@ -311,15 +311,19 @@ class Lowerer {
   // it would leak, so the build stops and names what did not cross
   void summary_drop_not_carried(diag::Span span, ir::TypeIdx type);
   // A constant expression overflowed its type; the diagnostic names
-  // the rule rather than calling the program unsupported.
-  void comp_overflow(diag::Span span);
-  void comp_div_zero(diag::Span span);
-  void comp_oob(diag::Span span);
-  void comp_budget(diag::Span span);
+  // the rule rather than calling the program unsupported. The trace
+  // is the evaluator's call path, innermost first, emitted as
+  // evaluation annotations.
+  void comp_overflow(diag::Span span, std::span<const diag::Span> trace = {});
+  void comp_div_zero(diag::Span span, std::span<const diag::Span> trace = {});
+  void comp_oob(diag::Span span, std::span<const diag::Span> trace = {});
+  void comp_budget(diag::Span span, std::span<const diag::Span> trace = {});
   void comp_expansion_cap(diag::Span span);
   // The evaluator reached an operation it cannot follow, so the value
   // is not known at compile time; the detail names the operation.
-  void comp_not_evaluable(diag::Span span, std::string_view what);
+  void comp_not_evaluable(diag::Span span,
+                          std::string_view what,
+                          std::span<const diag::Span> trace = {});
   ir::TypeIdx error_type();
   // A type's copy-ness is asked about repeatedly, so the memo hit is here
   // and only the walk behind the first question stays out of line.

@@ -101,6 +101,10 @@ class CompEval {
     Failure kind;
     diag::Span span;
     std::string what;
+    // The call path the IR interpreter had taken when the failure was
+    // recorded, innermost first: the instruction that called each
+    // frame. Empty unless the failure came from inside a call.
+    std::vector<diag::Span> trace;
   };
   using EvalResult = base::Result<comp::CompVal, EvalFailure>;
 
@@ -136,6 +140,7 @@ class CompEval {
   Failure failure_kind() const { return failure_; }
   diag::Span failure_span() const { return fail_span_; }
   std::string_view failure() const { return fail_what_; }
+  const std::vector<diag::Span>& failure_trace() const { return fail_trace_; }
   void clear_failure();
 
   // Binds one evaluated value to `pattern`, for the lowering's own
@@ -152,13 +157,26 @@ class CompEval {
   using CompVal = comp::CompVal;
   using CompScope = comp::CompScope;
 
-  bool fail_as(Failure kind, diag::Span span, std::string_view what);
+  bool fail_as(Failure kind,
+               diag::Span span,
+               std::string_view what,
+               std::vector<diag::Span> trace = {});
   bool fail(diag::Span span, std::string_view what);
-  bool fail_internal(diag::Span span, std::string_view what);
-  bool fail_overflow(diag::Span span, std::string_view what);
-  bool fail_div_zero(diag::Span span, std::string_view what);
-  bool fail_oob(diag::Span span, std::string_view what);
-  bool fail_budget(diag::Span span, std::string_view what);
+  bool fail_internal(diag::Span span,
+                     std::string_view what,
+                     std::vector<diag::Span> trace = {});
+  bool fail_overflow(diag::Span span,
+                     std::string_view what,
+                     std::vector<diag::Span> trace = {});
+  bool fail_div_zero(diag::Span span,
+                     std::string_view what,
+                     std::vector<diag::Span> trace = {});
+  bool fail_oob(diag::Span span,
+                std::string_view what,
+                std::vector<diag::Span> trace = {});
+  bool fail_budget(diag::Span span,
+                   std::string_view what,
+                   std::vector<diag::Span> trace = {});
   bool fail_expansion_cap(diag::Span span);
 
   ir::TypeIdx error_type() { return builder.error_type(); }
@@ -218,6 +236,7 @@ class CompEval {
   Failure failure_ = Failure::None;
   diag::Span fail_span_{};
   std::string fail_what_;
+  std::vector<diag::Span> fail_trace_;
   std::unordered_map<u32, u32> generic_insts_;
   // Path index to the expression that carries a generic value splice.
   std::unordered_map<u32, u32> path_splices_;
