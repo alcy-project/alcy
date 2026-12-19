@@ -40,7 +40,20 @@ using ir::TypeTag;
 constexpr u32 MAX_RESOLVE_STEPS = 1000;
 constexpr u32 NO_BLOCK = base::INVALID_IDX;
 
-bool promotable(TypeTag tag) {
+// A reference is one register wide only when its pointee is thin: a
+// reference to a slice carries the slice's own length beside the
+// address, so a phi of one would be a two-word value. The layout
+// rules spell it the same way (Ref and MutRef to Slice are the one
+// two-word case; everything else with a tag in the promotable set is
+// one word).
+bool ref_is_thin(const StorageState& state, TypeIdx type) {
+  const TypeIdx pointee =
+      state.ref_types[state.types[type.idx].as_ref()].pointee;
+  return state.types[pointee.idx].tag != TypeTag::Slice;
+}
+
+bool promotable(const StorageState& state, TypeIdx type) {
+  const TypeTag tag = state.types[type.idx].tag;
   switch (tag) {
     case TypeTag::I1:
     case TypeTag::I8:
@@ -56,12 +69,12 @@ bool promotable(TypeTag tag) {
     case TypeTag::Char:
     case TypeTag::Rune:
     case TypeTag::Ptr:
-    case TypeTag::Ref:
-    case TypeTag::MutRef:
     case TypeTag::RawPtr:
     case TypeTag::RawMutPtr:
     case TypeTag::Isize:
     case TypeTag::Usize: return true;
+    case TypeTag::Ref:
+    case TypeTag::MutRef: return ref_is_thin(state, type);
     default: return false;
   }
 }
@@ -333,7 +346,7 @@ Analysis analyze(const StorageState& state,
         continue;
       }
       const TypeIdx type = state.registers[inst.dst].type;
-      if (!type.is_valid() || !promotable(state.types[type.idx].tag)) {
+      if (!type.is_valid() || !promotable(state, type)) {
         continue;
       }
       a.set_slot(inst.dst.idx, static_cast<i32>(a.vars.size()));
