@@ -2419,4 +2419,18 @@ TEST_CASE("Bare dots are refused in a pattern") {
   CHECK(f.bag.has_errors());
 }
 
+TEST_CASE(
+    "A single equals in an if condition reports ParserAssignInCondition") {
+  Fixture f;
+  const ParseResult result = parse(
+      "fn main() {\n"
+      "  if a = 3 {\n"
+      "    ret 1\n"
+      "  }\n"
+      "}\n",
+      f);
+  CHECK(!result.ok);
+  CHECK(f.bag.has_errors());
+}
+
 }  // namespace parser

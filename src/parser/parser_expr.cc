@@ -981,6 +981,15 @@ ast::ExprIdx Parser::parse_if(bool is_comp) {
   if (!cond.is_valid()) {
     return ast::ExprIdx::invalid();
   }
+  // A lone `=` in a condition is likely `==` (compare) or `:=` (declare).
+  if (peek_kind() == lexer::TokenKind::Eq) {
+    const auto span = peek().span;
+    advance();
+    const u32 index = bag_.emit<i18n::Key::ParserAssignInCondition>(
+        DiagCode::UnexpectedToken, span, "=");
+    (void)index;
+    return ast::ExprIdx::invalid();
+  }
   const ast::BlockIdx then_block = parse_header_block();
   if (!then_block.is_valid()) {
     return ast::ExprIdx::invalid();

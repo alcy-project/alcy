@@ -77,6 +77,7 @@
   F(ParserLetSpelling, Error, Parser, "`let` is not a keyword; declare with `x := ...` (`mut x := ...` when mutable)") \
   F(ParserMacroCallSpelling, Error, Parser, "Alcy has no macros; call `name(...)`") \
   F(ParserModuleFromManifest, Error, Parser, "modules are declared in `alcy.toml`; there is no `mod`") \
+  F(ParserAssignInCondition, Error, Parser, "`=` is not a comparison; use `==` to compare or `:=` to declare") \
   F(ParserMutDeclarationSpelling, Error, Parser, "a mutable declaration is `mut x := ...`; `=` only reassigns") \
   F(ParserIncrementSpelling, Error, Parser, "Alcy has no `++` or `--`; write `x += 1` or `x -= 1` instead") \
   F(ParserNameAlreadyBound, Error, Parser, "Name `{}` is already bound in this scope") \
