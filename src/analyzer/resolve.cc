@@ -17,6 +17,7 @@
 #include "ast/ast.h"
 #include "base/name.h"
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -347,9 +348,13 @@ class Resolver {
           modules[child]->is_staged = true;
         }
       } else if (leaf) {
-        const u32 index = bag.emit<i18n::Key::AnalyzerDuplicateModule>(
-            DiagCode::DuplicateModule, diag::Span{}, slash_name);
-        (void)index;
+        diag::DiagnosticBuilder builder =
+            bag.build<i18n::Key::AnalyzerDuplicateModule>(
+                DiagCode::DuplicateModule, slash_name);
+        if (file_data[file].id != source::UNKNOWN_FILE) {
+          builder.primary(diag::file_origin(file_data[file].id));
+        }
+        (void)builder.emit();
         return NO_MODULE;
       }
       parent = child;
@@ -458,9 +463,13 @@ class Resolver {
         children_by_name_[parent].emplace(module_name(child), child);
         module_roots_[child] = dependency;
       } else if (leaf) {
-        const u32 index = bag.emit<i18n::Key::AnalyzerDuplicateModule>(
-            DiagCode::DuplicateModule, diag::Span{}, slash_name);
-        (void)index;
+        diag::DiagnosticBuilder builder =
+            bag.build<i18n::Key::AnalyzerDuplicateModule>(
+                DiagCode::DuplicateModule, slash_name);
+        if (input.input.id != source::UNKNOWN_FILE) {
+          builder.primary(diag::file_origin(input.input.id));
+        }
+        (void)builder.emit();
         return;
       }
       parent = child;
