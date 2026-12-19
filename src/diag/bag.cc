@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <functional>
 #include <initializer_list>
 #include <limits>
 #include <optional>
@@ -533,15 +534,27 @@ std::string_view DiagBag::intern(std::string_view bytes) const {
 base::Result<void, BagError> DiagBag::label(
     u32 index,
     std::initializer_list<Label> labels) {
+  return relate(index, [&](DiagnosticBuilder& builder) {
+    for (const Label& item : labels) {
+      builder.related(item.span, item.message);
+    }
+  });
+}
+
+base::Result<void, BagError> DiagBag::relate(
+    u32 index,
+    const std::function<void(DiagnosticBuilder&)>& attach) {
   if (index >= size_) {
     return base::make_err(BagError::InvalidIndex);
   }
+  DiagnosticBuilder builder = build_message(Severity::Error, {});
+  attach(builder);
   Diagnostic& diagnostic = entries_[index];
   const u32 old_count = diagnostic.related_count;
-  const u32 total = old_count + static_cast<u32>(labels.size());
+  const u32 total = old_count + static_cast<u32>(builder.related_.size());
   usize needed = sizeof(Annotation) * total;
-  for (const Label& label : labels) {
-    if (!add_size(needed, label.message.size())) {
+  for (const Annotation& annotation : builder.related_) {
+    if (!add_size(needed, annotation.message.size())) {
       diagnostic.incomplete = true;
       return base::make_ok();
     }
@@ -560,10 +573,10 @@ base::Result<void, BagError> DiagBag::label(
     annotations[i] = diagnostic.related[i];
   }
   u32 at = old_count;
-  for (const Label& label : labels) {
-    annotations[at++] =
-        Annotation{text_origin(label.span), intern(label.message),
-                   AnnotationRole::Context};
+  for (const Annotation& annotation : builder.related_) {
+    Annotation copy = annotation;
+    copy.message = intern(copy.message);
+    annotations[at++] = copy;
   }
   diagnostic.related = annotations;
   diagnostic.related_count = at;

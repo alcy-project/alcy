@@ -13,7 +13,7 @@
 
 #include "borrow/diag_code.h"
 #include "diag/bag.h"
-#include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -2282,20 +2282,26 @@ class Checker {
   }
 
   // Points at the instruction whose effect the report answers to. An
-  // origin at the primary span adds nothing.
+  // origin at the primary span adds nothing; an origin without a span
+  // (an instruction the parser recorded no source for) is omitted
+  // rather than pointed at a guessed file.
   void label_origin(u32 index,
                     u32 pos,
                     const diag::Span& primary,
-                    std::string_view message) {
+                    std::string_view message,
+                    diag::AnnotationRole role = diag::AnnotationRole::Context) {
     if (pos >= lowered.instr_spans.size()) {
       return;
     }
     const diag::Span origin = lowered.instr_spans[pos];
-    if (origin.file == primary.file && origin.offset == primary.offset &&
-        origin.length == primary.length) {
+    if (origin.file == static_cast<decltype(origin.file)>(~0u) ||
+        (origin.file == primary.file && origin.offset == primary.offset &&
+         origin.length == primary.length)) {
       return;
     }
-    (void)bag.label(index, {diag::Label{origin, message}});
+    (void)bag.relate(index, [&](diag::DiagnosticBuilder& builder) {
+      builder.related(origin, message, role);
+    });
   }
 
   void label_loan_birth(u32 index,

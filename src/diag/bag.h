@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <optional>
@@ -235,6 +236,15 @@ class DiagBag {
   // outlive the bag; a composed one goes through label_composed.
   base::Result<void, BagError> label(u32 index,
                                      std::initializer_list<Label> labels);
+
+  // Attaches annotations built through a DiagnosticBuilder to a
+  // previously emitted diagnostic, roles included. The messages are
+  // copied into the arena. Fails when `index` does not name an emitted
+  // diagnostic; an annotation the arena cannot hold is omitted together
+  // and the diagnostic is marked incomplete.
+  base::Result<void, BagError> relate(
+      u32 index,
+      const std::function<void(DiagnosticBuilder&)>& attach);
 
   // The same, for a message composed at the call site: the bytes are
   // copied into the bag's arena first, so the label outlives the buffer
