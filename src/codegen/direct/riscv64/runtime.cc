@@ -30,49 +30,6 @@ void ecall(Body& body, const i64 number) {
   body.insts.push_back(make_inst(MOp::Ecall, 8));
 }
 
-// Write a (ptr, len) string to `descriptor`; a0=ptr, a1=len on entry.
-Body build_write(const i64 descriptor) {
-  Body body;
-  // The syscall may consume fewer bytes than asked for. Keep the cursor
-  // and the remaining count outside the argument registers it overwrites.
-  body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{T0}, Operand{A0}, Operand{Imm{0}}));
-  body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{T1}, Operand{A1}, Operand{Imm{0}}));
-  body.insts.push_back(make_inst(MOp::Addi, 8, Operand{T2}, Operand{ZERO},
-                                 Operand{Imm{descriptor}}));
-  const u32 loop = body.label_count++;
-  const u32 done = body.label_count++;
-  MInst at_loop = make_inst(MOp::Nop, 8);
-  at_loop.label = loop;
-  body.insts.push_back(at_loop);
-  MInst empty =
-      make_inst(MOp::Beq, 8, Operand{T1}, Operand{ZERO}, Operand{Label{done}});
-  empty.cond = Cond::Eq;
-  body.insts.push_back(empty);
-  body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{A0}, Operand{T2}, Operand{Imm{0}}));
-  body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{A1}, Operand{T0}, Operand{Imm{0}}));
-  body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{A2}, Operand{T1}, Operand{Imm{0}}));
-  ecall(body, SYS_WRITE);
-  MInst failed =
-      make_inst(MOp::Blt, 8, Operand{A0}, Operand{ZERO}, Operand{Label{done}});
-  failed.cond = Cond::Lt;
-  body.insts.push_back(failed);
-  body.insts.push_back(
-      make_inst(MOp::Add, 8, Operand{T0}, Operand{T0}, Operand{A0}));
-  body.insts.push_back(
-      make_inst(MOp::Sub, 8, Operand{T1}, Operand{T1}, Operand{A0}));
-  body.insts.push_back(
-      make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{loop}}));
-  MInst at_done = make_inst(MOp::Nop, 8);
-  at_done.label = done;
-  body.insts.push_back(at_done);
-  return body;
-}
-
 Body build_alloc(RoData& rodata) {
   Body body;
   // A zero-byte request needs no mapping. Answer with the alignment
@@ -476,52 +433,6 @@ Body build_memcpy() {
   return body;
 }
 
-Body build_error_kind() {
-  Body body;
-  // Linux errno numbers mapped to the portable codes lib/std/sys names.
-  constexpr i64 ERR_EINTR = 4;
-  constexpr i64 ERR_EAGAIN = 11;
-  constexpr i64 ERR_ENOENT = 2;
-  constexpr i64 ERR_EACCES = 13;
-  constexpr i64 ERR_EPIPE = 32;
-  constexpr i64 ERR_EINVAL = 22;
-  constexpr i64 INTERRUPTED = 1;
-  constexpr i64 WOULD_BLOCK = 2;
-  constexpr i64 NOT_FOUND = 3;
-  constexpr i64 PERMISSION_DENIED = 4;
-  constexpr i64 BROKEN_PIPE = 5;
-  constexpr i64 INVALID_INPUT = 6;
-  constexpr struct {
-    i64 number;
-    i64 kind;
-  } MAPPINGS[] = {{ERR_EINTR, INTERRUPTED}, {ERR_EAGAIN, WOULD_BLOCK},
-                  {ERR_ENOENT, NOT_FOUND},  {ERR_EACCES, PERMISSION_DENIED},
-                  {ERR_EPIPE, BROKEN_PIPE}, {ERR_EINVAL, INVALID_INPUT}};
-  const u32 done = body.label_count++;
-  for (const auto& mapping : MAPPINGS) {
-    const u32 next = body.label_count++;
-    MInst branch =
-        make_inst(MOp::Bne, 8, Operand{A0}, Operand{Imm{mapping.number}},
-                  Operand{Label{next}});
-    branch.cond = Cond::Ne;
-    body.insts.push_back(branch);
-    body.insts.push_back(make_inst(MOp::Addi, 8, Operand{A0}, Operand{ZERO},
-                                   Operand{Imm{mapping.kind}}));
-    body.insts.push_back(
-        make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{done}}));
-    MInst at_next = make_inst(MOp::Nop, 8);
-    at_next.label = next;
-    body.insts.push_back(at_next);
-  }
-  // An unmapped errno is Other (0), as the portable interface specifies.
-  body.insts.push_back(
-      make_inst(MOp::Addi, 8, Operand{A0}, Operand{ZERO}, Operand{Imm{0}}));
-  MInst at_done = make_inst(MOp::Nop, 8);
-  at_done.label = done;
-  body.insts.push_back(at_done);
-  return body;
-}
-
 // alcy_arg_ptr(index: i64) -> *u8 - the `index`th argument's bytes,
 // or null past the end. _start pinned argc in s6 and argv in tp; 0 past
 // the end.
@@ -634,10 +545,6 @@ struct RuntimeEntry {
 // One table holds the names this runtime answers and the bodies behind
 // them, so `defines` and `build` cannot disagree about what it carries.
 constexpr RuntimeEntry RUNTIME[] = {
-    {"alcy_print", [](RoData&, bool) { return build_write(1); }},
-    {"alcy_println", [](RoData&, bool) { return build_write(1); }},
-    {"alcy_eprint", [](RoData&, bool) { return build_write(2); }},
-    {"alcy_eprintln", [](RoData&, bool) { return build_write(2); }},
     {"alcy_alloc", [](RoData& rodata, bool) { return build_alloc(rodata); }},
     {"alcy_dealloc", [](RoData&, bool) { return build_dealloc(); }},
     {"alcy_panic",
@@ -649,7 +556,6 @@ constexpr RuntimeEntry RUNTIME[] = {
     {"alcy_environ_entry", [](RoData&, bool) { return build_environ_entry(); }},
     {"alcy_sys_write", [](RoData&, bool) { return build_syscall(SYS_WRITE); }},
     {"alcy_sys_read", [](RoData&, bool) { return build_syscall(SYS_READ); }},
-    {"alcy_error_kind", [](RoData&, bool) { return build_error_kind(); }},
     {"memcpy", [](RoData&, bool) { return build_memcpy(); }},
 };
 

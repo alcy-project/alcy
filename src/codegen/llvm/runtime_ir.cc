@@ -73,10 +73,6 @@ class RuntimeBuilder {
     // that never allocates carries no allocator, and a freestanding
     // program that never prints carries no libc call: the declaration
     // is the program's call site, so nothing else can reach it
-    const bool print = declared("alcy_print");
-    const bool println = declared("alcy_println");
-    const bool eprint = declared("alcy_eprint");
-    const bool eprintln = declared("alcy_eprintln");
     const bool alloc = declared("alcy_alloc");
     // A checked source operation declares the runtime check it calls,
     // so a declaration of one asks for the panic path too, the way the
@@ -86,21 +82,8 @@ class RuntimeBuilder {
     const bool panic = declared("alcy_panic") || alloc || checked;
     const bool sys_write = declared("alcy_sys_write");
     const bool sys_read = declared("alcy_sys_read");
-    const bool error_kind = declared("alcy_error_kind");
-    if (print || println || eprint || eprintln || panic) {
+    if (panic) {
       build_write_all();
-    }
-    if (print) {
-      build_writer("alcy_print", /*newline=*/false, /*out_fd=*/1);
-    }
-    if (println) {
-      build_writer("alcy_println", /*newline=*/true, /*out_fd=*/1);
-    }
-    if (eprint) {
-      build_writer("alcy_eprint", /*newline=*/false, /*out_fd=*/2);
-    }
-    if (eprintln) {
-      build_writer("alcy_eprintln", /*newline=*/true, /*out_fd=*/2);
     }
     // The entry wrapper stores `argc` and `argv` here, so the
     // globals exist whether or not a count is asked for. The two
@@ -199,9 +182,6 @@ class RuntimeBuilder {
     }
     if (sys_read) {
       build_sys_read();
-    }
-    if (error_kind) {
-      build_error_kind();
     }
     if (alloc) {
       build_alloc();
@@ -737,26 +717,6 @@ class RuntimeBuilder {
 
     builder_.SetInsertPoint(done);
     builder_.CreateRet(dst);
-  }
-
-  // `alcy_print` writes stdout; `alcy_println` adds the newline in a
-  // second write, so a failure to flush the text still shows it.
-  void build_writer(std::string_view name, bool newline, i32 out_fd) {
-    ::llvm::FunctionType* type = ::llvm::FunctionType::get(
-        builder_.getVoidTy(), {builder_.getPtrTy(), usize_}, false);
-    ::llvm::Function* function = runtime(name, type);
-    function->setDoesNotThrow();
-    ::llvm::BasicBlock* entry =
-        ::llvm::BasicBlock::Create(module_.getContext(), "entry", function);
-
-    builder_.SetInsertPoint(entry);
-    Guarded text = guard_null(function->getArg(0), function->getArg(1));
-    builder_.CreateCall(write_all_, {fd(out_fd), text.text, text.len});
-    if (newline) {
-      builder_.CreateCall(write_all_, {fd(out_fd), newline_text_,
-                                       ::llvm::ConstantInt::get(usize_, 1)});
-    }
-    builder_.CreateRetVoid();
   }
 
   // `alcy_arg_count()` answers `argc` widened to i64. The globals are
@@ -2023,61 +1983,10 @@ class RuntimeBuilder {
     build_faithful_io("alcy_sys_read", /*is_write=*/false);
   }
 
-  void build_error_kind() {
-    ::llvm::FunctionType* type = ::llvm::FunctionType::get(
-        builder_.getInt32Ty(), {builder_.getInt32Ty()}, false);
-    ::llvm::Function* function = runtime("alcy_error_kind", type);
-    function->setDoesNotThrow();
-    ::llvm::LLVMContext& context = module_.getContext();
-    ::llvm::BasicBlock* entry =
-        ::llvm::BasicBlock::Create(context, "entry", function);
-    builder_.SetInsertPoint(entry);
-    ::llvm::Value* code = function->getArg(0);
-    i32 e_intr = 4;
-    i32 e_again = 11;
-    i32 e_noent = 2;
-    i32 e_acces = 13;
-    i32 e_pipe = 32;
-    i32 e_inval = 22;
-    if (mach_o_) {
-      // BSD errno numbering: only EAGAIN differs from the Linux table.
-      e_intr = 4;
-      e_again = 35;
-      e_noent = 2;
-      e_acces = 13;
-      e_pipe = 32;
-      e_inval = 22;
-    }
-    struct Mapping {
-      i32 number;
-      i32 kind;
-    };
-    const Mapping mappings[] = {{e_intr, 1},  {e_again, 2}, {e_noent, 3},
-                                {e_acces, 4}, {e_pipe, 5},  {e_inval, 6}};
-    ::llvm::BasicBlock* current = entry;
-    for (const Mapping& mapping : mappings) {
-      ::llvm::BasicBlock* matched =
-          ::llvm::BasicBlock::Create(context, "matched", function);
-      ::llvm::BasicBlock* next =
-          ::llvm::BasicBlock::Create(context, "next", function);
-      builder_.SetInsertPoint(current);
-      ::llvm::Value* equal = builder_.CreateICmpEQ(
-          code, ::llvm::ConstantInt::get(builder_.getInt32Ty(), mapping.number),
-          "equal");
-      builder_.CreateCondBr(equal, matched, next);
-      builder_.SetInsertPoint(matched);
-      builder_.CreateRet(
-          ::llvm::ConstantInt::get(builder_.getInt32Ty(), mapping.kind));
-      current = next;
-    }
-    builder_.SetInsertPoint(current);
-    builder_.CreateRet(::llvm::ConstantInt::get(builder_.getInt32Ty(), 0));
-  }
-
   // The faithful descriptor call: one `write(2)`/`read(2)`,
   // answering the bytes or `-(errno)`. A short write and an interrupted
   // call are the caller's to see; the retrying loops stay with the
-  // print hooks and the std's own helpers.
+  // standard library's print expansion and the std's own helpers.
   void build_faithful_io(std::string_view name, bool is_write) {
     ::llvm::Type* i64 = builder_.getInt64Ty();
     ::llvm::FunctionType* type = ::llvm::FunctionType::get(

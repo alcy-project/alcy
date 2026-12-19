@@ -1669,10 +1669,6 @@ bool Interpreter::execute_call(ir::InstructionIdx instr, Frame& frame) {
       return fail(IrRunError::Kind::Unsupported, instr,
                   "call to panic in comp evaluation");
     }
-    if (name == "alcy_print" || name == "alcy_println") {
-      return fail(IrRunError::Kind::Unsupported, instr,
-                  "call to print in comp evaluation");
-    }
     if (name == "alcy_alloc") {
       return fail(IrRunError::Kind::Unsupported, instr,
                   "allocation in comp evaluation");

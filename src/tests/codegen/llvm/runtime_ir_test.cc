@@ -151,13 +151,10 @@ TEST_CASE("Runtime defines every entry point") {
 
   // The program's call sites hold the declarations; the runtime
   // defines only what was declared, so this case declares them all.
-  declare(module, "alcy_print", signature(void_ty, {pointer, usize}));
-  declare(module, "alcy_println", signature(void_ty, {pointer, usize}));
   declare(module, "alcy_panic",
           signature(void_ty, {pointer, usize, pointer, usize}));
   declare(module, "alcy_sys_write", signature(usize, {i32, pointer, usize}));
   declare(module, "alcy_sys_read", signature(usize, {i32, pointer, usize}));
-  declare(module, "alcy_error_kind", signature(i32, {i32}));
   declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
   declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
   declare(module, "alcy_arg_count", signature(usize, {}));
@@ -171,17 +168,12 @@ TEST_CASE("Runtime defines every entry point") {
 
   CHECK(!::llvm::verifyModule(module));
 
-  check_definition(module, target, "alcy_print",
-                   signature(void_ty, {pointer, usize}));
-  check_definition(module, target, "alcy_println",
-                   signature(void_ty, {pointer, usize}));
   check_definition(module, target, "alcy_panic",
                    signature(void_ty, {pointer, usize, pointer, usize}));
   check_definition(module, target, "alcy_sys_write",
                    signature(usize, {i32, pointer, usize}));
   check_definition(module, target, "alcy_sys_read",
                    signature(usize, {i32, pointer, usize}));
-  check_definition(module, target, "alcy_error_kind", signature(i32, {i32}));
   check_definition(module, target, "alcy_arg_ptr",
                    signature(pointer, {::llvm::Type::getInt64Ty(context)}));
   check_definition(module, target, "alcy_environ_entry",
@@ -205,11 +197,12 @@ TEST_CASE("Runtime defines only what the program declares") {
   const auto void_ty = ::llvm::Type::getVoidTy(context);
   const auto pointer = opaque_pointer(context);
 
-  ::llvm::Function* print =
-      declare(module, "alcy_print", signature(void_ty, {pointer, usize}));
+  ::llvm::Function* panic =
+      declare(module, "alcy_panic",
+              signature(void_ty, {pointer, usize, pointer, usize}));
   add_runtime_definitions(module, target_of(ir::PointerWidth::W64));
 
-  CHECK(!print->isDeclaration());
+  CHECK(!panic->isDeclaration());
   // No allocator is declared, so none is defined: a freestanding
   // program that never allocates carries no libc call.
   CHECK(module.getFunction("alcy_alloc") == nullptr);
@@ -224,23 +217,22 @@ TEST_CASE("Runtime fills in the program's declarations") {
   const auto void_ty = ::llvm::Type::getVoidTy(context);
   const auto pointer = opaque_pointer(context);
 
-  ::llvm::Function* print =
-      declare(module, "alcy_print", signature(void_ty, {pointer, usize}));
   ::llvm::Function* alloc =
       declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
-  declare(module, "alcy_panic",
-          signature(void_ty, {pointer, usize, pointer, usize}));
+  ::llvm::Function* panic =
+      declare(module, "alcy_panic",
+              signature(void_ty, {pointer, usize, pointer, usize}));
 
   add_runtime_definitions(module, target_of(ir::PointerWidth::W64));
 
   // The program's call sites hold these functions, so the definitions
   // must land in place rather than in a second symbol, carrying the
   // linkage the runtime defines everything else with.
-  CHECK(module.getFunction("alcy_print") == print);
+  CHECK(module.getFunction("alcy_panic") == panic);
   CHECK(module.getFunction("alcy_alloc") == alloc);
-  CHECK(!print->isDeclaration());
+  CHECK(!panic->isDeclaration());
   CHECK(!alloc->isDeclaration());
-  CHECK(print->hasLinkOnceODRLinkage());
+  CHECK(panic->hasLinkOnceODRLinkage());
   CHECK(alloc->hasLinkOnceODRLinkage());
   CHECK(!::llvm::verifyModule(module));
 
@@ -260,7 +252,8 @@ TEST_CASE("Runtime follows the target width") {
   const auto void_ty = ::llvm::Type::getVoidTy(context);
   const auto pointer = opaque_pointer(context);
 
-  declare(module, "alcy_print", signature(void_ty, {pointer, usize}));
+  declare(module, "alcy_panic",
+          signature(void_ty, {pointer, usize, pointer, usize}));
   declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
 
   const codegen::llvm::Target target = target_of(ir::PointerWidth::W32);
@@ -268,8 +261,8 @@ TEST_CASE("Runtime follows the target width") {
 
   CHECK(!::llvm::verifyModule(module));
 
-  check_definition(module, target, "alcy_print",
-                   signature(void_ty, {pointer, usize}));
+  check_definition(module, target, "alcy_panic",
+                   signature(void_ty, {pointer, usize, pointer, usize}));
   check_definition(module, target, "alcy_alloc",
                    signature(pointer, {usize, usize}));
 }
@@ -283,8 +276,6 @@ TEST_CASE("A freestanding runtime calls no libc") {
 
   // Every piece a program could use, so the whole runtime is built
   // and any libc reference would show.
-  declare(module, "alcy_print", signature(void_ty, {pointer, usize}));
-  declare(module, "alcy_println", signature(void_ty, {pointer, usize}));
   declare(module, "alcy_panic",
           signature(void_ty, {pointer, usize, pointer, usize}));
   declare(
@@ -519,15 +510,10 @@ TEST_CASE("A Windows COFF runtime carries the kernel and nothing else") {
   const auto pointer = opaque_pointer(context);
   const auto view = ::llvm::StructType::get(context, {pointer, usize});
 
-  declare(module, "alcy_print", signature(void_ty, {pointer, usize}));
-  declare(module, "alcy_println", signature(void_ty, {pointer, usize}));
-  declare(module, "alcy_eprint", signature(void_ty, {pointer, usize}));
-  declare(module, "alcy_eprintln", signature(void_ty, {pointer, usize}));
   declare(module, "alcy_panic",
           signature(void_ty, {pointer, usize, pointer, usize}));
   declare(module, "alcy_sys_write", signature(usize, {i32, pointer, usize}));
   declare(module, "alcy_sys_read", signature(usize, {i32, pointer, usize}));
-  declare(module, "alcy_error_kind", signature(i32, {i32}));
   declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
   declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
   declare(module, "alcy_arg_count", signature(usize, {}));
@@ -603,12 +589,10 @@ TEST_CASE("A 32-bit Windows runtime carries the same kernel set") {
   // The same declarations the 64-bit case makes, with the shapes the
   // helpers keep on a 32-bit target: the io answers stay i64 and the
   // argument index is an i64 on both widths.
-  declare(module, "alcy_print", signature(void_ty, {pointer, usize}));
   declare(module, "alcy_panic",
           signature(void_ty, {pointer, usize, pointer, usize}));
   declare(module, "alcy_sys_write", signature(i64, {i32, pointer, usize}));
   declare(module, "alcy_sys_read", signature(i64, {i32, pointer, usize}));
-  declare(module, "alcy_error_kind", signature(i32, {i32}));
   declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
   declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
   declare(module, "alcy_arg_count", signature(i64, {}));
@@ -646,7 +630,6 @@ TEST_CASE("A Windows target with freestanding still carries kernel32") {
 
   declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
   declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
-  declare(module, "alcy_println", signature(void_ty, {pointer, usize}));
   declare(module, "alcy_sys_write", signature(usize, {i32, pointer, usize}));
 
   const codegen::llvm::Target windows{"x86_64-pc-windows-msvc",

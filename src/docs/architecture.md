@@ -524,8 +524,8 @@ that happens to read them.
 
 6. **Code generation** - the backend walks verified basic blocks and
    lowers Alcy IR operations to LLVM IR. The program runtime — `alcy_alloc`,
-   `alcy_dealloc`, `alcy_print`, `alcy_println`, `alcy_panic`, and
-   `alcy_sys_write`, over libc — is defined in that same module, so a build
+   `alcy_dealloc`, `alcy_panic`, and `alcy_sys_write`, over libc — is
+   defined in that same module, so a build
    spawns no compiler for it and it is optimized with the program. The
    direct x86_64 and riscv64 backends write the object themselves for
    native debug builds, with their own runtimes and the shared ELF writer.

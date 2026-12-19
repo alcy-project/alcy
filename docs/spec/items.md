@@ -246,17 +246,15 @@ changes no semantics: the program behaves the same with or without it.
     `write(2)`/`read(2)`: the byte count, or the negated error number
     the call reported. A short write and an interrupted call are the
     caller's to see; the std wraps them with `sys`'s `Fd` and
-    `OsError`, and the write-all loop stays with the print hooks.
-  - `error_kind(code: i32) -> i32` maps a failed call's reported number to a
-    stable kind code (0 = Other, 1 = Interrupted, 2 = WouldBlock, 3 = NotFound,
-    4 = PermissionDenied, 5 = BrokenPipe, 6 = InvalidInput). The table is the
-    target's own, because the C library's errno numbering differs (Linux's
-    EAGAIN is 11, BSD's is 35): the LLVM runtime compares against the target's
-    constants, the x86_64 runtime uses the Linux kernel's, the freestanding one
-    uses the same, wasm's preview1 maps WASI's numbers, and wasip2's runtime
-    maps its own: a closed stream is 1 (BrokenPipe) and a failed operation is
-    2 (Other), since a component error names no number. `sys::OsError`
-    classifies through it.
+    `OsError`, and the write-all loop lives in the standard
+    library's print machinery.
+  - `sys_write` reports the number alone. The portable kind codes are
+    assigned by the standard library, not by the compiler: `sys::error`
+    maps the number with the table for the target it is built for
+    (Linux and BSD numberings, WASI preview1's errno, and a component
+    error for preview2, where the number names no portable concept),
+    so a new target brings its own table instead of a new intrinsic.
+    `sys::OsError` classifies through it.
   - `str_len(s: str) -> usize`, `str_byte(s: str, i: usize) -> u8`,
     `str_slice(s: str, start: usize, end: usize) -> str`, and
     `str_bytes(s: str) -> &[u8]` are the

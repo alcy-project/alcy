@@ -1561,19 +1561,18 @@ bool Checker::is_known_intrinsic(std::string_view name) {
   return name == "memcopy_bytes" || name == "memset" || name == "panic" ||
          name == "comp_pieces" || name == "str_len" || name == "str_byte" ||
          name == "str_bytes" || name == "str_slice" || name == "sys_write" ||
-         name == "sys_read" || name == "error_kind" ||
-         name == "str_from_parts" || name == "slice_len" ||
-         name == "slice_from_parts" || name == "slice_from_parts_mut" ||
-         name == "alloc" || name == "dealloc" || name == "elem_ptr" ||
-         name == "elem_ref" || name == "size_of" || name == "align_of" ||
-         name == "uninit_write" || name == "uninit_assume" ||
-         name == "uninit_ref" || name == "ptr_offset" ||
-         name == "ptr_offset_mut" || name == "drop_in_place" ||
-         name == "slice_at" || name == "slice_at_mut" || name == "read" ||
-         name == "wrapping_add" || name == "wrapping_sub" ||
-         name == "wrapping_mul" || name == "environ_exists" ||
-         name == "environ_value" || name == "char_from_u8_unchecked" ||
-         name == "rune_from_u32_unchecked";
+         name == "sys_read" || name == "str_from_parts" ||
+         name == "slice_len" || name == "slice_from_parts" ||
+         name == "slice_from_parts_mut" || name == "alloc" ||
+         name == "dealloc" || name == "elem_ptr" || name == "elem_ref" ||
+         name == "size_of" || name == "align_of" || name == "uninit_write" ||
+         name == "uninit_assume" || name == "uninit_ref" ||
+         name == "ptr_offset" || name == "ptr_offset_mut" ||
+         name == "drop_in_place" || name == "slice_at" ||
+         name == "slice_at_mut" || name == "read" || name == "wrapping_add" ||
+         name == "wrapping_sub" || name == "wrapping_mul" ||
+         name == "environ_exists" || name == "environ_value" ||
+         name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked";
 }
 
 // The intrinsics whose preconditions the compiler cannot check
@@ -1932,9 +1931,6 @@ bool Checker::check_intrinsic_signature(u32 module,
     expected.push_back(builder.reference_type(u8, true));
     expected.push_back(usize_ty);
     expected_ret = builder.primitive(ir::TypeTag::I64);
-  } else if (name == "error_kind") {
-    expected.push_back(builder.primitive(ir::TypeTag::I32));
-    expected_ret = builder.primitive(ir::TypeTag::I32);
   } else if (name == "str_from_parts") {
     expected.push_back(builder.reference_type(u8, false));
     expected.push_back(usize_ty);

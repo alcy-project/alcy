@@ -99,8 +99,6 @@ class Emitter {
   u32 SHIM_WRITE = 0;
   u32 SHIM_READ = 0;
   u32 WRITE_ALL = 0;
-  u32 PRINT = 0;
-  u32 PRINTLN = 0;
   u32 PANIC = 0;
   u32 SYS_WRITE = 0;
   u32 ALLOC = 0;
@@ -108,7 +106,6 @@ class Emitter {
   u32 CHECK_OVERFLOW = 0;
   u32 CHECK_SHIFT = 0;
   u32 SYS_READ = 0;
-  u32 ERROR_KIND = 0;
   u32 CABI_REALLOC = 0;
   // The runtime occupies [imports, RUNTIME_FUNCTIONS); the program's
   // functions and `_start` follow it.

@@ -9,6 +9,3 @@ not_contains = ["error"]
 exit = 0
 stdout_contains = ["out line"]
 stderr_contains = ["err line", "value 7"]
-
-[program.sweep.wasm]
-skip = "`alcy_eprint`, which the backend declines"

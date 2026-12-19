@@ -138,34 +138,28 @@ Emitter::Emitter(codegen::EmitRequest request)
     SHIM_WRITE = 5;
     SHIM_READ = 6;
     WRITE_ALL = 7;
-    PRINT = 8;
-    PRINTLN = 9;
-    PANIC = 10;
-    SYS_WRITE = 11;
-    ALLOC = 12;
-    DEALLOC = 13;
-    CHECK_OVERFLOW = 14;
-    CHECK_SHIFT = 15;
-    SYS_READ = 16;
-    ERROR_KIND = 17;
-    CABI_REALLOC = 18;
-    RUNTIME_FUNCTIONS = 19;
+    PANIC = 8;
+    SYS_WRITE = 9;
+    ALLOC = 10;
+    DEALLOC = 11;
+    CHECK_OVERFLOW = 12;
+    CHECK_SHIFT = 13;
+    SYS_READ = 14;
+    CABI_REALLOC = 15;
+    RUNTIME_FUNCTIONS = 16;
   } else {
     FD_WRITE = 0;
     FD_READ = 1;
     PROC_EXIT = 2;
     WRITE_ALL = 3;
-    PRINT = 4;
-    PRINTLN = 5;
-    PANIC = 6;
-    SYS_WRITE = 7;
-    ALLOC = 8;
-    DEALLOC = 9;
-    CHECK_OVERFLOW = 10;
-    CHECK_SHIFT = 11;
-    SYS_READ = 12;
-    ERROR_KIND = 13;
-    RUNTIME_FUNCTIONS = 14;
+    PANIC = 4;
+    SYS_WRITE = 5;
+    ALLOC = 6;
+    DEALLOC = 7;
+    CHECK_OVERFLOW = 8;
+    CHECK_SHIFT = 9;
+    SYS_READ = 10;
+    RUNTIME_FUNCTIONS = 11;
   }
 }
 
@@ -294,8 +288,6 @@ void Emitter::declare_runtime() {
     PROC_EXIT =
         builder_.add_import("wasi_snapshot_preview1", "proc_exit", proc_exit);
   }
-  const u32 text =
-      builder_.add_type(FuncType{{ValType::I32, ValType::I32}, {}});
   const u32 panic = builder_.add_type(
       FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32}, {}});
   const u32 write_all = builder_.add_type(
@@ -308,15 +300,9 @@ void Emitter::declare_runtime() {
   // in an i64.
   const u32 sys_io = builder_.add_type(
       FuncType{{ValType::I32, ValType::I32, ValType::I32}, {ValType::I64}});
-  const u32 error_kind =
-      builder_.add_type(FuncType{{ValType::I32}, {ValType::I32}});
 
   const u32 write_all_index = builder_.add_function(write_all);
   DCHECK_EQ(write_all_index, WRITE_ALL);
-  const u32 print_index = builder_.add_function(text);
-  DCHECK_EQ(print_index, PRINT);
-  const u32 println_index = builder_.add_function(text);
-  DCHECK_EQ(println_index, PRINTLN);
   const u32 panic_index = builder_.add_function(panic);
   DCHECK_EQ(panic_index, PANIC);
   const u32 sys_write_index = builder_.add_function(sys_io);
@@ -331,8 +317,6 @@ void Emitter::declare_runtime() {
   DCHECK_EQ(check_shift_index, CHECK_SHIFT);
   const u32 sys_read_index = builder_.add_function(sys_io);
   DCHECK_EQ(sys_read_index, SYS_READ);
-  const u32 error_kind_index = builder_.add_function(error_kind);
-  DCHECK_EQ(error_kind_index, ERROR_KIND);
   if (p2_) {
     const u32 cabi = builder_.add_type(
         FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
@@ -1111,18 +1095,12 @@ Emitter::EmitResult Emitter::emit_call(const ir::Instruction& instr) {
     const ir::ExternalFunction& external =
         storage_.external_functions()[callee.as_external_function()];
     const std::string_view name = strings_->get(external.meta.name);
-    if (name == "alcy_print") {
-      callee_index = PRINT;
-    } else if (name == "alcy_println") {
-      callee_index = PRINTLN;
-    } else if (name == "alcy_panic") {
+    if (name == "alcy_panic") {
       callee_index = PANIC;
     } else if (name == "alcy_sys_write") {
       callee_index = SYS_WRITE;
     } else if (name == "alcy_sys_read") {
       callee_index = SYS_READ;
-    } else if (name == "alcy_error_kind") {
-      callee_index = ERROR_KIND;
     } else if (name == "alcy_alloc") {
       callee_index = ALLOC;
     } else if (name == "alcy_dealloc") {
@@ -1552,28 +1530,6 @@ void Emitter::emit_runtime_bodies() {
     finish_body(WRITE_ALL);
   }
   {
-    // alcy_print(ptr, len)
-    begin_body(2);
-    i32_const(1);
-    local_get(0);
-    guard_null_len(0);
-    call(WRITE_ALL);
-    finish_body(PRINT);
-  }
-  {
-    // alcy_println(ptr, len)
-    begin_body(2);
-    i32_const(1);
-    local_get(0);
-    guard_null_len(0);
-    call(WRITE_ALL);
-    i32_const(1);
-    i32_const(static_cast<i32>(newline_offset()));
-    i32_const(1);
-    call(WRITE_ALL);
-    finish_body(PRINTLN);
-  }
-  {
     // alcy_sys_write(fd, ptr, len) -> i64: one write, answering the
     // bytes written or the negated error code.
     begin_body(3);
@@ -1760,70 +1716,6 @@ void Emitter::emit_runtime_bodies() {
       op(OP_SELECT);
       op(OP_I64_EXTEND_I32_S);
       finish_body(SYS_READ);
-    }
-  }
-  {
-    // alcy_error_kind(code: i32) -> i32: the target's own error number
-    // mapped to the portable kind codes (0 = Other, 1 = Interrupted,
-    // 2 = WouldBlock, 3 = NotFound, 4 = PermissionDenied,
-    // 5 = BrokenPipe, 6 = InvalidInput). Preview1 numbers on preview1;
-    // wasip2's runtime reports a closed stream as 1 and a failed
-    // operation as 2, since a component error names no number.
-    begin_body(1);
-    if (p2_) {
-      // code == 1 ? BrokenPipe : Other
-      i32_const(5);
-      i32_const(0);
-      local_get(0);
-      i32_const(1);
-      op(OP_I32_EQ);
-      op(OP_SELECT);
-      finish_body(ERROR_KIND);
-    } else {
-      local_get(0);
-      i32_const(27);
-      op(OP_I32_EQ);
-      if_void();
-      i32_const(1);
-      op(OP_RETURN);
-      end_op();
-      local_get(0);
-      i32_const(6);
-      op(OP_I32_EQ);
-      if_void();
-      i32_const(2);
-      op(OP_RETURN);
-      end_op();
-      local_get(0);
-      i32_const(44);
-      op(OP_I32_EQ);
-      if_void();
-      i32_const(3);
-      op(OP_RETURN);
-      end_op();
-      local_get(0);
-      i32_const(2);
-      op(OP_I32_EQ);
-      if_void();
-      i32_const(4);
-      op(OP_RETURN);
-      end_op();
-      local_get(0);
-      i32_const(64);
-      op(OP_I32_EQ);
-      if_void();
-      i32_const(5);
-      op(OP_RETURN);
-      end_op();
-      local_get(0);
-      i32_const(28);
-      op(OP_I32_EQ);
-      if_void();
-      i32_const(6);
-      op(OP_RETURN);
-      end_op();
-      i32_const(0);
-      finish_body(ERROR_KIND);
     }
   }
   {

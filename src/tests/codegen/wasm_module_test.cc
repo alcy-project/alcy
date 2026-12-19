@@ -205,7 +205,7 @@ FuncBody add_one_body() {
 
 // The nth body in the code section. The section lists one body per
 // defined function in wasm index order; the three WASI imports take no
-// body, so the ten runtime functions come first and a module's own
+// body, so the eight runtime functions come first and a module's own
 // functions follow them.
 std::span<const u8> code_body_at(const std::vector<u8>& module, u32 index) {
   for (const Section& section : read_sections(module)) {
@@ -242,10 +242,10 @@ u32 local_count_at(const std::vector<u8>& module, u32 index) {
   return total;
 }
 
-// The eleven defined runtime functions occupy the first bodies; a module
+// The eight defined runtime functions occupy the first bodies; a module
 // with one own function finds that body here. Pinning the number keeps
 // the test honest if the runtime's function count moves.
-constexpr u32 FIRST_PROGRAM_BODY = 11;
+constexpr u32 FIRST_PROGRAM_BODY = 8;
 
 // One verified free function: `fn not_bool() -> bool { ret !true }`.
 // The operand is a literal, so the logical-not sequence is the only one
@@ -755,8 +755,9 @@ TEST_CASE("A failed wasm allocation panics instead of trapping") {
   // `memory.grow 0; i32.const -1; i32.eq`: grow reports failure as -1.
   const std::array<u8, 5> grow_check{0x40, 0x00, 0x41, 0x7F, 0x46};
   CHECK(any_body_contains(module, grow_check));
-  // `call 6` is the runtime's panic and `unreachable` ends the branch.
-  const std::array<u8, 3> panic_call{0x10, 0x06, 0x00};
+  // `call 4` is the runtime's panic (p1 slots 0-2 are the WASI
+  // imports) and `unreachable` ends the branch.
+  const std::array<u8, 3> panic_call{0x10, 0x04, 0x00};
   CHECK(any_body_contains(module, panic_call));
   // And the message the panic writes is part of the module's data.
   constexpr std::string_view MESSAGE = "allocation failed";

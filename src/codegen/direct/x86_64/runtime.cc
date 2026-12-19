@@ -99,26 +99,6 @@ SymbolRef text(Body& body, RoData& rodata, const std::string_view bytes) {
   return SymbolRef{static_cast<u32>(body.symbols.size() - 1)};
 }
 
-// The one writer a print family shares: `write` of the two words the
-// caller handed over, to the descriptor the family is for. The entry and
-// exit sequences are allocation's to put in, the same as a program's own
-// functions.
-Body build_writer(const std::string_view name,
-                  RoData& rodata,
-                  const i64 descriptor,
-                  const bool newline) {
-  Body body;
-  (void)name;
-  emit_write(body, descriptor, Operand{Reg::Rdi}, Operand{Reg::Rsi});
-  if (newline) {
-    const SymbolRef newline_ref = text(body, rodata, "\n");
-    emit_write(body, descriptor, Operand{SymbolRef{newline_ref.id}},
-               Operand{Imm{1}});
-  }
-  body.insts.push_back(make_inst(MOp::Ret, 8));
-  return body;
-}
-
 // Appends the stack walk to a panic body. The two tables are arrays of
 // {address, text, length}; the scan keeps the entry whose address is the
 // greatest one below a frame's return address, which names the frame's
@@ -313,48 +293,6 @@ SymbolRef callee(Body& body, const std::string_view name) {
   }
   body.symbols.emplace_back(name);
   return SymbolRef{static_cast<u32>(body.symbols.size() - 1)};
-}
-
-// Maps the platform's errno numbers to the portable error kinds the
-// std asks for. Linux numbering is the hosted target here.
-Body build_error_kind() {
-  Body body;
-  struct Mapping {
-    i32 number;
-    i32 kind;
-  };
-  constexpr i64 ERR_EINTR = 4;
-  constexpr i64 ERR_EAGAIN = 11;
-  constexpr i64 ERR_ENOENT = 2;
-  constexpr i64 ERR_EACCES = 13;
-  constexpr i64 ERR_EPIPE = 32;
-  constexpr i64 ERR_EINVAL = 22;
-  constexpr i64 INTERRUPTED = 1;
-  constexpr i64 WOULD_BLOCK = 2;
-  constexpr i64 NOT_FOUND = 3;
-  constexpr i64 PERMISSION_DENIED = 4;
-  constexpr i64 BROKEN_PIPE = 5;
-  constexpr i64 INVALID_INPUT = 6;
-  constexpr Mapping MAPPINGS[] = {
-      {ERR_EINTR, INTERRUPTED}, {ERR_EAGAIN, WOULD_BLOCK},
-      {ERR_ENOENT, NOT_FOUND},  {ERR_EACCES, PERMISSION_DENIED},
-      {ERR_EPIPE, BROKEN_PIPE}, {ERR_EINVAL, INVALID_INPUT}};
-  for (const Mapping& mapping : MAPPINGS) {
-    body.insts.push_back(make_inst(MOp::Cmp, 4, Operand{Reg::Rdi},
-                                   Operand{Imm{mapping.number}}));
-    const u32 next = body.label_count++;
-    body.insts.push_back(make_jcc(Cond::Ne, Operand{Label{next}}));
-    body.insts.push_back(
-        make_inst(MOp::Mov, 4, Operand{Reg::Rax}, Operand{Imm{mapping.kind}}));
-    body.insts.push_back(make_inst(MOp::Ret, 8));
-    MInst at_next = make_inst(MOp::Nop, 8);
-    at_next.label = next;
-    body.insts.push_back(at_next);
-  }
-  body.insts.push_back(
-      make_inst(MOp::Xor, 4, Operand{Reg::Rax}, Operand{Reg::Rax}));
-  body.insts.push_back(make_inst(MOp::Ret, 8));
-  return body;
 }
 
 // Refuses a request the runtime cannot meet. Both allocator paths report
@@ -667,26 +605,9 @@ struct RuntimeEntry {
 };
 
 constexpr RuntimeEntry RUNTIME[] = {
-    {"alcy_print",
-     [](RoData& rodata, bool) {
-       return build_writer("alcy_print", rodata, 1, /*newline=*/false);
-     }},
-    {"alcy_println",
-     [](RoData& rodata, bool) {
-       return build_writer("alcy_println", rodata, 1, /*newline=*/true);
-     }},
-    {"alcy_eprint",
-     [](RoData& rodata, bool) {
-       return build_writer("alcy_eprint", rodata, 2, /*newline=*/false);
-     }},
-    {"alcy_eprintln",
-     [](RoData& rodata, bool) {
-       return build_writer("alcy_eprintln", rodata, 2, /*newline=*/true);
-     }},
     {"alcy_panic", [](RoData& rodata, bool) { return build_panic(rodata); }},
     {"alcy_sys_write", [](RoData&, bool) { return build_syscall_body(1); }},
     {"alcy_sys_read", [](RoData&, bool) { return build_syscall_body(0); }},
-    {"alcy_error_kind", [](RoData&, bool) { return build_error_kind(); }},
     {"alcy_arg_count", [](RoData&, bool) { return build_arg_count(); }},
     {"alcy_arg_ptr", [](RoData&, bool) { return build_arg_ptr(); }},
     {"alcy_alloc",

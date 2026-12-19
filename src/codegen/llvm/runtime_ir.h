@@ -11,8 +11,8 @@ class Module;
 
 namespace codegen::llvm {
 
-// Defines the program runtime in `module`: `alcy_print`, `alcy_println`,
-// `alcy_panic`, `alcy_sys_write`, `alcy_alloc`, and `alcy_dealloc`,
+// Defines the program runtime in `module`: `alcy_panic`, `alcy_sys_write`,
+// `alcy_sys_read`, `alcy_alloc`, and `alcy_dealloc`,
 // along with the internal helper they share. A declaration the program
 // already made for one of them is filled in rather than duplicated, and
 // a piece the program never declared is not defined at all.

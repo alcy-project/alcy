@@ -47,16 +47,142 @@ impl OsError {
   }
 }
 
-// The runtime maps the target's errno number to a stable kind code:
+// The target's errno numbers mapped to the portable kind codes:
 //   0 = Other, 1 = Interrupted, 2 = WouldBlock, 3 = NotFound,
 //   4 = PermissionDenied, 5 = BrokenPipe, 6 = InvalidInput.
-// The compiler provides it per target, so the table is the target's
-// own.
-intrinsic fn error_kind(code: i32) -> i32
+// The table is the target's own: the numbers a target reports are its
+// own business, so each target spells the mapping out here.
+#[when(target.os == "linux")]
+fn kind_code(code: i32) -> i32 {
+  if code == 4 {
+    ret 1
+  }
+  if code == 11 {
+    ret 2
+  }
+  if code == 2 {
+    ret 3
+  }
+  if code == 13 {
+    ret 4
+  }
+  if code == 32 {
+    ret 5
+  }
+  if code == 22 {
+    ret 6
+  }
+  ret 0
+}
+
+#[when(target.os == "darwin")]
+fn kind_code(code: i32) -> i32 {
+  // BSD numbering; 11 and 35 are the two EAGAIN/EWOULDBLOCK values.
+  if code == 4 {
+    ret 1
+  }
+  if code == 35 {
+    ret 2
+  }
+  if code == 2 {
+    ret 3
+  }
+  if code == 13 {
+    ret 4
+  }
+  if code == 32 {
+    ret 5
+  }
+  if code == 22 {
+    ret 6
+  }
+  ret 0
+}
+
+#[when(target.os == "windows")]
+fn kind_code(code: i32) -> i32 {
+  // The numbers the runtime used to answer with: the Linux table.
+  if code == 4 {
+    ret 1
+  }
+  if code == 11 {
+    ret 2
+  }
+  if code == 2 {
+    ret 3
+  }
+  if code == 13 {
+    ret 4
+  }
+  if code == 32 {
+    ret 5
+  }
+  if code == 22 {
+    ret 6
+  }
+  ret 0
+}
+
+#[when(target.env == "p1")]
+fn kind_code(code: i32) -> i32 {
+  // WASI preview1 errno values.
+  if code == 27 {
+    ret 1
+  }
+  if code == 6 {
+    ret 2
+  }
+  if code == 44 {
+    ret 3
+  }
+  if code == 2 {
+    ret 4
+  }
+  if code == 64 {
+    ret 5
+  }
+  if code == 28 {
+    ret 6
+  }
+  ret 0
+}
+
+#[when(target.env == "p2")]
+fn kind_code(code: i32) -> i32 {
+  // A component error names no number: a closed stream is reported as
+  // one, anything else is just an operation that failed.
+  if code == 1 {
+    ret 5
+  }
+  ret 0
+}
+
+#[when(target.os != "linux" && target.os != "darwin" && target.os != "windows" && target.env != "p1" && target.env != "p2")]
+fn kind_code(code: i32) -> i32 {
+  if code == 4 {
+    ret 1
+  }
+  if code == 11 {
+    ret 2
+  }
+  if code == 2 {
+    ret 3
+  }
+  if code == 13 {
+    ret 4
+  }
+  if code == 32 {
+    ret 5
+  }
+  if code == 22 {
+    ret 6
+  }
+  ret 0
+}
 
 // The kind of a raw error number.
 fn kind_of(code: i32) -> ErrorKind {
-  k := error_kind(code)
+  k := kind_code(code)
   if k == 1 {
     ret ErrorKind::Interrupted
   }

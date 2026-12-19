@@ -2162,9 +2162,6 @@ Val Lowerer::lower_intrinsic_call(ast::ExprIdx expr,
   if (name == "sys_read") {
     return lower_sys_read_intrinsic(expr, sig, type_args);
   }
-  if (name == "error_kind") {
-    return lower_error_kind_intrinsic(expr, sig, type_args);
-  }
   if (name == "memcopy_bytes") {
     return lower_memcopy_bytes_intrinsic(expr, sig, type_args);
   }
@@ -2305,35 +2302,6 @@ Val Lowerer::lower_sys_read_intrinsic(
   }
   return Val{to_operand(dst, i64_ty), i64_ty, false, false};
 }
-
-Val Lowerer::lower_error_kind_intrinsic(
-    ast::ExprIdx expr,
-    const analyzer::CheckedModule::FnSig& /*sig*/,
-    const std::vector<ir::TypeIdx>& /*type_args*/) {
-  const ast::ExprNode& node = ast.exprs[expr];
-  const ast::ExprCall& call = node.payload.get<ast::ExprCall>();
-  if (call.args.size() != 1) {
-    internal(node.span, "intrinsic arity");
-    return Val{size_one, error_type(), false, false};
-  }
-  Val code = lower_expr(call.args[0], nullptr);
-  if (failed || terminated_cur()) {
-    return stopped_value();
-  }
-  const ir::TypeIdx i32_ty = builder.primitive(ir::TypeTag::I32);
-  const ir::ExternalFunctionIdx ext =
-      declare_external("alcy_error_kind", i32_ty, {i32_ty});
-  const ir::RegisterIdx dst =
-      emit(ir::Opcode::Call, i32_ty,
-           {builder.operand(ir::Operand::from_external_function(
-                ext, builder.primitive(ir::TypeTag::Function))),
-            use_value(code)});
-  if (failed) {
-    return Val{size_one, error_type(), false, false};
-  }
-  return Val{to_operand(dst, i32_ty), i32_ty, false, false};
-}
-
 Val Lowerer::lower_memcopy_bytes_intrinsic(
     ast::ExprIdx expr,
     const analyzer::CheckedModule::FnSig& /*sig*/,

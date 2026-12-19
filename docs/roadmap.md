@@ -176,7 +176,8 @@ specification, not the history.
   errno, and the process arguments. The six declarations in `core/mem.al` moved
   out - the descriptor calls and the arguments to `sys`, the whole-file helpers
   to `io` - and `core`'s prelude re-exports retired. `sys_write` is one
-  `write(2)` now and the write-all loop stayed with the print hooks; `sys_read`
+  `write(2)` now and the write-all loop lives in the standard
+library's print machinery; `sys_read`
   joined it, and the runtimes answer `-(errno)` (LLVM through the C library's
   error slot, freestanding through the kernel, wasm through WASI's
   `fd_read`/`fd_write`, whose playground host answers end of input). The landing

@@ -60,8 +60,8 @@ namespace lowering {
 // for branch targets.
 //
 // Runtime hooks (codegen provides the bodies): the expanded
-// `io::print` and `io::println` call `alcy_print(ptr, len)` and
-// `alcy_println(ptr, len)`, and `panic` calls `alcy_panic(ptr, len)`
+// `panic` calls `alcy_panic(ptr, len)`; the `io` print functions are
+// `comp`-expanded and write through `alcy_sys_write`.
 // returning never, followed by `Unreachable`.
 //
 // Ownership analysis consumes LoweredPackage rather than raw storage:
