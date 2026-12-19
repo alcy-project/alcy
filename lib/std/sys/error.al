@@ -14,8 +14,8 @@ extern "C" {
 }
 
 // The kind of a failed call: the portable half of the error. The
-// runtime answers a stable kind code for the number it reported, so
-// the table is the target's own.
+// number is target-specific; the table that maps it to a kind is the
+// target's own, below.
 pub enum ErrorKind {
   Interrupted,
   WouldBlock,
