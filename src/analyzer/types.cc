@@ -43,6 +43,7 @@
 #include "ir/type.h"
 #include "ir/type_util.h"
 #include "ir/verifier.h"
+#include "text/suggest.h"
 
 namespace analyzer {
 
@@ -107,7 +108,8 @@ void Checker::register_nominals() {
         name = node.payload.get<ast::ItemEnum>().name.name;
         span = node.payload.get<ast::ItemEnum>().name.span;
       }
-      bool duplicate = find_nominal(m, name) != nullptr;
+      NominalEntry* const existing_nominal = find_nominal(m, name);
+      bool duplicate = existing_nominal != nullptr;
       const bool staged = tree.modules[m]->is_staged;
       if (!duplicate &&
           (name == MAYBE_UNINIT_NAME || (name == "Anchor" && !staged))) {
@@ -130,9 +132,14 @@ void Checker::register_nominals() {
         continue;
       }
       if (duplicate) {
-        const u32 index = bag.emit<i18n::Key::AnalyzerDuplicateDefinition>(
-            DiagCode::DuplicateDefinition, span, name);
-        (void)index;
+        diag::DiagnosticBuilder builder =
+            bag.build<i18n::Key::AnalyzerDuplicateDefinition>(
+                DiagCode::DuplicateDefinition, name);
+        builder.primary(span).related(
+            existing_nominal->span,
+            i18n::text<i18n::Key::AnalyzerPreviouslyDefinedHere>(
+                bag.language()));
+        (void)builder.emit();
         continue;
       }
       nominals.emplace_back(m, name, item, span, ir::TypeIdx(0));
@@ -498,6 +505,63 @@ u32 Checker::find_child_module(u32 module, std::string_view name) const {
   return found == children_by_tail_[module].end() ? NO_MODULE : found->second;
 }
 
+std::optional<std::string_view> Checker::spelling_in_module(
+    u32 module,
+    std::string_view name) const {
+  if (module >= modules.size()) {
+    return std::nullopt;
+  }
+  std::vector<std::string_view> candidates;
+  for (const CheckedModule::FnSig& fn : modules[module].functions) {
+    if (!fn.is_method) {
+      candidates.push_back(fn.name);
+    }
+  }
+  for (const CheckedModule::StaticInfo& stat : modules[module].statics) {
+    candidates.push_back(stat.name);
+  }
+  for (const CheckedModule::EnumInfo& enom : modules[module].enums) {
+    for (const std::string_view variant : enom.variants) {
+      candidates.push_back(variant);
+    }
+  }
+  return text::best_match(name, candidates);
+}
+
+std::optional<std::string_view> Checker::spelling_struct_in_module(
+    u32 module,
+    std::string_view name) const {
+  if (module >= nominals_of_module.size()) {
+    return std::nullopt;
+  }
+  std::vector<std::string_view> candidates;
+  for (const u32 pos : nominals_of_module[module]) {
+    const NominalEntry& entry = nominals[pos];
+    if (ast.items[entry.item].kind == ast::ItemKind::Struct) {
+      candidates.push_back(entry.name);
+    }
+  }
+  return text::best_match(name, candidates);
+}
+
+std::optional<std::string_view> Checker::spelling_child_module(
+    u32 module,
+    std::string_view name,
+    bool include_roots) const {
+  std::vector<std::string_view> candidates;
+  if (module < children_by_tail_.size()) {
+    for (const auto& entry : children_by_tail_[module]) {
+      candidates.push_back(entry.first);
+    }
+  }
+  if (include_roots) {
+    for (const auto& entry : root_by_identity_) {
+      candidates.push_back(entry.first);
+    }
+  }
+  return text::best_match(name, candidates);
+}
+
 ir::TypeIdx Checker::primitive_type(ast::PrimitiveKind kind, diag::Span span) {
   using PK = ast::PrimitiveKind;
   using TT = ir::TypeTag;
@@ -840,6 +904,21 @@ bool Checker::walk_module_prefix(u32 module,
                                  u32& module_out) {
   const std::span<const ast::Ident> segments = ast.paths[path].segments;
   const std::string_view head = segments[0].name;
+  const auto unresolved_segment =
+      [this, path, what](std::string_view name, diag::Span span,
+                         std::optional<std::string_view> candidate) {
+        diag::DiagnosticBuilder builder =
+            bag.build<i18n::Key::AnalyzerUnresolved>(DiagCode::UnknownType,
+                                                     what, name);
+        builder.primary(ast.paths[path].span);
+        if (candidate.has_value()) {
+          const diag::TextEdit edit{.span = span, .replacement = *candidate};
+          builder.suggestion<i18n::Key::AnalyzerDidYouMean>(
+              diag::FixKind::QuickFix, diag::Applicability::MaybeIncorrect,
+              std::span<const diag::TextEdit>{&edit, 1}, *candidate);
+        }
+        (void)builder.emit();
+      };
   if (segments.size() == 1) {
     module_out = module;
     return true;
@@ -874,19 +953,19 @@ bool Checker::walk_module_prefix(u32 module,
           (void)index;
           return false;
         }
-        const u32 index = bag.emit<i18n::Key::AnalyzerUnresolved>(
-            DiagCode::UnknownType, ast.paths[path].span, what, head);
-        (void)index;
+        unresolved_segment(head, segments[0].span,
+                           spelling_child_module(module, head, true));
         return false;
       }
     }
   }
   for (usize i = 1; i + 1 < segments.size(); ++i) {
-    current = find_child_module(current, segments[i].name);
+    const u32 parent = current;
+    current = find_child_module(parent, segments[i].name);
     if (current == NO_MODULE) {
-      const u32 index = bag.emit<i18n::Key::AnalyzerUnresolved>(
-          DiagCode::UnknownType, ast.paths[path].span, what, segments[i].name);
-      (void)index;
+      unresolved_segment(
+          segments[i].name, segments[i].span,
+          spelling_child_module(parent, segments[i].name, false));
       return false;
     }
   }
@@ -1003,8 +1082,9 @@ bool Checker::resolve_value_argument(u32 module,
       find_nominal_in_scope(module, member) != nullptr) {
     return reject_expected();
   }
-  emit_unresolved(bag, DiagCode::UnknownValue, span, std_hints, "value",
-                  member);
+  emit_unresolved(bag, DiagCode::UnknownValue, span, std_hints, "value", member,
+                  spelling_in_module(target, member),
+                  path.segments.back().span);
   return false;
 }
 
@@ -1848,10 +1928,26 @@ void Checker::process_module(u32 module) {
   // answers the question until a module declares INDEX_MIN names; past
   // that a scan per declaration would cost the module squared.
   std::vector<std::string_view> value_names;
+  std::vector<diag::Span> value_spans;
   std::unordered_set<std::string_view> value_name_set;
-  const auto declare_value = [&](std::string_view name) -> bool {
+  const auto prior_value_span =
+      [&](std::string_view name) -> std::optional<diag::Span> {
+    for (usize i = 0; i < value_names.size(); ++i) {
+      if (value_names[i] == name) {
+        return value_spans[i];
+      }
+    }
+    return std::nullopt;
+  };
+  const auto declare_value = [&](std::string_view name,
+                                 diag::Span span) -> bool {
     if (!value_name_set.empty()) {
-      return value_name_set.insert(name).second;
+      if (!value_name_set.insert(name).second) {
+        return false;
+      }
+      value_names.push_back(name);
+      value_spans.push_back(span);
+      return true;
     }
     for (std::string_view declared : value_names) {
       if (declared == name) {
@@ -1859,9 +1955,9 @@ void Checker::process_module(u32 module) {
       }
     }
     value_names.push_back(name);
+    value_spans.push_back(span);
     if (value_names.size() > INDEX_MIN) {
       value_name_set.insert(value_names.begin(), value_names.end());
-      value_names.clear();
     }
     return true;
   };
@@ -1869,9 +1965,10 @@ void Checker::process_module(u32 module) {
   // index that answers whether a name is already there once the list grows
   // past INDEX_MIN: a scan per member would cost a wide declaration
   // squared.
-  const auto declare_member = [](std::vector<std::string_view>& names,
-                                 std::unordered_set<std::string_view>& name_set,
-                                 std::string_view name) -> bool {
+  const auto declare_member =
+      [](std::vector<std::string_view>& names, std::vector<diag::Span>& spans,
+         std::unordered_set<std::string_view>& name_set, std::string_view name,
+         diag::Span span) -> bool {
     if (!name_set.empty()) {
       if (!name_set.insert(name).second) {
         return false;
@@ -1886,12 +1983,32 @@ void Checker::process_module(u32 module) {
       }
     }
     names.push_back(name);
+    spans.push_back(span);
     return true;
   };
-  const auto duplicate_value = [this](const ast::Ident& name) {
-    const u32 index = bag.emit<i18n::Key::AnalyzerDuplicateDefinition>(
-        DiagCode::DuplicateDefinition, name.span, name.name);
-    (void)index;
+  const auto prior_member_span =
+      [](const std::vector<std::string_view>& names,
+         const std::vector<diag::Span>& spans,
+         std::string_view name) -> std::optional<diag::Span> {
+    for (usize i = 0; i < names.size(); ++i) {
+      if (names[i] == name) {
+        return spans[i];
+      }
+    }
+    return std::nullopt;
+  };
+  const auto duplicate_value = [this](const ast::Ident& name,
+                                      std::optional<diag::Span> prior) {
+    diag::DiagnosticBuilder builder =
+        bag.build<i18n::Key::AnalyzerDuplicateDefinition>(
+            DiagCode::DuplicateDefinition, name.name);
+    builder.primary(name.span);
+    if (prior.has_value()) {
+      builder.related(
+          *prior,
+          i18n::text<i18n::Key::AnalyzerPreviouslyDefinedHere>(bag.language()));
+    }
+    (void)builder.emit();
   };
   for (ast::ItemIdx item : tree.modules[module]->items) {
     const ast::ItemNode& node = ast.items[item];
@@ -1914,20 +2031,27 @@ void Checker::process_module(u32 module) {
           // and a second variant would resolve to whichever entry a
           // lookup reached first.
           std::vector<std::string_view> members;
+          std::vector<diag::Span> member_spans;
           std::unordered_set<std::string_view> member_set;
           if (node.kind == ast::ItemKind::Struct) {
             for (const ast::ItemStructField& field :
                  node.payload.get<ast::ItemStruct>().fields) {
-              if (!declare_member(members, member_set, field.name.name)) {
-                duplicate_value(field.name);
+              if (!declare_member(members, member_spans, member_set,
+                                  field.name.name, field.name.span)) {
+                duplicate_value(
+                    field.name,
+                    prior_member_span(members, member_spans, field.name.name));
                 continue;
               }
             }
           } else {
             for (const ast::ItemEnumVariant& variant :
                  node.payload.get<ast::ItemEnum>().variants) {
-              if (!declare_member(members, member_set, variant.name.name)) {
-                duplicate_value(variant.name);
+              if (!declare_member(members, member_spans, member_set,
+                                  variant.name.name, variant.name.span)) {
+                duplicate_value(variant.name,
+                                prior_member_span(members, member_spans,
+                                                  variant.name.name));
                 continue;
               }
             }
@@ -1950,8 +2074,8 @@ void Checker::process_module(u32 module) {
       } break;
       case ast::ItemKind::Fn: {
         const ast::Ident& name = node.payload.get<ast::ItemFn>().name;
-        if (!declare_value(name.name)) {
-          duplicate_value(name);
+        if (!declare_value(name.name, name.span)) {
+          duplicate_value(name, prior_value_span(name.name));
           break;
         }
         // Generic functions register per instantiation at their call
@@ -1964,8 +2088,9 @@ void Checker::process_module(u32 module) {
       case ast::ItemKind::Intrinsic: {
         const ast::ItemIntrinsic& intrinsic =
             node.payload.get<ast::ItemIntrinsic>();
-        if (!declare_value(intrinsic.name.name)) {
-          duplicate_value(intrinsic.name);
+        if (!declare_value(intrinsic.name.name, intrinsic.name.span)) {
+          duplicate_value(intrinsic.name,
+                          prior_value_span(intrinsic.name.name));
           break;
         }
         if (!is_known_intrinsic(intrinsic.name.name)) {
@@ -2036,8 +2161,8 @@ void Checker::process_module(u32 module) {
         // cannot lower honestly is refused here.
         const ast::ItemExtern& block = node.payload.get<ast::ItemExtern>();
         for (const ast::ItemExternFn& fn : block.fns) {
-          if (!declare_value(fn.name.name)) {
-            duplicate_value(fn.name);
+          if (!declare_value(fn.name.name, fn.name.span)) {
+            duplicate_value(fn.name, prior_value_span(fn.name.name));
             continue;
           }
           if (!fn.generic.empty()) {
@@ -2101,8 +2226,8 @@ void Checker::process_module(u32 module) {
         const ast::Ident name = is_const
                                     ? node.payload.get<ast::ItemConst>().name
                                     : node.payload.get<ast::ItemStatic>().name;
-        if (!declare_value(name.name)) {
-          duplicate_value(name);
+        if (!declare_value(name.name, name.span)) {
+          duplicate_value(name, prior_value_span(name.name));
           break;
         }
         register_static(module, item);
@@ -2292,7 +2417,8 @@ void Checker::process_module(u32 module) {
               !record_inherent_method(
                   target_module, target_name,
                   method_node.payload.get<ast::ItemFn>().name.name)) {
-            duplicate_value(method_node.payload.get<ast::ItemFn>().name);
+            duplicate_value(method_node.payload.get<ast::ItemFn>().name,
+                            std::nullopt);
             continue;
           }
           if (generic_impl) {
@@ -4509,7 +4635,8 @@ bool Checker::resolve_value_path_impl(u32 module,
       return true;
     }
     emit_unresolved(bag, DiagCode::UnknownValue, node.span, std_hints, "value",
-                    name);
+                    name, spelling_in_module(module, name),
+                    node.segments[0].span);
     return false;
   }
   if (node.segments.size() == 2) {
@@ -4605,7 +4732,8 @@ bool Checker::resolve_value_path_impl(u32 module,
         return true;
       }
       emit_unresolved(bag, DiagCode::UnknownValue, node.span, std_hints,
-                      "value", member);
+                      "value", member, spelling_in_module(target, member),
+                      node.segments[1].span);
       return false;
     }
     // Nominal prefix: `Enum::Variant` or `Type::assoc`.
@@ -4867,7 +4995,8 @@ bool Checker::resolve_value_path_impl(u32 module,
     return true;
   }
   emit_unresolved(bag, DiagCode::UnknownValue, node.span, std_hints, "value",
-                  member);
+                  member, spelling_in_module(target, member),
+                  node.segments.back().span);
   return false;
 }
 
@@ -4973,7 +5102,9 @@ NominalEntry* Checker::resolve_struct_path(u32 module, ast::PathIdx path) {
       return nominal;
     }
     emit_unresolved(bag, DiagCode::UnknownValue, node.span, std_hints, "struct",
-                    node.segments[0].name);
+                    node.segments[0].name,
+                    spelling_struct_in_module(module, node.segments[0].name),
+                    node.segments[0].span);
     return nullptr;
   }
   u32 target = NO_MODULE;
@@ -4991,7 +5122,9 @@ NominalEntry* Checker::resolve_struct_path(u32 module, ast::PathIdx path) {
     return nominal;
   }
   emit_unresolved(bag, DiagCode::UnknownValue, node.span, std_hints, "struct",
-                  node.segments.back().name);
+                  node.segments.back().name,
+                  spelling_struct_in_module(target, node.segments.back().name),
+                  node.segments.back().span);
   return nullptr;
 }
 

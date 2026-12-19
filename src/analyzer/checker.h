@@ -760,6 +760,20 @@ class Checker {
   // A declaration recognized by its reserved name (`Range`, `Bound`).
   NominalEntry* builtin_nominal(std::string_view name);
   u32 find_child_module(u32 module, std::string_view name) const;
+  // The closest in-scope spelling to a name that resolved to nothing,
+  // for the did-you-mean suggestion on the unresolved error: values
+  // and variants one module carries, structs it declares, and the
+  // child modules (plus package roots, for a path head) it opens.
+  std::optional<std::string_view> spelling_in_module(
+      u32 module,
+      std::string_view name) const;
+  std::optional<std::string_view> spelling_struct_in_module(
+      u32 module,
+      std::string_view name) const;
+  std::optional<std::string_view> spelling_child_module(
+      u32 module,
+      std::string_view name,
+      bool include_roots) const;
   ir::TypeIdx primitive_type(ast::PrimitiveKind kind, diag::Span span);
   ir::TypeIdx error_type();
   // The static type bound to a `comp fn`'s variadic parameter. It is a

@@ -556,19 +556,30 @@ bool Checker::has_display(ir::TypeIdx type, u32 module) {
 void Checker::register_spec(u32 module, ast::ItemIdx item) {
   const ast::ItemNode& node = ast.items[item];
   const ast::ItemSpec& spec = node.payload.get<ast::ItemSpec>();
-  if (find_spec(module, spec.name.name) != nullptr) {
-    const u32 index = bag.emit<i18n::Key::AnalyzerDuplicateDefinition>(
-        DiagCode::DuplicateDefinition, spec.name.span, spec.name.name);
-    (void)index;
+  if (const SpecEntry* existing = find_spec(module, spec.name.name);
+      existing != nullptr) {
+    diag::DiagnosticBuilder builder =
+        bag.build<i18n::Key::AnalyzerDuplicateDefinition>(
+            DiagCode::DuplicateDefinition, spec.name.name);
+    builder.primary(spec.name.span)
+        .related(
+            ast.items[existing->item].payload.get<ast::ItemSpec>().name.span,
+            i18n::text<i18n::Key::AnalyzerPreviouslyDefinedHere>(
+                bag.language()));
+    (void)builder.emit();
     return;
   }
   for (usize i = 0; i < spec.methods.size(); ++i) {
     for (usize j = 0; j < i; ++j) {
       if (spec.methods[j].name.name == spec.methods[i].name.name) {
-        const u32 index = bag.emit<i18n::Key::AnalyzerDuplicateDefinition>(
-            DiagCode::DuplicateDefinition, spec.methods[i].name.span,
-            spec.methods[i].name.name);
-        (void)index;
+        diag::DiagnosticBuilder builder =
+            bag.build<i18n::Key::AnalyzerDuplicateDefinition>(
+                DiagCode::DuplicateDefinition, spec.methods[i].name.name);
+        builder.primary(spec.methods[i].name.span)
+            .related(spec.methods[j].name.span,
+                     i18n::text<i18n::Key::AnalyzerPreviouslyDefinedHere>(
+                         bag.language()));
+        (void)builder.emit();
         return;
       }
     }
@@ -1428,18 +1439,25 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
   // Two methods sharing a name would both be checked against the one
   // declaration, and the second would quietly shadow the first.
   std::vector<std::string_view> method_names;
+  std::vector<diag::Span> method_spans;
   for (ast::ItemIdx method_item : impl.methods) {
     const ast::Ident& name =
         ast.items[method_item].payload.get<ast::ItemFn>().name;
-    for (std::string_view declared : method_names) {
-      if (declared == name.name) {
-        const u32 index = bag.emit<i18n::Key::AnalyzerDuplicateDefinition>(
-            DiagCode::DuplicateDefinition, name.span, name.name);
-        (void)index;
+    for (usize i = 0; i < method_names.size(); ++i) {
+      if (method_names[i] == name.name) {
+        diag::DiagnosticBuilder builder =
+            bag.build<i18n::Key::AnalyzerDuplicateDefinition>(
+                DiagCode::DuplicateDefinition, name.name);
+        builder.primary(name.span).related(
+            method_spans[i],
+            i18n::text<i18n::Key::AnalyzerPreviouslyDefinedHere>(
+                bag.language()));
+        (void)builder.emit();
         return;
       }
     }
     method_names.push_back(name.name);
+    method_spans.push_back(name.span);
   }
   // The spec side parses through the type grammar; only a path names
   // a spec. Anything else is rejected where the impl is written.

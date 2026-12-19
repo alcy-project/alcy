@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -333,19 +334,36 @@ inline std::string_view std_hint_package(std::span<const StdHint> hints,
 
 // Emits an unresolved-name error, naming the embedded member when the
 // name is a public item of one. The hint tells a manifest without the
-// package exactly what to add; anything else reads the plain message.
+// package exactly what to add; anything else reads the plain message,
+// with a spelling suggestion when the caller found a close candidate
+// in scope: the edit covers `candidate_span` (the name as written),
+// never the whole path `span` the diagnostic points at.
 template <diag::DiagnosticId Id>
-inline void emit_unresolved(diag::DiagBag& bag,
-                            Id id,
-                            diag::Span span,
-                            std::span<const StdHint> hints,
-                            std::string_view kind,
-                            std::string_view name) {
+inline void emit_unresolved(
+    diag::DiagBag& bag,
+    Id id,
+    diag::Span span,
+    std::span<const StdHint> hints,
+    std::string_view kind,
+    std::string_view name,
+    std::optional<std::string_view> candidate = std::nullopt,
+    diag::Span candidate_span = {}) {
   const std::string_view package = std_hint_package(hints, name);
   if (!package.empty()) {
     const u32 index = bag.emit<i18n::Key::AnalyzerUnresolvedInStandardLibrary>(
         id, span, kind, name, name, package);
     (void)bag.attach_hint(index, {diag::Hint::Kind::StdDependency, package});
+    return;
+  }
+  if (candidate.has_value()) {
+    diag::DiagnosticBuilder builder =
+        bag.build<i18n::Key::AnalyzerUnresolved>(id, kind, name);
+    const diag::TextEdit edit{.span = candidate_span,
+                              .replacement = *candidate};
+    builder.primary(span).suggestion<i18n::Key::AnalyzerDidYouMean>(
+        diag::FixKind::QuickFix, diag::Applicability::MaybeIncorrect,
+        std::span<const diag::TextEdit>{&edit, 1}, *candidate);
+    (void)builder.emit();
     return;
   }
   const u32 index =

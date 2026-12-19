@@ -10,8 +10,13 @@
 #include "cli/parse_args.h"
 #include "doctest/doctest.h"
 #include "fpag/arg/parser.h"
+#include "text/suggest.h"
 
 namespace cli {
+
+using text::best_match;
+using text::edit_distance;
+using text::is_affix_match;
 
 TEST_CASE("Affix matching covers both directions") {
   CHECK(is_affix_match("buil", "build"));

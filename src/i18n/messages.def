@@ -202,6 +202,8 @@
   F(AnalyzerViewCannotHaveDestructor, Error, Analyzer, "A view has nothing to end, so it cannot have a destructor") \
   F(AnalyzerDeclarationSpelling, Error, Analyzer, "no local or item named '{}'; if this declares, write '{} := ...'") \
   F(AnalyzerDuplicateDefinition, Error, Analyzer, "Duplicate definition of '{}'") \
+  F(AnalyzerPreviouslyDefinedHere, Note, Analyzer, "previously defined here") \
+  F(AnalyzerPreviouslyImportedHere, Note, Analyzer, "previously imported here") \
   F(AnalyzerDuplicateField, Error, Analyzer, "Field '{}' is initialized more than once") \
   F(AnalyzerDuplicateImport, Error, Analyzer, "Module `{}` is imported more than once") \
   F(AnalyzerDuplicateModule, Error, Analyzer, "Module '{}' is declared more than once") \
@@ -340,6 +342,7 @@
   F(AnalyzerUnknownMethod, Error, Analyzer, "No method '{}'") \
   F(AnalyzerUnknownTupleField, Error, Analyzer, "Unknown tuple field '{}'") \
   F(AnalyzerUnknownType, Error, Analyzer, "Unknown type '{}'") \
+  F(AnalyzerDidYouMean, Note, Analyzer, "did you mean '{}'?") \
   F(AnalyzerUnresolved, Error, Analyzer, "Unresolved {} '{}'") \
   F(AnalyzerUnresolvedInStandardLibrary, Error, Analyzer, "Unresolved {} '{}'; `{}` is in the standard library (alcy/std/{}); add it to [dependencies]") \
   F(AnalyzerUnresolvedValue, Error, Analyzer, "Unresolved value '{}::{}'") \

@@ -17,6 +17,8 @@
 #include "ast/ast.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
+#include "diag/span.h"
 #include "diag/stage.h"
 #include "doctest/doctest.h"
 #include "fpag/base/idx.h"
@@ -1169,6 +1171,87 @@ TEST_CASE("Check rejects duplicate definitions") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Check duplicate definition names the first declaration") {
+  VirtualDir dir;
+  constexpr std::string_view SOURCE =
+      "struct Foo { x: i32 }\n"
+      "struct Foo { y: bool }\n"
+      "fn main() {}\n";
+  const bool setup = tests::write_all(dir, {{"main.al", SOURCE}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  const diag::Diagnostic* duplicate = nullptr;
+  f.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.message == "Duplicate definition of 'Foo'") {
+      duplicate = &finding;
+    }
+  });
+  CHECK(duplicate != nullptr);
+  if (duplicate == nullptr) {
+    return;
+  }
+  const usize first = SOURCE.find("Foo");
+  const usize second = SOURCE.find("Foo", first + 1);
+  CHECK(duplicate->has_primary);
+  const std::optional<diag::Span> primary = duplicate->primary_text_span();
+  CHECK(primary.has_value());
+  if (primary.has_value()) {
+    CHECK(primary->offset == second);
+    CHECK(primary->length == 3);
+  }
+  CHECK(duplicate->related_count == 1);
+  if (duplicate->related_count == 1) {
+    const diag::Annotation& prior = duplicate->related[0];
+    CHECK(prior.origin.kind == diag::OriginKind::Text);
+    CHECK(prior.origin.storage.text.offset == first);
+    CHECK(prior.origin.storage.text.length == 3);
+    CHECK(prior.message == "previously defined here");
+  }
+}
+
+TEST_CASE("Check unresolved value suggests the closest in-scope name") {
+  VirtualDir dir;
+  constexpr std::string_view SOURCE =
+      "fn helper() -> i32 { ret 1 }\n"
+      "fn main() -> i32 { ret helps() }\n";
+  const bool setup = tests::write_all(dir, {{"main.al", SOURCE}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  const diag::Diagnostic* unresolved = nullptr;
+  f.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.message == "Unresolved value 'helps'") {
+      unresolved = &finding;
+    }
+  });
+  CHECK(unresolved != nullptr);
+  if (unresolved == nullptr) {
+    return;
+  }
+  CHECK(unresolved->suggestion_count == 1);
+  if (unresolved->suggestion_count != 1) {
+    return;
+  }
+  const diag::Suggestion& suggestion = unresolved->suggestions[0];
+  CHECK(suggestion.message == "did you mean 'helper'?");
+  CHECK(suggestion.applicability == diag::Applicability::MaybeIncorrect);
+  CHECK(suggestion.edit_count == 1);
+  if (suggestion.edit_count == 1) {
+    CHECK(suggestion.edits[0].span.offset == SOURCE.find("helps"));
+    CHECK(suggestion.edits[0].span.length == 5);
+    CHECK(suggestion.edits[0].replacement == "helper");
+  }
 }
 
 TEST_CASE("Check rejects a duplicate free function") {

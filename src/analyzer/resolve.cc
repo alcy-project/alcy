@@ -112,6 +112,12 @@ class Resolver {
   std::vector<std::vector<NameEntry>> local_values;
   std::vector<std::vector<NameEntry>> local_modules;
   std::vector<std::vector<Import>> module_imports;
+  // Where a module's explicit `use` declarations sit, keyed by the name
+  // they bind. Only a source-written import lands here; the facade's
+  // injected names never do, which keeps the injected bulk (one entry
+  // per module per facade item) free of a span they never report.
+  std::vector<std::unordered_map<NameKey, diag::Span, NameKeyHash>>
+      use_spans_by_module_;
   std::vector<std::vector<u32>> module_children;
   // The same children, by the name a path segment spells. Attaching a file
   // found its child by walking the siblings and comparing names, and the entry
@@ -169,6 +175,7 @@ class Resolver {
     local_values.emplace_back();
     local_modules.emplace_back();
     module_imports.emplace_back();
+    use_spans_by_module_.emplace_back();
     module_children.emplace_back();
     children_by_name_.emplace_back();
     exports_state.push_back(0);
@@ -678,6 +685,7 @@ class Resolver {
                                            request.target, request.member,
                                            false, /*injected=*/true});
       }
+
     }
   }
 
@@ -751,15 +759,26 @@ class Resolver {
       // under one name are still an ambiguity (two
       // surfaces: the facade is a default, not a lock).
       if (!prior.injected) {
-        const u32 index = bag.emit<i18n::Key::AnalyzerDuplicateImport>(
-            DiagCode::AmbiguousImport, use_node.span, name);
-        (void)index;
+        diag::DiagnosticBuilder builder =
+            bag.build<i18n::Key::AnalyzerDuplicateImport>(
+                DiagCode::AmbiguousImport, name);
+        builder.primary(use_node.span);
+        const auto prior_span =
+            use_spans_by_module_[module].find(NameKey{name, ns});
+        if (prior_span != use_spans_by_module_[module].end()) {
+          builder.related(prior_span->second,
+                          i18n::text<i18n::Key::AnalyzerPreviouslyImportedHere>(
+                              bag.language()));
+        }
+        (void)builder.emit();
         return;
       }
       module_imports[module].erase(module_imports[module].begin() +
                                    static_cast<isize>(i));
       break;
     }
+    use_spans_by_module_[module].insert_or_assign(NameKey{name, ns},
+                                                  use_node.span);
     module_imports[module].push_back(
         Import{name, ns, target, member, use_node.is_pub});
   }

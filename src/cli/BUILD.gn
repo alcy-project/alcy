@@ -93,6 +93,7 @@ source_set("cli") {
     "//src/pipeline",
     "//src/tcp",
     "//src/testgen",
+    "//src/text",
   ]
   defines = [ "ALCY_PROJECT_NAME=\"$project_name\"" ]
 
