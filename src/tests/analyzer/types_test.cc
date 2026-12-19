@@ -1254,6 +1254,67 @@ TEST_CASE("Check unresolved value suggests the closest in-scope name") {
   }
 }
 
+TEST_CASE("Check type mismatch relates the expected type declaration") {
+  const auto related_offset = [](const diag::Diagnostic* diagnostic) {
+    if (diagnostic == nullptr || diagnostic->related_count != 1) {
+      return std::optional<u32>{};
+    }
+    return std::optional<u32>(
+        diagnostic->related[0].origin.storage.text.offset);
+  };
+  const auto find_mismatch = [](Fixture& f, std::string_view what) {
+    const diag::Diagnostic* found = nullptr;
+    f.bag.for_each([&](const diag::Diagnostic& finding) {
+      if (finding.message.starts_with("Type mismatch in ") &&
+          finding.message.find(what) != std::string_view::npos) {
+        found = &finding;
+      }
+    });
+    return found;
+  };
+  {
+    constexpr std::string_view SOURCE =
+        "fn f() -> i32 { ret true }\n"
+        "fn main() {}\n";
+    VirtualDir dir;
+    CHECK(tests::write_all(dir, {{"main.al", SOURCE}}));
+    Fixture f;
+    CHECK(!check_case(dir, "main.al", {"main.al"}, f).package.has_value());
+    const diag::Diagnostic* mismatch = find_mismatch(f, "boolean literal");
+    CHECK(mismatch != nullptr);
+    CHECK(related_offset(mismatch) ==
+          std::optional<u32>(static_cast<u32>(SOURCE.find("i32"))));
+  }
+  {
+    constexpr std::string_view SOURCE =
+        "fn take(x: bool) -> i32 { ret 0 }\n"
+        "fn main() -> i32 { ret take(\"hi\") }\n";
+    VirtualDir dir;
+    CHECK(tests::write_all(dir, {{"main.al", SOURCE}}));
+    Fixture f;
+    CHECK(!check_case(dir, "main.al", {"main.al"}, f).package.has_value());
+    const diag::Diagnostic* mismatch = find_mismatch(f, "string literal");
+    CHECK(mismatch != nullptr);
+    CHECK(related_offset(mismatch) ==
+          std::optional<u32>(static_cast<u32>(SOURCE.find("bool"))));
+  }
+  {
+    constexpr std::string_view SOURCE =
+        "fn main() -> i32 {\n"
+        "  mut x: bool := \"hi\"\n"
+        "  ret 0\n"
+        "}\n";
+    VirtualDir dir;
+    CHECK(tests::write_all(dir, {{"main.al", SOURCE}}));
+    Fixture f;
+    CHECK(!check_case(dir, "main.al", {"main.al"}, f).package.has_value());
+    const diag::Diagnostic* mismatch = find_mismatch(f, "string literal");
+    CHECK(mismatch != nullptr);
+    CHECK(related_offset(mismatch) ==
+          std::optional<u32>(static_cast<u32>(SOURCE.find("bool"))));
+  }
+}
+
 TEST_CASE("Check rejects a duplicate free function") {
   VirtualDir dir;
   const bool setup =

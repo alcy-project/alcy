@@ -33,6 +33,7 @@
 #include "ir/storage_builder.h"
 #include "ir/symbol_table.h"
 #include "ir/type.h"
+#include "source/source.h"
 
 namespace analyzer {
 
@@ -563,6 +564,22 @@ class Checker {
   // markers there select which runtime operations are emitted.
   bool allow_comp_markers = false;
   ir::TypeIdx fn_ret = ir::TypeIdx(0);
+  // Where `fn_ret` was written: the declared return type's span, empty
+  // when the slot was inferred, witnessed, or expected from a type
+  // rather than a declaration. Saved and restored with `fn_ret`.
+  diag::Span fn_ret_span = {};
+  // Where the type expected by the expression being checked right now
+  // was declared, when a caller that knows it (a return slot, a
+  // parameter, an annotation) set it around its `check_expr`: the
+  // origin a literal mismatch relates. Saved and restored by those
+  // callers, like `fn_ret_span`.
+  diag::Span expected_span = {};
+  std::optional<diag::Span> expected_origin() const {
+    if (expected_span.file == source::UNKNOWN_FILE) {
+      return std::nullopt;
+    }
+    return expected_span;
+  }
   // The element type of the current function's typed variadic slot,
   // invalid for an untyped one.
   ir::TypeIdx fn_variadic_element = ir::TypeIdx(base::INVALID_IDX);
@@ -1100,10 +1117,15 @@ class Checker {
   std::vector<u64> type_pair_seen_;
   bool coerces_to_shared(ir::TypeIdx expected, ir::TypeIdx actual);
   bool coerces_array_to_slice(ir::TypeIdx expected, ir::TypeIdx actual);
+  // `expected_origin` is where the expected type was declared (a
+  // return type, a parameter, a variable's annotation) when the
+  // caller knows it; a mismatch relates it so the reader sees both
+  // the value that arrived and the declaration it failed.
   ir::TypeIdx unify(ir::TypeIdx expected,
                     ir::TypeIdx actual,
                     diag::Span span,
-                    std::string_view what);
+                    std::string_view what,
+                    std::optional<diag::Span> expected_origin = std::nullopt);
   const Local* lookup_local(std::string_view name) const;
   // The scope level binding `name`, or one past the last scope when
   // none does. Locals shadow outward, so this is the level a use
@@ -1629,7 +1651,11 @@ class Checker {
       std::string_view what,
       bool skip_first,
       bool variadic = false,
-      ir::TypeIdx variadic_element = ir::TypeIdx(base::INVALID_IDX));
+      ir::TypeIdx variadic_element = ir::TypeIdx(base::INVALID_IDX),
+      std::span<const diag::Span> param_spans = {});
+  // The declared type span of each parameter of `item`, empty for a
+  // signature no declaration carries. Parallel to the item's params.
+  std::vector<diag::Span> param_spans_of(ast::ItemIdx item) const;
   bool is_core_fmt(const CheckedModule::FnSig* fn) const;
   bool is_io_print(const CheckedModule::FnSig* fn) const;
   std::vector<bool> comp_param_flags(ast::ItemIdx item) const;

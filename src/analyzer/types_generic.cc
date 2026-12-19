@@ -902,6 +902,7 @@ bool Checker::try_bind_own_fn_return(u32 module,
     ownFnTables_.own_fn_return_witnesses_.push_back(
         OwnFnReturnWitness{pending.item, pending.slot, pending.args, actual});
     fn_ret = actual;
+    fn_ret_span = {};
   } else {
     if (compared) {
       const u32 index = bag.emit<i18n::Key::AnalyzerOwnFunctionReturn>(
@@ -913,6 +914,7 @@ bool Checker::try_bind_own_fn_return(u32 module,
     ownFnTables_.own_fn_return_witnesses_.push_back(OwnFnReturnWitness{
         pending.item, pending.slot, pending.args, error_type()});
     fn_ret = error_type();
+    fn_ret_span = {};
   }
   return true;
 }
@@ -1254,6 +1256,7 @@ const CheckedModule::FnSig* Checker::instantiate_fn(
   // clones the checked body.
   if (!is_intrinsic && !once_checked_items.contains(item.idx)) {
     const ir::TypeIdx saved_ret = fn_ret;
+    const diag::Span saved_ret_span = fn_ret_span;
     const u32 saved_loop = loop_depth;
     const bool saved_in_fn = in_fn;
     const bool saved_bind = bind_comp_known;
@@ -1262,6 +1265,7 @@ const CheckedModule::FnSig* Checker::instantiate_fn(
     check_fn(module, item, nullptr);
     cur_inst = saved_inst;
     fn_ret = saved_ret;
+    fn_ret_span = saved_ret_span;
     loop_depth = saved_loop;
     in_fn = saved_in_fn;
     bind_comp_known = saved_bind;
@@ -1685,6 +1689,7 @@ const CheckedModule::MethodInfo* Checker::instantiate_method(
     }
     entry->method_inst = inst;
     const ir::TypeIdx saved_ret = fn_ret;
+    const diag::Span saved_ret_span = fn_ret_span;
     const u32 saved_loop = loop_depth;
     const bool saved_in_fn = in_fn;
     const bool saved_bind = bind_comp_known;
@@ -1693,6 +1698,7 @@ const CheckedModule::MethodInfo* Checker::instantiate_method(
     check_fn(impl_module, method_item, &self_type);
     cur_inst = saved_inst;
     fn_ret = saved_ret;
+    fn_ret_span = saved_ret_span;
     loop_depth = saved_loop;
     in_fn = saved_in_fn;
     bind_comp_known = saved_bind;

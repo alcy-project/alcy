@@ -28,6 +28,7 @@
 #include "ir/storage_builder.h"
 #include "ir/type.h"
 #include "ir/type_util.h"
+#include "source/source.h"
 
 namespace analyzer {
 
@@ -929,6 +930,19 @@ ir::TypeIdx Checker::check_binary_operands(u32 module,
   return error_type();
 }
 
+std::vector<diag::Span> Checker::param_spans_of(ast::ItemIdx item) const {
+  std::vector<diag::Span> spans;
+  if (!item.is_valid() || ast.items[item].kind != ast::ItemKind::Fn) {
+    return spans;
+  }
+  for (const ast::ItemFnParam& param :
+       ast.items[item].payload.get<ast::ItemFn>().params) {
+    spans.push_back(param.type.is_valid() ? ast.types[param.type].span
+                                          : diag::Span{});
+  }
+  return spans;
+}
+
 void Checker::check_call_args(u32 module,
                               std::span<const ast::ExprIdx> args,
                               const std::vector<ir::TypeIdx>& params,
@@ -937,7 +951,8 @@ void Checker::check_call_args(u32 module,
                               std::string_view what,
                               bool skip_first,
                               bool variadic,
-                              ir::TypeIdx variadic_element) {
+                              ir::TypeIdx variadic_element,
+                              std::span<const diag::Span> param_spans) {
   const usize fixed = skip_first ? 1 : 0;
   if (variadic ? args.size() + fixed < params.size()
                : args.size() + fixed != params.size()) {
@@ -954,8 +969,13 @@ void Checker::check_call_args(u32 module,
       if (variadic_element.is_valid()) {
         const ir::TypeIdx actual =
             check_expr(module, args[i], &variadic_element);
+        std::optional<diag::Span> element_origin;
+        if (!param_spans.empty() &&
+            param_spans.back().file != source::UNKNOWN_FILE) {
+          element_origin = param_spans.back();
+        }
         unify(variadic_element, actual, ast.exprs[args[i]].span,
-              "variadic argument");
+              "variadic argument", element_origin);
       } else {
         check_expr(module, args[i], nullptr);
       }
@@ -968,11 +988,20 @@ void Checker::check_call_args(u32 module,
     if (comp_required) {
       ++comp_argument_depth_;
     }
+    const diag::Span saved_expected_span = expected_span;
+    expected_span =
+        fixed + i < param_spans.size() ? param_spans[fixed + i] : diag::Span{};
     const ir::TypeIdx actual = check_expr(module, args[i], &param);
+    expected_span = saved_expected_span;
     if (comp_required) {
       --comp_argument_depth_;
     }
-    unify(param, actual, ast.exprs[args[i]].span, "argument");
+    std::optional<diag::Span> param_origin;
+    if (fixed + i < param_spans.size() &&
+        param_spans[fixed + i].file != source::UNKNOWN_FILE) {
+      param_origin = param_spans[fixed + i];
+    }
+    unify(param, actual, ast.exprs[args[i]].span, "argument", param_origin);
     // The argument's type must admit a comp-known value as well as its
     // expression shape: `&K` borrows a const, which the expression rule
     // admits, but the engine carries no reference and the evaluator
@@ -1580,9 +1609,11 @@ ir::TypeIdx Checker::check_closure(u32 module,
   const bool saved_in_fn = in_fn;
   const u32 saved_loop = loop_depth;
   const ir::TypeIdx saved_ret = fn_ret;
+  const diag::Span saved_ret_span = fn_ret_span;
   in_fn = true;
   loop_depth = 0;
   fn_ret = has_expected_sig ? expected_ret : error_type();
+  fn_ret_span = {};
   scopes.emplace_back();
   // Capture bindings first, so a parameter of the same name shadows
   // them and the capture is reported unused, which is what a list
@@ -1619,6 +1650,7 @@ ir::TypeIdx Checker::check_closure(u32 module,
   in_fn = saved_in_fn;
   loop_depth = saved_loop;
   fn_ret = saved_ret;
+  fn_ret_span = saved_ret_span;
   for (const CaptureEntry& entry : declared) {
     if (!entry.used) {
       const u32 index = bag.emit<i18n::Key::AnalyzerCaptureUnused>(
@@ -1916,7 +1948,7 @@ ir::TypeIdx Checker::check_call(u32 module,
     record_call(module, callee, fn);
     check_call_args(module, call.args, fn->params, comp_param_flags(fn->item),
                     span, fn->name, false, fn->is_variadic,
-                    fn->variadic_element);
+                    fn->variadic_element, param_spans_of(fn->item));
     if (expected != nullptr) {
       return unify(*expected, fn->ret, span, "call");
     }
@@ -1942,7 +1974,8 @@ ir::TypeIdx Checker::check_call(u32 module,
       precheck_fn_body(*fn);
     }
     check_call_args(module, args, fn->params, comp_param_flags(fn->item), span,
-                    fn->name, false, fn->is_variadic, fn->variadic_element);
+                    fn->name, false, fn->is_variadic, fn->variadic_element,
+                    param_spans_of(fn->item));
     if (expected != nullptr) {
       return unify(*expected, fn->ret, span, "call");
     }
@@ -1958,7 +1991,9 @@ ir::TypeIdx Checker::check_call(u32 module,
     }
     // Associated functions take no receiver; params map 1:1.
     check_call_args(module, args, method->params,
-                    comp_param_flags(method->item), span, method->name, false);
+                    comp_param_flags(method->item), span, method->name, false,
+                    false, ir::TypeIdx(base::INVALID_IDX),
+                    param_spans_of(method->item));
     if (expected != nullptr) {
       return unify(*expected, method->ret, span, "call");
     }
@@ -2290,8 +2325,16 @@ ir::TypeIdx Checker::check_method_call(u32 module,
   if (comp_flags.size() == method->params.size() && !comp_flags.empty()) {
     rest_flags.assign(comp_flags.begin() + 1, comp_flags.end());
   }
+  std::vector<diag::Span> rest_spans;
+  {
+    const std::vector<diag::Span> all_spans = param_spans_of(method->item);
+    if (all_spans.size() == method->params.size() && !all_spans.empty()) {
+      rest_spans.assign(all_spans.begin() + 1, all_spans.end());
+    }
+  }
   check_call_args(module, node.payload.get<ast::ExprMethodCall>().args, rest,
-                  rest_flags, span, name, false);
+                  rest_flags, span, name, false, false,
+                  ir::TypeIdx(base::INVALID_IDX), rest_spans);
   if (expected != nullptr) {
     return unify(*expected, method->ret, span, "method call");
   }
@@ -4594,9 +4637,13 @@ ir::TypeIdx Checker::check_expr_inner(u32 module,
         (void)index;
         return error_type();
       }
+      const std::optional<diag::Span> ret_origin =
+          fn_ret_span.file != source::UNKNOWN_FILE
+              ? std::optional<diag::Span>(fn_ret_span)
+              : std::nullopt;
       if (!node.payload.get<ast::ExprReturn>().value.is_valid()) {
         fn_ret = unify(fn_ret, builder.primitive(ir::TypeTag::Void), node.span,
-                       "return");
+                       "return", ret_origin);
       } else {
         const ast::ExprIdx returned = node.payload.get<ast::ExprReturn>().value;
         // A return-position `fn()` declaration has no argument to bind
@@ -4608,11 +4655,16 @@ ir::TypeIdx Checker::check_expr_inner(u32 module,
         // declarations start erroneous, where the bag already holds
         // errors.
         if (!try_bind_own_fn_return(module, fn_ret, returned, node.span)) {
+          const diag::Span saved_expected_span = expected_span;
+          expected_span = fn_ret_span;
           const ir::TypeIdx value = check_expr(module, returned, &fn_ret);
+          expected_span = saved_expected_span;
           if (is_error(fn_ret)) {
-            fn_ret = unify(fn_ret, value, ast.exprs[returned].span, "return");
+            fn_ret = unify(fn_ret, value, ast.exprs[returned].span, "return",
+                           ret_origin);
           } else {
-            unify(fn_ret, value, ast.exprs[returned].span, "return");
+            unify(fn_ret, value, ast.exprs[returned].span, "return",
+                  ret_origin);
           }
         }
       }
@@ -4871,9 +4923,15 @@ ir::TypeIdx Checker::check_stmt(u32 module, ast::StmtIdx stmt) {
         ++comp_eval_depth;
         entered_comp = true;
       }
-      const ir::TypeIdx init = check_expr(module, decl.init, expected);
+      const diag::Span saved_expected_span = expected_span;
       if (expected != nullptr) {
-        unify(*expected, init, ast.exprs[decl.init].span, "declaration");
+        expected_span = ast.types[decl.type].span;
+      }
+      const ir::TypeIdx init = check_expr(module, decl.init, expected);
+      expected_span = saved_expected_span;
+      if (expected != nullptr) {
+        unify(*expected, init, ast.exprs[decl.init].span, "declaration",
+              ast.types[decl.type].span);
       }
       if ((decl.is_const || verify_comp_known) &&
           !comp_checked_in_scope(decl.init) &&

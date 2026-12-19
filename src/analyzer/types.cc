@@ -5230,6 +5230,7 @@ bool Checker::check_fn(u32 module, ast::ItemIdx fn, const ir::TypeIdx* self) {
   // while an enclosing body is mid-check, so the per-function state is
   // saved and restored rather than left reset.
   const ir::TypeIdx saved_fn_ret = fn_ret;
+  const diag::Span saved_fn_ret_span = fn_ret_span;
   const ir::TypeIdx saved_variadic_element = fn_variadic_element;
   const bool saved_in_fn = in_fn;
   const u32 saved_loop_depth = loop_depth;
@@ -5243,9 +5244,11 @@ bool Checker::check_fn(u32 module, ast::ItemIdx fn, const ir::TypeIdx* self) {
   // frame past it would otherwise repeat the same diagnostic.
   reported_too_deep_ = false;
   fn_ret = builder.primitive(ir::TypeTag::Void);
+  fn_ret_span = {};
   if (node.payload.get<ast::ItemFn>().return_type.is_valid()) {
     fn_ret =
         resolve_type(module, node.payload.get<ast::ItemFn>().return_type, self);
+    fn_ret_span = ast.types[node.payload.get<ast::ItemFn>().return_type].span;
   }
   fn_variadic_element = ir::TypeIdx(base::INVALID_IDX);
   for (const ast::ItemFnParam& param : node.payload.get<ast::ItemFn>().params) {
@@ -5338,6 +5341,7 @@ bool Checker::check_fn(u32 module, ast::ItemIdx fn, const ir::TypeIdx* self) {
   scopes.pop_back();
   in_fn = saved_in_fn;
   fn_ret = saved_fn_ret;
+  fn_ret_span = saved_fn_ret_span;
 
   fn_variadic_element = saved_variadic_element;
   loop_depth = saved_loop_depth;
@@ -5476,7 +5480,7 @@ void Checker::check_bodies() {
             --comp_eval_depth;
             --comp_depth;
             unify(declared, actual, ast.exprs[declaration.init].span,
-                  "item initializer");
+                  "item initializer", ast.types[declaration.type].span);
             scopes.pop_back();
           }
           for (ast::ItemIdx method :
@@ -5540,7 +5544,8 @@ void Checker::check_bodies() {
             --comp_depth;
             --comp_eval_depth;
           }
-          unify(declared, actual, ast.exprs[init].span, "item initializer");
+          unify(declared, actual, ast.exprs[init].span, "item initializer",
+                ast.types[type].span);
           scopes.pop_back();
           break;
         }

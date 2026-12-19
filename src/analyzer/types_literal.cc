@@ -183,14 +183,16 @@ ir::TypeIdx Checker::check_literal(ast::LiteralIdx value,
     case LK::Bool: {
       const ir::TypeIdx type = builder.primitive(ir::TypeTag::I1);
       if (expected != nullptr) {
-        return unify(*expected, type, lit.span, "boolean literal");
+        return unify(*expected, type, lit.span, "boolean literal",
+                     expected_origin());
       }
       return type;
     }
     case LK::String: {
       const ir::TypeIdx type = builder.primitive(ir::TypeTag::Str);
       if (expected != nullptr) {
-        return unify(*expected, type, lit.span, "string literal");
+        return unify(*expected, type, lit.span, "string literal",
+                     expected_origin());
       }
       return type;
     }
@@ -213,7 +215,8 @@ ir::TypeIdx Checker::check_literal(ast::LiteralIdx value,
       }
       const ir::TypeIdx type = builder.primitive(tag);
       if (expected != nullptr) {
-        return unify(*expected, type, lit.span, "character literal");
+        return unify(*expected, type, lit.span, "character literal",
+                     expected_origin());
       }
       return type;
     }
@@ -262,7 +265,8 @@ ir::TypeIdx Checker::check_literal(ast::LiteralIdx value,
       }
       const ir::TypeIdx type = builder.primitive(tag);
       if (expected != nullptr) {
-        return unify(*expected, type, lit.span, "integer literal");
+        return unify(*expected, type, lit.span, "integer literal",
+                     expected_origin());
       }
       return type;
     }
@@ -304,7 +308,8 @@ ir::TypeIdx Checker::check_literal(ast::LiteralIdx value,
       }
       const ir::TypeIdx type = builder.primitive(tag);
       if (expected != nullptr) {
-        return unify(*expected, type, lit.span, "float literal");
+        return unify(*expected, type, lit.span, "float literal",
+                     expected_origin());
       }
       return type;
     }

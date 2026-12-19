@@ -24,6 +24,7 @@
 #include "ir/storage_builder.h"
 #include "ir/type.h"
 #include "ir/type_util.h"
+#include "source/source.h"
 
 namespace analyzer {
 
@@ -457,7 +458,18 @@ bool Checker::coerces_array_to_slice(ir::TypeIdx expected, ir::TypeIdx actual) {
 ir::TypeIdx Checker::unify(ir::TypeIdx expected,
                            ir::TypeIdx actual,
                            diag::Span span,
-                           std::string_view what) {
+                           std::string_view what,
+                           std::optional<diag::Span> expected_origin) {
+  const auto relate_expected = [this, span, expected_origin](
+                                   diag::DiagnosticBuilder& builder) {
+    if (expected_origin.has_value() &&
+        expected_origin->file != source::UNKNOWN_FILE &&
+        !(*expected_origin == span)) {
+      builder.related(*expected_origin,
+                      i18n::text<i18n::Key::AnalyzerExpectedTypeDeclaredHere>(
+                          bag.language()));
+    }
+  };
   if (is_error(expected)) {
     return actual;
   }
@@ -514,10 +526,13 @@ ir::TypeIdx Checker::unify(ir::TypeIdx expected,
                                       ? actual
                                       : ir::TypeIdx::invalid();
   if (uninit_side.is_valid()) {
-    const u32 index = bag.emit<i18n::Key::AnalyzerUninitializedValueUsed>(
-        DiagCode::TypeMismatch, span,
-        pretty_tag(tag_of(uninit_side == expected ? actual : expected)));
-    (void)index;
+    diag::DiagnosticBuilder builder =
+        bag.build<i18n::Key::AnalyzerUninitializedValueUsed>(
+            DiagCode::TypeMismatch,
+            pretty_tag(tag_of(uninit_side == expected ? actual : expected)));
+    builder.primary(span);
+    relate_expected(builder);
+    (void)builder.emit();
     return error_type();
   }
   // A char and a rune are different widths with different promises:
@@ -526,21 +541,30 @@ ir::TypeIdx Checker::unify(ir::TypeIdx expected,
   const ir::TypeTag expected_tag = tag_of(expected);
   const ir::TypeTag actual_tag = tag_of(actual);
   if (expected_tag == ir::TypeTag::Char && actual_tag == ir::TypeTag::Rune) {
-    const u32 index = bag.emit<i18n::Key::AnalyzerExpectedCharFoundRune>(
-        DiagCode::TypeMismatch, span);
-    (void)index;
+    diag::DiagnosticBuilder builder =
+        bag.build<i18n::Key::AnalyzerExpectedCharFoundRune>(
+            DiagCode::TypeMismatch);
+    builder.primary(span);
+    relate_expected(builder);
+    (void)builder.emit();
     return error_type();
   }
   if (expected_tag == ir::TypeTag::Rune && actual_tag == ir::TypeTag::Char) {
-    const u32 index = bag.emit<i18n::Key::AnalyzerExpectedRuneFoundChar>(
-        DiagCode::TypeMismatch, span);
-    (void)index;
+    diag::DiagnosticBuilder builder =
+        bag.build<i18n::Key::AnalyzerExpectedRuneFoundChar>(
+            DiagCode::TypeMismatch);
+    builder.primary(span);
+    relate_expected(builder);
+    (void)builder.emit();
     return error_type();
   }
-  const u32 index = bag.emit<i18n::Key::AnalyzerTypeMismatchExpectedFound>(
-      DiagCode::TypeMismatch, span, what, type_display(expected),
-      type_display(actual));
-  (void)index;
+  diag::DiagnosticBuilder builder =
+      bag.build<i18n::Key::AnalyzerTypeMismatchExpectedFound>(
+          DiagCode::TypeMismatch, what, type_display(expected),
+          type_display(actual));
+  builder.primary(span);
+  relate_expected(builder);
+  (void)builder.emit();
   return error_type();
 }
 
