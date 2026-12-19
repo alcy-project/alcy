@@ -1115,6 +1115,9 @@ class Checker {
   // The pairs the comparison in flight has already visited, kept across
   // calls so an equality test does not allocate.
   std::vector<u64> type_pair_seen_;
+  // The declared parameter spans per function item, built on the first
+  // call that needs them for an argument's expected-type origin.
+  std::unordered_map<u32, std::vector<diag::Span>> param_spans_cache_;
   bool coerces_to_shared(ir::TypeIdx expected, ir::TypeIdx actual);
   bool coerces_array_to_slice(ir::TypeIdx expected, ir::TypeIdx actual);
   // `expected_origin` is where the expected type was declared (a
@@ -1655,7 +1658,11 @@ class Checker {
       std::span<const diag::Span> param_spans = {});
   // The declared type span of each parameter of `item`, empty for a
   // signature no declaration carries. Parallel to the item's params.
-  std::vector<diag::Span> param_spans_of(ast::ItemIdx item) const;
+  // The declared type span of each parameter of `item`, empty for a
+  // signature no declaration carries. Parallel to the item's params.
+  // Cached per item: a call site asks for the callee's spans, and the
+  // declaration's spans are the same answer every time.
+  const std::vector<diag::Span>& param_spans_of(ast::ItemIdx item);
   bool is_core_fmt(const CheckedModule::FnSig* fn) const;
   bool is_io_print(const CheckedModule::FnSig* fn) const;
   std::vector<bool> comp_param_flags(ast::ItemIdx item) const;

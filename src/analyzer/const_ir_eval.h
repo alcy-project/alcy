@@ -42,7 +42,11 @@ struct EmitContext {
 // Evaluates a checked constant expression through the IR interpreter,
 // building a synthetic function in `builder`. Returns false without a
 // value for any shape it does not carry and records the reason in
-// `*error`. `type` is the checked type of the initializer.
+// `*error`. `type` is the checked type of the initializer. When the run
+// failed inside calls, `*call_spans` receives the source span of each
+// call on the interpreter's stack, innermost first; the table that
+// answers them is dropped with the synthetic function, so the spans are
+// read out before the rollback.
 bool evaluate_const_ir(const ast::AstArena& ast,
                        ast::ExprIdx expr,
                        ir::TypeIdx type,
@@ -53,6 +57,7 @@ bool evaluate_const_ir(const ast::AstArena& ast,
                        u32& depth,
                        comp::CompVal& out,
                        comp::IrRunError* error = nullptr,
-                       diag::Span* failure_span = nullptr);
+                       diag::Span* failure_span = nullptr,
+                       std::vector<diag::Span>* call_spans = nullptr);
 
 }  // namespace analyzer

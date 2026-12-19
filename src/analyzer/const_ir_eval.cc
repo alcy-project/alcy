@@ -4543,7 +4543,8 @@ bool evaluate_const_ir(const ast::AstArena& ast,
                        u32& depth,
                        comp::CompVal& out,
                        comp::IrRunError* error,
-                       diag::Span* failure_span) {
+                       diag::Span* failure_span,
+                       std::vector<diag::Span>* call_spans) {
   const ir::StorageBuilder::Checkpoint cp = builder.checkpoint();
   ConstEmitter emitter(builder, quota);
   emitter.set_context(ctx);
@@ -4614,6 +4615,18 @@ bool evaluate_const_ir(const ast::AstArena& ast,
       if (const std::optional<diag::Span> span =
               emitter.span_of(run_error.instr)) {
         *failure_span = *span;
+      }
+    }
+    if (call_spans != nullptr) {
+      // The interpreter's stack is a route through this expression's own
+      // calls, so every frame answers a span here; the rollback below
+      // takes the table away.
+      call_spans->clear();
+      call_spans->reserve(run_error.call_trace.size());
+      for (const ir::InstructionIdx instr : run_error.call_trace) {
+        if (const std::optional<diag::Span> span = emitter.span_of(instr)) {
+          call_spans->push_back(*span);
+        }
       }
     }
     if (error != nullptr) {

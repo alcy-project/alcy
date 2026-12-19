@@ -930,17 +930,22 @@ ir::TypeIdx Checker::check_binary_operands(u32 module,
   return error_type();
 }
 
-std::vector<diag::Span> Checker::param_spans_of(ast::ItemIdx item) const {
-  std::vector<diag::Span> spans;
+const std::vector<diag::Span>& Checker::param_spans_of(ast::ItemIdx item) {
+  static const std::vector<diag::Span> none;
   if (!item.is_valid() || ast.items[item].kind != ast::ItemKind::Fn) {
-    return spans;
+    return none;
   }
+  const auto found = param_spans_cache_.find(item.idx);
+  if (found != param_spans_cache_.end()) {
+    return found->second;
+  }
+  std::vector<diag::Span> spans;
   for (const ast::ItemFnParam& param :
        ast.items[item].payload.get<ast::ItemFn>().params) {
     spans.push_back(param.type.is_valid() ? ast.types[param.type].span
                                           : diag::Span{});
   }
-  return spans;
+  return param_spans_cache_.emplace(item.idx, std::move(spans)).first->second;
 }
 
 void Checker::check_call_args(u32 module,

@@ -3079,6 +3079,7 @@ void Lowerer::run() {
     builder.reserve_instrs(fn_count * INSTRUCTIONS_PER_FUNCTION);
     builder.reserve_registers(fn_count * REGISTERS_PER_FUNCTION);
     instr_spans_.reserve(fn_count * INSTRUCTIONS_PER_FUNCTION);
+    instr_traces_.reserve(fn_count * INSTRUCTIONS_PER_FUNCTION);
   }
   // The definition-site check's bodies: one function per generic item,
   // emitted once with the `Param` nodes its signature resolved

@@ -791,19 +791,9 @@ bool CompEval::try_ir_eval(u32 mod,
   comp::CompVal ir_value;
   comp::IrRunError ir_error;
   diag::Span span = ast.exprs[expr].span;
+  std::vector<diag::Span> trace;
   if (!evaluate_const_ir(ast, expr, type, builder, width, ctx, quota_,
-                         call_depth_, ir_value, &ir_error, &span)) {
-    // The interpreter's call instructions each came from a nested comp
-    // call: one frame per entry on the trace, spelled at the outer
-    // expression's span. A depth-exhausted stack repeats its top call,
-    // so consecutive duplicates collapse to one entry.
-    std::vector<diag::Span> trace;
-    trace.reserve(ir_error.call_trace.size());
-    for (usize depth = 0; depth < ir_error.call_trace.size(); ++depth) {
-      if (trace.empty() || trace.back() != span) {
-        trace.push_back(span);
-      }
-    }
+                         call_depth_, ir_value, &ir_error, &span, &trace)) {
     switch (ir_error.kind) {
       case comp::IrRunError::Kind::DivisionByZero:
         fail_div_zero(span, ir_error.what, std::move(trace));

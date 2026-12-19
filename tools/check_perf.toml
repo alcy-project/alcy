@@ -10,3 +10,19 @@
 # row = "check generic300"
 # max_delta_percent = 5.0
 # reason = "the summary carries the field names a dependent reads"
+
+# The rich finding output (snippet, caret, marker, and note lines per
+# finding) costs more per finding than the one-line report it replaced.
+# lint over 300 findings on one line measured 11.28M -> 17.95M (+59%),
+# and over 300 findings on separate lines 8.53M -> 10.66M (+25%); the
+# walk behind the render is bounded to the snippet cap, so the delta is
+# the output a finding carries, not a scan that grows with the text.
+[[allow]]
+row = "lint args1-w300"
+max_delta_percent = 70.0
+reason = "the rich renderer prints a snippet, marker, and note block per finding"
+
+[[allow]]
+row = "lint find1-w300"
+max_delta_percent = 35.0
+reason = "the rich renderer prints a snippet, marker, and note block per finding"
