@@ -20,6 +20,7 @@
 #include "base/hash.h"
 #include "debug/dcheck.h"
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -81,6 +82,33 @@ std::string driver_file_name(std::string_view package) {
   std::string name(package);
   name += "-test.al";
   return name;
+}
+
+template <i18n::Key K, typename... Args>
+u32 emit_artifact(diag::DiagBag& bag,
+                  const std::optional<diag::Origin>& primary,
+                  const std::optional<diag::Origin>& related,
+                  std::string_view related_message,
+                  Args&&... args) {
+  diag::DiagnosticBuilder builder = bag.build<K>(std::forward<Args>(args)...);
+  if (primary.has_value()) {
+    builder.primary(*primary);
+  }
+  if (related.has_value()) {
+    builder.related(*related, related_message);
+  }
+  return builder.emit();
+}
+
+std::string_view declared_here(const diag::DiagBag& bag) {
+  return i18n::text<i18n::Key::PipelineDeclaredHere>(bag.language());
+}
+
+std::optional<diag::Origin> targets_origin_of(const pkg::PackageManifest& m) {
+  if (m.targets_origin.has_value()) {
+    return m.targets_origin;
+  }
+  return m.document;
 }
 
 }  // namespace
@@ -359,12 +387,15 @@ bool check_target_contract(PipelineContext& ctx,
   const bool relax = ctx.allow_unsupported_targets;
   bool contract_ok = true;
   if (manifest.target_count > 0 && !declares_target(manifest, requested)) {
-    const u32 index =
-        relax ? ctx.bag.emit<i18n::Key::PipelineUndeclaredTargetWarn>(
-                    DiagCode::UndeclaredTarget, diag::Span{}, requested)
-              : ctx.bag.emit<i18n::Key::PipelineUndeclaredTarget>(
-                    DiagCode::UndeclaredTarget, diag::Span{}, requested);
-    (void)index;
+    if (relax) {
+      (void)emit_artifact<i18n::Key::PipelineUndeclaredTargetWarn>(
+          ctx.bag, targets_origin_of(manifest), std::nullopt, {},
+          DiagCode::UndeclaredTarget, requested);
+    } else {
+      (void)emit_artifact<i18n::Key::PipelineUndeclaredTarget>(
+          ctx.bag, targets_origin_of(manifest), std::nullopt, {},
+          DiagCode::UndeclaredTarget, requested);
+    }
     contract_ok = false;
   }
   for (const LoadedDependency& dependency : dependencies) {
@@ -374,16 +405,20 @@ bool check_target_contract(PipelineContext& ctx,
     if (declares_target(dependency.manifest, requested)) {
       continue;
     }
-    const u32 index =
-        relax
-            ? ctx.bag
-                  .emit<i18n::Key::PipelineDependencyTargetNotDeclaredWarning>(
-                      DiagCode::DependencyTargetNotDeclared, diag::Span{},
-                      dependency.manifest.name, requested)
-            : ctx.bag.emit<i18n::Key::PipelineDependencyTargetNotDeclared>(
-                  DiagCode::DependencyTargetNotDeclared, diag::Span{},
-                  dependency.manifest.name, requested);
-    (void)index;
+    if (relax) {
+      (void)
+          emit_artifact<i18n::Key::PipelineDependencyTargetNotDeclaredWarning>(
+              ctx.bag, targets_origin_of(dependency.manifest),
+              dependency.declaration, declared_here(ctx.bag),
+              DiagCode::DependencyTargetNotDeclared, dependency.manifest.name,
+              requested);
+    } else {
+      (void)emit_artifact<i18n::Key::PipelineDependencyTargetNotDeclared>(
+          ctx.bag, targets_origin_of(dependency.manifest),
+          dependency.declaration, declared_here(ctx.bag),
+          DiagCode::DependencyTargetNotDeclared, dependency.manifest.name,
+          requested);
+    }
     contract_ok = false;
   }
   return contract_ok || relax;
@@ -492,28 +527,35 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   }
   for (usize i = 0; i < identities.size(); ++i) {
     if (identities[i] == manifest.name) {
-      const u32 index =
-          ctx.bag.emit<i18n::Key::PipelineDependencyClashesWithPackage>(
-              DiagCode::DependencyIdentityClash, identities[i]);
-      (void)index;
+      (void)emit_artifact<i18n::Key::PipelineDependencyClashesWithPackage>(
+          ctx.bag, dependencies[i].declaration, manifest.name_origin,
+          declared_here(ctx.bag), DiagCode::DependencyIdentityClash,
+          identities[i]);
       return base::make_err(diag::Reported{});
     }
     for (usize j = 0; j < i; ++j) {
       if (identities[i] == identities[j]) {
-        const u32 index =
-            ctx.bag.emit<i18n::Key::PipelineDependencyClashesWithDependency>(
-                DiagCode::DependencyIdentityClash, identities[i]);
-        (void)index;
+        (void)emit_artifact<i18n::Key::PipelineDependencyClashesWithDependency>(
+            ctx.bag, dependencies[i].declaration, dependencies[j].declaration,
+            i18n::text<i18n::Key::PipelineFirstDeclaredHere>(
+                ctx.bag.language()),
+            DiagCode::DependencyIdentityClash, identities[i]);
         return base::make_err(diag::Reported{});
       }
     }
     for (std::string_view member : selection.members) {
       if (identities[i] == member) {
-        const u32 index =
-            ctx.bag.emit<i18n::Key::PipelineDependencyClashesWithStdMember>(
-                DiagCode::DependencyIdentityClash, identities[i],
-                identities[i]);
-        (void)index;
+        std::optional<diag::Origin> member_origin;
+        for (const pkg::Dependency& dep : closure_deps) {
+          if (!dep.suite_glob && dep.member == member) {
+            member_origin = dep.origin;
+            break;
+          }
+        }
+        (void)emit_artifact<i18n::Key::PipelineDependencyClashesWithStdMember>(
+            ctx.bag, dependencies[i].declaration, member_origin,
+            declared_here(ctx.bag), DiagCode::DependencyIdentityClash,
+            identities[i], identities[i]);
         return base::make_err(diag::Reported{});
       }
     }
@@ -762,6 +804,7 @@ base::Result<Artifact, diag::Reported> resolve_target(
     std::string_view target_path,
     std::string_view target_name,
     ArtifactKind kind,
+    const std::optional<diag::Origin>& target_origin,
     std::string_view member,
     analyzer::ModuleTree* recovered_out) {
   const path::Path target_file_path = root.join(target_path);
@@ -775,13 +818,15 @@ base::Result<Artifact, diag::Reported> resolve_target(
   // The two rejections below name the kind of target that failed, so a
   // library and a binary in one package are told apart.
   if (root_file == source::UNKNOWN_FILE) {
-    const u32 index =
-        kind == ArtifactKind::Lib
-            ? ctx.bag.emit<i18n::Key::PipelineLibArtifactNotDiscovered>(
-                  DiagCode::NoTargets, target_path)
-            : ctx.bag.emit<i18n::Key::PipelineBinArtifactNotDiscovered>(
-                  DiagCode::NoTargets, target_path);
-    (void)index;
+    if (kind == ArtifactKind::Lib) {
+      (void)emit_artifact<i18n::Key::PipelineLibArtifactNotDiscovered>(
+          ctx.bag, target_origin, std::nullopt, {}, DiagCode::NoTargets,
+          target_path);
+    } else {
+      (void)emit_artifact<i18n::Key::PipelineBinArtifactNotDiscovered>(
+          ctx.bag, target_origin, std::nullopt, {}, DiagCode::NoTargets,
+          target_path);
+    }
     return base::make_err(diag::Reported{});
   }
 
@@ -831,22 +876,24 @@ base::Result<Artifact, diag::Reported> resolve_target(
     // which is true but hides which file collided. Name the pair here.
     const auto prior = claimed.find(name);
     if (prior != claimed.end() && prior->second != entry.id) {
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineModuleSharedByTwoFiles>(
-          DiagCode::NoTargets, diag::Span{}, name, input);
-      (void)index;
+      (void)emit_artifact<i18n::Key::PipelineModuleSharedByTwoFiles>(
+          ctx.bag, target_origin, std::nullopt, {}, DiagCode::NoTargets, name,
+          input);
       return base::make_err(diag::Reported{});
     }
     claimed.emplace(name, entry.id);
     inputs.push_back({name, entry.id});
   }
   if (!root_selected) {
-    const u32 index =
-        kind == ArtifactKind::Lib
-            ? ctx.bag.emit<i18n::Key::PipelineLibArtifactNotSelected>(
-                  DiagCode::NoTargets, target_path)
-            : ctx.bag.emit<i18n::Key::PipelineBinArtifactNotSelected>(
-                  DiagCode::NoTargets, target_path);
-    (void)index;
+    if (kind == ArtifactKind::Lib) {
+      (void)emit_artifact<i18n::Key::PipelineLibArtifactNotSelected>(
+          ctx.bag, target_origin, std::nullopt, {}, DiagCode::NoTargets,
+          target_path);
+    } else {
+      (void)emit_artifact<i18n::Key::PipelineBinArtifactNotSelected>(
+          ctx.bag, target_origin, std::nullopt, {}, DiagCode::NoTargets,
+          target_path);
+    }
     return base::make_err(diag::Reported{});
   }
 
@@ -962,15 +1009,26 @@ base::Result<LoadedPackage, diag::Reported> load_package(
         pkg::inherit_from_suite(loaded.manifest, loaded.suite->manifest);
     if (inherited.is_err()) {
       pkg::report_inherit_error(std::move(inherited).unwrap_err(),
+                                loaded.manifest, loaded.suite->manifest,
                                 manifest_name, ctx.bag);
       return base::make_err(diag::Reported{});
     }
   } else if (loaded.manifest.version_from_suite ||
              loaded.manifest.owner_from_suite ||
              loaded.manifest.license_from_suite) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineInheritsWithoutSuite>(
-        DiagCode::NoManifest, manifest_name);
-    (void)index;
+    std::optional<diag::Origin> marker;
+    if (loaded.manifest.version_from_suite) {
+      marker = loaded.manifest.version_origin;
+    } else if (loaded.manifest.owner_from_suite) {
+      marker = loaded.manifest.owner_origin;
+    } else {
+      marker = loaded.manifest.license_origin;
+    }
+    if (!marker.has_value()) {
+      marker = loaded.manifest.document;
+    }
+    (void)emit_artifact<i18n::Key::PipelineInheritsWithoutSuite>(
+        ctx.bag, marker, std::nullopt, {}, DiagCode::NoManifest, manifest_name);
     return base::make_err(diag::Reported{});
   }
   base::Result<void, pkg::ManifestError> verified =
@@ -1039,16 +1097,17 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
     *package_name_out = std::string(package.manifest.name);
   }
   if (package.manifest.bin_count == 0 && package.manifest.lib == nullptr) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineManifestNoTarget>(
+    (void)emit_artifact<i18n::Key::PipelineManifestNoTarget>(
+        ctx.bag, package.manifest.document, std::nullopt, {},
         DiagCode::NoTargets, manifest_name);
-    (void)index;
     return base::make_err(diag::Reported{});
   }
   if (package.manifest.bin_count > 1) {
-    const u32 index =
-        ctx.bag.emit<i18n::Key::PipelineManifestTooManyBinArtifacts>(
-            DiagCode::NoTargets, manifest_name, package.manifest.bin_count);
-    (void)index;
+    (void)emit_artifact<i18n::Key::PipelineManifestTooManyBinArtifacts>(
+        ctx.bag, package.manifest.bins[1].origin,
+        package.manifest.bins[0].origin,
+        i18n::text<i18n::Key::PipelineFirstDeclaredHere>(ctx.bag.language()),
+        DiagCode::NoTargets, manifest_name, package.manifest.bin_count);
     return base::make_err(diag::Reported{});
   }
   // A member of the embedded suite being compiled from its source tree
@@ -1107,13 +1166,14 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
   std::vector<Artifact> targets;
   // The binary comes first: `alcy run` takes the front artifact, and a
   // package's headline artifact is its executable.
-  const auto add =
-      [&](std::string_view path, std::string_view name,
-          ArtifactKind kind) -> base::Result<void, diag::Reported> {
+  const auto add = [&](std::string_view path, std::string_view name,
+                       ArtifactKind kind,
+                       const std::optional<diag::Origin>& target_origin)
+      -> base::Result<void, diag::Reported> {
     analyzer::ModuleTree recovered_tree;
     base::Result<Artifact, diag::Reported> target =
         resolve_target(ctx, root, package.manifest, collected, path, name, kind,
-                       member, &recovered_tree);
+                       target_origin, member, &recovered_tree);
     if (target.is_err() || ctx.bag.has_errors()) {
       if (recovered_out == nullptr || recovered_tree.modules.empty()) {
         return base::make_err(diag::Reported{});
@@ -1132,7 +1192,7 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
   if (package.manifest.bin_count == 1) {
     base::Result<void, diag::Reported> added =
         add(package.manifest.bins[0].path, package.manifest.bins[0].name,
-            ArtifactKind::Bin);
+            ArtifactKind::Bin, package.manifest.bins[0].origin);
     if (added.is_err()) {
       return base::make_err(diag::Reported{});
     }
@@ -1140,7 +1200,7 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
   if (scope == ArtifactScope::All && package.manifest.lib != nullptr) {
     base::Result<void, diag::Reported> added =
         add(package.manifest.lib->path, package.manifest.lib->name,
-            ArtifactKind::Lib);
+            ArtifactKind::Lib, package.manifest.lib->origin);
     if (added.is_err()) {
       return base::make_err(diag::Reported{});
     }
@@ -1419,9 +1479,9 @@ base::Result<pkg::Toolchain, diag::Reported> load_toolchain(
   ctx.plan_files.push_back(loaded);
   const std::optional<std::string_view> bytes = ctx.sources.bytes(loaded);
   if (!bytes.has_value()) {
-    const u32 index = ctx.bag.emit<i18n::Key::PkgToolchainNotLoaded>(
-        DiagCode::IoError, path.as_view());
-    (void)index;
+    (void)emit_artifact<i18n::Key::PkgToolchainNotLoaded>(
+        ctx.bag, diag::file_origin(loaded), std::nullopt, {}, DiagCode::IoError,
+        path.as_view());
     return base::make_err(diag::Reported{});
   }
   return pkg::parse_toolchain(*bytes, path.as_view(), loaded, ctx.bag,

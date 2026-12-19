@@ -13,6 +13,7 @@
 
 #include "analyzer/resolve.h"
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "ir/deserialize.h"
@@ -33,6 +34,10 @@ namespace pipeline {
 // result.
 struct LoadedDependency {
   pkg::PackageManifest manifest;
+  // Where the dependency that loaded this package was declared, when
+  // the declaring manifest carried one: the entry a later contract
+  // failure points back to.
+  std::optional<diag::Origin> declaration = std::nullopt;
   std::string_view suite;
   std::vector<analyzer::ModuleInput> modules;
   std::vector<source::FileId> files;

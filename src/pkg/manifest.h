@@ -261,8 +261,13 @@ base::Result<void, InheritError> inherit_from_suite(PackageManifest& member,
                                                     const SuiteManifest& suite);
 
 // Entry-point conversion helper: emits `manifest '<name>': <detail>`
-// (code 1001, the manifest semantic range) into bag.
+// (code 1001, the manifest semantic range) into bag. The member's
+// inheritance marker is the primary origin when the member carries
+// one, and the suite manifest is related where the failure is the
+// suite's missing key.
 void report_inherit_error(InheritError error,
+                          const PackageManifest& member,
+                          const SuiteManifest& suite,
                           std::string_view name,
                           diag::DiagBag& bag);
 

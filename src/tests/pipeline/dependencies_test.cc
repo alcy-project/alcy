@@ -16,6 +16,7 @@
 #include "config/build_config.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "diag/stage.h"
 #include "doctest/doctest.h"
@@ -70,6 +71,22 @@ bool write_package(
     }
   }
   return true;
+}
+
+// The source text an annotation's range covers, or empty when the
+// annotation carries no range in a loaded file.
+std::string span_text(PipelineContext& ctx, const diag::Annotation& note) {
+  if (note.origin.kind != diag::OriginKind::Text ||
+      !note.origin.storage.text.has_range) {
+    return {};
+  }
+  const std::optional<std::string_view> bytes =
+      ctx.sources.bytes(note.origin.storage.text.file);
+  if (!bytes.has_value()) {
+    return {};
+  }
+  return std::string(bytes->substr(note.origin.storage.text.offset,
+                                   note.origin.storage.text.length));
 }
 
 constexpr std::string_view HASH_MANIFEST =
@@ -384,6 +401,18 @@ TEST_CASE("Dependencies reject a cycle") {
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(
       ctx.bag, "Dependency cycle through '" + dir.join("proj/vendor/a") + "'"));
+  // The cycle closes at the entry in b's manifest that names a again.
+  const diag::Diagnostic* cycle = nullptr;
+  ctx.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.message.find("Dependency cycle") != std::string_view::npos) {
+      cycle = &finding;
+    }
+  });
+  CHECK(cycle != nullptr);
+  if (cycle != nullptr) {
+    CHECK(cycle->has_primary);
+    CHECK(span_text(ctx, cycle->primary) == "{ path = \"../a\" }");
+  }
 }
 
 TEST_CASE("Dependencies reject two packages behind one identity") {
@@ -503,6 +532,26 @@ TEST_CASE("Dependencies require a target of their own") {
   CHECK(tests::has_message(ctx.bag,
                            "Manifest 'no-target' declares no [[bin]] or "
                            "[lib] targets"));
+  // The dependency's own manifest is the primary (the whole document,
+  // since the absence is the fault), and the entry that loaded it is
+  // related.
+  const diag::Diagnostic* missing = nullptr;
+  ctx.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.message.find("declares no [[bin]]") != std::string_view::npos) {
+      missing = &finding;
+    }
+  });
+  CHECK(missing != nullptr);
+  if (missing != nullptr) {
+    CHECK(missing->has_primary);
+    CHECK(missing->primary.origin.kind == diag::OriginKind::Text);
+    CHECK(!missing->primary.origin.storage.text.has_range);
+    CHECK(missing->related_count == 1);
+    if (missing->related_count == 1) {
+      CHECK(span_text(ctx, missing->related[0]) ==
+            "{ path = \"vendor/none\" }");
+    }
+  }
 }
 
 TEST_CASE("Dependencies reject a name that is not one module path") {
@@ -698,6 +747,23 @@ TEST_CASE("Suites reject a member the suite does not list") {
   CHECK(tests::has_message(ctx.bag,
                            "Dependency 'acme/tools/nope' is not a member of "
                            "suite 'acme/tools'"));
+  // The specifier entry is primary; the suite's member list related.
+  const diag::Diagnostic* not_member = nullptr;
+  ctx.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.message.find("is not a member of suite") !=
+        std::string_view::npos) {
+      not_member = &finding;
+    }
+  });
+  CHECK(not_member != nullptr);
+  if (not_member != nullptr) {
+    CHECK(not_member->has_primary);
+    CHECK(span_text(ctx, not_member->primary) == "{ path = \"vendor/tools\" }");
+    CHECK(not_member->related_count == 1);
+    if (not_member->related_count == 1) {
+      CHECK(span_text(ctx, not_member->related[0]) == "[\"cli\", \"fmt\"]");
+    }
+  }
 }
 
 TEST_CASE("Suites reject a specifier the manifest does not name") {

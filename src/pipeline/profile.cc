@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/debug/profiler/profile_scope.h"
@@ -64,9 +65,11 @@ base::Result<pkg::Profiles, diag::Reported> load_profiles(
   ctx.plan_files.push_back(loaded);
   const std::optional<std::string_view> bytes = ctx.sources.bytes(loaded);
   if (!bytes.has_value()) {
-    const u32 index = ctx.bag.emit<i18n::Key::PkgProfileNotLoaded>(
-        DiagCode::IoError, path.as_view());
-    (void)index;
+    diag::DiagnosticBuilder builder =
+        ctx.bag.build<i18n::Key::PkgProfileNotLoaded>(DiagCode::IoError,
+                                                      path.as_view());
+    builder.primary(diag::file_origin(loaded));
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   return pkg::parse_profile(*bytes, path.as_view(), loaded, ctx.bag, ctx.arena);

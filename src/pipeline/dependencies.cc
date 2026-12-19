@@ -14,6 +14,7 @@
 #include "analyzer/summary.h"
 #include "base/hash.h"
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/debug/profiler/profile_scope.h"
@@ -40,6 +41,26 @@ struct ManifestBytes {
   source::FileId file = source::UNKNOWN_FILE;
   std::string_view bytes;
 };
+
+template <i18n::Key K, typename... Args>
+u32 emit_dep(diag::DiagBag& bag,
+             const std::optional<diag::Origin>& primary,
+             const std::optional<diag::Origin>& related,
+             std::string_view related_message,
+             Args&&... args) {
+  diag::DiagnosticBuilder builder = bag.build<K>(std::forward<Args>(args)...);
+  if (primary.has_value()) {
+    builder.primary(*primary);
+  }
+  if (related.has_value()) {
+    builder.related(*related, related_message);
+  }
+  return builder.emit();
+}
+
+std::string_view declared_here(const diag::DiagBag& bag) {
+  return i18n::text<i18n::Key::PipelineDeclaredHere>(bag.language());
+}
 
 // Loads the manifest bytes at `manifest_path`. The file stays
 // loaded in the source manager, so syntax errors carry a span.
@@ -101,8 +122,8 @@ base::Result<pkg::PackageManifest, diag::Reported> read_manifest(
     base::Result<void, pkg::InheritError> inherited =
         pkg::inherit_from_suite(manifest, *suite);
     if (inherited.is_err()) {
-      pkg::report_inherit_error(std::move(inherited).unwrap_err(),
-                                manifest_path.as_view(), ctx.bag);
+      pkg::report_inherit_error(std::move(inherited).unwrap_err(), manifest,
+                                *suite, manifest_path.as_view(), ctx.bag);
       return base::make_err(diag::Reported{});
     }
   }
@@ -305,6 +326,7 @@ bool load_dependency(PipelineContext& ctx,
                      std::string_view suite,
                      std::string_view expected_name,
                      const pkg::SuiteManifest* suite_manifest,
+                     const std::optional<diag::Origin>& declaration,
                      std::vector<const LoadedDependency*>& contributed) {
   StagedDependencies& store = resolution.store;
   const std::string key(dir.as_view());
@@ -318,11 +340,11 @@ bool load_dependency(PipelineContext& ctx,
   // it one way.
   if (const auto found = store.by_dir.find(key); found != store.by_dir.end()) {
     if (found->second.front()->suite != suite) {
-      const u32 index =
-          ctx.bag.emit<i18n::Key::PipelineDependencySuiteAmbiguous>(
-              DiagCode::DependencySuiteMismatch, dir.as_view(),
-              found->second.front()->suite, suite);
-      (void)index;
+      (void)emit_dep<i18n::Key::PipelineDependencySuiteAmbiguous>(
+          ctx.bag, declaration, found->second.front()->declaration,
+          i18n::text<i18n::Key::PipelineFirstDeclaredHere>(ctx.bag.language()),
+          DiagCode::DependencySuiteMismatch, dir.as_view(),
+          found->second.front()->suite, suite);
       return false;
     }
     for (const LoadedDependency* entry : found->second) {
@@ -333,9 +355,9 @@ bool load_dependency(PipelineContext& ctx,
   }
   for (const path::Path& seen : resolution.visited) {
     if (seen == dir) {
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineDependencyCycle>(
-          DiagCode::DependencyCycle, dir.as_view());
-      (void)index;
+      (void)emit_dep<i18n::Key::PipelineDependencyCycle>(
+          ctx.bag, declaration, std::nullopt, {}, DiagCode::DependencyCycle,
+          dir.as_view());
       return false;
     }
   }
@@ -352,30 +374,29 @@ bool load_dependency(PipelineContext& ctx,
   // it is: one that declares no target is the error a package
   // without one is, not a package the loader reads anyway.
   if (manifest.bin_count == 0 && manifest.lib == nullptr) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineManifestNoTarget>(
+    (void)emit_dep<i18n::Key::PipelineManifestNoTarget>(
+        ctx.bag, manifest.document, declaration, declared_here(ctx.bag),
         DiagCode::NoTargets, manifest.name);
-    (void)index;
     return false;
   }
   if (!is_module_segment(manifest.name)) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineDependencyBadName>(
+    (void)emit_dep<i18n::Key::PipelineDependencyBadName>(
+        ctx.bag, manifest.name_origin, declaration, declared_here(ctx.bag),
         DiagCode::DependencyBadName, spec, manifest.name);
-    (void)index;
     return false;
   }
   // A suite addresses a member by its package name, so the member's
   // own manifest has to carry that name.
   if (!expected_name.empty() && manifest.name != expected_name) {
-    const u32 index =
-        ctx.bag.emit<i18n::Key::PipelineDependencyMemberNameMismatch>(
-            DiagCode::DependencySuiteMismatch, spec, manifest.name,
-            expected_name);
-    (void)index;
+    (void)emit_dep<i18n::Key::PipelineDependencyMemberNameMismatch>(
+        ctx.bag, manifest.name_origin, declaration, declared_here(ctx.bag),
+        DiagCode::DependencySuiteMismatch, spec, manifest.name, expected_name);
     return false;
   }
 
   LoadedDependency dependency;
   dependency.manifest = manifest;
+  dependency.declaration = declaration;
   dependency.suite = suite;
   // A fresh summary answers for the package's sources; a package the
   // build left one for is not read at all.
@@ -448,9 +469,9 @@ bool load_suite_members(PipelineContext& ctx,
                         std::vector<const LoadedDependency*>& contributed) {
   for (const path::Path& seen : resolution.visited) {
     if (seen == dir) {
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineDependencyCycle>(
-          DiagCode::DependencyCycle, dir.as_view());
-      (void)index;
+      (void)emit_dep<i18n::Key::PipelineDependencyCycle>(
+          ctx.bag, dep.origin, std::nullopt, {}, DiagCode::DependencyCycle,
+          dir.as_view());
       return false;
     }
   }
@@ -476,10 +497,10 @@ bool load_suite_members(PipelineContext& ctx,
     suite = &staged->manifest;
   }
   if (suite->owner != dep.owner || suite->name != dep.suite) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineDependencySuiteMismatch>(
+    (void)emit_dep<i18n::Key::PipelineDependencySuiteMismatch>(
+        ctx.bag, dep.origin, suite->document, declared_here(ctx.bag),
         DiagCode::DependencySuiteMismatch, dep.spec, dep.owner, dep.suite,
         dir.as_view(), suite->owner, suite->name);
-    (void)index;
     return false;
   }
   std::vector<std::string_view> members;
@@ -499,11 +520,9 @@ bool load_suite_members(PipelineContext& ctx,
       }
     }
     if (listed.empty()) {
-      const u32 index =
-          ctx.bag.emit<i18n::Key::PipelineDependencyNotASuiteMember>(
-              DiagCode::DependencySuiteMismatch, dep.spec, dep.owner,
-              dep.suite);
-      (void)index;
+      (void)emit_dep<i18n::Key::PipelineDependencyNotASuiteMember>(
+          ctx.bag, dep.origin, suite->packages_origin, declared_here(ctx.bag),
+          DiagCode::DependencySuiteMismatch, dep.spec, dep.owner, dep.suite);
       return false;
     }
     members.push_back(listed);
@@ -529,7 +548,7 @@ bool load_suite_members(PipelineContext& ctx,
     }
     if (!load_dependency(ctx, resolution, dir.join(member), member_spec,
                          member_suite, pkg::suite_member_name(member), suite,
-                         contributed)) {
+                         dep.origin, contributed)) {
       return false;
     }
   }
@@ -574,7 +593,7 @@ bool load_path_edge(PipelineContext& ctx,
   }
   const path::Path dir = parent_dir.join(dep.path);
   return load_dependency(ctx, resolution, dir, dep.spec, {}, {}, nullptr,
-                         contributed);
+                         dep.origin, contributed);
 }
 
 // The resolution itself: it walks the tables and the run's staged

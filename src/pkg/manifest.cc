@@ -826,17 +826,29 @@ base::Result<void, InheritError> inherit_from_suite(
 }
 
 void report_inherit_error(InheritError error,
+                          const PackageManifest& member,
+                          const SuiteManifest& suite,
                           std::string_view name,
                           diag::DiagBag& bag) {
   std::string_view detail = "invalid manifest";
+  bool suite_at_fault = false;
   switch (error) {
     case InheritError::SuiteVersionMissing:
       detail = "inherits a version, but the suite declares none";
+      suite_at_fault = true;
       break;
   }
-  const u32 index = bag.emit<i18n::Key::PkgManifestInvalid>(
+  diag::DiagnosticBuilder builder = bag.build<i18n::Key::PkgManifestInvalid>(
       DiagCode::ManifestSemanticError, name, detail);
-  (void)index;
+  if (member.version_origin.has_value()) {
+    builder.primary(*member.version_origin);
+  }
+  if (suite_at_fault && suite.document.has_value()) {
+    builder.related(
+        *suite.document,
+        i18n::text<i18n::Key::PkgSuiteDeclaresNoVersion>(bag.language()));
+  }
+  (void)builder.emit();
 }
 
 // Reports a TOML syntax failure with its source span.
