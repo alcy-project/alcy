@@ -399,7 +399,9 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
         auto found = offsets.find(body.symbols[symbol->id]);
         if (found == offsets.end()) {
           // An external name survives as a relocation; the encoder emits
-          // a placeholder the linker fills in.
+          // a placeholder the linker fills in. The auipc half carries the
+          // CALL_PLT relocation, and the pair's shape stays intact for
+          // the assembly printer's %pcrel_hi/%lo spelling.
           if (runtime::defines(body.symbols[symbol->id])) {
             return base::make_err(codegen::EmitError::Unsupported);
           }
@@ -573,14 +575,16 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
       });
     }
   }
-  // External names survive as symbol patches. Turn them into ELF
-  // relocations and undefined symbols so the linker supplies the address.
-  std::unordered_set<std::string> carried;
+  // External names survive as symbol patches. Turn each patch into an
+  // ELF relocation at its own site and declare the undefined symbol
+  // once, so the linker supplies the address to every caller.
+  std::unordered_set<std::string> defined;
   for (const object::Symbol& symbol : object.symbols) {
-    carried.insert(symbol.name);
+    defined.insert(symbol.name);
   }
+  std::unordered_set<std::string> declared;
   for (const Encoded::Patch& patch : code.patches) {
-    if (patch.symbol.empty() || !carried.insert(patch.symbol).second) {
+    if (patch.symbol.empty() || defined.count(patch.symbol) != 0) {
       continue;
     }
     object.relocations.push_back(object::Relocation{
@@ -590,12 +594,14 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
         .symbol = patch.symbol,
         .addend = 0,
     });
-    object.symbols.push_back(object::Symbol{
-        .name = patch.symbol,
-        .section = object::Symbol::UNDEFINED,
-        .bind = object::SymbolBind::Global,
-        .type = object::SymbolType::Func,
-    });
+    if (declared.insert(patch.symbol).second) {
+      object.symbols.push_back(object::Symbol{
+          .name = patch.symbol,
+          .section = object::Symbol::UNDEFINED,
+          .bind = object::SymbolBind::Global,
+          .type = object::SymbolType::Func,
+      });
+    }
   }
   object.sections.push_back(std::move(text));
   if (want_assembly) {

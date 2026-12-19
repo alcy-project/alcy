@@ -31,6 +31,18 @@ u32 bits(u32 value, const u32 hi, const u32 lo) {
   return (value >> lo) & ((1u << (hi - lo + 1)) - 1);
 }
 
+constexpr u32 NO_SYMBOL = ~u32{0};
+
+// The external symbol an instruction's operands name, if any.
+u32 symbol_id(const MInst& inst) {
+  for (const Operand& op : inst.ops) {
+    if (const SymbolRef* symbol = std::get_if<SymbolRef>(&op)) {
+      return symbol->id;
+    }
+  }
+  return NO_SYMBOL;
+}
+
 u32 r_type(const u32 funct7,
            const u32 rs2,
            const u32 rs1,
@@ -199,6 +211,7 @@ Encoded encode(const Body& body) {
     }
   }
   encoded.label_offsets.assign(labels, 0);
+  const MInst* previous = nullptr;
   for (const MInst& inst : body.insts) {
     if (inst.label != MInst::NO_LABEL) {
       encoded.label_offsets[inst.label] =
@@ -209,9 +222,24 @@ Encoded encode(const Body& body) {
       case MOp::Lui:
         word = u_type(imm(inst.at(1)), reg(inst.at(0)), LUI);
         break;
-      case MOp::Auipc:
+      case MOp::Auipc: {
+        // A surviving symbol names an external definition. The CALL_PLT
+        // relocation belongs on this word: the linker writes the high
+        // bits here and the low bits into the addi that follows.
+        for (const Operand& op : inst.ops) {
+          if (const SymbolRef* symbol = std::get_if<SymbolRef>(&op)) {
+            if (symbol->id < body.symbols.size()) {
+              encoded.patches.push_back(
+                  Encoded::Patch{.offset = encoded.bytes.size(),
+                                 .label = 0,
+                                 .symbol = body.symbols[symbol->id]});
+            }
+            break;
+          }
+        }
         word = u_type(imm(inst.at(1)), reg(inst.at(0)), AUIPC);
         break;
+      }
       case MOp::Jal:
         if (const Label* label = label_of(inst.at(1)); label != nullptr) {
           encoded.patches.push_back(
@@ -427,20 +455,35 @@ Encoded encode(const Body& body) {
         const u32 funct3 = alu_funct(inst.op, funct7);
         // A symbol that survived resolution names an external definition.
         // Leave a zero placeholder; the object writer turns this into a
-        // CALL_PLT relocation the linker resolves.
-        for (const Operand& op : inst.ops) {
-          if (const SymbolRef* symbol = std::get_if<SymbolRef>(&op)) {
-            if (symbol->id < body.symbols.size()) {
-              encoded.patches.push_back(
-                  Encoded::Patch{.offset = encoded.bytes.size(),
-                                 .label = 0,
-                                 .symbol = body.symbols[symbol->id]});
+        // CALL_PLT relocation the linker resolves. The pair's auipc half
+        // already asked for that relocation, so the addi half stays
+        // silent and the linker writes its low bits over the placeholder.
+        const bool pair_low = inst.op == MOp::Addi && previous != nullptr &&
+                              previous->op == MOp::Auipc &&
+                              symbol_id(*previous) == symbol_id(inst);
+        if (!pair_low) {
+          for (const Operand& op : inst.ops) {
+            if (const SymbolRef* symbol = std::get_if<SymbolRef>(&op)) {
+              if (symbol->id < body.symbols.size()) {
+                encoded.patches.push_back(
+                    Encoded::Patch{.offset = encoded.bytes.size(),
+                                   .label = 0,
+                                   .symbol = body.symbols[symbol->id]});
+              }
+              break;
             }
-            break;
           }
         }
         const AluOperands alu = alu_operands(inst);
         const Operand* immediate = alu.immediate;
+        // The pair's addi half carries the symbol the linker resolves:
+        // the immediate form with a zero placeholder is the only
+        // spelling whose bits[31:20] the CALL_PLT relocation may write.
+        if (immediate == nullptr && inst.op == MOp::Addi &&
+            symbol_id(inst) != NO_SYMBOL) {
+          word = i_type(0, reg(*alu.rs1), funct3, reg(inst.at(0)), OP_IMM);
+          break;
+        }
         if (immediate != nullptr) {
           const u32 rs1 = reg(*alu.rs1);
           // There is no subi: subtract by adding the negated immediate.
@@ -469,6 +512,7 @@ Encoded encode(const Body& body) {
     encoded.bytes.push_back(static_cast<u8>((word >> 8) & 0xff));
     encoded.bytes.push_back(static_cast<u8>((word >> 16) & 0xff));
     encoded.bytes.push_back(static_cast<u8>((word >> 24) & 0xff));
+    previous = &inst;
   }
   for (const Encoded::Patch& patch : encoded.patches) {
     if (!patch.symbol.empty()) {
