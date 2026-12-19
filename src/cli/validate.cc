@@ -8,6 +8,8 @@
 #include <string_view>
 
 #include "cli/cli_config.h"
+#include "diag/builder.h"
+#include "diag/origin.h"
 #include "fpag/base/result.h"
 #include "i18n/language.h"
 #include "i18n/messages.h"
@@ -73,6 +75,82 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config) {
     return base::make_err(ConfigError::JsonWithoutResult);
   }
   return base::make_ok();
+}
+
+namespace {
+
+std::optional<diag::Origin> origin_for(const ConfigOrigin& origin,
+                                       std::span<const std::string_view> args) {
+  if (origin.argument_index == arg::NO_ARGUMENT_INDEX ||
+      origin.argument_index >= args.size()) {
+    return std::nullopt;
+  }
+  diag::Origin result = diag::argument_origin(origin.argument_index,
+                                               args[origin.argument_index]);
+  result.storage.argument.value_index = origin.value_index;
+  return result;
+}
+
+void append_config_error_diagnostic_impl(
+    diag::DiagBag& bag,
+    ConfigError error,
+    const CliConfig& config,
+    std::span<const std::string_view> args) {
+  diag::DiagnosticBuilder builder = bag.build_message(
+      diag::Severity::Error, describe_config_error(error, bag.language()));
+  if (error == ConfigError::ReleaseWithProfile) {
+    const std::optional<diag::Origin> release = origin_for(config.provenance.release, args);
+    const std::optional<diag::Origin> profile = origin_for(config.provenance.profile, args);
+    if (release.has_value() && profile.has_value()) {
+      const bool release_later =
+          config.provenance.release.argument_index >=
+          config.provenance.profile.argument_index;
+      builder.primary(release_later ? *release : *profile)
+          .related(release_later ? *profile : *release,
+                   i18n::text<i18n::Key::CliOtherProfileSelection>(
+                       bag.language()));
+      (void)builder.emit();
+      return;
+    }
+  }
+  const ConfigOrigin* origin = nullptr;
+  switch (error) {
+    case ConfigError::JsonWithoutResult: origin = &config.provenance.json; break;
+    case ConfigError::FmtStdinWithFiles:
+    case ConfigError::CompileInputWithStdin:
+    case ConfigError::CompileStdinNeedsOutput:
+      origin = &config.provenance.fmt_stdin;
+      break;
+    case ConfigError::DepsWithoutCompile: origin = &config.provenance.deps; break;
+    case ConfigError::CheckFileWithInput: origin = &config.provenance.file; break;
+    case ConfigError::CheckAllTargetsNeedPackage:
+      origin = &config.provenance.all_targets;
+      break;
+    case ConfigError::ReleaseWithProfile: break;
+    case ConfigError::MissingSubcommand:
+    case ConfigError::UnexpectedProgramArgs:
+    case ConfigError::BuildSingleFile:
+    case ConfigError::RunSingleFile:
+    case ConfigError::TestSingleFile:
+    case ConfigError::CompileNeedsInput:
+      break;
+  }
+  if (origin != nullptr) {
+    if (const std::optional<diag::Origin> value = origin_for(*origin, args);
+        value.has_value()) {
+      builder.primary(*value);
+    }
+  }
+  (void)builder.emit();
+}
+
+}  // namespace
+
+void append_config_error_diagnostic(diag::DiagBag& bag,
+                                    ConfigError error,
+                                    const CliConfig& config,
+                                    std::span<const std::string_view> args) {
+  append_config_error_diagnostic_impl(bag, error, config, args);
 }
 
 std::string describe_config_error(ConfigError error, i18n::Language language) {

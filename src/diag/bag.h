@@ -225,6 +225,14 @@ class DiagBag {
   // and their messages are copied into the arena. Fails when `index` does not
   // name an emitted diagnostic. If the payload cannot fit, the labels are
   // omitted together and the diagnostic is marked incomplete.
+  DiagnosticBuilder build_message(Severity severity, std::string_view message) {
+    return DiagnosticBuilder(this, language_, diag::message(severity, message));
+  }
+
+  // Attaches secondary labels to a previously emitted diagnostic. The labels
+  // array is copied into the arena. Fails when `index` does not name an
+  // emitted diagnostic. The label messages are not copied, so they must
+  // outlive the bag; a composed one goes through label_composed.
   base::Result<void, BagError> label(u32 index,
                                      std::initializer_list<Label> labels);
 

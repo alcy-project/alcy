@@ -1065,11 +1065,20 @@ bool has_configuration(const diag::ConfigurationView& configuration) {
          !configuration.linker.empty() || !configuration.output.empty();
 }
 
+void append_command_json(std::string& out,
+                         const std::optional<std::string_view>& command) {
+  if (command.has_value()) {
+    append_json_string(out, *command);
+  } else {
+    out += "null";
+  }
+}
+
 std::string render_configs_json(const Envelope& envelope,
                                 i18n::Language language) {
   std::string out;
   out += R"({"version":2,"command":)";
-  append_json_string(out, envelope.command);
+  append_command_json(out, envelope.command);
   out += R"(,"status":)";
   append_json_string(out, envelope.status == Status::Ok ? "ok" : "error");
   out += R"(,"outcome":"checked","configurations":[)";
@@ -1112,7 +1121,7 @@ std::string render_json(const Envelope& envelope, i18n::Language language) {
   }
   std::string out;
   out += R"({"version":2,"command":)";
-  append_json_string(out, envelope.command);
+  append_command_json(out, envelope.command);
   out += R"(,"status":)";
   append_json_string(out, envelope.status == Status::Ok ? "ok" : "error");
   // The outcome is the machine-readable half: a stable name a tool

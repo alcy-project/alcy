@@ -54,6 +54,13 @@ const std::vector<std::string>& check_target_choices() {
   return choices;
 }
 
+ConfigOrigin origin_for(const arg::Matches& matches, std::string_view name) {
+  return ConfigOrigin{
+      .argument_index = matches.argument_index(name),
+      .value_index = matches.value_index(name),
+  };
+}
+
 base::Result<CliConfig, ParseFailure> extract_from_matches(
     arg::Matches&& matches) {
   CliConfig c{};
@@ -66,6 +73,18 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
       trace &&
       matches.get<std::string_view>("time-trace").unwrap_or("") == "full";
   c.json = matches.get<bool>("json").unwrap_or(c.json);
+  c.provenance.json = origin_for(matches, "json");
+  c.provenance.target = origin_for(matches, "target");
+  c.provenance.backend = origin_for(matches, "backend");
+  c.provenance.profile = origin_for(matches, "profile");
+  c.provenance.release = origin_for(matches, "release");
+  c.provenance.linker = origin_for(matches, "linker");
+  c.provenance.output = origin_for(matches, "output");
+  c.provenance.emit = origin_for(matches, "emit");
+  c.provenance.deps = origin_for(matches, "deps");
+  c.provenance.file = origin_for(matches, "file");
+  c.provenance.all_targets = origin_for(matches, "all-targets");
+  c.provenance.fmt_stdin = origin_for(matches, "stdin");
   // A count the parser cannot read is a rejected command line rather than a
   // default nobody asked for, so it is reported the way the parser reports
   // the rest. Zero is refused with it: no thread is not a count of one.

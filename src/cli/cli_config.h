@@ -10,6 +10,7 @@
 
 #include "codegen/backend.h"
 #include "codegen/target.h"
+#include "fpag/arg/parse_error.h"
 #include "fpag/base/numeric.h"
 #include "fpag/term/color_mode.h"
 #include "i18n/language.h"
@@ -37,6 +38,32 @@ enum class Subcommand : u8 {
   Fmt,
   Lint,
   Lsp,
+};
+
+struct ConfigOrigin {
+  usize argument_index = arg::NO_ARGUMENT_INDEX;
+  usize value_index = arg::NO_ARGUMENT_INDEX;
+};
+
+// Selection metadata is deliberately excluded from semantic config equality.
+struct ConfigProvenance {
+  ConfigOrigin json;
+  ConfigOrigin target;
+  ConfigOrigin backend;
+  ConfigOrigin profile;
+  ConfigOrigin release;
+  ConfigOrigin linker;
+  ConfigOrigin output;
+  ConfigOrigin emit;
+  ConfigOrigin deps;
+  ConfigOrigin file;
+  ConfigOrigin all_targets;
+  ConfigOrigin fmt_stdin;
+
+  friend bool operator==(const ConfigProvenance&,
+                         const ConfigProvenance&) {
+    return true;
+  }
 };
 
 struct CliConfig {
@@ -189,6 +216,7 @@ struct CliConfig {
   // `--full` on `new` / `init`: write every configurable key and the
   // package's `.alcy/` files instead of the short starter scaffold.
   bool full = false;
+  ConfigProvenance provenance = {};
   // Emit the result as one JSON document on standard output instead of
   // the text report, for an editor or another tool reading it.
   bool json = false;

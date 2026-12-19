@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/process_memory.h"
 #include "cli/build_command.h"
@@ -128,8 +129,18 @@ ResultCode run_interruption(const arg::Parser& parser,
   FdSink err_sink{io::STDERR_FD};
   const Logger out{&FdSink::write, &out_sink};
   const Logger err{&FdSink::write, &err_sink};
-  const Interruption interruption =
-      render_outcome(parser, outcome, scan_color_mode(argc, argv), language);
+  std::vector<std::string_view> args;
+  args.reserve(argc);
+  for (i32 i = 0; i < argc; ++i) {
+    args.emplace_back(argv[i] == nullptr ? std::string_view{} : argv[i]);
+  }
+  if ((outcome.is<UnknownSubcommand>() || outcome.is<ParseFailure>()) &&
+      scan_json_mode(argc, argv)) {
+    out.block(render_outcome_json(parser, outcome, language, args));
+    return code;
+  }
+  const Interruption interruption = render_outcome(
+      parser, outcome, scan_color_mode(argc, argv), language, args);
   for (const std::string& error : interruption.errors) {
     err.block(error);
   }

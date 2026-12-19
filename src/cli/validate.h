@@ -3,9 +3,11 @@
 
 #pragma once
 
+#include <span>
 #include <string>
 
 #include "cli/cli_config.h"
+#include "diag/bag.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "i18n/language.h"
@@ -57,5 +59,11 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config);
 
 // The detail for a config failure, in the invocation's language.
 std::string describe_config_error(ConfigError error, i18n::Language language);
+
+// Appends the failure with any argument provenance available for its fields.
+void append_config_error_diagnostic(diag::DiagBag& bag,
+                                    ConfigError error,
+                                    const CliConfig& config,
+                                    std::span<const std::string_view> args);
 
 }  // namespace cli

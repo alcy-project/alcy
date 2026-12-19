@@ -106,7 +106,7 @@ struct ConfigReport {
 // at the end, by whichever renderer the invocation asked for.
 struct Envelope {
   // The verb, as spelled on the command line.
-  std::string_view command;
+  std::optional<std::string_view> command;
   Status status = Status::Error;
   // What the command did, or `Failed` if it did not. The default is
   // failure, so a path that returns early without saying what it reached

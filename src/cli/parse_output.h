@@ -4,6 +4,7 @@
 #pragma once
 
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,9 @@ term::ColorMode scan_color_mode(i32 argc, const char* const* argv);
 // rather than this scan falling back to it silently.
 i18n::Language scan_language(i32 argc, const char* const* argv);
 
+// Best-effort detection of the exact --json flag for early parse errors.
+bool scan_json_mode(i32 argc, const char* const* argv);
+
 // What an interruption has to say, split by where it belongs. `--help`
 // and `--version` answer a question, so they go to standard output; a
 // parse error or an unknown verb is an error, so it goes to standard
@@ -50,7 +54,14 @@ struct Interruption {
 Interruption render_outcome(const arg::Parser& parser,
                             const ParseOutcome& outcome,
                             term::ColorMode color_mode,
-                            i18n::Language language = i18n::Language::EnUs);
+                            i18n::Language language = i18n::Language::EnUs,
+                            std::span<const std::string_view> args = {});
+
+// Returns one version 2 JSON document for an argument parse failure.
+std::string render_outcome_json(const arg::Parser& parser,
+                                const ParseOutcome& outcome,
+                                i18n::Language language,
+                                std::span<const std::string_view> args);
 
 // Exit code for interruption outcomes. Returns nullopt for CliConfig,
 // which the cli dispatches instead of exiting.
