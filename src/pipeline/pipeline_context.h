@@ -57,8 +57,19 @@ struct PipelineContext {
   // `--target` flag has one place to change.
   codegen::Target target = codegen::host_target();
   // Which backend writes the machine code this run produces. `--backend`
-  // overrides it; the default is the first implementation the build
-  // carries, and a build that carries none can still check.
+  // named it when `backend_named` stands; otherwise selection chose it,
+  // and `backend_fallback` says whether that choice stepped past the
+  // target's preferred backend. The refusal diagnostics read the pair
+  // to report the selection honestly: an explicit name is the user's,
+  // a default is the configuration's, a fallback is the table's.
+  bool backend_named = false;
+  bool backend_fallback = false;
+  // Which backend writes the machine code this run produces. `--backend`
+  // named it when `backend_named` stands; otherwise selection chose it,
+  // and `backend_fallback` says whether that choice stepped past the
+  // target's preferred backend. The refusal diagnostics read the pair
+  // to report the selection honestly: an explicit name is the user's,
+  // a default is the configuration's, a fallback is the table's.
   codegen::Backend backend = codegen::default_backend();
   // Standard library sources, populated by std_prelude and kept alive
   // for the command: the names borrow the generated tables and the bytes

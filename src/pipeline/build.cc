@@ -20,6 +20,7 @@
 #include "codegen/target.h"
 #include "debug/fatal.h"
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/debug/profiler/profile_scope.h"
@@ -180,13 +181,16 @@ std::string suffix_for(const codegen::Target& target, EmitMode mode) {
                           : std::string(path::executable_suffix());
 }
 
-// Maps a backend failure to the pipeline's message for it. Anything
-// finer is already in the bag; what lands here is the one line the
-// command prints and the code it carries.
-void emit_backend_suggestions(PipelineContext& ctx,
-                              codegen::OutputKind kind,
-                              codegen::UnsupportedReason reason,
-                              bool optimize);
+// Appends the advice a backend refusal carries to the refusal itself:
+// the OS mismatch as a note, the candidate list as the help that names
+// what would work. Child notes of one diagnostic keep the refusal and
+// its fix together, where separate diagnostics let the advice scroll
+// away from the line it explains.
+void attach_backend_suggestions(diag::DiagnosticBuilder& builder,
+                                PipelineContext& ctx,
+                                codegen::OutputKind kind,
+                                codegen::UnsupportedReason reason,
+                                bool optimize);
 
 base::Result<void, diag::Reported> report_emit_failure(
     PipelineContext& ctx,
@@ -202,11 +206,13 @@ base::Result<void, diag::Reported> report_emit_failure(
   }
   switch (error) {
     case codegen::EmitError::UnknownTarget: {
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineUnknownTarget>(
-          DiagCode::UnknownTarget, ctx.target.triple);
-      (void)index;
-      emit_backend_suggestions(
-          ctx, kind, codegen::UnsupportedReason::UnknownName, optimize);
+      diag::DiagnosticBuilder builder =
+          ctx.bag.build<i18n::Key::PipelineUnknownTarget>(
+              DiagCode::UnknownTarget, ctx.target.triple);
+      attach_backend_suggestions(builder, ctx, kind,
+                                 codegen::UnsupportedReason::UnknownName,
+                                 optimize);
+      (void)builder.emit();
       break;
     }
     case codegen::EmitError::CannotOptimize: {
@@ -222,11 +228,12 @@ base::Result<void, diag::Reported> report_emit_failure(
       break;
     }
     case codegen::EmitError::Unsupported: {
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineBackendUnsupported>(
-          DiagCode::UnsupportedOutput, codegen::backend_name(ctx.backend));
-      (void)index;
-      emit_backend_suggestions(ctx, kind, codegen::UnsupportedReason::Incapable,
-                               optimize);
+      diag::DiagnosticBuilder builder =
+          ctx.bag.build<i18n::Key::PipelineBackendUnsupported>(
+              DiagCode::UnsupportedOutput, codegen::backend_name(ctx.backend));
+      attach_backend_suggestions(
+          builder, ctx, kind, codegen::UnsupportedReason::Incapable, optimize);
+      (void)builder.emit();
       break;
     }
     case codegen::EmitError::CannotEmit: {
@@ -253,26 +260,49 @@ base::Result<void, diag::Reported> write_output(PipelineContext& ctx,
                                                 const std::string& output_path,
                                                 std::span<const u8> bytes) {
   if (!io::write_file(bytes, output_path)) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotWrite>(
-        DiagCode::IoError, what, output_path);
-    (void)index;
+    diag::DiagnosticBuilder builder =
+        ctx.bag.build<i18n::Key::PipelineCannotWrite>(DiagCode::IoError, what,
+                                                      output_path);
+    builder.primary(
+        diag::path_origin(output_path, diag::PathOperation::Write,
+                          diag::IoError{.kind = diag::IoErrorKind::WriteFailed,
+                                        .system_code = 0,
+                                        .system_message = {},
+                                        .has_system_code = false}));
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   return base::make_ok();
 }
 
+// The selection a refusal answers to, as the origin a reader resolves
+// against the report's configuration view: a default or a fallback is
+// the configuration's choice, so it names itself. A backend the command
+// line named is the user's own spelling, so the refusal carries no
+// configuration claim rather than dressing a flag up as a default.
+void attach_backend_origin(diag::DiagnosticBuilder& builder,
+                           PipelineContext& ctx) {
+  if (ctx.backend_named) {
+    return;
+  }
+  builder.primary(diag::configuration_origin(
+      diag::ConfigurationField::Backend, ctx.backend_fallback
+                                             ? diag::SelectionReason::Fallback
+                                             : diag::SelectionReason::Default));
+}
+
 // Names the backends this binary can use for this request. The candidates
 // come from the same table selection uses, so a refusal and a default
 // cannot disagree about what is available.
-void emit_backend_suggestions(PipelineContext& ctx,
-                              codegen::OutputKind kind,
-                              codegen::UnsupportedReason reason,
-                              bool optimize) {
+void attach_backend_suggestions(diag::DiagnosticBuilder& builder,
+                                PipelineContext& ctx,
+                                codegen::OutputKind kind,
+                                codegen::UnsupportedReason reason,
+                                bool optimize) {
   const codegen::CapabilityAdvice advice =
       codegen::suggestions(reason, ctx.target, kind, optimize);
   if (advice.os_mismatch) {
-    (void)ctx.bag.emit<i18n::Key::PipelineBackendOsMismatch>(
-        DiagCode::UnsupportedOutput);
+    builder.note<i18n::Key::PipelineBackendOsMismatch>();
   }
   std::string text;
   for (const codegen::Backend backend : advice.candidates) {
@@ -286,8 +316,7 @@ void emit_backend_suggestions(PipelineContext& ctx,
   if (text.empty()) {
     text = "none";
   }
-  (void)ctx.bag.emit<i18n::Key::PipelineBackendSuggestions>(
-      DiagCode::UnsupportedOutput, text);
+  builder.help<i18n::Key::PipelineBackendSuggestions>(text);
 }
 
 // Refuses an emission the context cannot answer: no backend, a backend
@@ -306,11 +335,13 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
     return base::make_err(diag::Reported{});
   }
   if (!codegen::is_available(ctx.backend, ctx.target)) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineBackendNotBuilt>(
-        DiagCode::NoBackend, codegen::backend_name(ctx.backend));
-    (void)index;
-    emit_backend_suggestions(ctx, kind, codegen::UnsupportedReason::NotBuilt,
-                             optimize);
+    diag::DiagnosticBuilder builder =
+        ctx.bag.build<i18n::Key::PipelineBackendNotBuilt>(
+            DiagCode::NoBackend, codegen::backend_name(ctx.backend));
+    attach_backend_origin(builder, ctx);
+    attach_backend_suggestions(builder, ctx, kind,
+                               codegen::UnsupportedReason::NotBuilt, optimize);
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   if (kind == codegen::OutputKind::Assembly && ctx.target.is_wasm()) {
@@ -320,11 +351,13 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
     return base::make_err(diag::Reported{});
   }
   if (!backend_supports(ctx.backend, kind, ctx.target)) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineBackendUnsupported>(
-        DiagCode::UnsupportedOutput, codegen::backend_name(ctx.backend));
-    (void)index;
-    emit_backend_suggestions(ctx, kind, codegen::UnsupportedReason::Incapable,
-                             optimize);
+    diag::DiagnosticBuilder builder =
+        ctx.bag.build<i18n::Key::PipelineBackendUnsupported>(
+            DiagCode::UnsupportedOutput, codegen::backend_name(ctx.backend));
+    attach_backend_origin(builder, ctx);
+    attach_backend_suggestions(builder, ctx, kind,
+                               codegen::UnsupportedReason::Incapable, optimize);
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   if (ctx.freestanding && !is_lib) {
@@ -923,15 +956,21 @@ base::Result<std::string, diag::Reported> build_single_file(
   }();
   if (file.is_err()) {
     const source::SourceError reason = std::move(file).unwrap_err();
-    if (reason == source::SourceError::NotRegular) {
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineSourceNotRegular>(
-          DiagCode::SourceNotRegular, input);
-      (void)index;
-    } else {
-      const u32 index =
-          ctx.bag.emit<i18n::Key::PipelineCannotRead>(DiagCode::IoError, input);
-      (void)index;
-    }
+    diag::DiagnosticBuilder builder =
+        reason == source::SourceError::NotRegular
+            ? ctx.bag.build<i18n::Key::PipelineSourceNotRegular>(
+                  DiagCode::SourceNotRegular, input)
+            : ctx.bag.build<i18n::Key::PipelineCannotRead>(DiagCode::IoError,
+                                                           input);
+    builder.primary(diag::path_origin(
+        input, diag::PathOperation::Read,
+        diag::IoError{.kind = reason == source::SourceError::NotRegular
+                                  ? diag::IoErrorKind::NotRegular
+                                  : diag::IoErrorKind::ReadFailed,
+                      .system_code = 0,
+                      .system_message = {},
+                      .has_system_code = false}));
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   const source::FileId root = std::move(file).unwrap();

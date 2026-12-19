@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "codegen/backend.h"
+#include "codegen/capability.h"
 #include "pipeline/backend_emit.h"
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
@@ -42,16 +43,20 @@ pipeline::LinkOptions resolve_link_options(const CliConfig& config,
 void resolve_backend_options(const CliConfig& config,
                              pipeline::PipelineContext& ctx,
                              const pipeline::BuildProfile& profile) {
+  ctx.backend_named = config.backend != codegen::Backend::None;
+  ctx.backend_fallback = false;
   // A named backend stands, even when the profile optimizes and that
   // backend cannot: the emitter's own refusal names the contradiction
   // better than a silent substitution would.
-  if (config.backend != codegen::Backend::None) {
+  if (ctx.backend_named) {
     ctx.backend = config.backend;
     return;
   }
-  ctx.backend = pipeline::select_backend(
-      ctx.target, pipeline::output_kind_for(config.emit, ctx.target),
-      profile.optimize);
+  const codegen::OutputKind kind =
+      pipeline::output_kind_for(config.emit, ctx.target);
+  ctx.backend = pipeline::select_backend(ctx.target, kind, profile.optimize);
+  ctx.backend_fallback =
+      codegen::selection_fell_back(ctx.target, kind, profile.optimize);
 }
 
 }  // namespace cli

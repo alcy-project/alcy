@@ -58,6 +58,13 @@ enum class TargetArch : u8 { Unknown, X86_64, Riscv64, Wasm32, Aarch64 };
                                      OutputKind kind,
                                      bool optimize);
 
+// Whether selection had to step past the target's preferred backend to
+// answer the request: the configuration a refusal reports chose a
+// fallback rather than the default.
+[[nodiscard]] bool selection_fell_back(const Target& target,
+                                       OutputKind kind,
+                                       bool optimize);
+
 // Why a named backend could not answer: it is absent from this binary,
 // it cannot write this target and output kind, or the name is unknown.
 enum class UnsupportedReason : u8 { NotBuilt, Incapable, UnknownName };

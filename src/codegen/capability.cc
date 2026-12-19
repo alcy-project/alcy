@@ -251,4 +251,9 @@ Backend select_backend(const Target& target, OutputKind kind, bool optimize) {
   return preferred;
 }
 
+bool selection_fell_back(const Target& target, OutputKind kind, bool optimize) {
+  return select_backend(target, kind, optimize) !=
+         preferred_backend(target, optimize);
+}
+
 }  // namespace codegen
