@@ -46,13 +46,16 @@
   in `src/docs/architecture.md`. Add license headers and `BUILD.gn` entries to
   all new files. Use English for all code, comments, docs, and commits.
 
-- **Logs:** Redirect verbose tool output to `/tmp/alcy-<branch>-<check>.log`.
-
-  Example:
+- **Logs:** For commands expensive to re-run, redirect output to a unique temp
+  file; a surprise failure can then be diagnosed from the log instead of a
+  re-run:
 
   ```sh
-  LOG="/tmp/alcy-<branch>-lint.log"; uv run tools/lint.py > "$LOG" 2>&1 || tail -n 50 "$LOG"
+  LOG=$(mktemp "/tmp/alcy-$(git branch --show-current | tr / -)-lint-XXXXXX"); echo "$LOG"
+  uv run tools/lint.py --changed > "$LOG" 2>&1 || tail -n 50 "$LOG"
   ```
+
+  Unix example; adapt on other platforms.
 
 - **Search & Edit:** Scope searches with `rg "pattern" src/ -l` and
   `| head -n 30`. Check `git diff --stat` before full diffs. Prefer `ast-grep`
