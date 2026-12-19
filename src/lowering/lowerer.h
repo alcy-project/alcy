@@ -110,6 +110,17 @@ class Lowerer {
   // bound name (for diagnostics; analysis needs only identity).
   diag::Span cur_span_{};
   std::vector<diag::Span> instr_spans_;
+  // Parallel to instr_spans_: the specialization trace each
+  // instruction belongs to, NO_SPECIALIZATION_TRACE for source code.
+  // The chains themselves live in specialization_traces_, shared per
+  // clone.
+  std::vector<u32> instr_traces_;
+  std::vector<std::vector<diag::Span>> specialization_traces_;
+  // Clone function index -> row in specialization_traces_. A source
+  // body lowered directly has no row; a summary-carried body has none
+  // either, so a clone of it records the one instantiation span it
+  // knows.
+  std::unordered_map<u32, u32> trace_by_function_;
   std::vector<LoweredPackage::AddrInfo> addr_names_;
   // Register index -> position in `addr_names_`. Built once before the
   // first body is cloned: a clone's sources are bodies the original
@@ -809,6 +820,9 @@ class Lowerer {
     // instructions have no spans of their own, so a diagnostic from the
     // clone names the dependent's call instead.
     diag::Span instantiation_span;
+    // The row in specialization_traces_ the clone's instructions
+    // point at.
+    u32 trace_id = LoweredPackage::NO_SPECIALIZATION_TRACE;
   };
   // One instruction of a clone, staged until its operands can be
   // appended as a single contiguous run.
@@ -821,11 +835,13 @@ class Lowerer {
     std::vector<ir::Operand> operands;
   };
   void specialize();
-  // Clones one definition-site body under `args`.
+  // Clones one definition-site body under `args`. `trace_id` names the
+  // instantiation path the clone's instructions record.
   void clone_body(ir::FunctionIdx source,
                   ir::FunctionIdx clone,
                   const std::vector<ir::TypeIdx>& args,
-                  diag::Span instantiation_span);
+                  diag::Span instantiation_span,
+                  u32 trace_id);
   void translate_instruction(ir::InstructionIdx source,
                              CloneState& state,
                              std::vector<StagedInstruction>& out);

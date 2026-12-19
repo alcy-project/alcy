@@ -1120,6 +1120,131 @@ TEST_CASE("A generic item called per argument has one specialization each") {
   CHECK(saw_u64);
 }
 
+TEST_CASE("Specialization instructions record their instantiation path") {
+  // Every instruction of a clone points at the chain the clone shares,
+  // and every source instruction carries no trace. The chain holds the
+  // call site that produced the clone; a clone's source is always the
+  // parametric body, so the chain is one entry deep through this path
+  // today, and the parent lookup exists for a future source that is
+  // itself a clone.
+  constexpr std::string_view BYTES =
+      "fn id<T>(x: T) -> T {\n"
+      "  ret x\n"
+      "}\n"
+      "fn main() {\n"
+      "  _ := id(1u8)\n"
+      "  _ := id(1u8)\n"
+      "  _ := id(1u64)\n"
+      "}\n";
+  VirtualDir dir;
+  write_all(dir, {{"main.al", BYTES}});
+
+  Fixture f;
+  const LowerCase result = lower_case(dir, "main.al", {"main.al"}, f);
+  CHECK(result.ok);
+  CHECK(result.lowered.has_value());
+  if (!result.ok || !result.lowered.has_value()) {
+    return;
+  }
+  const LoweredPackage& pkg = *result.lowered;
+  const ir::Storage& storage = *pkg.storage;
+  CHECK(ir::verify_storage(storage).is_ok());
+  // The two u8 calls share one memoized clone; the u64 call owns
+  // another. Source lowering pushed one trace row per instruction, so
+  // the table is parallel with the spans.
+  CHECK(pkg.instr_traces.size() == storage.instrs().size());
+  CHECK(pkg.instr_spans.size() == pkg.instr_traces.size());
+  CHECK(pkg.specialization_traces.size() == 2);
+
+  const auto clone_of = [&](ir::TypeTag tag) -> ir::FunctionIdx {
+    for (const ir::FunctionIdx idx : storage.functions().idx_range()) {
+      const ir::FunctionMeta& meta = storage.functions()[idx].meta;
+      if (f.strings.get(meta.name) != "id" || meta.param_types.size() != 1) {
+        continue;
+      }
+      if (storage.types()[meta.param_types[0]].tag == tag) {
+        return idx;
+      }
+    }
+    return ir::FunctionIdx::invalid();
+  };
+  const ir::FunctionIdx u8_clone = clone_of(ir::TypeTag::U8);
+  const ir::FunctionIdx u64_clone = clone_of(ir::TypeTag::U64);
+  CHECK(u8_clone.is_valid());
+  CHECK(u64_clone.is_valid());
+  if (!u8_clone.is_valid() || !u64_clone.is_valid()) {
+    return;
+  }
+
+  // Each clone's instructions name one shared chain, and the chain
+  // spells the call site that produced it. The two u8 calls sit at
+  // different spans; the memoized clone keeps the first.
+  std::optional<u32> u8_trace;
+  for (const ir::BlockIdx block : storage.functions()[u8_clone].blocks) {
+    for (const ir::InstructionIdx iidx : storage.blocks()[block].instrs) {
+      const u32 trace = pkg.instr_traces[iidx.idx];
+      CHECK(trace != LoweredPackage::NO_SPECIALIZATION_TRACE);
+      if (trace == LoweredPackage::NO_SPECIALIZATION_TRACE) {
+        continue;
+      }
+      if (!u8_trace.has_value()) {
+        u8_trace = trace;
+      }
+      CHECK(trace == *u8_trace);
+    }
+  }
+  CHECK(u8_trace.has_value());
+  if (u8_trace.has_value()) {
+    const std::vector<diag::Span>& chain = pkg.specialization_traces[*u8_trace];
+    CHECK(chain.size() == 1);
+    if (chain.size() == 1) {
+      // The chain names the first call's span, whatever id the source
+      // manager gave the file: the bytes under it read the call.
+      const std::optional<std::string_view> bytes =
+          f.sources.bytes(chain[0].file);
+      CHECK(bytes.has_value());
+      if (bytes.has_value()) {
+        CHECK(chain[0].offset + chain[0].length <= bytes->size());
+        const std::string_view text =
+            bytes->substr(chain[0].offset, chain[0].length);
+        CHECK(text.find("id(1u8)") != std::string_view::npos);
+        CHECK(chain[0].offset < BYTES.find("id(1u64)"));
+      }
+    }
+  }
+
+  std::optional<u32> u64_trace;
+  for (const ir::BlockIdx block : storage.functions()[u64_clone].blocks) {
+    for (const ir::InstructionIdx iidx : storage.blocks()[block].instrs) {
+      const u32 trace = pkg.instr_traces[iidx.idx];
+      CHECK(trace != LoweredPackage::NO_SPECIALIZATION_TRACE);
+      if (u64_trace.has_value()) {
+        CHECK(trace == *u64_trace);
+      } else {
+        u64_trace = trace;
+      }
+    }
+  }
+  CHECK(u64_trace.has_value());
+  if (u8_trace.has_value() && u64_trace.has_value()) {
+    CHECK(*u8_trace != *u64_trace);
+  }
+
+  // `main`'s own instructions lowered from source: no trace row.
+  for (const ir::FunctionIdx idx : storage.functions().idx_range()) {
+    const ir::FunctionMeta& meta = storage.functions()[idx].meta;
+    if (f.strings.get(meta.name) != "main") {
+      continue;
+    }
+    for (const ir::BlockIdx block : storage.functions()[idx].blocks) {
+      for (const ir::InstructionIdx iidx : storage.blocks()[block].instrs) {
+        CHECK(pkg.instr_traces[iidx.idx] ==
+              LoweredPackage::NO_SPECIALIZATION_TRACE);
+      }
+    }
+  }
+}
+
 TEST_CASE("A parametric body records the dispatch it waits on") {
   // A method a parameter's bound declares: the body cannot name the
   // implementation, so it records the spec and the method by their

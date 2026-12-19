@@ -20,7 +20,6 @@
 #include "codegen/target.h"
 #include "debug/fatal.h"
 #include "diag/bag.h"
-#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/debug/profiler/profile_scope.h"
@@ -767,15 +766,16 @@ base::Result<void, diag::Reported> link_executable(
   }
 
   base::Result<SpawnOutcome, SpawnError> linked = run_command(argv);
+  // The receipt the origin borrows lives to the end of the branch, past
+  // the emit that copies it into the diagnostic arena.
   if (linked.is_err()) {
     diag::DiagnosticBuilder builder =
         ctx.bag.build<i18n::Key::PipelineCannotRunSystemCompiler>(
             DiagCode::LinkError);
-    SpawnReceipt receipt;
-    receipt.program = driver;
+    SpawnReceipt receipt = spawn_receipt(
+        driver, SpawnOutcome{}, std::string_view{}, std::string_view{});
     receipt.output_path = exe_path;
-    builder.primary(process_origin_of(spawn_receipt(
-        driver, SpawnOutcome{}, std::string_view{}, std::string_view{})));
+    builder.primary(process_origin_of(receipt));
     (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
@@ -784,11 +784,10 @@ base::Result<void, diag::Reported> link_executable(
     diag::DiagnosticBuilder builder =
         ctx.bag.build<i18n::Key::PipelineLinkFailed>(DiagCode::LinkError,
                                                      exe_path);
-    const SpawnReceipt receipt =
+    SpawnReceipt receipt =
         spawn_receipt(driver, ending, std::string_view{}, std::string_view{});
-    diag::Origin origin = process_origin_of(receipt);
-    origin.storage.process.output_path = receipt.output_path;
-    builder.primary(origin);
+    receipt.output_path = exe_path;
+    builder.primary(process_origin_of(receipt));
     (void)builder.emit();
     return base::make_err(diag::Reported{});
   }

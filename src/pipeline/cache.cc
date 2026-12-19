@@ -233,23 +233,32 @@ std::optional<lowering::LoweredPackage> cache_load(
   // initializer list - so it keeps the buffer the rows point into.
   std::vector<std::vector<ir::SummaryField>> summary_fields;
   summary_fields.push_back(std::move(entry.summary_fields));
-  return lowering::LoweredPackage{std::move(entry.storage),
-                                  std::move(entry.instr_spans),
-                                  std::move(addr_names),
-                                  entry.prelude_functions,
-                                  std::move(entry.summary),
-                                  std::move(summary_fields),
-                                  // A stored entry was checked before it
-                                  // was stored, and the key names the
-                                  // compiler that checked it, so the
-                                  // lowering's origin table is not
-                                  // rebuilt. The trait tables ride with
-                                  // the entry: the borrow pass reads
-                                  // them, and a re-serialization writes
-                                  // the bytes the fresh build wrote
-                                  {},
-                                  std::move(entry.not_movable),
-                                  std::move(entry.needs_drop)};
+  // A stored entry carries no specialization provenance: the trace
+  // table is a fresh build's reading, and the cache hit answers from
+  // its own stored spans. Every instruction reads as source-level, so
+  // the table stays parallel with the spans it travels beside.
+  const usize instruction_count = entry.storage->instrs().size();
+  return lowering::LoweredPackage{
+      std::move(entry.storage),
+      std::move(entry.instr_spans),
+      {},
+      std::vector<u32>(instruction_count,
+                       lowering::LoweredPackage::NO_SPECIALIZATION_TRACE),
+      std::move(addr_names),
+      entry.prelude_functions,
+      std::move(entry.summary),
+      std::move(summary_fields),
+      // A stored entry was checked before it
+      // was stored, and the key names the
+      // compiler that checked it, so the
+      // lowering's origin table is not
+      // rebuilt. The trait tables ride with
+      // the entry: the borrow pass reads
+      // them, and a re-serialization writes
+      // the bytes the fresh build wrote
+      {},
+      std::move(entry.not_movable),
+      std::move(entry.needs_drop)};
 }
 
 bool cache_store(std::string_view dir,

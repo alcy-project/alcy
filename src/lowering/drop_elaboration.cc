@@ -37,6 +37,7 @@
 #include "lowering/diag_code.h"
 #include "lowering/immediate.h"
 #include "lowering/lowerer.h"
+#include "lowering/lowering.h"
 
 namespace lowering {
 
@@ -391,6 +392,7 @@ class DropElaborator {
         ownership_(inputs.ownership),
         end_sites_(inputs.end_sites),
         instr_spans_(inputs.instr_spans),
+        instr_traces_(inputs.instr_traces),
         streams_(inputs.streams),
         fn_blocks_(inputs.blocks),
         tables_(tables),
@@ -529,6 +531,7 @@ class DropElaborator {
   std::span<const OwnershipEvent> ownership_;
   std::span<const EndSite> end_sites_;
   std::vector<diag::Span>& instr_spans_;
+  std::vector<u32>& instr_traces_;
   std::vector<ir::InstrSeq>& streams_;
   std::vector<ir::BlockIdx>& fn_blocks_;
   DropWorkingSet::Tables& tables_;
@@ -563,6 +566,7 @@ ir::RegisterIdx DropElaborator::pass_emit(
   builder.reg({.type = type, .def_idx = instr});
   seq.push(instr);
   instr_spans_.push_back(span);
+  instr_traces_.push_back(LoweredPackage::NO_SPECIALIZATION_TRACE);
   return dst;
 }
 
@@ -585,6 +589,7 @@ void DropElaborator::pass_emit_void(ir::InstrSeq& seq,
                      .operands = {head, static_cast<u32>(ops.size())}});
   seq.push(instr);
   instr_spans_.push_back(span);
+  instr_traces_.push_back(LoweredPackage::NO_SPECIALIZATION_TRACE);
 }
 
 void DropElaborator::pass_copy(ir::InstrSeq& seq, ir::InstructionIdx idx) {
@@ -596,6 +601,7 @@ void DropElaborator::pass_copy(ir::InstrSeq& seq, ir::InstructionIdx idx) {
                                                  .operands = old.operands});
   seq.push(copy);
   instr_spans_.push_back(instr_spans_[idx.idx]);
+  instr_traces_.push_back(instr_traces_[idx.idx]);
 }
 
 u32 DropElaborator::place_index(u32 local, const std::vector<u32>& path) const {
@@ -1587,6 +1593,7 @@ void DropElaborator::run() {
                        .operands = {alloca_head, 1}});
     builder.reg({.type = i1, .def_idx = alloca});
     instr_spans_.push_back(span);
+    instr_traces_.push_back(LoweredPackage::NO_SPECIALIZATION_TRACE);
     const ir::OperandIdx value = bool_operand(false);
     const ir::OperandIdx ptr = to_operand(reg, i1);
     const ir::OperandIdx store_head =
@@ -1600,6 +1607,7 @@ void DropElaborator::run() {
                        .measure = ir::TypeIdx::invalid(),
                        .operands = {store_head, 2}});
     instr_spans_.push_back(span);
+    instr_traces_.push_back(LoweredPackage::NO_SPECIALIZATION_TRACE);
     flag[pi] = reg;
     return std::pair<ir::InstructionIdx, ir::InstructionIdx>{alloca, clear};
   };
@@ -1836,6 +1844,7 @@ void Lowerer::place_ends() {
       .ownership = ownership_,
       .end_sites = end_sites_,
       .instr_spans = instr_spans_,
+      .instr_traces = instr_traces_,
       .streams = streams_,
       .blocks = fn_blocks_,
       .base = fn_block_base_,

@@ -39,6 +39,7 @@ struct Fixture {
   std::vector<analyzer::CheckedModule::DropGlue> drop_glue;
   std::vector<u32> type_origins;
   std::vector<diag::Span> instr_spans;
+  std::vector<u32> instr_traces;
   std::vector<ir::InstrSeq> streams;
   std::vector<ir::BlockIdx> blocks;
 
@@ -97,6 +98,7 @@ TEST_CASE("The drop pass ends a bound local at its site") {
       .ownership = events,
       .end_sites = sites,
       .instr_spans = fx.instr_spans,
+      .instr_traces = fx.instr_traces,
       .streams = fx.streams,
       .blocks = fx.blocks,
       .base = 0,
@@ -160,6 +162,7 @@ TEST_CASE("The drop pass reads the origin table its callbacks grow") {
       .ownership = events,
       .end_sites = sites,
       .instr_spans = fx.instr_spans,
+      .instr_traces = fx.instr_traces,
       .streams = fx.streams,
       .blocks = fx.blocks,
       .base = 0,
@@ -228,6 +231,7 @@ TEST_CASE("The drop pass leaves a moved local alone") {
       .ownership = events,
       .end_sites = sites,
       .instr_spans = fx.instr_spans,
+      .instr_traces = fx.instr_traces,
       .streams = fx.streams,
       .blocks = fx.blocks,
       .base = 0,
@@ -284,6 +288,7 @@ std::vector<u32> placed_calls(Fixture& fx,
       .ownership = events,
       .end_sites = sites,
       .instr_spans = fx.instr_spans,
+      .instr_traces = fx.instr_traces,
       .streams = fx.streams,
       .blocks = fx.blocks,
       .base = 0,
@@ -406,6 +411,7 @@ TEST_CASE("A match's consumption ends a moved field once") {
                           .measure = ir::TypeIdx::invalid(),
                           .operands = {head, 1}});
     fx.instr_spans.push_back({});
+    fx.instr_traces.push_back(0xFFFFFFFFu);
     fx.streams[from].push(instr);
   };
   br(0, 1);
@@ -424,6 +430,7 @@ TEST_CASE("A match's consumption ends a moved field once") {
       .ownership = events,
       .end_sites = sites,
       .instr_spans = fx.instr_spans,
+      .instr_traces = fx.instr_traces,
       .streams = fx.streams,
       .blocks = fx.blocks,
       .base = 0,

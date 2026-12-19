@@ -73,6 +73,24 @@ struct LoweredPackage {
   ir::VerifiedStorage storage;
   // Parallel to storage instrs by InstructionIdx.
   std::vector<diag::Span> instr_spans;
+  // No specialization produced this instruction: it was lowered from
+  // source. The value of `instr_traces` for such an instruction.
+  static constexpr u32 NO_SPECIALIZATION_TRACE = ~0u;
+  // The instantiation path of each specialization, innermost first:
+  // entry 0 is the call site that produced the clone the instruction
+  // lives in, entry 1 the call site that instantiated that clone's
+  // source, and so on out to the original body. A specialization of a
+  // specialization appends the caller's chain, so one nested route is
+  // stored once and every instruction of the clone points at it.
+  // Memoized specializations keep the first path that produced them.
+  // A chain ends at a summary-carried body: the library's own call
+  // sites are not in this compilation.
+  std::vector<std::vector<diag::Span>> specialization_traces;
+  // Parallel to storage instrs: the specialization trace each
+  // instruction belongs to, NO_SPECIALIZATION_TRACE for one lowered
+  // from source. The chains live in specialization_traces; an
+  // instruction never copies one.
+  std::vector<u32> instr_traces;
   // Alloca additions: address, bound name, and whether it backs a
   // parameter (escape analysis treats parameters as external roots)
   // or a borrowed capture (which it treats as derived from outside,

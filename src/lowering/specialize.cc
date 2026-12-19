@@ -649,6 +649,21 @@ ir::FunctionIdx Lowerer::specialize_body(ir::FunctionIdx source_idx,
   // Memoize before cloning: a recursive instantiation reaches its own
   // clone by key while the body is still being built.
   specialization_by_key_.emplace(specialization_key_scratch_, clone.idx);
+  // The clone's instantiation path: this call site first (innermost),
+  // then the chain that produced the source body, out to the original.
+  // A memoized specialization never gets here again, so it keeps the
+  // first path that produced it.
+  std::vector<diag::Span> chain;
+  chain.push_back(instantiation_span);
+  if (const auto parent = trace_by_function_.find(source_idx.idx);
+      parent != trace_by_function_.end()) {
+    const std::vector<diag::Span>& outer =
+        specialization_traces_[parent->second];
+    chain.insert(chain.end(), outer.begin(), outer.end());
+  }
+  const u32 trace_id = static_cast<u32>(specialization_traces_.size());
+  specialization_traces_.push_back(std::move(chain));
+  trace_by_function_.emplace(clone.idx, trace_id);
   // A clone of a staged item is no source function either, and a
   // reported count excludes it. A body carried from a
   // summary has no entry here; its clone counts with the dependent's
@@ -660,7 +675,7 @@ ir::FunctionIdx Lowerer::specialize_body(ir::FunctionIdx source_idx,
       builder.add_prelude_specialization(clone);
     }
   }
-  clone_body(source_idx, clone, args, instantiation_span);
+  clone_body(source_idx, clone, args, instantiation_span, trace_id);
   return clone;
 }
 
@@ -928,11 +943,13 @@ void Lowerer::resolve_parametric_drop(const ir::Operand& place,
 void Lowerer::clone_body(ir::FunctionIdx source_idx,
                          ir::FunctionIdx clone,
                          const std::vector<ir::TypeIdx>& args,
-                         diag::Span instantiation_span) {
+                         diag::Span instantiation_span,
+                         u32 trace_id) {
   const ir::Function source = builder.state().functions[source_idx];
   CloneState state;
   state.args = &args;
   state.instantiation_span = instantiation_span;
+  state.trace_id = trace_id;
   // The clone keeps the address names its allocas had, so the borrow
   // pass can still name the places it reports. The index is built once
   // for the phase, not per clone: a clone reads only the registers its
@@ -1001,6 +1018,7 @@ void Lowerer::clone_body(ir::FunctionIdx source_idx,
                                         .operands = range});
       instrs.push(created);
       instr_spans_.push_back(instruction.span);
+      instr_traces_.push_back(trace_id);
     }
     builder.set_block_instrs(blocks[i], instrs.finish());
     builder.set_block_params(blocks[i], param_ranges[i]);

@@ -404,6 +404,7 @@ ir::RegisterIdx Lowerer::emit(ir::Opcode op,
   streams_[slot].push(instr);
   stream_last_[slot] = instr;
   instr_spans_.push_back(cur_span_);
+  instr_traces_.push_back(LoweredPackage::NO_SPECIALIZATION_TRACE);
   return dst;
 }
 
@@ -432,6 +433,7 @@ ir::RegisterIdx Lowerer::emit_type_query(ir::Opcode op, ir::TypeIdx measure) {
   streams_[at(cur_)].push(instr);
   stream_last_[at(cur_)] = instr;
   instr_spans_.push_back(cur_span_);
+  instr_traces_.push_back(LoweredPackage::NO_SPECIALIZATION_TRACE);
   return dst;
 }
 
@@ -539,6 +541,7 @@ void Lowerer::emit_void(ir::Opcode op,
   streams_[slot].push(void_instr);
   stream_last_[slot] = void_instr;
   instr_spans_.push_back(cur_span_);
+  instr_traces_.push_back(LoweredPackage::NO_SPECIALIZATION_TRACE);
 }
 
 void Lowerer::emit_void(ir::Opcode op,
@@ -954,6 +957,8 @@ void Lowerer::merge_summary_module(u32 module) {
   // is resized so the empty entries sit at the merged instructions and
   // every later emit appends past them.
   instr_spans_.resize(builder.state().instrs.size(), diag::Span{});
+  instr_traces_.resize(builder.state().instrs.size(),
+                       LoweredPackage::NO_SPECIALIZATION_TRACE);
   // The trait tables run parallel to the type table. The analyzer's
   // tables may end before it - an index past the end answers from
   // structure - so the gap takes the same structural answer before the
@@ -3305,12 +3310,14 @@ void Lowerer::compact_instrs() {
     moved[i] = to;
     instrs[to] = instrs[i];
     instr_spans_[to] = instr_spans_[i];
+    instr_traces_[to] = instr_traces_[i];
   }
   // Instruction is not default constructible, and the early return above leaves
   // a table with an entry to fill from: this only ever shrinks.
   DCHECK_GT(count, 0);
   state.instrs.resize(kept, instrs[0]);
   instr_spans_.resize(kept);
+  instr_traces_.resize(kept);
   for (usize b = 0; b < state.blocks.size(); ++b) {
     ir::InstructionIdxRange& range = state.blocks[ir::BlockIdx(b)].instrs;
     if (range.empty()) {
@@ -3827,6 +3834,9 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
   // carried body can name.
   lowerer.complete_traits();
   std::vector<diag::Span> spans = std::move(lowerer.instr_spans_);
+  std::vector<u32> traces = std::move(lowerer.instr_traces_);
+  std::vector<std::vector<diag::Span>> specialization_traces =
+      std::move(lowerer.specialization_traces_);
   std::vector<LoweredPackage::AddrInfo> addrs = std::move(lowerer.addr_names_);
   // The borrow pass reads both tables through the lowered package, so
   // they travel with it; the lowerer itself is moved into finish()
@@ -3851,10 +3861,16 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
     return base::make_err(diag::Reported{});
   }
   ir::VerifiedStorage storage = std::move(built).unwrap();
-  LoweredPackage lowered{std::move(storage),      std::move(spans),
-                         std::move(addrs),        prelude_functions,
-                         std::move(summary),      std::move(summary_fields),
-                         std::move(type_origins), std::move(not_movable),
+  LoweredPackage lowered{std::move(storage),
+                         std::move(spans),
+                         std::move(specialization_traces),
+                         std::move(traces),
+                         std::move(addrs),
+                         prelude_functions,
+                         std::move(summary),
+                         std::move(summary_fields),
+                         std::move(type_origins),
+                         std::move(not_movable),
                          std::move(needs_drop)};
   give_back();
   return base::make_ok(std::move(lowered));

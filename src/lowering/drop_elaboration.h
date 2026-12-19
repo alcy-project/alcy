@@ -191,6 +191,9 @@ struct DropElaborationInputs {
   // One span per instruction of the function being lowered; the pass
   // appends one for each instruction it emits.
   std::vector<diag::Span>& instr_spans;
+  // The specialization trace each instruction belongs to; the pass
+  // appends in step with the spans.
+  std::vector<u32>& instr_traces;
   // The streams of the function's blocks, in block order, and the
   // blocks they belong to. The pass rewrites the streams in place.
   std::vector<ir::InstrSeq>& streams;
