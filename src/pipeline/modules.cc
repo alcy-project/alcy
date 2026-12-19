@@ -14,7 +14,7 @@
 
 #include "analyzer/resolve.h"
 #include "diag/bag.h"
-#include "diag/span.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "i18n/messages.h"
@@ -28,6 +28,25 @@
 namespace pipeline {
 
 namespace {
+
+template <i18n::Key K, typename... Args>
+u32 emit_module(diag::DiagBag& bag,
+                const std::optional<diag::Origin>& origin,
+                Args&&... args) {
+  diag::DiagnosticBuilder builder = bag.build<K>(std::forward<Args>(args)...);
+  if (origin.has_value()) {
+    builder.primary(*origin);
+  }
+  return builder.emit();
+}
+
+std::optional<diag::Origin> include_origin(const pkg::PackageManifest& manifest,
+                                           u32 index) {
+  if (manifest.modules.include_origins == nullptr) {
+    return std::nullopt;
+  }
+  return manifest.modules.include_origins[index];
+}
 
 // Strips `root` from `path` along with the separator that follows it.
 // False when `path` lies outside `root`; the prefix must end on a
@@ -95,15 +114,14 @@ base::Result<std::vector<analyzer::ModuleInput>, diag::Reported> select_modules(
   // already selected, so what has been selected is kept as tables.
   std::unordered_set<source::FileId> selected_ids;
   std::unordered_set<std::string_view> selected_names;
-  const auto add_module = [&](std::string_view name,
-                              source::FileId id) -> bool {
+  const auto add_module = [&](std::string_view name, source::FileId id,
+                              std::optional<diag::Origin> origin) -> bool {
     if (selected_ids.contains(id)) {
       return true;
     }
     if (selected_names.contains(name)) {
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineModuleSelectedTwice>(
-          DiagCode::InvalidModuleSelection, diag::Span{}, name);
-      (void)index;
+      (void)emit_module<i18n::Key::PipelineModuleSelectedTwice>(
+          ctx.bag, origin, DiagCode::InvalidModuleSelection, name);
       return false;
     }
     selected.push_back({name, id});
@@ -133,9 +151,9 @@ base::Result<std::vector<analyzer::ModuleInput>, diag::Reported> select_modules(
       found = hit->second;
     }
     if (found == source::UNKNOWN_FILE) {
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineModuleIncludeHasNoFile>(
-          DiagCode::InvalidModuleSelection, diag::Span{}, entry);
-      (void)index;
+      (void)emit_module<i18n::Key::PipelineModuleIncludeHasNoFile>(
+          ctx.bag, include_origin(manifest, i),
+          DiagCode::InvalidModuleSelection, entry);
       return base::make_err(diag::Reported{});
     }
     // The name comes from the resolved path, not the manifest entry, so
@@ -145,21 +163,19 @@ base::Result<std::vector<analyzer::ModuleInput>, diag::Reported> select_modules(
     // names and it compiles twice.
     std::string_view relative;
     if (!relative_to(candidate.as_view(), root.as_view(), relative)) {
-      const u32 index =
-          ctx.bag.emit<i18n::Key::PipelineModuleIncludeEscapesPackage>(
-              DiagCode::InvalidModuleSelection, diag::Span{}, entry);
-      (void)index;
+      (void)emit_module<i18n::Key::PipelineModuleIncludeEscapesPackage>(
+          ctx.bag, include_origin(manifest, i),
+          DiagCode::InvalidModuleSelection, entry);
       return base::make_err(diag::Reported{});
     }
     const std::string_view name = module_name_of(ctx.arena, relative);
     if (name.empty()) {
-      const u32 index =
-          ctx.bag.emit<i18n::Key::PipelineModuleIncludeNotAModulePath>(
-              DiagCode::InvalidModuleSelection, diag::Span{}, entry);
-      (void)index;
+      (void)emit_module<i18n::Key::PipelineModuleIncludeNotAModulePath>(
+          ctx.bag, include_origin(manifest, i),
+          DiagCode::InvalidModuleSelection, entry);
       return base::make_err(diag::Reported{});
     }
-    if (!add_module(name, found)) {
+    if (!add_module(name, found, include_origin(manifest, i))) {
       return base::make_err(diag::Reported{});
     }
   }
@@ -178,7 +194,7 @@ base::Result<std::vector<analyzer::ModuleInput>, diag::Reported> select_modules(
       if (module.empty()) {
         continue;
       }
-      if (!add_module(module, id)) {
+      if (!add_module(module, id, manifest.modules.origin)) {
         return base::make_err(diag::Reported{});
       }
     }
@@ -189,10 +205,9 @@ base::Result<std::vector<analyzer::ModuleInput>, diag::Reported> select_modules(
     if (selected_ids.contains(id)) {
       continue;
     }
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineModuleNotSelected>(
-        DiagCode::UnselectedFile,
+    (void)emit_module<i18n::Key::PipelineModuleNotSelected>(
+        ctx.bag, diag::file_origin(id), DiagCode::UnselectedFile,
         ctx.sources.name(id).value_or(std::string_view{"[unknown file]"}));
-    (void)index;
   }
   return base::make_ok(std::move(selected));
 }

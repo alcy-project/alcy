@@ -3,10 +3,12 @@
 
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string_view>
 
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -29,6 +31,9 @@ struct Toolchain {
   // objects, no C library, and the compiler emits `_start` as the
   // entry instead of `main`.
   bool freestanding = false;
+  std::optional<diag::Origin> linker_origin = std::nullopt;
+  std::optional<diag::Origin> link_args_origin = std::nullopt;
+  std::optional<diag::Origin> freestanding_origin = std::nullopt;
 };
 
 // Parses `.alcy/toolchain.toml` bytes. Unknown keys and mistyped known

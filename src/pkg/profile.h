@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
 #include "opt/options.h"
@@ -48,6 +49,7 @@ struct ProfileSettings {
 struct ProfileTable {
   std::string_view name;
   ProfileSettings settings;
+  std::optional<diag::Origin> origin = std::nullopt;
 };
 
 // The tables a `.alcy/profile.toml` declared, in file order.

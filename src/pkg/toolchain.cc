@@ -3,9 +3,11 @@
 
 #include "pkg/toolchain.h"
 
+#include <optional>
 #include <string_view>
 
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -30,6 +32,15 @@
 namespace pkg {
 
 namespace {
+
+std::optional<diag::Origin> optional_text_origin(std::string_view bytes,
+                                                 source::FileId file,
+                                                 const toml::node& node) {
+  if (file == source::UNKNOWN_FILE) {
+    return std::nullopt;
+  }
+  return diag::text_origin(toml_span(bytes, file, node.source()));
+}
 
 template <i18n::Key K, typename Id, typename... Args>
 u32 emit_toolchain(diag::DiagBag& bag,
@@ -153,9 +164,24 @@ base::Result<Toolchain, diag::Reported> parse_toolchain(
       args[filled++] = copy_str(arena, *text);
     }
   }
-  return base::make_ok(Toolchain{.linker = linker,
-                                 .link_args = {args, filled},
-                                 .freestanding = freestanding});
+  return base::make_ok(Toolchain{
+      .linker = linker,
+      .link_args = {args, filled},
+      .freestanding = freestanding,
+      .linker_origin =
+          root.find("linker") == root.end()
+              ? std::optional<diag::Origin>(std::nullopt)
+              : optional_text_origin(bytes, file, root.find("linker")->second),
+      .link_args_origin =
+          root.find("link-args") == root.end()
+              ? std::optional<diag::Origin>(std::nullopt)
+              : optional_text_origin(bytes, file,
+                                     root.find("link-args")->second),
+      .freestanding_origin =
+          root.find("freestanding") == root.end()
+              ? std::optional<diag::Origin>(std::nullopt)
+              : optional_text_origin(bytes, file,
+                                     root.find("freestanding")->second)});
 }
 
 }  // namespace pkg

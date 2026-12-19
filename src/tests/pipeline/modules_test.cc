@@ -13,6 +13,7 @@
 #include "analyzer/resolve.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/span.h"
 #include "diag/stage.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
@@ -200,6 +201,52 @@ TEST_CASE("Modules ignore files that are not sources") {
   const std::vector<analyzer::ModuleInput> selected =
       std::move(resolved).unwrap();
   CHECK(selected.size() == 1);
+}
+
+TEST_CASE("Modules missing include points at the manifest entry") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_modules_origin_test_");
+  const bool setup = dir.write_file("main.al", "fn main() {}\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  PipelineContext ctx{i18n::Language::EnUs};
+  constexpr std::string_view BYTES =
+      "[package]\n"
+      "name = \"demo\"\n"
+      "version = \"0.1.0\"\n"
+      "license = \"\"\n"
+      "\n"
+      "[[bin]]\n"
+      "name = \"demo\"\n"
+      "path = \"main.al\"\n"
+      "\n"
+      "[modules]\n"
+      "include = [\"main\", \"ghost\"]\n";
+  base::Result<pkg::PackageManifest, diag::Reported> parsed =
+      pkg::parse_manifest(BYTES, "alcy.toml", 3, ctx.bag, ctx.arena);
+  CHECK(parsed.is_ok());
+  if (parsed.is_err()) {
+    return;
+  }
+  const pkg::PackageManifest manifest = std::move(parsed).unwrap();
+  const Loaded loaded = load(ctx, dir, {"main.al"});
+  base::Result<std::vector<analyzer::ModuleInput>, diag::Reported> resolved =
+      select_modules(ctx, manifest, loaded.root, loaded.files);
+  CHECK(resolved.is_err());
+  const diag::Diagnostic* const only = ctx.bag.at(0);
+  CHECK(only != nullptr);
+  if (only == nullptr) {
+    return;
+  }
+  const std::optional<diag::Span> primary = only->primary_text_span();
+  CHECK(primary.has_value());
+  if (!primary.has_value()) {
+    return;
+  }
+  CHECK(primary->file == 3);
+  CHECK(primary->offset == BYTES.find("\"ghost\""));
+  CHECK(primary->length == std::string_view("\"ghost\"").size());
 }
 
 }  // namespace pipeline

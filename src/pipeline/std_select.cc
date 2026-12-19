@@ -3,12 +3,14 @@
 
 #include "pipeline/std_select.h"
 
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/result.h"
 #include "i18n/messages.h"
 #include "pipeline/diag_code.h"
@@ -18,6 +20,17 @@
 namespace pipeline {
 
 namespace {
+
+template <i18n::Key K, typename... Args>
+u32 emit_std(diag::DiagBag& bag,
+             const std::optional<diag::Origin>& origin,
+             Args&&... args) {
+  diag::DiagnosticBuilder builder = bag.build<K>(std::forward<Args>(args)...);
+  if (origin.has_value()) {
+    builder.primary(*origin);
+  }
+  return builder.emit();
+}
 
 // The embedded suite this selection resolves against. Only `alcy/std`
 // is embedded; anything else needs a registry the compiler does not
@@ -54,6 +67,7 @@ base::Result<StdSelection, diag::Reported> resolve_std_selection(
   StdSelection selection;
   bool globbed = false;
   std::string_view glob_spec;
+  std::optional<diag::Origin> glob_origin;
   for (const pkg::Dependency& dep : deps) {
     // A bare name is a local directory, resolved by inclusion through
     // pkg rather than selected here.
@@ -75,22 +89,19 @@ base::Result<StdSelection, diag::Reported> resolve_std_selection(
         continue;
       }
       if (dep.source == pkg::DependencySource::Unspecified) {
-        const u32 index = bag.emit<i18n::Key::PipelineDependencyNamesNoSource>(
-            DiagCode::NotImplemented, dep.spec);
-        (void)index;
+        (void)emit_std<i18n::Key::PipelineDependencyNamesNoSource>(
+            bag, dep.origin, DiagCode::NotImplemented, dep.spec);
         return base::make_err(diag::Reported{});
       }
-      const u32 index = bag.emit<i18n::Key::PipelineDependencyNeedsFetcher>(
-          DiagCode::NotImplemented, dep.spec);
-      (void)index;
+      (void)emit_std<i18n::Key::PipelineDependencyNeedsFetcher>(
+          bag, dep.origin, DiagCode::NotImplemented, dep.spec);
       return base::make_err(diag::Reported{});
     }
     // The standard library is embedded, so a source beside the name is
     // always a mistake rather than a pin.
     if (dep.source != pkg::DependencySource::Unspecified) {
-      const u32 index = bag.emit<i18n::Key::PipelineDependencyIsEmbeddedStd>(
-          DiagCode::NotImplemented, dep.spec);
-      (void)index;
+      (void)emit_std<i18n::Key::PipelineDependencyIsEmbeddedStd>(
+          bag, dep.origin, DiagCode::NotImplemented, dep.spec);
       return base::make_err(diag::Reported{});
     }
     if (dep.suite.empty()) {
@@ -100,31 +111,28 @@ base::Result<StdSelection, diag::Reported> resolve_std_selection(
       // `alcy/core` are misspellings with an obvious fix each, and a
       // name that is not a member has no fix to offer.
       if (dep.member == STD_SUITE) {
-        const u32 index =
-            bag.emit<i18n::Key::PipelineStdIsASuite>(DiagCode::NotImplemented);
-        (void)index;
+        (void)emit_std<i18n::Key::PipelineStdIsASuite>(
+            bag, dep.origin, DiagCode::NotImplemented);
         return base::make_err(diag::Reported{});
       }
       if (find_member(dep.member) != nullptr) {
-        const u32 index = bag.emit<i18n::Key::PipelineDependencyIsAStdMember>(
-            DiagCode::NotImplemented, dep.spec, dep.member);
-        (void)index;
+        (void)emit_std<i18n::Key::PipelineDependencyIsAStdMember>(
+            bag, dep.origin, DiagCode::NotImplemented, dep.spec, dep.member);
         return base::make_err(diag::Reported{});
       }
-      const u32 index = bag.emit<i18n::Key::PipelineDependencyNotAStdMember>(
-          DiagCode::NotImplemented, dep.spec);
-      (void)index;
+      (void)emit_std<i18n::Key::PipelineDependencyNotAStdMember>(
+          bag, dep.origin, DiagCode::NotImplemented, dep.spec);
       return base::make_err(diag::Reported{});
     }
     if (dep.suite_glob) {
       globbed = true;
       glob_spec = dep.spec;
+      glob_origin = dep.origin;
       continue;
     }
     if (find_member(dep.member) == nullptr) {
-      const u32 index = bag.emit<i18n::Key::PipelineDependencyNotAStdMember>(
-          DiagCode::NotImplemented, dep.spec);
-      (void)index;
+      (void)emit_std<i18n::Key::PipelineDependencyNotAStdMember>(
+          bag, dep.origin, DiagCode::NotImplemented, dep.spec);
       return base::make_err(diag::Reported{});
     }
     if (!is_selected_member(selection.members, dep.member)) {
@@ -137,9 +145,8 @@ base::Result<StdSelection, diag::Reported> resolve_std_selection(
       if (is_selected_member(selection.members, member)) {
         // A glob overlapping a named member would stage it twice over:
         // one spelling has to go.
-        const u32 index = bag.emit<i18n::Key::PipelineDependencyOverlaps>(
-            DiagCode::NotImplemented, glob_spec, member);
-        (void)index;
+        (void)emit_std<i18n::Key::PipelineDependencyOverlaps>(
+            bag, glob_origin, DiagCode::NotImplemented, glob_spec, member);
         return base::make_err(diag::Reported{});
       }
       selection.members.push_back(member);
@@ -173,10 +180,18 @@ base::Result<StdSelection, diag::Reported> resolve_std_selection(
     }
   }
   if (!missing.empty()) {
+    const auto member_origin = [&deps](std::string_view member) {
+      for (const pkg::Dependency& dep : deps) {
+        if (!dep.suite_glob && dep.member == member) {
+          return dep.origin;
+        }
+      }
+      return std::optional<diag::Origin>{};
+    };
     for (const auto& entry : missing) {
-      const u32 index = bag.emit<i18n::Key::PipelineStdPackageRequiresSuite>(
-          DiagCode::NotImplemented, entry.first, entry.second);
-      (void)index;
+      (void)emit_std<i18n::Key::PipelineStdPackageRequiresSuite>(
+          bag, member_origin(entry.first), DiagCode::NotImplemented,
+          entry.first, entry.second);
     }
     return base::make_err(diag::Reported{});
   }

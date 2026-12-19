@@ -3,9 +3,11 @@
 
 #pragma once
 
+#include <optional>
 #include <string_view>
 
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -24,6 +26,7 @@ constexpr std::string_view MANIFEST_FILE_NAME = "alcy.toml";
 struct BinTarget {
   std::string_view name;
   std::string_view path;
+  std::optional<diag::Origin> origin = std::nullopt;
 };
 
 // A library target: one optional table per package, naming the root
@@ -32,6 +35,7 @@ struct BinTarget {
 struct LibTarget {
   std::string_view name;
   std::string_view path;
+  std::optional<diag::Origin> origin = std::nullopt;
 };
 
 // Where a dependency comes from. `Path` is a local directory (the
@@ -77,6 +81,7 @@ struct Dependency {
   // Legacy alias for one-segment entries, kept so existing manifests
   // keep meaning exactly what they meant.
   std::string_view name;
+  std::optional<diag::Origin> origin = std::nullopt;
 };
 
 // Module set from the [modules] table. `include` lists module paths
@@ -89,9 +94,11 @@ struct ModuleSet {
   bool present = false;
   const std::string_view* include = nullptr;
   u32 include_count = 0;
+  const diag::Origin* include_origins = nullptr;
   bool wildcard = false;
   const std::string_view* exports = nullptr;
   u32 export_count = 0;
+  std::optional<diag::Origin> origin = std::nullopt;
 };
 
 struct PackageManifest {
@@ -132,6 +139,8 @@ struct PackageManifest {
   // key is absent.
   const std::string_view* targets = nullptr;
   u32 target_count = 0;
+  const diag::Origin* target_origins = nullptr;
+  std::optional<diag::Origin> targets_origin = std::nullopt;
   // Specs this package seals to its suite, from the optional [spec]
   // table (`suite-only = [...]`); an arena-owned array, possibly
   // empty. An implementation of a sealed spec is refused outside the
@@ -143,6 +152,11 @@ struct PackageManifest {
   // seal. An arena-owned array, possibly empty.
   const std::string_view* implement = nullptr;
   u32 implement_count = 0;
+  std::optional<diag::Origin> document = std::nullopt;
+  std::optional<diag::Origin> name_origin = std::nullopt;
+  std::optional<diag::Origin> version_origin = std::nullopt;
+  std::optional<diag::Origin> owner_origin = std::nullopt;
+  std::optional<diag::Origin> license_origin = std::nullopt;
 };
 
 // A suite manifest ([suite] table): a named set of packages under one
@@ -171,6 +185,10 @@ struct SuiteManifest {
   const std::string_view* default_run = nullptr;
   u32 default_run_count = 0;
   bool has_default_run = false;
+  std::optional<diag::Origin> document = std::nullopt;
+  std::optional<diag::Origin> version_origin = std::nullopt;
+  std::optional<diag::Origin> packages_origin = std::nullopt;
+  std::optional<diag::Origin> default_run_origin = std::nullopt;
 };
 
 // Structural failure of a manifest assembled outside parse_manifest.
@@ -219,7 +237,8 @@ void report_manifest_error(ManifestError error,
 base::Result<Dependency, diag::Reported> parse_dependency_flag(
     diag::DiagBag& bag,
     mem::Arena& arena,
-    std::string_view fragment);
+    std::string_view fragment,
+    std::optional<diag::Origin> origin = std::nullopt);
 
 base::Result<PackageManifest, diag::Reported> parse_manifest(
     std::string_view bytes,

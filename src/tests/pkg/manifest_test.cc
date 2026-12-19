@@ -10,6 +10,7 @@
 
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "diag/stage.h"
 #include "doctest/doctest.h"
@@ -987,6 +988,94 @@ TEST_CASE("Manifest missing names point at the package table") {
   }
   CHECK(primary->offset == 0);
   CHECK(primary->length == std::string_view("[package]").size());
+}
+
+TEST_CASE("Manifest keeps declaration origins for later stages") {
+  constexpr std::string_view BYTES =
+      "[package]\n"
+      "name = \"app\"\n"
+      "version = \"0.1.0\"\n"
+      "license = \"\"\n"
+      "targets = [\"x86_64-unknown-linux-gnu\"]\n"
+      "\n"
+      "[dependencies]\n"
+      "foo = { path = \"../foo\" }\n"
+      "\n"
+      "[[bin]]\n"
+      "name = \"app\"\n"
+      "path = \"main.al\"\n"
+      "\n"
+      "[modules]\n"
+      "include = [\"main\", \"util\"]\n";
+  const auto text_span = [](const std::optional<diag::Origin>& origin,
+                            diag::Span& out) {
+    if (!origin.has_value() || origin->kind != diag::OriginKind::Text) {
+      return false;
+    }
+    out = {.file = origin->storage.text.file,
+           .offset = origin->storage.text.offset,
+           .length = origin->storage.text.length};
+    return origin->storage.text.has_range;
+  };
+  Fixture f;
+  base::Result<PackageManifest, diag::Reported> result =
+      parse_manifest(BYTES, "alcy.toml", 3, f.bag, f.arena);
+  CHECK(result.is_ok());
+  if (!result.is_ok()) {
+    return;
+  }
+  const PackageManifest manifest = std::move(result).unwrap();
+  diag::Span span{};
+  CHECK(text_span(manifest.name_origin, span));
+  CHECK(span.file == 3);
+  CHECK(span.offset == BYTES.find("\"app\""));
+  CHECK(manifest.document.has_value());
+  if (manifest.document.has_value()) {
+    CHECK(manifest.document->storage.text.file == 3);
+    CHECK(!manifest.document->storage.text.has_range);
+  }
+  CHECK(manifest.dependency_count == 1);
+  if (manifest.dependency_count == 1) {
+    CHECK(text_span(manifest.dependencies[0].origin, span));
+    CHECK(span.offset == BYTES.find("{ path = \"../foo\" }"));
+    CHECK(span.length == std::string_view("{ path = \"../foo\" }").size());
+  }
+  CHECK(manifest.bin_count == 1);
+  if (manifest.bin_count == 1) {
+    CHECK(text_span(manifest.bins[0].origin, span));
+    CHECK(span.offset <= BYTES.find("main.al"));
+    CHECK(span.offset + span.length >= BYTES.find("main.al") + 7);
+  }
+  CHECK(manifest.target_count == 1);
+  CHECK(manifest.target_origins != nullptr);
+  if (manifest.target_count == 1 && manifest.target_origins != nullptr) {
+    const diag::Origin origin = manifest.target_origins[0];
+    CHECK(text_span(origin, span));
+    CHECK(span.offset == BYTES.find("\"x86_64-unknown-linux-gnu\""));
+  }
+  CHECK(manifest.modules.include_count == 2);
+  CHECK(manifest.modules.include_origins != nullptr);
+  if (manifest.modules.include_count == 2 &&
+      manifest.modules.include_origins != nullptr) {
+    const diag::Origin origin = manifest.modules.include_origins[1];
+    CHECK(text_span(origin, span));
+    CHECK(span.offset == BYTES.find("\"util\""));
+  }
+  // Without a file id there is nothing honest to point at.
+  Fixture unlocated;
+  base::Result<PackageManifest, diag::Reported> anonymous = parse_manifest(
+      BYTES, "alcy.toml", source::UNKNOWN_FILE, unlocated.bag, unlocated.arena);
+  CHECK(anonymous.is_ok());
+  if (anonymous.is_ok()) {
+    const PackageManifest unlocated_manifest = std::move(anonymous).unwrap();
+    CHECK(!unlocated_manifest.name_origin.has_value());
+    CHECK(!unlocated_manifest.document.has_value());
+    CHECK(unlocated_manifest.dependency_count == 1);
+    if (unlocated_manifest.dependency_count == 1) {
+      CHECK(!unlocated_manifest.dependencies[0].origin.has_value());
+    }
+    CHECK(unlocated_manifest.modules.include_origins == nullptr);
+  }
 }
 
 }  // namespace pkg

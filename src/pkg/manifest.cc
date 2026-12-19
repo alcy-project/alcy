@@ -51,7 +51,8 @@ base::Result<Dependency, diag::Reported> parse_dependency(
     std::string_view filename,
     mem::Arena& arena,
     std::string_view spec,
-    const toml::node& node);
+    const toml::node& node,
+    std::optional<diag::Origin> origin = std::nullopt);
 
 base::Result<PackageManifest, diag::Reported> semantic_error(
     diag::DiagBag& bag,
@@ -246,6 +247,15 @@ base::Result<ManifestVersionField, diag::Reported> manifest_version(
       bag, bytes, file, filename, bad_shape_message, &it->second);
 }
 
+std::optional<diag::Origin> optional_text_origin(std::string_view bytes,
+                                                 source::FileId file,
+                                                 const toml::node& node) {
+  if (file == source::UNKNOWN_FILE) {
+    return std::nullopt;
+  }
+  return diag::text_origin(toml_span(bytes, file, node.source()));
+}
+
 template <i18n::Key K, typename Id, typename... Args>
 void emit_dependency(diag::DiagBag& bag,
                      std::string_view bytes,
@@ -284,7 +294,8 @@ base::Result<Dependency, diag::Reported> parse_dependency(
     std::string_view filename,
     mem::Arena& arena,
     std::string_view spec,
-    const toml::node& node) {
+    const toml::node& node,
+    std::optional<diag::Origin> origin) {
   if (!node.is_table()) {
     emit_dependency<i18n::Key::PkgDependencyNotATable>(
         bag, bytes, file, node, DiagCode::ManifestSemanticError, filename,
@@ -339,7 +350,7 @@ base::Result<Dependency, diag::Reported> parse_dependency(
           spec);
       return base::make_err(diag::Reported{});
     }
-    return base::make_ok(Dependency{
+    Dependency dep = Dependency{
         .spec = copy_str(arena, spec),
         .owner = {},
         .suite = {},
@@ -354,7 +365,12 @@ base::Result<Dependency, diag::Reported> parse_dependency(
         .git_ref = {},
         .registry = {},
         .name = copy_str(arena, spec),
-    });
+        .origin = origin,
+    };
+    if (!dep.origin.has_value() && file != source::UNKNOWN_FILE) {
+      dep.origin = diag::text_origin(toml_span(bytes, file, node.source()));
+    }
+    return base::make_ok(dep);
   }
   bool has_path = false;
   bool has_version = false;
@@ -468,7 +484,11 @@ base::Result<Dependency, diag::Reported> parse_dependency(
       .git_ref = {},
       .registry = {},
       .name = copy_str(arena, spec),
+      .origin = origin,
   };
+  if (!dep.origin.has_value() && file != source::UNKNOWN_FILE) {
+    dep.origin = diag::text_origin(toml_span(bytes, file, node.source()));
+  }
   if (parts == 3) {
     dep.suite = copy_str(arena, segments[1]);
     if (segments[2] == "*") {
@@ -944,6 +964,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   }
 
   std::string_view* target_storage = nullptr;
+  diag::Origin* target_origin_storage = nullptr;
   u32 target_count = 0;
   const auto targets_it = pkg_table->find("targets");
   if (targets_it != pkg_table->end()) {
@@ -980,10 +1001,22 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     if (target_count > 0) {
       target_storage = static_cast<std::string_view*>(
           arena.alloc(sizeof(std::string_view) * target_count));
+      if (file != source::UNKNOWN_FILE) {
+        target_origin_storage = static_cast<diag::Origin*>(
+            arena.alloc(sizeof(diag::Origin) * target_count));
+      }
       u32 i = 0;
       for (const auto& entry : *triples) {
-        target_storage[i++] =
-            copy_str(arena, entry.value<std::string_view>().value_or(""));
+        const auto text = entry.value<std::string_view>().value_or("");
+        target_storage[i] = copy_str(arena, text);
+        if (target_origin_storage != nullptr) {
+          const std::optional<diag::Origin> origin =
+              optional_text_origin(bytes, file, entry);
+          if (origin.has_value()) {
+            target_origin_storage[i] = *origin;
+          }
+        }
+        ++i;
       }
     }
   }
@@ -1077,6 +1110,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       bins[bin_filled++] = BinTarget{
           .name = bin_name,
           .path = copy_str(arena, *bin_path),
+          .origin = optional_text_origin(bytes, file, path_it->second),
       };
     }
   }
@@ -1118,6 +1152,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     *lib = LibTarget{
         .name = lib_name,
         .path = copy_str(arena, *lib_path),
+        .origin = optional_text_origin(bytes, file, lib_path_it->second),
     };
   }
 
@@ -1133,6 +1168,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
                             "[modules] must be a table", &modules_it->second);
     }
     modules.present = true;
+    modules.origin = optional_text_origin(bytes, file, modules_it->second);
     const toml::table* const modules_table = modules_it->second.as_table();
     constexpr std::string_view MODULE_KEYS[] = {"include", "export"};
     if (!known_keys(*modules_table, MODULE_KEYS, bag, bytes, file, filename)) {
@@ -1153,6 +1189,11 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
                                   alignof(std::string_view)))
                             : nullptr;
       u32 include_filled = 0;
+      diag::Origin* const include_origins =
+          include_count > 0 && file != source::UNKNOWN_FILE
+              ? static_cast<diag::Origin*>(
+                    arena.alloc(sizeof(diag::Origin) * include_count))
+              : nullptr;
       std::unordered_set<std::string_view> include_seen;
       for (const toml::node& node : *include_array) {
         const auto entry = node.value<std::string_view>();
@@ -1171,10 +1212,19 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
           return semantic_error(bag, bytes, file, filename,
                                 "duplicate [modules] include entry", &node);
         }
-        include[include_filled++] = copy_str(arena, *entry);
+        include[include_filled] = copy_str(arena, *entry);
+        if (include_origins != nullptr) {
+          const std::optional<diag::Origin> origin =
+              optional_text_origin(bytes, file, node);
+          if (origin.has_value()) {
+            include_origins[include_filled] = *origin;
+          }
+        }
+        ++include_filled;
       }
       modules.include = include;
       modules.include_count = include_filled;
+      modules.include_origins = include_origins;
     } else {
       modules.wildcard = true;
     }
@@ -1350,10 +1400,33 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       .modules = modules,
       .targets = target_storage,
       .target_count = target_count,
+      .target_origins = target_origin_storage,
+      .targets_origin =
+          targets_it == pkg_table->end()
+              ? std::optional<diag::Origin>(std::nullopt)
+              : optional_text_origin(bytes, file, targets_it->second),
       .suite_only = suite_only,
       .suite_only_count = suite_only_count,
       .implement = implement,
       .implement_count = implement_count,
+      .document = file == source::UNKNOWN_FILE
+                      ? std::optional<diag::Origin>(std::nullopt)
+                      : std::optional<diag::Origin>(diag::file_origin(file)),
+      .name_origin = optional_text_origin(bytes, file, name_it->second),
+      .version_origin =
+          pkg_table->find("version") == pkg_table->end()
+              ? std::optional<diag::Origin>(std::nullopt)
+              : optional_text_origin(bytes, file,
+                                     pkg_table->find("version")->second),
+      .owner_origin = pkg_table->find("owner") == pkg_table->end()
+                          ? std::optional<diag::Origin>(std::nullopt)
+                          : optional_text_origin(
+                                bytes, file, pkg_table->find("owner")->second),
+      .license_origin =
+          pkg_table->find("license") == pkg_table->end()
+              ? std::optional<diag::Origin>(std::nullopt)
+              : optional_text_origin(bytes, file,
+                                     pkg_table->find("license")->second),
   });
 }
 
@@ -1528,6 +1601,19 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
       .default_run = default_run,
       .default_run_count = default_run_count,
       .has_default_run = has_default_run,
+      .document = file == source::UNKNOWN_FILE
+                      ? std::optional<diag::Origin>(std::nullopt)
+                      : std::optional<diag::Origin>(diag::file_origin(file)),
+      .version_origin =
+          suite_table->find("version") == suite_table->end()
+              ? std::optional<diag::Origin>(std::nullopt)
+              : optional_text_origin(bytes, file,
+                                     suite_table->find("version")->second),
+      .packages_origin = optional_text_origin(bytes, file, packages_it->second),
+      .default_run_origin =
+          has_default_run
+              ? optional_text_origin(bytes, file, default_run_it->second)
+              : std::optional<diag::Origin>(std::nullopt),
   });
 }
 
@@ -1545,7 +1631,8 @@ std::string_view trim_flag(std::string_view text) {
 base::Result<Dependency, diag::Reported> parse_dependency_flag(
     diag::DiagBag& bag,
     mem::Arena& arena,
-    std::string_view fragment) {
+    std::string_view fragment,
+    std::optional<diag::Origin> origin) {
   constexpr std::string_view FILENAME = "command line";
   std::string_view body = trim_flag(fragment);
   std::string table;
@@ -1598,7 +1685,8 @@ base::Result<Dependency, diag::Reported> parse_dependency_flag(
   }
   const auto entry = deps->begin();
   return parse_dependency(bag, std::string_view{}, source::UNKNOWN_FILE,
-                          FILENAME, arena, entry->first.str(), entry->second);
+                          FILENAME, arena, entry->first.str(), entry->second,
+                          origin);
 }
 
 }  // namespace pkg

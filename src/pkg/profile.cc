@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -216,8 +217,13 @@ base::Result<Profiles, diag::Reported> parse_profile(std::string_view bytes,
     if (settings.is_err()) {
       return base::make_err(diag::Reported{});
     }
+    std::optional<diag::Origin> origin;
+    if (file != source::UNKNOWN_FILE) {
+      origin = diag::text_origin(toml_span(bytes, file, node.source()));
+    }
     tables[filled++] = ProfileTable{.name = copy_str(arena, key.str()),
-                                    .settings = std::move(settings).unwrap()};
+                                    .settings = std::move(settings).unwrap(),
+                                    .origin = origin};
   }
   const std::span<const ProfileTable> declared{tables, filled};
   return base::make_ok(Profiles{.tables = declared});

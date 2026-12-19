@@ -3,6 +3,7 @@
 
 #include "pipeline/std_select.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -10,6 +11,8 @@
 
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/origin.h"
+#include "diag/span.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -203,6 +206,29 @@ TEST_CASE("Selection rejects sources it cannot fetch") {
               std::string_view{}, std::string_view{}, f.bag)
               .is_err());
   }
+}
+
+TEST_CASE("Selection points at the dependency declaration") {
+  Fixture f;
+  pkg::Dependency entry = dep(f, "alcy/nope");
+  entry.origin =
+      diag::text_origin(diag::Span{.file = 7, .offset = 11, .length = 5});
+  CHECK(resolve_std_selection({&entry, 1}, std::string_view{},
+                              std::string_view{}, f.bag)
+            .is_err());
+  const diag::Diagnostic* const only = f.bag.at(0);
+  CHECK(only != nullptr);
+  if (only == nullptr) {
+    return;
+  }
+  const std::optional<diag::Span> primary = only->primary_text_span();
+  CHECK(primary.has_value());
+  if (!primary.has_value()) {
+    return;
+  }
+  CHECK(primary->file == 7);
+  CHECK(primary->offset == 11);
+  CHECK(primary->length == 5);
 }
 
 }  // namespace pipeline
