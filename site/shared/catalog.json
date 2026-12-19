@@ -133,7 +133,7 @@
       "landing.actions.playground": "プレイグラウンドを開く",
       "landing.actions.guide": "ガイドを読む",
       "landing.actions.reference": "言語仕様を見る",
-      "landing.behind": "ガイドは現在の言語仕様を解説しており、掲載されているコード例はすべてサイトビルド時にコンパイルされます。リファレンスは、すべての Alcy プログラムが準拠する言語仕様です。",
+      "landing.behind": "ガイドは現在の言語仕様を解説しており、掲載されているコード例はすべてサイトのビルド時にコンパイルされます。リファレンスは、すべての Alcy プログラムが準拠する言語仕様です。",
       "label.settings": "設定",
       "guide.copy": "コピー",
       "guide.copied": "コピーしました",
