@@ -609,7 +609,9 @@ base::Result<void, BagError> DiagBag::attach_hint(u32 index, Hint hint) {
   return base::make_ok();
 }
 
-base::Result<void, BagError> DiagBag::attach_fix(u32 index, Fix replacement) {
+base::Result<void, BagError> DiagBag::attach_fix(u32 index,
+                                                 Fix replacement,
+                                                 Applicability applicability) {
   if (index >= size_) {
     return base::make_err(BagError::InvalidIndex);
   }
@@ -639,7 +641,7 @@ base::Result<void, BagError> DiagBag::attach_fix(u32 index, Fix replacement) {
       .edits = edit,
       .edit_count = 1,
       .kind = replacement.kind,
-      .applicability = Applicability::MachineApplicable,
+      .applicability = applicability,
   };
   diagnostic.suggestions = suggestions;
   diagnostic.suggestion_count = total;

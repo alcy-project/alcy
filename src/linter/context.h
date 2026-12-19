@@ -328,17 +328,23 @@ struct LintContext {
     (void)bag.label_composed(finding, span, {out.data(), out.size()});
   }
 
-  // Attaches a machine-applicable repair to a finding already reported:
-  // the replacement is the bytes to put where the span is, empty to
-  // delete them. A rule offers one only when it is sure of the repair.
+  // Attaches a repair to a finding already reported: the replacement is
+  // the bytes to put where the span is, empty to delete them. A rule
+  // offers one only when it is sure of the repair, so the default
+  // applicability is machine-applicable; a repair the rule cannot
+  // promise spells `MaybeIncorrect` itself, and `alcy lint --fix` leaves
+  // it for the reader.
   void fix(u32 finding,
            diag::Span span,
            std::string_view replacement,
-           diag::FixKind kind = diag::FixKind::QuickFix) {
+           diag::FixKind kind = diag::FixKind::QuickFix,
+           diag::Applicability applicability =
+               diag::Applicability::MachineApplicable) {
     if (finding >= bag.size()) {
       return;
     }
-    (void)bag.attach_fix(finding, diag::Fix{span, replacement, kind});
+    (void)bag.attach_fix(finding, diag::Fix{span, replacement, kind},
+                         applicability);
   }
 };
 

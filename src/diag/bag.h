@@ -253,11 +253,16 @@ class DiagBag {
                                               Span span,
                                               std::string_view message);
 
-  // Appends a machine-applicable suggestion to a previously emitted
-  // diagnostic, copying its replacement into the arena. Fails when the index
-  // does not name an emitted entry. If the suggestion cannot fit, it is
-  // omitted as a whole and the diagnostic is marked incomplete.
-  base::Result<void, BagError> attach_fix(u32 index, Fix replacement);
+  // Appends a suggestion to a previously emitted diagnostic, copying its
+  // replacement into the arena. Fails when the index does not name an
+  // emitted entry. If the suggestion cannot fit, it is omitted as a whole
+  // and the diagnostic is marked incomplete. The applicability is the
+  // caller's promise: `MachineApplicable` only when every edit applies
+  // exactly.
+  base::Result<void, BagError> attach_fix(
+      u32 index,
+      Fix replacement,
+      Applicability applicability = Applicability::MachineApplicable);
   // Attaches structured details to the diagnostic at `index`. If the details
   // cannot fit, they are omitted and the diagnostic is marked incomplete.
   base::Result<void, BagError> attach_hint(u32 index, Hint hint);
