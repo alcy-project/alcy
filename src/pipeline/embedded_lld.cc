@@ -15,6 +15,7 @@
 #include "config/build_config.h"
 #include "debug/dcheck.h"
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/debug/profiler/profile_scope.h"
 #include "fpag/io/io_util.h"
 #include "path/path.h"
@@ -603,9 +604,30 @@ base::Result<void, diag::Reported> link_with_embedded_lld(
 #endif
   }();
   if (linked.retCode != 0) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineLinkFailed>(
-        DiagCode::LinkError, exe_path);
-    (void)index;
+    diag::DiagnosticBuilder builder =
+        ctx.bag.build<i18n::Key::PipelineLinkFailed>(DiagCode::LinkError,
+                                                     exe_path);
+    // The in-process linker is not a child, but the origin reports it
+    // the same way a spawned one would: tool, program, argv, and the
+    // exit code. The streams it wrote to are the process's own, so
+    // there is nothing captured to embed.
+    diag::ProcessOrigin process;
+    process.tool = "lld";
+    process.program = args.front();
+    std::string_view* const arg_views =
+        static_cast<std::string_view*>(ctx.arena.alloc(
+            sizeof(std::string_view) * args.size(), alignof(std::string_view)));
+    for (usize i = 0; i < args.size(); ++i) {
+      arg_views[i] = args[i];
+    }
+    process.argv = arg_views;
+    process.argument_count = static_cast<u32>(args.size());
+    process.status = diag::ProcessStatus::Exit;
+    process.status_code = linked.retCode;
+    process.has_status_code = true;
+    process.output_path = exe_path;
+    builder.primary(diag::process_origin(process));
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   return base::make_ok();

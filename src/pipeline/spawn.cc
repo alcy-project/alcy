@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "config/build_config.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/io/io_util.h"
@@ -36,6 +37,10 @@ extern char** environ;
 #endif
 
 namespace pipeline {
+
+// The head and tail a capture keeps in one diagnostic: the rest is
+// counted and marked truncated rather than stored.
+constexpr usize CAPTURE_KEEP = static_cast<usize>(32) * 1024;
 
 namespace {
 
@@ -391,6 +396,60 @@ base::Result<CapturedSpawn, SpawnError> run_command_capture(
                                      .output = std::move(output),
                                      .output_bytes = total});
 #endif
+}
+
+void keep_head_tail(std::string_view bytes,
+                    std::string& prefix,
+                    std::string& suffix,
+                    u64& total,
+                    bool& truncated) {
+  total = static_cast<u64>(bytes.size());
+  truncated = bytes.size() > 2 * CAPTURE_KEEP;
+  prefix = std::string(bytes.substr(0, std::min(bytes.size(), CAPTURE_KEEP)));
+  if (truncated) {
+    suffix = std::string(bytes.substr(bytes.size() - CAPTURE_KEEP));
+  } else {
+    suffix = std::string(bytes.substr(prefix.size()));
+  }
+}
+
+SpawnReceipt spawn_receipt(std::string_view program,
+                           const SpawnOutcome& outcome,
+                           std::string_view stdout_all,
+                           std::string_view stderr_all) {
+  SpawnReceipt receipt;
+  receipt.outcome = outcome;
+  receipt.outcome_valid = true;
+  receipt.program = std::string(program);
+  keep_head_tail(stdout_all, receipt.stdout_prefix, receipt.stdout_suffix,
+                 receipt.stdout_bytes, receipt.stdout_truncated);
+  keep_head_tail(stderr_all, receipt.stderr_prefix, receipt.stderr_suffix,
+                 receipt.stderr_bytes, receipt.stderr_truncated);
+  return receipt;
+}
+
+diag::Origin process_origin_of(const SpawnReceipt& receipt) {
+  diag::ProcessOrigin origin;
+  origin.tool = "process";
+  origin.program = receipt.program;
+  origin.status = receipt.outcome.signaled ? diag::ProcessStatus::Signal
+                                           : diag::ProcessStatus::Exit;
+  origin.status_code = receipt.outcome.code;
+  origin.has_status_code = receipt.outcome_valid && !receipt.outcome.signaled;
+  origin.output_path = receipt.output_path;
+  origin.standard_output = diag::CapturedOutput{
+      .prefix = receipt.stdout_prefix,
+      .suffix = receipt.stdout_suffix,
+      .total_bytes = receipt.stdout_bytes,
+      .truncated = receipt.stdout_truncated,
+  };
+  origin.standard_error = diag::CapturedOutput{
+      .prefix = receipt.stderr_prefix,
+      .suffix = receipt.stderr_suffix,
+      .total_bytes = receipt.stderr_bytes,
+      .truncated = receipt.stderr_truncated,
+  };
+  return diag::process_origin(origin);
 }
 
 }  // namespace pipeline

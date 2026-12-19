@@ -20,6 +20,7 @@
 #include "codegen/target.h"
 #include "debug/fatal.h"
 #include "diag/bag.h"
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/debug/profiler/profile_scope.h"
@@ -767,16 +768,28 @@ base::Result<void, diag::Reported> link_executable(
 
   base::Result<SpawnOutcome, SpawnError> linked = run_command(argv);
   if (linked.is_err()) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotRunSystemCompiler>(
-        DiagCode::LinkError);
-    (void)index;
+    diag::DiagnosticBuilder builder =
+        ctx.bag.build<i18n::Key::PipelineCannotRunSystemCompiler>(
+            DiagCode::LinkError);
+    SpawnReceipt receipt;
+    receipt.program = driver;
+    receipt.output_path = exe_path;
+    builder.primary(process_origin_of(spawn_receipt(
+        driver, SpawnOutcome{}, std::string_view{}, std::string_view{})));
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   const SpawnOutcome ending = std::move(linked).unwrap();
   if (ending.code != 0 || ending.signaled) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineLinkFailed>(
-        DiagCode::LinkError, exe_path);
-    (void)index;
+    diag::DiagnosticBuilder builder =
+        ctx.bag.build<i18n::Key::PipelineLinkFailed>(DiagCode::LinkError,
+                                                     exe_path);
+    const SpawnReceipt receipt =
+        spawn_receipt(driver, ending, std::string_view{}, std::string_view{});
+    diag::Origin origin = process_origin_of(receipt);
+    origin.storage.process.output_path = receipt.output_path;
+    builder.primary(origin);
+    (void)builder.emit();
     return base::make_err(diag::Reported{});
   }
   return base::make_ok();

@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "diag/origin.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "path/path.h"
@@ -42,6 +43,39 @@ struct CapturedSpawn {
   std::string output;
   u64 output_bytes = 0;
 };
+
+// The pieces a diagnostic's `Process` origin needs from one spawn,
+// spelled the way diag::Origin stores them. The captured streams keep
+// at most the head and the tail of what the child wrote; everything
+// between is counted and marked truncated rather than kept.
+struct SpawnReceipt {
+  SpawnOutcome outcome = {};
+  bool outcome_valid = false;
+  std::string program;
+  std::string output_path;
+  // The first and last bytes of each stream, with the total written.
+  std::string stdout_prefix;
+  std::string stdout_suffix;
+  u64 stdout_bytes = 0;
+  bool stdout_truncated = false;
+  std::string stderr_prefix;
+  std::string stderr_suffix;
+  u64 stderr_bytes = 0;
+  bool stderr_truncated = false;
+};
+
+// The spawn this compiler ran, expressed as the diagnostic origin.
+// `program` is argv[0]; the argv view borrows `receipt`'s strings, so
+// the receipt outlives the origin's use.
+diag::Origin process_origin_of(const SpawnReceipt& receipt);
+
+// Builds a receipt from the pieces a caller captured: the program and
+// its output, and both streams' bytes, keeping the head and tail each
+// within the diagnostic's capture window.
+SpawnReceipt spawn_receipt(std::string_view program,
+                           const SpawnOutcome& outcome,
+                           std::string_view stdout_bytes_all,
+                           std::string_view stderr_bytes_all);
 
 // The executable `name` resolves to on PATH: the first entry holding a
 // file this host can run, spelled as the path that was found. An empty
