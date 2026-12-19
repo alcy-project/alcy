@@ -186,6 +186,24 @@ inline Storage composite_storage(ir::SymbolTable& strings) {
 }
 
 // The bytes `composite_storage` writes, with its side tables.
+
+// The per-type trait table the writer omits while empty. One row per
+// type with a mix of set and clear bytes, so a round trip exercises the
+// section a package with traits carries.
+inline std::vector<u8> trait_bytes(const Storage& storage, const bool pattern) {
+  std::vector<u8> bytes(storage.types().size(), u8{0});
+  if (bytes.empty()) {
+    return bytes;
+  }
+  if (pattern) {
+    bytes.front() = 1;
+    bytes.back() = 1;
+  } else {
+    bytes[bytes.size() / 2] = 1;
+  }
+  return bytes;
+}
+
 inline std::vector<u8> composite_bytes(
     ir::SymbolTable& strings,
     const Storage& storage,
@@ -200,6 +218,8 @@ inline std::vector<u8> composite_bytes(
       diag::Span{.file = 0, .offset = 5, .length = 6},
       diag::Span{.file = 0, .offset = 7, .length = 8},
   };
+  const std::vector<u8> needs_drop = trait_bytes(storage, true);
+  const std::vector<u8> not_movable = trait_bytes(storage, false);
   const WriteInput input{
       .storage = &storage,
       .strings = &strings,
@@ -207,6 +227,8 @@ inline std::vector<u8> composite_bytes(
       .files = FileTable{.names = names, .hashes = hashes},
       .addr_names = addr_names,
       .summary = summary,
+      .needs_drop = needs_drop,
+      .not_movable = not_movable,
       .prelude_functions = 0,
       .width = PointerWidth::W64,
       .compiler_version = "0.0.0-test",

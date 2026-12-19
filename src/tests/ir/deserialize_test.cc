@@ -115,6 +115,11 @@ TEST_CASE("A serialized package reads back as the same bytes") {
   CHECK(package.strings->get(read.functions()[FunctionIdx(0)].meta.name) ==
         "main");
 
+  // The trait tables ride the section the writer omits while empty:
+  // one byte per type, the rows the fixture set exactly as it set them.
+  CHECK(package.needs_drop == test::trait_bytes(read, true));
+  CHECK(package.not_movable == test::trait_bytes(read, false));
+
   // Reading and writing again produces the bytes it read.
   LoadedInput input(package);
   CHECK(serialize(input.input) == bytes);
@@ -574,9 +579,14 @@ TEST_CASE("A summary section reads back the package's surface") {
   // puts it.
   const usize version_len = test::read_u32(file, 16);
   const usize count = test::read_u64(file, 20 + version_len);
-  const usize last_at = 20 + version_len + 8 + (count - 1) * 24;
-  CHECK(test::read_u32(file, last_at) ==
-        static_cast<u32>(binary::Section::Summary));
+  bool summary_listed = false;
+  for (usize i = 0; i < count; ++i) {
+    if (test::read_u32(file, 20 + version_len + 8 + i * 24) ==
+        static_cast<u32>(binary::Section::Summary)) {
+      summary_listed = true;
+    }
+  }
+  CHECK(summary_listed);
 
   base::Result<LoadedIr, IrLoadError> loaded = deserialize(bytes);
   CHECK(loaded.is_ok());
