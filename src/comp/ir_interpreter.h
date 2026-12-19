@@ -81,6 +81,7 @@ inline constexpr u32 COMP_MAX_CALL_DEPTH = 64;
 // declared in one place. A case that refuses points at a wording this
 // list owns, and a debug build refuses to report one it does not declare.
 inline constexpr std::string_view UNSUPPORTED_REFUSALS[] = {
+    "a function pointer taken at compile time",
     "aggregate argument in comp evaluation",
     "aggregate extraction in comp evaluation",
     "aggregate insertion in comp evaluation",
