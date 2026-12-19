@@ -920,6 +920,7 @@ module.exports = grammar({
       $.return_expression,
       $.break_expression,
       $.continue_expression,
+      $.asm_expression,
     ),
 
     path_expression: $ => field('path', $.path),
@@ -1039,6 +1040,58 @@ module.exports = grammar({
     break_expression: _ => 'break',
 
     continue_expression: _ => 'continue',
+
+    // An inline asm expression: `asm("template", in("r") x, inout("r") y,
+    // out("r"), clobber("r", "memory"))`. The compiler checks the
+    // operands against the instruction set; the tree records their
+    // shape (grammar.ebnf, "asm_expr"). `asm` is not an expression on its
+    // own and carries no operand-less form beyond `asm("nop")`.
+    asm_expression: $ => seq(
+      'asm',
+      '(',
+      field('template', $.string),
+      optional(','),
+      optional(sepByTrailing($.asm_operand, ',')),
+      ')',
+    ),
+
+    asm_operand: $ => choice(
+      $.asm_input,
+      $.asm_output,
+      $.asm_inout,
+      $.asm_clobbers,
+    ),
+
+    asm_input: $ => seq(
+      'in',
+      '(',
+      field('register', $.string),
+      ')',
+      field('value', $._expression),
+    ),
+
+    asm_output: $ => seq(
+      'out',
+      '(',
+      field('register', $.string),
+      ')',
+    ),
+
+    asm_inout: $ => seq(
+      'inout',
+      '(',
+      field('register', $.string),
+      ')',
+      field('value', $._expression),
+    ),
+
+    asm_clobbers: $ => seq(
+      'clobber',
+      '(',
+      $.string,
+      repeat(seq(',', $.string)),
+      ')',
+    ),
 
     // The `{` of `if`, `while`, `match`, and `else` stays on the header
     // line, which is what `_block_lbrace` enforces. A newline between the
