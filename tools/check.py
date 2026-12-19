@@ -16,8 +16,8 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 
+from utils import timing
 from utils.paths import project_root_dir
 
 
@@ -85,24 +85,15 @@ def main() -> int:
         action="store_true",
         help="skip the tree-sitter checks (needs the tree-sitter CLI)",
     )
+    timing.add_argument(parser)
     args = parser.parse_args()
+    timing.configure(args.timings)
 
     # The absolute path survives the chdir below, which is what the nix
     # re-exec needs to find this script again from inside the shell.
     script = os.path.abspath(__file__)
     os.chdir(project_root_dir)
     py = python_runner()
-
-    started = time.perf_counter()
-    timings: list[tuple[str, float]] = []
-
-    def summarize_timings() -> None:
-        if not timings:
-            return
-        print("==> timings (slowest first)", flush=True)
-        for label, elapsed in sorted(timings, key=lambda timing: -timing[1]):
-            print(f"{elapsed:9.1f}s  {label}", flush=True)
-        print(f"==> total {time.perf_counter() - started:.1f}s", flush=True)
 
     def run(*command: str) -> None:
         """One check: the first failure is where the run stops."""
@@ -111,14 +102,11 @@ def main() -> int:
         # stray output.
         label = " ".join(command)
         print(f"==> {label}", flush=True)
-        phase_started = time.perf_counter()
         returncode = subprocess.run(list(command)).returncode
-        elapsed = time.perf_counter() - phase_started
-        timings.append((label, elapsed))
+        timing.mark(label)
         status = "ok" if returncode == 0 else "FAILED"
-        print(f"==> {status} ({elapsed:.1f}s): {label}", flush=True)
+        print(f"==> {status}: {label}", flush=True)
         if returncode != 0:
-            summarize_timings()
             sys.exit(f"error: check failed: {label}")
 
     def tool(script: str, *flags: str) -> None:
@@ -431,7 +419,6 @@ def main() -> int:
     # timing, so it runs anywhere, and CI asks it as its own job.
     tool("bench_compiler.py", "smoke", f"--build-subdir={debug_subdir}")
 
-    summarize_timings()
     print("check ok")
     return 0
 
