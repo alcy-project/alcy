@@ -482,6 +482,13 @@ VerificationResult verify_storage(const Storage& storage) {
     if (storage.registers()[ridx].type.idx >= storage.types().size()) {
       return err(VerificationErrorKind::TypeIdxOutOfRange, ridx.idx);
     }
+    // A definition index a shape-sensitive reader follows must land in
+    // the instruction table, or the first question about the value the
+    // source wrote dereferences past its end.
+    const InstructionIdx def = storage.registers()[ridx].def_idx;
+    if (def.is_valid() && def.idx >= storage.instrs().size()) {
+      return err(VerificationErrorKind::RegisterDefOutOfRange, ridx.idx);
+    }
   }
 
   for (ImmutableIdx iidx(0); iidx.idx < storage.immutables().size(); ++iidx) {
@@ -1010,6 +1017,7 @@ std::string_view format_as(const VerificationErrorKind kind) {
     case K::MisplacedParametricType: return "MisplacedParametricType";
     case K::OperandTypeMismatch: return "OperandTypeMismatch";
     case K::MisplacedSemanticMarker: return "MisplacedSemanticMarker";
+    case K::RegisterDefOutOfRange: return "RegisterDefOutOfRange";
   }
 }
 

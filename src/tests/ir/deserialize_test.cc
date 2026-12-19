@@ -432,6 +432,21 @@ TEST_CASE("A corrupt binary form is refused") {
     CHECK(std::move(deserialize(broken)).unwrap_err() == IrLoadError::BadShape);
   }
   {
+    // A register row whose definition index leaves the instruction
+    // table: the overlay dereferences it, so the verifier refuses.
+    std::vector<u8> broken = bytes;
+    const usize registers_at =
+        test::section_at(file, binary::Section::Registers);
+    // The first record's definition word, after the section's count.
+    broken[registers_at + 8] = 0x7F;
+    broken[registers_at + 9] = 0xFF;
+    broken[registers_at + 10] = 0xFF;
+    broken[registers_at + 11] = 0xFF;
+    reseal(broken);
+    CHECK(std::move(deserialize(broken)).unwrap_err() ==
+          IrLoadError::Verification);
+  }
+  {
     // A composite payload that addresses no row: the verifier refuses.
     std::vector<u8> broken = bytes;
     const usize types_at = test::section_at(file, binary::Section::Types);

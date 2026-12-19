@@ -84,6 +84,10 @@ enum class VerificationErrorKind : u8 {
   // a backend sees it. Appended last so existing diagnostic ids keep their
   // ordinals.
   MisplacedSemanticMarker,
+  // A register row's definition index leaves the instruction table. The
+  // overlay's shape questions dereference it without a second word of
+  // metadata, so a reader of the artifact would reach past the table.
+  RegisterDefOutOfRange,
 };
 
 struct VerificationError {

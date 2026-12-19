@@ -76,7 +76,10 @@ ir::OperandIdx raw_shift_count(const ir::Storage& storage,
     return amount;
   }
   const ir::InstructionIdx def = storage.registers()[op.as_register()].def_idx;
-  if (!def.is_valid()) {
+  // A storage that skipped verification may carry a definition index
+  // past the table; asking the shift's own operand is the conservative
+  // answer.
+  if (!def.is_valid() || def.idx >= storage.instrs().size()) {
     return amount;
   }
   const ir::Instruction& mask = storage.instrs()[def];
@@ -105,7 +108,9 @@ ir::OperandIdx raw_divisor(const ir::Storage& storage,
     return divisor;
   }
   const ir::InstructionIdx def = storage.registers()[op.as_register()].def_idx;
-  if (!def.is_valid()) {
+  // The same defensive bound `raw_shift_count` holds: a definition index
+  // past the table asks for the division's own operand.
+  if (!def.is_valid() || def.idx >= storage.instrs().size()) {
     return divisor;
   }
   const ir::Instruction& safe = storage.instrs()[def];
@@ -224,7 +229,7 @@ Checks checked_instructions(const ir::Storage& storage) {
     }
     const ir::InstructionIdx def =
         storage.registers()[shaped.as_register()].def_idx;
-    if (def.is_valid()) {
+    if (def.is_valid() && def.idx < instrs.size()) {
       checks.raw[def.idx] = true;
     }
   }
