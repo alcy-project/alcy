@@ -824,4 +824,102 @@ TEST_CASE("Borrow accepts parameter returns") {
   CHECK(check_case(dir, "main.al", {"main.al"}, f));
 }
 
+TEST_CASE("Borrow error in a clone carries its instantiation path") {
+  // The use-after-move lives in a generic body; the specialization the
+  // call produced clones it, and the diagnostic reported from the clone
+  // walks the instantiation path as evaluation annotations, from the
+  // call site out.
+  constexpr std::string_view BYTES =
+      "fn consume<T>(x: T) -> i32 {\n"
+      "  y := x\n"
+      "  _ := y\n"
+      "  ret size_of::<T>()\n"
+      "}\n"
+      "fn main() -> i32 {\n"
+      "  ret consume(1u8)\n"
+      "}\n";
+  VirtualDir dir;
+  CHECK(tests::write_all(dir, {{"main.al", BYTES}}));
+
+  Fixture f;
+  std::vector<analyzer::ModuleInput> inputs;
+  std::deque<std::string> name_storage;
+  source::FileId root = source::UNKNOWN_FILE;
+  const std::optional<analyzer::ModuleInput> input =
+      tests::register_source(f.sources, dir, "main.al", true, name_storage);
+  CHECK(input.has_value());
+  if (!input.has_value()) {
+    return;
+  }
+  root = input->id;
+  inputs.push_back(*input);
+  base::Result<analyzer::ModuleTree, diag::Reported> tree_result =
+      pipeline::resolve_inputs(f.ctx, root, inputs, "testpkg", {});
+  CHECK(tree_result.is_ok());
+  if (tree_result.is_err() || f.bag.has_errors()) {
+    return;
+  }
+  analyzer::ModuleTree tree = std::move(tree_result).unwrap();
+  base::Result<analyzer::CheckedPackage, diag::Reported> checked_result =
+      analyzer::check_package(tree, ir::PointerWidth::W64, f.ast, f.bag,
+                              f.strings);
+  CHECK(checked_result.is_ok());
+  if (checked_result.is_err() || f.bag.has_errors()) {
+    return;
+  }
+  base::Result<lowering::LoweredPackage, diag::Reported> lowered_result =
+      lowering::lower_package(std::move(checked_result).unwrap(),
+                              ir::PointerWidth::W64, f.ast, f.strings, f.bag);
+  CHECK(lowered_result.is_ok());
+  if (lowered_result.is_err() || f.bag.has_errors()) {
+    return;
+  }
+  const lowering::LoweredPackage& lowered = lowered_result.value();
+  const usize chain_count = lowered.specialization_traces.size();
+  CHECK(chain_count >= 1);
+  if (chain_count < 1) {
+    return;
+  }
+  // The one chain spells the call site in main.
+  const std::vector<diag::Span>& chain = lowered.specialization_traces[0];
+  CHECK(chain.size() == 1);
+  if (chain.size() != 1) {
+    return;
+  }
+  const std::optional<std::string_view> bytes = f.sources.bytes(chain[0].file);
+  CHECK(bytes.has_value());
+  if (!bytes.has_value()) {
+    return;
+  }
+  CHECK(bytes->substr(chain[0].offset, chain[0].length) == "consume(1u8)");
+
+  (void)check_borrows(lowered, f.bag, f.strings);
+  CHECK(f.bag.has_errors());
+  const diag::Diagnostic* use_after_move = nullptr;
+  for (u32 i = 0; i < f.bag.size(); ++i) {
+    const diag::Diagnostic* const diag = f.bag.at(i);
+    if (diag != nullptr &&
+        diag->message.find("Use of moved") != std::string_view::npos) {
+      use_after_move = diag;
+    }
+  }
+  CHECK(use_after_move != nullptr);
+  if (use_after_move == nullptr) {
+    return;
+  }
+  bool instantiated = false;
+  for (u32 j = 0; j < use_after_move->related_count; ++j) {
+    const diag::Annotation& label = use_after_move->related[j];
+    if (label.role == diag::AnnotationRole::Evaluation &&
+        label.message == "instantiated here" &&
+        label.origin.kind == diag::OriginKind::Text &&
+        label.origin.storage.text.has_range &&
+        label.origin.storage.text.offset == chain[0].offset &&
+        label.origin.storage.text.length == chain[0].length) {
+      instantiated = true;
+    }
+  }
+  CHECK(instantiated);
+}
+
 }  // namespace borrow

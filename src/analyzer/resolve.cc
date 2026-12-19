@@ -685,7 +685,6 @@ class Resolver {
                                            request.target, request.member,
                                            false, /*injected=*/true});
       }
-
     }
   }
 

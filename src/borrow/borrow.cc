@@ -303,6 +303,9 @@ class Checker {
   const lowering::LoweredPackage& lowered;
   const ir::Storage& storage;
   diag::DiagBag& bag;
+  // The instruction being checked, for the specialization trace a
+  // reported diagnostic carries. Invalid outside the instruction walk.
+  u32 cur_pos_ = ~0u;
   ir::SymbolTable& strings;
   // Where the trace events go, or nothing. The two sweeps - summaries,
   // then the check - run function by function on the caller's thread,
@@ -1971,7 +1974,7 @@ class Checker {
         }
         reported_uses.push_back(ReportedUse{span, place.root});
       }
-      const u32 index = bag.emit<i18n::Key::BorrowUseAfterMove>(
+      const u32 index = report<i18n::Key::BorrowUseAfterMove>(
           DiagCode::UseAfterMove, span, addr_name(place.root), action);
       label_move_origin(index, gone.pos, span);
       return;
@@ -2304,6 +2307,32 @@ class Checker {
     });
   }
 
+  // The instantiation path of the instruction being checked: one
+  // evaluation annotation per link, from the clone the instruction
+  // lives in out to the body lowered from source. Every instruction of
+  // one function shares the clone's chain, so the move or loan birth a
+  // label names sits on the same path. A source instruction names no
+  // path, and a diagnostic reported outside an instruction walk gets
+  // none.
+  template <i18n::Key K, typename... Args>
+  u32 report(Args&&... args) {
+    const u32 index = bag.emit<K>(std::forward<Args>(args)...);
+    if (cur_pos_ < lowered.instr_traces.size()) {
+      const u32 row = lowered.instr_traces[cur_pos_];
+      if (row != lowering::LoweredPackage::NO_SPECIALIZATION_TRACE &&
+          row < lowered.specialization_traces.size()) {
+        const std::string_view text =
+            i18n::text<i18n::Key::BorrowInstantiatedHere>(bag.language());
+        (void)bag.relate(index, [&](diag::DiagnosticBuilder& builder) {
+          for (const diag::Span span : lowered.specialization_traces[row]) {
+            builder.related(span, text, diag::AnnotationRole::Evaluation);
+          }
+        });
+      }
+    }
+    return index;
+  }
+
   void label_loan_birth(u32 index,
                         const Loan& loan,
                         const diag::Span& primary) {
@@ -2322,6 +2351,7 @@ class Checker {
                    std::vector<MovedPlace>& moved) {
     const ir::Instruction& instr = instr_at(iidx);
     const u32 pos = iidx.idx;
+    cur_pos_ = pos;
     const diag::Span span = iidx.idx < lowered.instr_spans.size()
                                 ? lowered.instr_spans[iidx.idx]
                                 : diag::Span{};
@@ -2418,7 +2448,7 @@ class Checker {
                 continue;
               }
             }
-            const u32 index = bag.emit<i18n::Key::BorrowConflict>(
+            const u32 index = report<i18n::Key::BorrowConflict>(
                 DiagCode::Conflict, span, addr_name(place.root));
             label_loan_birth(index, loan, span);
             break;
@@ -2450,7 +2480,7 @@ class Checker {
           }
         }
         if (borrowed) {
-          const u32 index = bag.emit<i18n::Key::BorrowMoveOutOfBorrow>(
+          const u32 index = report<i18n::Key::BorrowMoveOutOfBorrow>(
               DiagCode::MoveOutOfBorrow, span, addr_name(place.root));
           (void)index;
           break;
@@ -2468,7 +2498,7 @@ class Checker {
                              ? ir::TypeIdx(lowered.type_origins[idx.idx])
                              : idx;
                 })) {
-          const u32 index = bag.emit<i18n::Key::BorrowUnmovableMoved>(
+          const u32 index = report<i18n::Key::BorrowUnmovableMoved>(
               DiagCode::UnmovableMoved, span, addr_name(place.root));
           (void)index;
           break;
@@ -2507,7 +2537,7 @@ class Checker {
               !overlaps(loan.place, place, path_steps_)) {
             continue;
           }
-          const u32 index = bag.emit<i18n::Key::BorrowMoveInvalidatesBorrow>(
+          const u32 index = report<i18n::Key::BorrowMoveInvalidatesBorrow>(
               DiagCode::UseAfterMove, span, addr_name(place.root));
           label_loan_birth(index, loan, span);
           break;
@@ -2614,7 +2644,7 @@ class Checker {
             continue;
           }
           if (exclusive || loan.exclusive) {
-            const u32 index = bag.emit<i18n::Key::BorrowConflict>(
+            const u32 index = report<i18n::Key::BorrowConflict>(
                 DiagCode::Conflict, span, addr_name(place.root));
             label_loan_birth(index, loan, span);
             break;
@@ -2678,7 +2708,7 @@ class Checker {
             if (loan.param_derived && nests_inside(loan.place, place)) {
               continue;
             }
-            const u32 index = bag.emit<i18n::Key::BorrowAssignWhileBorrowed>(
+            const u32 index = report<i18n::Key::BorrowAssignWhileBorrowed>(
                 DiagCode::AssignBorrowed, span, addr_name(place.root));
             label_loan_birth(index, loan, span);
             break;
@@ -2709,7 +2739,7 @@ class Checker {
             if (carries_loan(target, id)) {
               continue;
             }
-            const u32 index = bag.emit<i18n::Key::BorrowAssignWhileBorrowed>(
+            const u32 index = report<i18n::Key::BorrowAssignWhileBorrowed>(
                 DiagCode::AssignBorrowed, span, addr_name(place.root));
             label_loan_birth(index, loan, span);
             break;
@@ -2745,7 +2775,7 @@ class Checker {
             continue;
           }
           if (!is_param_root(root, fn)) {
-            const u32 index = bag.emit<i18n::Key::BorrowReturnsLocalReference>(
+            const u32 index = report<i18n::Key::BorrowReturnsLocalReference>(
                 DiagCode::Escape, span, addr_name(root));
             label_loan_birth(index, loans[loan], span);
             break;
@@ -2807,7 +2837,7 @@ class Checker {
             if (instr.dst.is_valid() && loan.reg == instr.dst.idx) {
               continue;
             }
-            const u32 index = bag.emit<i18n::Key::BorrowConflict>(
+            const u32 index = report<i18n::Key::BorrowConflict>(
                 DiagCode::Conflict, span, addr_name(reserved.place.root));
             label_loan_birth(index, loan, span);
             break;
