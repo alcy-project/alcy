@@ -142,6 +142,12 @@ class Emitter {
 
   // --- module phases ---
   void declare_runtime();
+  // Imports the program's extern "C" declarations that are not the
+  // runtime's own from wasi_snapshot_preview1 (preview1 only). Returns
+  // how many imports were added; the indices land in extern_imports_.
+  u32 declare_extern_imports();
+  [[nodiscard]] std::optional<FuncType> wasm_extern_type(
+      const ir::ExternalFunction& external) const;
   EmitResult choose_roots();
   EmitResult emit_program();
   void emit_runtime_bodies();
@@ -287,6 +293,10 @@ class Emitter {
   ModuleBuilder builder_;
   std::vector<bool> reachable_;
   std::vector<u32> function_index_;  // FunctionIdx -> wasm index, NO_LOCAL
+  // FunctionIdx -> wasm import index for the extern "C" declarations that
+  // resolve to wasi_snapshot_preview1 imports (preview1 only). NO_LOCAL
+  // when the declaration does not map to one.
+  std::vector<u32> extern_imports_;
   ir::FunctionIdx entry_ = ir::FunctionIdx::invalid();
   u32 start_index_ = NO_LOCAL;
   std::unordered_map<u32, u32> string_data_;  // StringPoolId offset -> data

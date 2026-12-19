@@ -99,6 +99,41 @@ constexpr std::string_view SHIFT_FAILURE = "shift out of range";
 // frame guard reports the reserve's name instead of corrupting.
 constexpr std::string_view STACK_FAILURE = "stack overflow";
 
+// The externs the runtime answers itself keep their slots; anything
+// else an extern "C" declaration names is a WASI import on wasip1.
+bool is_runtime_export(std::string_view name) {
+  return name == "alcy_panic" || name == "alcy_sys_write" ||
+         name == "alcy_sys_read" || name == "alcy_alloc" ||
+         name == "alcy_dealloc";
+}
+
+// Whether a type crosses the wasip1 extern boundary as one wasm word.
+// Only scalars and raw pointers do; aggregates, slices, str, closures,
+// and references do not.
+bool extern_word(ir::TypeTag tag) {
+  switch (tag) {
+    case ir::TypeTag::I1:
+    case ir::TypeTag::I8:
+    case ir::TypeTag::I16:
+    case ir::TypeTag::I32:
+    case ir::TypeTag::I64:
+    case ir::TypeTag::U8:
+    case ir::TypeTag::U16:
+    case ir::TypeTag::U32:
+    case ir::TypeTag::U64:
+    case ir::TypeTag::Isize:
+    case ir::TypeTag::Usize:
+    case ir::TypeTag::F32:
+    case ir::TypeTag::F64:
+    case ir::TypeTag::Char:
+    case ir::TypeTag::Rune:
+    case ir::TypeTag::Ptr:
+    case ir::TypeTag::RawPtr:
+    case ir::TypeTag::RawMutPtr: return true;
+    default: return false;
+  }
+}
+
 // The `main` a binary runs, matching what the analyzer admits and the
 // LLVM backend's wrapper expects.
 bool is_entry_candidate(const ir::Storage& storage,
@@ -148,18 +183,13 @@ Emitter::Emitter(codegen::EmitRequest request)
     CABI_REALLOC = 15;
     RUNTIME_FUNCTIONS = 16;
   } else {
+    // The three imports the runtime needs come first; the extern "C"
+    // declarations the program carries follow them, so they keep their
+    // relative order and the runtime shifts past them. declare_runtime
+    // fixes the indices once it knows how many the program adds.
     FD_WRITE = 0;
     FD_READ = 1;
     PROC_EXIT = 2;
-    WRITE_ALL = 3;
-    PANIC = 4;
-    SYS_WRITE = 5;
-    ALLOC = 6;
-    DEALLOC = 7;
-    CHECK_OVERFLOW = 8;
-    CHECK_SHIFT = 9;
-    SYS_READ = 10;
-    RUNTIME_FUNCTIONS = 11;
   }
 }
 
@@ -252,6 +282,73 @@ base::Result<std::vector<u8>, codegen::EmitError> Emitter::run() {
   return base::make_ok(std::move(module));
 }
 
+// Imports the extern "C" declarations that are not the runtime's own
+// from wasi_snapshot_preview1, in declaration order, and records where
+// each landed. A declaration whose signature does not fit the preview1
+// shape (scalars and raw pointers only) is left alone; the call site
+// reports it. Only meaningful in the preview1 direction.
+u32 Emitter::declare_extern_imports() {
+  const auto& externs = storage_.external_functions();
+  extern_imports_.assign(externs.size(), NO_LOCAL);
+  u32 count = 0;
+  for (u32 index = 0; index < externs.size(); ++index) {
+    const ir::ExternalFunction& external = externs[index];
+    const std::string_view name = strings_->get(external.meta.name);
+    if (name == "fd_write") {
+      extern_imports_[index] = FD_WRITE;
+      continue;
+    }
+    if (name == "fd_read") {
+      extern_imports_[index] = FD_READ;
+      continue;
+    }
+    if (name == "proc_exit") {
+      extern_imports_[index] = PROC_EXIT;
+      continue;
+    }
+    if (is_runtime_export(name)) {
+      continue;
+    }
+    const std::optional<FuncType> type = wasm_extern_type(external);
+    if (!type.has_value()) {
+      continue;
+    }
+    extern_imports_[index] = 3 + count;
+    const u32 type_index = builder_.add_type(*type);
+    builder_.add_import("wasi_snapshot_preview1", name, type_index);
+    ++count;
+  }
+  return count;
+}
+
+std::optional<FuncType> Emitter::wasm_extern_type(
+    const ir::ExternalFunction& external) const {
+  FuncType type;
+  for (const ir::TypeIdx param : external.meta.param_types) {
+    // A zero-sized parameter carries no word into the callee.
+    const std::optional<ValueShape> shape = shape_of(param);
+    if (shape.has_value() && shape->words == 0) {
+      continue;
+    }
+    const ir::TypeTag tag = storage_.types()[param].tag;
+    if (!extern_word(tag) || !shape.has_value() || shape->words != 1) {
+      return std::nullopt;
+    }
+    type.params.push_back(shape->type);
+  }
+  const ir::TypeIdx ret = external.meta.return_type;
+  const std::optional<ValueShape> result = shape_of(ret);
+  if (!result.has_value()) {
+    return std::nullopt;
+  }
+  if (result->words == 1 && extern_word(storage_.types()[ret].tag)) {
+    type.results.push_back(result->type);
+  } else if (result->words != 0) {
+    return std::nullopt;
+  }
+  return type;
+}
+
 // The type section and the function index space's runtime half. The
 // emitter's index constants are this function's to keep.
 void Emitter::declare_runtime() {
@@ -287,6 +384,20 @@ void Emitter::declare_runtime() {
     FD_READ = builder_.add_import("wasi_snapshot_preview1", "fd_read", fd_read);
     PROC_EXIT =
         builder_.add_import("wasi_snapshot_preview1", "proc_exit", proc_exit);
+    // The extern "C" declarations the program carries import from
+    // wasi_snapshot_preview1 too; they follow the runtime's own imports
+    // and the defined functions shift past them.
+    const u32 count = declare_extern_imports();
+    const u32 base = 3 + count;
+    WRITE_ALL = base + 0;
+    PANIC = base + 1;
+    SYS_WRITE = base + 2;
+    ALLOC = base + 3;
+    DEALLOC = base + 4;
+    CHECK_OVERFLOW = base + 5;
+    CHECK_SHIFT = base + 6;
+    SYS_READ = base + 7;
+    RUNTIME_FUNCTIONS = base + 8;
   }
   const u32 panic = builder_.add_type(
       FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32}, {}});
@@ -1092,6 +1203,7 @@ Emitter::EmitResult Emitter::emit_call(const ir::Instruction& instr) {
     callee_index = function_index_[callee.as_function().idx];
     DCHECK(callee_index != NO_LOCAL);
   } else {
+    const u32 extern_index = callee.as_external_function().idx;
     const ir::ExternalFunction& external =
         storage_.external_functions()[callee.as_external_function()];
     const std::string_view name = strings_->get(external.meta.name);
@@ -1105,6 +1217,9 @@ Emitter::EmitResult Emitter::emit_call(const ir::Instruction& instr) {
       callee_index = ALLOC;
     } else if (name == "alcy_dealloc") {
       callee_index = DEALLOC;
+    } else if (extern_index < extern_imports_.size() &&
+               extern_imports_[extern_index] != NO_LOCAL) {
+      callee_index = extern_imports_[extern_index];
     } else {
       return unsupported(current_span_, name);
     }

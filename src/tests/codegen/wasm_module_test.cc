@@ -14,14 +14,19 @@
 #include "codegen/direct/wasm32/module.h"
 #include "codegen/direct/wasm32/writer.h"
 #include "codegen/target.h"
+#include "diag/bag.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
+#include "fpag/mem/arena.h"
 #include "fpag/str/string_pool_id.h"
+#include "i18n/language.h"
 #include "ir/common.h"
+#include "ir/external_function.h"
 #include "ir/function.h"
 #include "ir/opcode.h"
 #include "ir/operand.h"
+#include "ir/seq_builder.h"
 #include "ir/storage.h"
 #include "ir/storage_builder.h"
 #include "ir/symbol_table.h"
@@ -375,6 +380,88 @@ ir::VerifiedStorage main_storage(ir::SymbolTable& strings) {
   return std::move(builder).build().unwrap();
 }
 
+// A module whose `main` calls one extern "C" declaration with four
+// word-sized parameters and a single-word result, the shape libc-style
+// imports take. `name` is the symbol the call imports.
+ir::VerifiedStorage extern_storage(ir::SymbolTable& strings,
+                                   std::string_view name,
+                                   bool aggregate_result) {
+  ir::StorageBuilder builder;
+  const ir::TypeIdx i32 = builder.primitive(ir::TypeTag::I32);
+  const ir::TypeIdx ret = aggregate_result
+                              ? builder.array_type(i32, 1)
+                              : builder.primitive(ir::TypeTag::U16);
+
+  // The parameter range must name consecutive type indices, so the four
+  // pointer types are created in one run, after their pointees.
+  const ir::TypeIdx pointee_i8 = builder.primitive(ir::TypeTag::I8);
+  const ir::TypeIdx pointee_u8 = builder.primitive(ir::TypeTag::U8);
+  const ir::TypeIdx pointee_u16 = builder.primitive(ir::TypeTag::U16);
+  const ir::TypeIdx pointee_i64 = builder.primitive(ir::TypeTag::I64);
+  ir::TypeSeq params;
+  params.push(builder.raw_pointer_type(pointee_i8, true));
+  params.push(builder.raw_pointer_type(pointee_u8, true));
+  params.push(builder.raw_pointer_type(pointee_u16, true));
+  params.push(builder.raw_pointer_type(pointee_i64, true));
+  const ir::ExternalFunctionIdx callee =
+      builder.external_function({.meta = {.return_type = ret,
+                                          .param_types = params.finish(),
+                                          .name = strings.intern(name),
+                                          .path = str::EMPTY_STRING_ID,
+                                          .kind = ir::SymbolKind::Foreign,
+                                          .generics = {}},
+                                 .calling_conv = ir::CallingConvention::C});
+
+  const ir::TypeIdx rptr = builder.raw_pointer_type(i32, true);
+
+  const ir::OperandIdx callee_op =
+      builder.operand(ir::Operand::from_external_function(
+          callee, builder.primitive(ir::TypeTag::Function)));
+  const ir::ImmutableIdx zero =
+      builder.immutable({.type = i32, .data = {.i32_value = 0}});
+  const ir::ImmutableIdx one =
+      builder.immutable({.type = i32, .data = {.i32_value = 1}});
+  const ir::ImmutableIdx null =
+      builder.immutable({.type = rptr, .data = {.mutptr = 0}});
+  (void)builder.operand(ir::Operand::from_immutable(one, i32));
+  (void)builder.operand(ir::Operand::from_immutable(null, rptr));
+  (void)builder.operand(ir::Operand::from_immutable(one, i32));
+  (void)builder.operand(ir::Operand::from_immutable(null, rptr));
+
+  const ir::RegisterIdx call_result(0);
+  const ir::InstructionIdx call = builder.instr({
+      .op = ir::Opcode::Call,
+      .flags = {},
+      .dst = call_result,
+      .measure = ir::TypeIdx::invalid(),
+      .operands = {callee_op, 5},
+  });
+  builder.reg({.type = ret, .def_idx = call});
+  const ir::OperandIdx ret_arg =
+      builder.operand(ir::Operand::from_immutable(zero, i32));
+  (void)builder.instr({
+      .op = ir::Opcode::Ret,
+      .flags = {},
+      .dst = ir::RegisterIdx::invalid(),
+      .measure = ir::TypeIdx::invalid(),
+      .operands = {ret_arg, 1},
+  });
+  const ir::BlockIdx block = builder.block({
+      .instrs = ir::InstructionIdxRange{call, 2},
+      .block_params = {},
+  });
+  builder.function({
+      .meta = {.return_type = i32,
+               .param_types = {},
+               .name = strings.intern("main"),
+               .path = str::EMPTY_STRING_ID,
+               .kind = ir::SymbolKind::Free,
+               .generics = {}},
+      .blocks = {block, 1},
+  });
+  return std::move(builder).build().unwrap();
+}
+
 // Runs the whole backend on a wasm target, so a case checks the module
 // the compiler would write rather than one the test assembles.
 base::Result<std::vector<u8>, codegen::EmitError> emit_test_module(
@@ -382,12 +469,15 @@ base::Result<std::vector<u8>, codegen::EmitError> emit_test_module(
     ir::SymbolTable& strings,
     std::string_view triple = "wasm32-unknown-emscripten",
     bool emit_entry = false) {
+  mem::Arena arena;
+  arena.reserve(1u << 20);
+  diag::DiagBag bag{arena, i18n::Language::EnUs};
   codegen::EmitRequest request{
       .storage = std::move(storage),
       .instr_spans = {},
       .instr_site_names = {},
       .strings = &strings,
-      .bag = nullptr,
+      .bag = &bag,
       .target = codegen::Target{std::string(triple), ir::PointerWidth::W32},
       .emit_entry = emit_entry,
       .exported_functions = {},
@@ -395,6 +485,62 @@ base::Result<std::vector<u8>, codegen::EmitError> emit_test_module(
       .options = codegen::EmitOptions{},
   };
   return emit_module(std::move(request));
+}
+
+bool any_body_contains(const std::vector<u8>& module,
+                       std::span<const u8> needle);
+
+TEST_CASE("A wasip1 module imports a runtime-known extern by its own name") {
+  ir::SymbolTable strings;
+  const std::vector<u8> module =
+      emit_test_module(extern_storage(strings, "fd_write", false), strings,
+                       "wasm32-wasip1")
+          .unwrap();
+  // The runtime and the extern name the same preview1 import; the module
+  // carries it once, in the slot the runtime reserves for it.
+  const std::vector<std::pair<std::string, std::string>> imports =
+      read_imports(module);
+  CHECK(imports.size() == 3);
+  CHECK(imports[0] == std::pair(std::string("wasi_snapshot_preview1"),
+                                std::string("fd_write")));
+  CHECK(imports[1] == std::pair(std::string("wasi_snapshot_preview1"),
+                                std::string("fd_read")));
+  CHECK(imports[2] == std::pair(std::string("wasi_snapshot_preview1"),
+                                std::string("proc_exit")));
+}
+
+TEST_CASE("A wasip1 module imports an unknown extern from preview1") {
+  ir::SymbolTable strings;
+  const std::vector<u8> module =
+      emit_test_module(extern_storage(strings, "my_host_call", false), strings,
+                       "wasm32-wasip1")
+          .unwrap();
+  const std::vector<std::pair<std::string, std::string>> imports =
+      read_imports(module);
+  CHECK(imports.size() == 4);
+  CHECK(imports[3] == std::pair(std::string("wasi_snapshot_preview1"),
+                                std::string("my_host_call")));
+  // The call names the new import: the runtime's three WASI imports
+  // occupy indices 0-2, so my_host_call is the next index.
+  const std::array<u8, 2> call_import{0x10, 0x03};
+  CHECK(any_body_contains(module, call_import));
+}
+
+TEST_CASE("A wasip1 module declines an extern a preview1 import cannot carry") {
+  ir::SymbolTable strings;
+  // An aggregate result rides as an address word on the alcy side, but
+  // preview1 imports carry scalars only, so the module is refused rather
+  // than written with a mismatched signature.
+  const auto emitted = emit_test_module(
+      extern_storage(strings, "my_host_call", true), strings, "wasm32-wasip1");
+  CHECK(emitted.is_err());
+}
+
+TEST_CASE("A wasip2 module still refuses unknown externs") {
+  ir::SymbolTable strings;
+  const auto emitted = emit_test_module(
+      extern_storage(strings, "my_host_call", false), strings, "wasm32-wasip2");
+  CHECK(emitted.is_err());
 }
 
 // Whether any function body in the code section holds `needle`.

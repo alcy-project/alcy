@@ -427,6 +427,10 @@ jobs:
             command: uv run ./tools/check_cases.py --steps=program --mode=wasm --build-subdir=build
             wasmtime: true
             qemu: false
+          - name: Wasip1 Acceptance
+            command: uv run ./tools/check_cases.py --cases-root=e2e/wasip1 --steps=cli,program --mode=wasm --build-subdir=build
+            wasmtime: true
+            qemu: false
           - name: Wasip2 Acceptance
             command: uv run ./tools/check_cases.py --cases-root=e2e/wasip2 --steps=cli,program --mode=wasm --build-subdir=build
             wasmtime: true

@@ -123,6 +123,28 @@ In one place, what the opt-in covers and what it leaves intact:
   an extern declaration reads through a pointer. Their termination,
   borrowing, and UTF-8 decoding contracts are in `types.md`.
 
+### Externals on WebAssembly (Bootstrap)
+
+- On `wasm32-wasip1`, an extern "C" declaration the runtime does not
+  answer itself is emitted as an import from `wasi_snapshot_preview1`
+  under the declared name. `fd_write`, `fd_read`, and `proc_exit`
+  name the imports the runtime itself already uses, so an extern that
+  declares one of those three reuses the runtime's slot instead of
+  growing a second import of the same function.
+- The import's signature is the extern's signature. Scalars and raw
+  pointers map one word per value; zero-sized parameters carry no
+  word. Aggregates, `str`, slices, references, and functions do not
+  cross, and a declaration whose shape cannot lower to a preview1
+  signature is reported rather than mis-imported.
+- On `wasm32-wasip2`, extern "C" declarations that are not the
+  runtime's own are not supported; the component-model ABI an import
+  there would need is a separate, later step. Unknown externs there
+  are rejected.
+- The standard library declares `fd_write`/`fd_read` under
+  `target.env == "p1"` and calls WASI directly; on every other target,
+  `sys_write`/`sys_read` remain the intrinsic the compiler provides.
+  File and argument access on wasip1 stays unimplemented.
+
 ## Inline asm (Bootstrap)
 
 - `asm("template", operands...)` is an expression whose value is the

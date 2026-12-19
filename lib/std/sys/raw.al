@@ -6,6 +6,14 @@
 use core::mem::read as intrinsic_read
 use package::error::from_errno
 
+#[when(target.os == "wasi" && target.env == "p1")]
+extern "C" {
+  // WASI preview1: one write(2)/read(2), vectored form. Returns the
+  // errno, or zero on success.
+  fn fd_write(fd: i32, iovs: *u8, iovs_len: usize, nwritten: *mut u32) -> u16
+  fn fd_read(fd: i32, iovs: *u8, iovs_len: usize, nread: *mut u32) -> u16
+}
+
 // One `write(2)`, answering the byte count or the negated error
 // number the call reported. The compiler provides it per target
 intrinsic fn sys_write(fd: i32, buf: str) -> i64
@@ -15,6 +23,27 @@ intrinsic fn sys_write(fd: i32, buf: str) -> i64
 // `unsafe`.
 unsafe intrinsic fn sys_read(fd: i32, out: &mut u8, out_len: usize) -> i64
 
+#[when(target.os == "wasi" && target.env == "p1")]
+fn write_text(fd: Fd, text: str) -> Result<usize, OsError> {
+  n := str_len(text)
+  if n == 0 {
+    ret Result::Ok(0)
+  }
+  bytes := str_bytes(text)
+  mut iov := [0usize, 0usize]
+  p := unsafe { slice_at(bytes, 0) as *u8 }
+  iov[0] = p as usize
+  iov[1] = n
+  mut nwritten := 0u32
+  errno := unsafe { fd_write(fd.raw(), &iov[0] as *u8, 1, &mut nwritten as *mut u32) }
+  if errno != 0 {
+    ret Result::Err(
+        from_errno(errno as u32).or_panic("a reported errno is never zero"))
+  }
+  ret Result::Ok(nwritten as usize)
+}
+
+#[when(target.os != "wasi" || target.env != "p1")]
 fn write_text(fd: Fd, text: str) -> Result<usize, OsError> {
   n := sys_write(fd.raw(), text)
   if n < 0 {
@@ -44,7 +73,27 @@ pub fn write_str(fd: Fd, text: str) -> Result<usize, OsError> {
 
 // One `read(2)`: the bytes it filled, zero at the end of input, or
 // the error it reported. A short read is the caller's to see.
-pub fn read(fd: Fd, out: &mut [u8]) -> Result<usize, OsError> {
+#[when(target.os == "wasi" && target.env == "p1")]
+fn read_bytes(fd: Fd, out: &mut [u8]) -> Result<usize, OsError> {
+  n_out := out.len()
+  if n_out == 0 {
+    ret Result::Ok(0)
+  }
+  mut iov := [0usize, 0usize]
+  p := unsafe { slice_at_mut(out, 0) as *mut u8 }
+  iov[0] = p as usize
+  iov[1] = n_out
+  mut nread := 0u32
+  errno := unsafe { fd_read(fd.raw(), &iov[0] as *u8, 1, &mut nread as *mut u32) }
+  if errno != 0 {
+    ret Result::Err(
+        from_errno(errno as u32).or_panic("a reported errno is never zero"))
+  }
+  ret Result::Ok(nread as usize)
+}
+
+#[when(target.os != "wasi" || target.env != "p1")]
+fn read_bytes(fd: Fd, out: &mut [u8]) -> Result<usize, OsError> {
   n_out := out.len()
   if n_out == 0 {
     ret Result::Ok(0)
@@ -54,6 +103,10 @@ pub fn read(fd: Fd, out: &mut [u8]) -> Result<usize, OsError> {
     ret Result::Err(from_errno((0 - n) as u32).or_panic("a reported errno is never zero"))
   }
   ret Result::Ok(n as usize)
+}
+
+pub fn read(fd: Fd, out: &mut [u8]) -> Result<usize, OsError> {
+  ret read_bytes(fd, out)
 }
 
 #[when(testing)] {

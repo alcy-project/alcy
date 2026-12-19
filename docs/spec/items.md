@@ -247,7 +247,10 @@ changes no semantics: the program behaves the same with or without it.
     the call reported. A short write and an interrupted call are the
     caller's to see; the std wraps them with `sys`'s `Fd` and
     `OsError`, and the write-all loop lives in the standard
-    library's print machinery.
+    library's print machinery. On wasip1 the standard library calls
+    WASI's `fd_write`/`fd_read` through extern declarations instead
+    of the intrinsic (`ffi.md`); every other target uses the
+    intrinsic.
   - `sys_write` reports the number alone. The portable kind codes are
     assigned by the standard library, not by the compiler: `sys::error`
     maps the number with the table for the target it is built for
