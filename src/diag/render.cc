@@ -229,6 +229,29 @@ struct SnippetWindow {
   bool clipped_right = false;
 };
 
+// The line's display width, with the walk capped at the snippet window:
+// the clipping decision reads nothing past the cap, so a long line costs
+// the cap per question instead of its full length. A line whose width
+// fits the cap returns its exact width; a longer one returns whatever
+// the walk reached when it passed the cap.
+u32 snippet_cells_capped(std::string_view line) {
+  u32 column = 1;
+  usize at = 0;
+  while (at < line.size()) {
+    const text::Utf8Scalar scalar = text::decode_utf8(line, at);
+    at += scalar.length;
+    if (scalar.valid && scalar.value == '\t') {
+      column = ((column - 1) / TAB_WIDTH + 1) * TAB_WIDTH + 1;
+    } else {
+      column += scalar.valid ? text::scalar_display_width(scalar.value) : 1;
+    }
+    if (column > SNIPPET_MAX_CELLS + 1) {
+      break;
+    }
+  }
+  return column;
+}
+
 usize line_end_boundary(std::string_view line, usize at) {
   while (at < line.size() && (static_cast<u8>(line[at]) & 0xC0) == 0x80) {
     ++at;
@@ -237,7 +260,7 @@ usize line_end_boundary(std::string_view line, usize at) {
 }
 
 SnippetWindow snippet_window(std::string_view line, usize caret) {
-  const u32 cells = text::display_column(line, 0, line.size()) - 1;
+  const u32 cells = snippet_cells_capped(line) - 1;
   if (cells <= SNIPPET_MAX_CELLS) {
     return {0, line.size(), false, false};
   }
@@ -487,8 +510,7 @@ class Renderer {
                           const SourceLine& info,
                           const std::vector<Entry>& entries) {
     if (entries.size() > 1 &&
-        text::display_column(info.text, 0, info.text.size()) - 1 >
-            SNIPPET_MAX_CELLS) {
+        snippet_cells_capped(info.text) - 1 > SNIPPET_MAX_CELLS) {
       for (const Entry& entry : entries) {
         append_single_line(text, info, {entry});
       }

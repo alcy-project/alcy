@@ -76,6 +76,11 @@ u32 scalar_column(std::string_view bytes,
 }
 
 u32 scalar_display_width(u32 scalar) {
+  // Printable ASCII is width one and is what source text overwhelmingly
+  // holds, so one range check answers before the zero-width tables run.
+  if (scalar >= 0x20 && scalar < 0x7F) {
+    return 1;
+  }
   if (scalar < 0x20 || in_range(scalar, 0x7F, 0x9F) || scalar == 0x200D ||
       in_range(scalar, 0x0300, 0x036F) || in_range(scalar, 0x0483, 0x0489) ||
       in_range(scalar, 0x0591, 0x05BD) || scalar == 0x05BF ||

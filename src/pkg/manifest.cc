@@ -52,7 +52,8 @@ base::Result<Dependency, diag::Reported> parse_dependency(
     mem::Arena& arena,
     std::string_view spec,
     const toml::node& node,
-    std::optional<diag::Origin> origin = std::nullopt);
+    std::optional<diag::Origin> origin = std::nullopt,
+    const TomlSpanCache* cache = nullptr);
 
 base::Result<PackageManifest, diag::Reported> semantic_error(
     diag::DiagBag& bag,
@@ -249,11 +250,12 @@ base::Result<ManifestVersionField, diag::Reported> manifest_version(
 
 std::optional<diag::Origin> optional_text_origin(std::string_view bytes,
                                                  source::FileId file,
-                                                 const toml::node& node) {
+                                                 const toml::node& node,
+                                                 const TomlSpanCache* cache) {
   if (file == source::UNKNOWN_FILE) {
     return std::nullopt;
   }
-  return diag::text_origin(toml_span(bytes, file, node.source()));
+  return diag::text_origin(toml_span(bytes, file, node.source(), cache));
 }
 
 template <i18n::Key K, typename Id, typename... Args>
@@ -295,7 +297,8 @@ base::Result<Dependency, diag::Reported> parse_dependency(
     mem::Arena& arena,
     std::string_view spec,
     const toml::node& node,
-    std::optional<diag::Origin> origin) {
+    std::optional<diag::Origin> origin,
+    const TomlSpanCache* cache) {
   if (!node.is_table()) {
     emit_dependency<i18n::Key::PkgDependencyNotATable>(
         bag, bytes, file, node, DiagCode::ManifestSemanticError, filename,
@@ -368,7 +371,8 @@ base::Result<Dependency, diag::Reported> parse_dependency(
         .origin = origin,
     };
     if (!dep.origin.has_value() && file != source::UNKNOWN_FILE) {
-      dep.origin = diag::text_origin(toml_span(bytes, file, node.source()));
+      dep.origin =
+          diag::text_origin(toml_span(bytes, file, node.source(), cache));
     }
     return base::make_ok(dep);
   }
@@ -487,7 +491,8 @@ base::Result<Dependency, diag::Reported> parse_dependency(
       .origin = origin,
   };
   if (!dep.origin.has_value() && file != source::UNKNOWN_FILE) {
-    dep.origin = diag::text_origin(toml_span(bytes, file, node.source()));
+    dep.origin =
+        diag::text_origin(toml_span(bytes, file, node.source(), cache));
   }
   if (parts == 3) {
     dep.suite = copy_str(arena, segments[1]);
@@ -893,6 +898,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     return base::make_err(toml_syntax_error(bag, bytes, file, result.error()));
   }
 
+  const TomlSpanCache spans{bytes, file};
   const toml::table& root = result.table();
   const auto pkg_it = root.find("package");
   if (pkg_it == root.end() || !pkg_it->second.is_table()) {
@@ -1023,7 +1029,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
         target_storage[i] = copy_str(arena, text);
         if (target_origin_storage != nullptr) {
           const std::optional<diag::Origin> origin =
-              optional_text_origin(bytes, file, entry);
+              optional_text_origin(bytes, file, entry, &spans);
           if (origin.has_value()) {
             target_origin_storage[i] = *origin;
           }
@@ -1060,7 +1066,8 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     for (const auto& [key, node] : *deps_table) {
       const std::string_view dep_name = key.str();
       base::Result<Dependency, diag::Reported> parsed =
-          parse_dependency(bag, bytes, file, filename, arena, dep_name, node);
+          parse_dependency(bag, bytes, file, filename, arena, dep_name, node,
+                           std::nullopt, &spans);
       if (parsed.is_err()) {
         return base::make_err(diag::Reported{});
       }
@@ -1122,7 +1129,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       bins[bin_filled++] = BinTarget{
           .name = bin_name,
           .path = copy_str(arena, *bin_path),
-          .origin = optional_text_origin(bytes, file, path_it->second),
+          .origin = optional_text_origin(bytes, file, path_it->second, &spans),
       };
     }
   }
@@ -1164,7 +1171,8 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     *lib = LibTarget{
         .name = lib_name,
         .path = copy_str(arena, *lib_path),
-        .origin = optional_text_origin(bytes, file, lib_path_it->second),
+        .origin =
+            optional_text_origin(bytes, file, lib_path_it->second, &spans),
     };
   }
 
@@ -1180,7 +1188,8 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
                             "[modules] must be a table", &modules_it->second);
     }
     modules.present = true;
-    modules.origin = optional_text_origin(bytes, file, modules_it->second);
+    modules.origin =
+        optional_text_origin(bytes, file, modules_it->second, &spans);
     const toml::table* const modules_table = modules_it->second.as_table();
     constexpr std::string_view MODULE_KEYS[] = {"include", "export"};
     if (!known_keys(*modules_table, MODULE_KEYS, bag, bytes, file, filename)) {
@@ -1227,7 +1236,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
         include[include_filled] = copy_str(arena, *entry);
         if (include_origins != nullptr) {
           const std::optional<diag::Origin> origin =
-              optional_text_origin(bytes, file, node);
+              optional_text_origin(bytes, file, node, &spans);
           if (origin.has_value()) {
             include_origins[include_filled] = *origin;
           }
@@ -1292,7 +1301,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
               bag.build<i18n::Key::PkgSpecSuiteOnlyNotStrings>(
                   DiagCode::ManifestSemanticError, filename);
           if (file != source::UNKNOWN_FILE) {
-            builder.primary(toml_span(bytes, file, node.source()));
+            builder.primary(toml_span(bytes, file, node.source(), &spans));
           }
           (void)builder.emit();
           return base::make_err(diag::Reported{});
@@ -1342,7 +1351,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
               bag.build<i18n::Key::PkgSpecImplementNotStrings>(
                   DiagCode::ManifestSemanticError, filename);
           if (file != source::UNKNOWN_FILE) {
-            builder.primary(toml_span(bytes, file, node.source()));
+            builder.primary(toml_span(bytes, file, node.source(), &spans));
           }
           (void)builder.emit();
           return base::make_err(diag::Reported{});
@@ -1387,7 +1396,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       diag::DiagnosticBuilder builder = bag.build<i18n::Key::PkgSpecUnknownKey>(
           DiagCode::ManifestSemanticError, filename, field);
       if (file != source::UNKNOWN_FILE) {
-        builder.primary(toml_span(bytes, file, node.source()));
+        builder.primary(toml_span(bytes, file, node.source(), &spans));
       }
       (void)builder.emit();
       return base::make_err(diag::Reported{});
@@ -1416,7 +1425,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       .targets_origin =
           targets_it == pkg_table->end()
               ? std::optional<diag::Origin>(std::nullopt)
-              : optional_text_origin(bytes, file, targets_it->second),
+              : optional_text_origin(bytes, file, targets_it->second, &spans),
       .suite_only = suite_only,
       .suite_only_count = suite_only_count,
       .implement = implement,
@@ -1424,21 +1433,22 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       .document = file == source::UNKNOWN_FILE
                       ? std::optional<diag::Origin>(std::nullopt)
                       : std::optional<diag::Origin>(diag::file_origin(file)),
-      .name_origin = optional_text_origin(bytes, file, name_it->second),
+      .name_origin = optional_text_origin(bytes, file, name_it->second, &spans),
       .version_origin =
           pkg_table->find("version") == pkg_table->end()
               ? std::optional<diag::Origin>(std::nullopt)
+              : optional_text_origin(
+                    bytes, file, pkg_table->find("version")->second, &spans),
+      .owner_origin =
+          pkg_table->find("owner") == pkg_table->end()
+              ? std::optional<diag::Origin>(std::nullopt)
               : optional_text_origin(bytes, file,
-                                     pkg_table->find("version")->second),
-      .owner_origin = pkg_table->find("owner") == pkg_table->end()
-                          ? std::optional<diag::Origin>(std::nullopt)
-                          : optional_text_origin(
-                                bytes, file, pkg_table->find("owner")->second),
+                                     pkg_table->find("owner")->second, &spans),
       .license_origin =
           pkg_table->find("license") == pkg_table->end()
               ? std::optional<diag::Origin>(std::nullopt)
-              : optional_text_origin(bytes, file,
-                                     pkg_table->find("license")->second),
+              : optional_text_origin(
+                    bytes, file, pkg_table->find("license")->second, &spans),
   });
 }
 
@@ -1453,6 +1463,7 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
     return base::make_err(toml_syntax_error(bag, bytes, file, result.error()));
   }
 
+  const TomlSpanCache spans{bytes, file};
   const toml::table& root = result.table();
   if (root.find("package") != root.end()) {
     return suite_semantic_error(bag, bytes, file, filename,
@@ -1619,13 +1630,14 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
       .version_origin =
           suite_table->find("version") == suite_table->end()
               ? std::optional<diag::Origin>(std::nullopt)
-              : optional_text_origin(bytes, file,
-                                     suite_table->find("version")->second),
-      .packages_origin = optional_text_origin(bytes, file, packages_it->second),
+              : optional_text_origin(
+                    bytes, file, suite_table->find("version")->second, &spans),
+      .packages_origin =
+          optional_text_origin(bytes, file, packages_it->second, &spans),
       .default_run_origin =
-          has_default_run
-              ? optional_text_origin(bytes, file, default_run_it->second)
-              : std::optional<diag::Origin>(std::nullopt),
+          has_default_run ? optional_text_origin(bytes, file,
+                                                 default_run_it->second, &spans)
+                          : std::optional<diag::Origin>(std::nullopt),
   });
 }
 

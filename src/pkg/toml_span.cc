@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "diag/span.h"
 #include "source/source.h"
@@ -45,9 +46,9 @@ u32 line_col_to_offset(std::string_view bytes, u32 line, u32 column) {
 
 std::optional<std::pair<u32, u32>> find_key(std::string_view bytes,
                                             std::string_view key,
-                                            const toml::source_region& region) {
-  const u32 value_offset =
-      line_col_to_offset(bytes, region.begin.line, region.begin.column);
+                                            const toml::source_region& region,
+                                            const TomlSpanCache* cache) {
+  const u32 value_offset = toml_span(bytes, {}, region, cache).offset;
   u32 line_start = value_offset;
   while (line_start > 0 && bytes[line_start - 1] != '\n' &&
          bytes[line_start - 1] != '\r') {
@@ -93,9 +94,82 @@ std::optional<std::pair<u32, u32>> find_key(std::string_view bytes,
 
 }  // namespace
 
+TomlSpanCache::TomlSpanCache(std::string_view bytes, source::FileId file)
+    : bytes_(bytes), file_(file) {
+  line_starts_.push_back(0);
+  for (usize at = 0; at < bytes_.size(); ++at) {
+    if (bytes_[at] == '\n') {
+      // A CRLF pair is one terminator, and the walk that answers a column
+      // stops at the carriage return, so the line ends there.
+      line_ends_.push_back(at > 0 && bytes_[at - 1] == '\r'
+                               ? static_cast<u32>(at - 1)
+                               : static_cast<u32>(at));
+      line_starts_.push_back(static_cast<u32>(at + 1));
+    } else if (bytes_[at] == '\r' &&
+               (at + 1 == bytes_.size() || bytes_[at + 1] != '\n')) {
+      line_ends_.push_back(static_cast<u32>(at));
+      line_starts_.push_back(static_cast<u32>(at + 1));
+    }
+  }
+  line_ends_.push_back(static_cast<u32>(bytes_.size()));
+}
+
+u32 TomlSpanCache::line_start(u32 line) const {
+  if (line == 0) {
+    return 0;
+  }
+  const usize index = line - 1;
+  return index < line_starts_.size() ? line_starts_[index]
+                                     : static_cast<u32>(bytes_.size());
+}
+
+u32 TomlSpanCache::line_end(u32 line) const {
+  const usize index = line - 1;
+  return index < line_ends_.size() ? line_ends_[index]
+                                   : static_cast<u32>(bytes_.size());
+}
+
+u32 TomlSpanCache::offset_of(u32 line, u32 column) const {
+  const u32 base = line_start(line);
+  if (column <= 1) {
+    return base;
+  }
+  const u32 end = line_end(line);
+  u32 offset = base;
+  u32 remaining = column - 1;
+  if (memo_.valid && memo_.line == line && memo_.column <= column) {
+    // The walk continues from where the last question on this line
+    // stopped; a question before that point walks from the line's
+    // first byte.
+    offset = memo_.offset;
+    remaining = column - memo_.column;
+  }
+  while (remaining > 0) {
+    if (offset >= end) {
+      return end;
+    }
+    const text::Utf8Scalar scalar = text::decode_utf8(bytes_, offset);
+    offset += scalar.length;
+    --remaining;
+  }
+  memo_ = Memo{line, column, offset, true};
+  return offset;
+}
+
+diag::Span TomlSpanCache::span(const toml::source_region& region) const {
+  const u32 begin = offset_of(region.begin.line, region.begin.column);
+  const u32 end = offset_of(region.end.line, region.end.column);
+  const u32 length = end > begin ? end - begin : 0;
+  return {.file = file_, .offset = begin, .length = length};
+}
+
 diag::Span toml_span(std::string_view bytes,
                      source::FileId file,
-                     const toml::source_region& region) {
+                     const toml::source_region& region,
+                     const TomlSpanCache* cache) {
+  if (cache != nullptr) {
+    return cache->span(region);
+  }
   const u32 begin =
       line_col_to_offset(bytes, region.begin.line, region.begin.column);
   const u32 end = line_col_to_offset(bytes, region.end.line, region.end.column);
@@ -106,12 +180,13 @@ diag::Span toml_span(std::string_view bytes,
 diag::Span toml_key_span(std::string_view bytes,
                          source::FileId file,
                          const toml::key& key,
-                         const toml::node& node) {
-  if (const auto found = find_key(bytes, key.str(), node.source());
+                         const toml::node& node,
+                         const TomlSpanCache* cache) {
+  if (const auto found = find_key(bytes, key.str(), node.source(), cache);
       found.has_value()) {
     return {.file = file, .offset = found->first, .length = found->second};
   }
-  return toml_span(bytes, file, node.source());
+  return toml_span(bytes, file, node.source(), cache);
 }
 
 }  // namespace pkg
