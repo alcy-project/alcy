@@ -13,6 +13,7 @@ use package::raw::cstr_len
 extern "C" {
   // The number of arguments, the program name first.
   fn alcy_arg_count() -> i64
+
   // The bytes of argument `index`, unterminated in the count and
   // terminated in fact. Null when the index is past the end.
   fn alcy_arg_ptr(index: i64) -> *u8

@@ -8,56 +8,95 @@
 // libc-less path uses it, and a hosted build may too. The error
 // convention is the kernel's: a negative value is the negated errno.
 
-#[when(target.os == "linux")]
-{
+#[when(target.os == "linux")] {
   // `open(2)` flag octets and the directory the descriptor names, the
   // same on every Linux architecture.
   pub const AT_FDCWD: i64 := -100
+
   pub const O_RDONLY: i64 := 0
+
   pub const O_WRONLY: i64 := 1
+
   pub const O_CREAT: i64 := 64
+
   pub const O_TRUNC: i64 := 512
+
   // The mode `open(2)` receives for a created file: 0666.
   pub const MODE_CREATE: i64 := 438
 }
 
-#[when(target.os == "linux" && target.arch == "x86_64")]
-{
+#[when(target.os == "linux" && target.arch == "x86_64")] {
   pub const SYS_READ: i64 := 0
+
   pub const SYS_WRITE: i64 := 1
+
   pub const SYS_CLOSE: i64 := 3
+
   pub const SYS_GETPID: i64 := 39
+
   pub const SYS_OPENAT: i64 := 257
 
   // `nr` goes in rax and comes back with the result, so the input and
   // the output share the register. rcx and r11 are the two the kernel
   // clobbers.
   pub unsafe fn syscall0(nr: i64) -> i64 {
-    ret unsafe { asm("syscall", inout("rax") nr, clobber("rcx", "r11", "memory")) }
+    ret unsafe { asm ("syscall", inout("rax") nr, clobber("rcx", "r11", "memory")) }
   }
 
   pub unsafe fn syscall1(nr: i64, a: i64) -> i64 {
-    ret unsafe { asm("syscall", inout("rax") nr, in("rdi") a, clobber("rcx", "r11", "memory")) }
+    ret unsafe { asm ("syscall", inout("rax") nr, in ("rdi") a, clobber("rcx", "r11", "memory")) }
   }
 
   pub unsafe fn syscall2(nr: i64, a: i64, b: i64) -> i64 {
-    ret unsafe { asm("syscall", inout("rax") nr, in("rdi") a, in("rsi") b, clobber("rcx", "r11", "memory")) }
+    ret unsafe {
+      asm ("syscall", inout("rax") nr, in ("rdi") a, in ("rsi") b, clobber("rcx", "r11", "memory"))
+    }
   }
 
   pub unsafe fn syscall3(nr: i64, a: i64, b: i64, c: i64) -> i64 {
-    ret unsafe { asm("syscall", inout("rax") nr, in("rdi") a, in("rsi") b, in("rdx") c, clobber("rcx", "r11", "memory")) }
+    ret unsafe {
+      asm (
+        "syscall",
+        inout("rax") nr,
+        in ("rdi") a,
+        in ("rsi") b,
+        in ("rdx") c,
+        clobber("rcx", "r11", "memory"),
+      )
+    }
   }
 
   pub unsafe fn syscall4(nr: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
-    ret unsafe { asm("syscall", inout("rax") nr, in("rdi") a, in("rsi") b, in("rdx") c, in("r10") d, clobber("rcx", "r11", "memory")) }
+    ret unsafe {
+      asm (
+        "syscall",
+        inout("rax") nr,
+        in ("rdi") a,
+        in ("rsi") b,
+        in ("rdx") c,
+        in ("r10") d,
+        clobber("rcx", "r11", "memory"),
+      )
+    }
   }
 
   pub unsafe fn syscall6(nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
-    ret unsafe { asm("syscall", inout("rax") nr, in("rdi") a, in("rsi") b, in("rdx") c, in("r10") d, in("r8") e, in("r9") f, clobber("rcx", "r11", "memory")) }
+    ret unsafe {
+      asm (
+        "syscall",
+        inout("rax") nr,
+        in ("rdi") a,
+        in ("rsi") b,
+        in ("rdx") c,
+        in ("r10") d,
+        in ("r8") e,
+        in ("r9") f,
+        clobber("rcx", "r11", "memory"),
+      )
+    }
   }
 
-  #[when(testing)]
-  {
+  #[when(testing)] {
     fn assert(ok: bool, what: str) {
       if !ok {
         panic(what)
@@ -80,42 +119,68 @@
   }
 }
 
-#[when(target.os == "linux" && target.arch == "riscv64")]
-{
+#[when(target.os == "linux" && target.arch == "riscv64")] {
   pub const SYS_READ: i64 := 63
+
   pub const SYS_WRITE: i64 := 64
+
   pub const SYS_CLOSE: i64 := 57
+
   pub const SYS_GETPID: i64 := 172
+
   pub const SYS_OPENAT: i64 := 56
 
   // The number rides in a7 and the result comes back in a0; the kernel
   // keeps every other register, so only memory is clobbered.
   pub unsafe fn syscall0(nr: i64) -> i64 {
-    ret unsafe { asm("ecall", in("a7") nr, out("a0"), clobber("memory")) }
+    ret unsafe { asm ("ecall", in ("a7") nr, out("a0"), clobber("memory")) }
   }
 
   pub unsafe fn syscall1(nr: i64, a: i64) -> i64 {
-    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, clobber("memory")) }
+    ret unsafe { asm ("ecall", in ("a7") nr, inout("a0") a, clobber("memory")) }
   }
 
   pub unsafe fn syscall2(nr: i64, a: i64, b: i64) -> i64 {
-    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, in("a1") b, clobber("memory")) }
+    ret unsafe { asm ("ecall", in ("a7") nr, inout("a0") a, in ("a1") b, clobber("memory")) }
   }
 
   pub unsafe fn syscall3(nr: i64, a: i64, b: i64, c: i64) -> i64 {
-    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, in("a1") b, in("a2") c, clobber("memory")) }
+    ret unsafe {
+      asm ("ecall", in ("a7") nr, inout("a0") a, in ("a1") b, in ("a2") c, clobber("memory"))
+    }
   }
 
   pub unsafe fn syscall4(nr: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
-    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, in("a1") b, in("a2") c, in("a3") d, clobber("memory")) }
+    ret unsafe {
+      asm (
+        "ecall",
+        in ("a7") nr,
+        inout("a0") a,
+        in ("a1") b,
+        in ("a2") c,
+        in ("a3") d,
+        clobber("memory"),
+      )
+    }
   }
 
   pub unsafe fn syscall6(nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
-    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, in("a1") b, in("a2") c, in("a3") d, in("a4") e, in("a5") f, clobber("memory")) }
+    ret unsafe {
+      asm (
+        "ecall",
+        in ("a7") nr,
+        inout("a0") a,
+        in ("a1") b,
+        in ("a2") c,
+        in ("a3") d,
+        in ("a4") e,
+        in ("a5") f,
+        clobber("memory"),
+      )
+    }
   }
 
-  #[when(testing)]
-  {
+  #[when(testing)] {
     fn assert(ok: bool, what: str) {
       if !ok {
         panic(what)

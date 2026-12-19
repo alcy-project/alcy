@@ -12,36 +12,49 @@
 
 use path::prelude::Path
 use sys::error::from_errno
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::AT_FDCWD
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::O_CREAT
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::O_RDONLY
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::O_TRUNC
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::O_WRONLY
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::SYS_CLOSE
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::SYS_OPENAT
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::SYS_READ
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::SYS_WRITE
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::syscall1
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::syscall3
+
 #[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
 use arch::syscall::syscall4
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
-{
+#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))] {
   const READ_CHUNK: usize := 4096
+
   // A path at or past the kernel's own limit gets skipped out early.
   const ENAMETOOLONG: i64 := -36
+
   const EINTR: i64 := -4
 
   unsafe fn open_at(path: &[u8], flags: i64, mode: i64) -> i64 {
@@ -121,7 +134,9 @@ use arch::syscall::syscall4
   pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
     bytes := path.encoded_bytes()
     if bytes.len() >= 4096 {
-      ret Result::Err(from_errno((0 - ENAMETOOLONG) as u32).or_panic("a reported errno is never zero"))
+      ret Result::Err(
+        from_errno((0 - ENAMETOOLONG) as u32).or_panic("a reported errno is never zero")
+      )
     }
     fd := unsafe { open_at(bytes.as_slice(), O_RDONLY, 0) }
     if fd < 0 {
@@ -149,7 +164,9 @@ use arch::syscall::syscall4
   fn write_file_bytes_parts(path: &Path, bytes: &[u8]) -> Result<usize, OsError> {
     encoded := path.encoded_bytes()
     if encoded.len() >= 4096 {
-      ret Result::Err(from_errno((0 - ENAMETOOLONG) as u32).or_panic("a reported errno is never zero"))
+      ret Result::Err(
+        from_errno((0 - ENAMETOOLONG) as u32).or_panic("a reported errno is never zero")
+      )
     }
     fd := unsafe { open_at(encoded.as_slice(), O_WRONLY + O_CREAT + O_TRUNC, 420) } // 0644
     if fd < 0 {
@@ -161,8 +178,7 @@ use arch::syscall::syscall4
   }
 }
 
-#[when(!(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64")))]
-{
+#[when(!(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64")))] {
   pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
     _ := path
     panic("file io is not implemented for this target yet")

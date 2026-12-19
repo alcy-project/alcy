@@ -11,6 +11,7 @@ extern "C" {
   // WASI preview1: one write(2)/read(2), vectored form. Returns the
   // errno, or zero on success.
   fn fd_write(fd: i32, iovs: *u8, iovs_len: usize, nwritten: *mut u32) -> u16
+
   fn fd_read(fd: i32, iovs: *u8, iovs_len: usize, nread: *mut u32) -> u16
 }
 
@@ -37,8 +38,7 @@ fn write_text(fd: Fd, text: str) -> Result<usize, OsError> {
   mut nwritten := 0u32
   errno := unsafe { fd_write(fd.raw(), &iov[0] as *u8, 1, &mut nwritten as *mut u32) }
   if errno != 0 {
-    ret Result::Err(
-        from_errno(errno as u32).or_panic("a reported errno is never zero"))
+    ret Result::Err(from_errno(errno as u32).or_panic("a reported errno is never zero"))
   }
   ret Result::Ok(nwritten as usize)
 }
@@ -86,8 +86,7 @@ fn read_bytes(fd: Fd, out: &mut [u8]) -> Result<usize, OsError> {
   mut nread := 0u32
   errno := unsafe { fd_read(fd.raw(), &iov[0] as *u8, 1, &mut nread as *mut u32) }
   if errno != 0 {
-    ret Result::Err(
-        from_errno(errno as u32).or_panic("a reported errno is never zero"))
+    ret Result::Err(from_errno(errno as u32).or_panic("a reported errno is never zero"))
   }
   ret Result::Ok(nread as usize)
 }

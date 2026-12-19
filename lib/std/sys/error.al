@@ -157,7 +157,25 @@ fn kind_code(code: i32) -> i32 {
   ret 0
 }
 
-#[when(target.os != "linux" && target.os != "darwin" && target.os != "windows" && target.env != "p1" && target.env != "p2")]
+#[
+  when(
+    target
+      .os !=
+      "linux" &&
+      target
+      .os !=
+      "darwin" &&
+      target
+      .os !=
+      "windows" &&
+      target
+      .env !=
+      "p1" &&
+      target
+      .env !=
+      "p2"
+  )
+]
 fn kind_code(code: i32) -> i32 {
   if code == 4 {
     ret 1

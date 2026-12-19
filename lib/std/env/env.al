@@ -10,8 +10,7 @@
 use sys::environ::environ_entry
 use sys::raw::cstr_len
 
-#[when(target.os != "windows")]
-{
+#[when(target.os != "windows")] {
   // The bytes of entry `index`; the scan below walks them by pointer.
   fn entry_bytes(entry: *u8) -> &[u8] {
     n := unsafe { cstr_len(entry) }
@@ -60,8 +59,7 @@ use sys::raw::cstr_len
   }
 }
 
-#[when(target.os == "windows")]
-{
+#[when(target.os == "windows")] {
   // The platform compares the names case-insensitively against its wide
   // block; the bytes that come back are UTF-8, the same contract the
   // unix arm answers.
