@@ -49,10 +49,14 @@ struct Announcement {
   const Logger& err;
   const pipeline::PipelineContext& ctx;
   std::string_view prefix = "";
+  bool quiet = false;
 };
 
 void announce_exec(std::string_view program, const void* ctx) {
   const auto& a = *static_cast<const Announcement*>(ctx);
+  if (a.quiet) {
+    return;
+  }
   std::string labeled(a.prefix);
   labeled.append(program);
   announce(a.err, i18n::text<i18n::Key::CliVerbRunning>(a.options.language),
@@ -66,6 +70,9 @@ void announce_built(std::string_view program,
                     u64 duration_ns,
                     const void* ctx) {
   const auto& a = *static_cast<const Announcement*>(ctx);
+  if (a.quiet) {
+    return;
+  }
   std::string subject(a.prefix);
   subject.append(program);
   Envelope built;
@@ -130,7 +137,7 @@ i32 run_run(const CliConfig& config,
   };
   FdSink err_sink{io::STDERR_FD};
   const Logger err{&FdSink::write, &err_sink};
-  const BuildProgress progress{err, true, announce_options};
+  const BuildProgress progress{err, !config.quiet, announce_options};
   const pipeline::BuildProgressObserver progress_observer =
       build_progress_observer(progress);
 
@@ -169,7 +176,8 @@ i32 run_run(const CliConfig& config,
     }
     const pipeline::BuildProfile selected = std::move(profile).unwrap();
     resolve_backend_options(config, ctx, selected);
-    const Announcement announcement{announce_options, err, ctx, prefixes[i]};
+    const Announcement announcement{announce_options, err, ctx, prefixes[i],
+                                    config.quiet};
     const pipeline::BuildPlan plan{.profile = selected, .link = link};
     base::Result<pipeline::RunOutcome, diag::Reported> result =
         pipeline::run_package(
@@ -191,7 +199,7 @@ i32 run_run(const CliConfig& config,
   envelope.link_sdk_path = ctx.link_sdk_path;
   envelope.status = Status::Ok;
   envelope.outcome = Outcome::Ran;
-  if (chosen.is_suite) {
+  if (chosen.is_suite && !config.quiet) {
     err.block(i18n::format<i18n::Key::CliRunSuiteSummary>(
                   config.language, run_members.size(), failed_programs) +
               '\n');

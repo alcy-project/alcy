@@ -165,7 +165,8 @@ i32 cli_main(i32 argc, char** argv) {
       envelope.failure = diag::message(diag::Severity::Error, failure);
       envelope.wall_ns = elapsed_ns_since(started);
       envelope.peak_memory_bytes = base::peak_memory_bytes();
-      report(out, err, envelope, config.color_mode, config.language, json);
+      report(out, err, envelope, config.color_mode, config.language, json,
+             config.quiet);
       exit_code = result_code(ResultCode::ArgParseError);
     } else {
       // One context for the invocation: the command fills it and the
@@ -183,7 +184,8 @@ i32 cli_main(i32 argc, char** argv) {
       exit_code = dispatch(config, ctx, envelope);
       envelope.wall_ns = elapsed_ns_since(started);
       envelope.peak_memory_bytes = base::peak_memory_bytes();
-      report(out, err, envelope, config.color_mode, config.language, json);
+      report(out, err, envelope, config.color_mode, config.language, json,
+             config.quiet);
     }
   }
   return exit_code;

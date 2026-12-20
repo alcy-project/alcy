@@ -36,6 +36,15 @@ it, and `compile` for a single file.
 A verb that needs the argument order it was given sees it as a single
 string; nothing downstream re-parses it.
 
+## `-q`, `--quiet`
+
+Every verb except `lsp` takes `-q`/`--quiet`. It silences the narration —
+the announce lines, the per-item progress, the per-test verdicts a passing
+run produces, and the result line — while diagnostics, a failing
+test's verdict, and anything explicitly requested (`--json`, `--list`,
+`--time-trace`, `--diff`, `--stdout`) still print. The exit code is
+unchanged.
+
 ## Channels
 
 The toolchain never guesses where text lands, and the answer is stated

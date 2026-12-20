@@ -53,16 +53,21 @@ struct Progress {
   const Logger& err;
   diag::RenderOptions options;
   std::vector<std::string>& failed_labels;
+  bool quiet = false;
 };
 
 // Reports one test as it finishes, from the process that watched it. The
 // report is a line on standard error, because standard output belongs to the
 // program under test: a test that prints must not have its own output
-// interleaved with the lines about it.
+// interleaved with the lines about it. A quiet run keeps a failing test's
+// line and drops the rest.
 void report_test(const pipeline::TestEvent& event, const void* ctx) {
   const auto& progress = *static_cast<const Progress*>(ctx);
-  if (event.ending != pipeline::TestEnding::Passed) {
+  const bool failed = event.ending != pipeline::TestEnding::Passed;
+  if (failed) {
     progress.failed_labels.emplace_back(event.label);
+  } else if (progress.quiet) {
+    return;
   }
   progress.err.block(render_test_case(event, progress.options));
 }
@@ -106,15 +111,16 @@ i32 run_test(const CliConfig& config,
       .color = style != term::ColorStyle::Off,
       .language = language,
   };
-  const BuildProgress build_progress{err, !config.json && !config.test_list,
-                                     announce_options};
+  const BuildProgress build_progress{
+      err, !config.json && !config.test_list && !config.quiet,
+      announce_options};
   const pipeline::BuildProgressObserver build_observer =
       build_progress_observer(build_progress);
   const pipeline::BuildProgressObserver* observer =
       config.test_list ? nullptr : &build_observer;
   std::vector<std::string> failed_labels;
   usize died_tests = 0;
-  const Progress progress{err, announce_options, failed_labels};
+  const Progress progress{err, announce_options, failed_labels, config.quiet};
   const bool runs = !config.test_no_run;
   bool shown_freestanding = false;
 
@@ -199,7 +205,8 @@ i32 run_test(const CliConfig& config,
     // A member with no selected tests has nothing to announce; in a
     // suite of many packages one empty heading per member would bury the
     // few lines that carry a verdict.
-    if (runs && (!chosen_targets.is_suite || !chosen.empty())) {
+    if (runs && !config.quiet &&
+        (!chosen_targets.is_suite || !chosen.empty())) {
       const std::string subject = i18n::format<i18n::Key::CliTestRunning>(
           language, chosen.size(), count_word(chosen.size(), language),
           built.artifact.name);

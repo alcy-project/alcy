@@ -77,7 +77,7 @@ ResultCode run_build(const CliConfig& config,
         .profile = profile,
         .link = link,
     };
-    {
+    if (!config.json && !config.quiet) {
       const term::ColorStyle style =
           term::console_color_style(term::Stream::Stderr, config.color_mode);
       const diag::RenderOptions announce_options{
@@ -86,10 +86,8 @@ ResultCode run_build(const CliConfig& config,
       };
       FdSink err_sink{io::STDERR_FD};
       const Logger err{&FdSink::write, &err_sink};
-      if (!config.json) {
-        announce(err, i18n::text<i18n::Key::CliVerbBuilding>(config.language),
-                 config.file, announce_options);
-      }
+      announce(err, i18n::text<i18n::Key::CliVerbBuilding>(config.language),
+               config.file, announce_options);
     }
     base::Result<std::string, diag::Reported> res = pipeline::build_single_file(
         ctx, config.file, config.output, plan, config.emit, selection);
@@ -172,7 +170,8 @@ ResultCode run_build(const CliConfig& config,
   };
   FdSink err_sink{io::STDERR_FD};
   const Logger err{&FdSink::write, &err_sink};
-  const BuildProgress progress{err, !config.json, announce_options};
+  const BuildProgress progress{err, !config.json && !config.quiet,
+                               announce_options};
   const pipeline::BuildProgressObserver progress_observer =
       build_progress_observer(progress);
   base::Result<pipeline::BuildResult, diag::Reported> res =

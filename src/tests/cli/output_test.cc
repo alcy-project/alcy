@@ -64,11 +64,13 @@ struct Streams {
   std::string err;
 };
 
-Streams report_to(const Envelope& envelope, bool json = false) {
+Streams report_to(const Envelope& envelope,
+                  bool json = false,
+                  bool quiet = false) {
   Collector out;
   Collector err;
   report(Logger(&Collector::write, &out), Logger(&Collector::write, &err),
-         envelope, term::ColorMode::Never, i18n::Language::EnUs, json);
+         envelope, term::ColorMode::Never, i18n::Language::EnUs, json, quiet);
   return Streams{.out = std::move(out.text), .err = std::move(err.text)};
 }
 
@@ -150,6 +152,14 @@ TEST_CASE("A build that read a manifest reports what it built") {
   checked.file_count = 1;
   CHECK(render_json(checked, i18n::Language::EnUs)
             .find("\"subject\":\"1 check passed\"") != std::string::npos);
+}
+
+TEST_CASE("Quiet drops the result line but keeps the diagnostics") {
+  const Envelope envelope = built("out/quiet", 1, 1);
+  const Streams loud = report_to(envelope, false, false);
+  const Streams quiet = report_to(envelope, false, true);
+  CHECK_FALSE(loud.out.empty());
+  CHECK(quiet.out.empty());
 }
 
 TEST_CASE("A run reports no result line, having announced itself already") {

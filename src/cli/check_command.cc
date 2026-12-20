@@ -236,11 +236,12 @@ ResultCode run_check(const CliConfig& config,
   const ResultCode failed = ResultCode::CheckFailed;
 
   const std::vector<ConfigSpec> configs = resolve_check_targets(config, ctx);
-  // The announce, the per-configuration unit lines and their
-  // diagnostics stream to standard error as the work happens; a JSON
-  // invocation carries the same diagnostics inside its document
-  // instead, so nothing here streams then.
+  // The announce and the per-configuration unit lines are narration:
+  // quiet drops them. Diagnostics still stream to standard error while
+  // they are produced; a JSON invocation carries them inside its
+  // document instead, so nothing streams then.
   const bool streaming = !config.json;
+  const bool streaming_chatter = streaming && !config.quiet;
   const term::ColorStyle style =
       term::console_color_style(term::Stream::Stderr, config.color_mode);
   const diag::RenderOptions options{
@@ -250,7 +251,7 @@ ResultCode run_check(const CliConfig& config,
   FdSink err_sink{io::STDERR_FD};
   const Logger err{&FdSink::write, &err_sink};
   const auto announce_check = [&](std::string_view subject) {
-    if (streaming) {
+    if (streaming_chatter) {
       announce(err, i18n::text<i18n::Key::CliVerbChecking>(config.language),
                subject, options);
     }
@@ -261,7 +262,9 @@ ResultCode run_check(const CliConfig& config,
     if (!streaming) {
       return;
     }
-    report_unit(err, name, duration_ns, failed_config, options);
+    if (streaming_chatter) {
+      report_unit(err, name, duration_ns, failed_config, options);
+    }
     const std::string diagnostics =
         render_bag_diagnostics(bag, sources, options);
     if (!diagnostics.empty()) {
@@ -362,7 +365,7 @@ ResultCode run_check(const CliConfig& config,
       }
     }
   }
-  if (streaming) {
+  if (streaming_chatter) {
     const std::string headed =
         subject + " (" + std::to_string(configs.size()) + " " +
         std::string(

@@ -254,9 +254,11 @@ std::string render_bag_diagnostics(const diag::DiagBag& bag,
 
 // The result line and the time-trace summary, as one block. Empty for a
 // failure the diagnostics already explain, and for a run, which announced
-// itself before the program started.
+// itself before the program started. `quiet` drops the result line but
+// keeps the trace a caller explicitly asked for.
 std::string render_result(const Envelope& envelope,
-                          const diag::RenderOptions& r);
+                          const diag::RenderOptions& r,
+                          bool quiet = false);
 
 // One result line, without the time trace, for a caller that needs it
 // on the other stream. `run` writes its build's result to standard
@@ -339,12 +341,15 @@ std::string render_json(const Envelope& envelope, i18n::Language language);
 // The colour mode is a mode rather than a decision, because this is where
 // the decision is made: each half is styled by the stream it lands on, so
 // redirecting one of them does not decide whether the other is readable.
+// `quiet` suppresses the human result line; diagnostics and an explicitly
+// requested trace still print.
 void report(const Logger& out,
             const Logger& err,
             const Envelope& envelope,
             term::ColorMode color_mode,
             i18n::Language language,
-            bool json);
+            bool json,
+            bool quiet);
 
 // Elapsed time since start, in nanoseconds, on a monotonic clock. One
 // call per phase boundary is the whole measurement.

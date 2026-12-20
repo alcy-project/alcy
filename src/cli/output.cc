@@ -961,14 +961,15 @@ std::string render_result_line(const Envelope& envelope,
 }
 
 std::string render_result(const Envelope& envelope,
-                          const diag::RenderOptions& options) {
+                          const diag::RenderOptions& options,
+                          bool quiet) {
   std::string out;
   // A test run that failed has an Error status, but its summary is a
   // result rather than a diagnostic: the one line a reader tails says
   // how many tests ran and how many of them passed.
-  if (envelope.receipt_kind != ReceiptKind::None ||
-      envelope.status == Status::Ok || has_test_summary(envelope) ||
-      !envelope.configs.empty()) {
+  if (!quiet && (envelope.receipt_kind != ReceiptKind::None ||
+                 envelope.status == Status::Ok || has_test_summary(envelope) ||
+                 !envelope.configs.empty())) {
     // A run already announced itself before the program started, and a
     // second line after the program's own output would sit below that
     // output and read as more of it. A command that piped its result to
@@ -989,7 +990,8 @@ void report(const Logger& out,
             const Envelope& envelope,
             term::ColorMode color_mode,
             i18n::Language language,
-            bool json) {
+            bool json,
+            bool quiet) {
   if (json) {
     // A command that piped its result to standard output wrote that
     // document itself - a rule listing is one - and a second document
@@ -1018,7 +1020,7 @@ void report(const Logger& out,
   if (!diagnostics.empty()) {
     err.block(diagnostics);
   }
-  const std::string result = render_result(envelope, for_out);
+  const std::string result = render_result(envelope, for_out, quiet);
   if (!result.empty()) {
     out.block(result);
   }

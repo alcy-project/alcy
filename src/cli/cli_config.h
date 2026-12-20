@@ -44,6 +44,11 @@ struct CliConfig {
   // the report that elides nothing over the default pruned one.
   bool time_trace = false;
   bool time_trace_full = false;
+  // `--quiet`: the command's own narration - the announce line, the
+  // progress lines, the per-test verdicts a passing run produces and
+  // the result line - is left unprinted. Diagnostics, an explicitly
+  // requested trace, and a failing test's verdict still print.
+  bool quiet = false;
   // Presentation preference; cli resolves terminal capability before dispatch.
   term::ColorMode color_mode = term::ColorMode::Auto;
   // Language every message of this invocation is written in. Asked for

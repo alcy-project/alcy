@@ -57,6 +57,7 @@ const std::vector<std::string>& check_target_choices() {
 base::Result<CliConfig, ParseFailure> extract_from_matches(
     arg::Matches&& matches) {
   CliConfig c{};
+  c.quiet = matches.get<bool>("quiet").unwrap_or(c.quiet);
   const bool trace = matches.has("time-trace");
   c.time_trace = trace;
   // A bare --time-trace records the brief report; =full keeps every
@@ -362,6 +363,17 @@ arg::Arg full_arg(const UsageText& usage) {
       .build();
 }
 
+// The flag every subcommand with human narration accepts: the run is
+// none quieter about what it was asked to do, it just stops
+// announcing it. Diagnostics and explicit requests are not narration.
+void add_quiet_arg(arg::CommandBuilder& cmd, const UsageText& usage) {
+  cmd.add_arg(arg::ArgBuilder("quiet")
+                  .short_name('q')
+                  .help(usage.text(i18n::Key::CliQuietHelp))
+                  .is_flag(true)
+                  .build());
+}
+
 // The flags every command that compiles accepts, kept in one place so a
 // new build-shaping flag is spelled the same way everywhere it is
 // accepted. Commands that never reach the code generator take none of
@@ -515,6 +527,7 @@ arg::Parser build_parser(i18n::Language language) {
                      .help(usage.text(i18n::Key::CliBuildFileHelp))
                      .default_value("")
                      .build());
+    add_quiet_arg(build_cmd, usage);
     builder.add_subcommand(std::move(build_cmd).build());
   }
   {
@@ -562,6 +575,7 @@ arg::Parser build_parser(i18n::Language language) {
                      .help(usage.text(i18n::Key::CliDepsHelp))
                      .default_value("")
                      .build());
+    add_quiet_arg(compile_cmd, usage);
     builder.add_subcommand(std::move(compile_cmd).build());
   }
   {
@@ -582,42 +596,52 @@ arg::Parser build_parser(i18n::Language language) {
                 .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
                 .is_flag(true)
                 .build());
+    add_quiet_arg(run_cmd, usage);
     builder.add_subcommand(std::move(run_cmd).build());
   }
-  builder.add_subcommand(
-      build_subcommand("new", std::string(usage.text(i18n::Key::CliNewAbout)))
-          .add_arg(vcs_arg(usage))
-          .add_arg(suite_arg(usage))
-          .add_arg(full_arg(usage))
-          .build());
-  builder.add_subcommand(
-      build_subcommand("init", std::string(usage.text(i18n::Key::CliInitAbout)))
-          .add_arg(vcs_arg(usage))
-          .add_arg(suite_arg(usage))
-          .add_arg(full_arg(usage))
-          .build());
-  builder.add_subcommand(
-      build_subcommand("check",
-                       std::string(usage.text(i18n::Key::CliCheckAbout)))
-          .add_arg(arg::ArgBuilder("file")
-                       .help(usage.text(i18n::Key::CliCheckFileHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("target")
-                       .help(usage.text(i18n::Key::CliCheckTargetHelp))
-                       .choices(check_target_choices())
-                       .value_name("TRIPLE")
-                       .build())
-          .add_arg(arg::ArgBuilder("all-targets")
-                       .help(usage.text(i18n::Key::CliAllTargetsHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(
-              arg::ArgBuilder("allow-unsupported-targets")
-                  .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
-                  .is_flag(true)
-                  .build())
-          .build());
+  {
+    arg::CommandBuilder new_cmd = build_subcommand(
+        "new", std::string(usage.text(i18n::Key::CliNewAbout)));
+    new_cmd.add_arg(vcs_arg(usage))
+        .add_arg(suite_arg(usage))
+        .add_arg(full_arg(usage));
+    add_quiet_arg(new_cmd, usage);
+    builder.add_subcommand(std::move(new_cmd).build());
+  }
+  {
+    arg::CommandBuilder init_cmd = build_subcommand(
+        "init", std::string(usage.text(i18n::Key::CliInitAbout)));
+    init_cmd.add_arg(vcs_arg(usage))
+        .add_arg(suite_arg(usage))
+        .add_arg(full_arg(usage));
+    add_quiet_arg(init_cmd, usage);
+    builder.add_subcommand(std::move(init_cmd).build());
+  }
+  {
+    arg::CommandBuilder check_cmd = build_subcommand(
+        "check", std::string(usage.text(i18n::Key::CliCheckAbout)));
+    check_cmd
+        .add_arg(arg::ArgBuilder("file")
+                     .help(usage.text(i18n::Key::CliCheckFileHelp))
+                     .default_value("")
+                     .build())
+        .add_arg(arg::ArgBuilder("target")
+                     .help(usage.text(i18n::Key::CliCheckTargetHelp))
+                     .choices(check_target_choices())
+                     .value_name("TRIPLE")
+                     .build())
+        .add_arg(arg::ArgBuilder("all-targets")
+                     .help(usage.text(i18n::Key::CliAllTargetsHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(
+            arg::ArgBuilder("allow-unsupported-targets")
+                .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
+                .is_flag(true)
+                .build());
+    add_quiet_arg(check_cmd, usage);
+    builder.add_subcommand(std::move(check_cmd).build());
+  }
   {
     arg::CommandBuilder test_cmd = build_subcommand(
         "test", std::string(usage.text(i18n::Key::CliTestAbout)));
@@ -654,72 +678,81 @@ arg::Parser build_parser(i18n::Language language) {
                      .choices({"multi-process", "single-thread"})
                      .default_value("multi-process")
                      .build());
+    add_quiet_arg(test_cmd, usage);
     builder.add_subcommand(std::move(test_cmd).build());
   }
-  builder.add_subcommand(
-      build_subcommand("fmt", std::string(usage.text(i18n::Key::CliFmtAbout)))
-          .add_arg(arg::ArgBuilder("file")
-                       .help(usage.text(i18n::Key::CliFmtFileHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("stdin")
-                       .help("Read the program from standard input.")
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("stdout")
-                       .help("Write one file's result to standard output.")
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("check")
-                       .help(usage.text(i18n::Key::CliFmtCheckHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("diff")
-                       .help("Show a unified diff instead of writing. A change "
-                             "set too scattered to line up is shown as a "
-                             "wholesale replacement.")
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("exclude")
-                       .help("Skip files whose path ends with this suffix.")
-                       .default_value("")
-                       .build())
-          .build());
-  builder.add_subcommand(
-      build_subcommand("lint", std::string(usage.text(i18n::Key::CliLintAbout)))
-          .add_arg(arg::ArgBuilder("file")
-                       .help(usage.text(i18n::Key::CliLintFileHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("fix")
-                       .help(usage.text(i18n::Key::CliLintFixHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("list-rules")
-                       .help(usage.text(i18n::Key::CliLintListRulesHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("deny-warnings")
-                       .help(usage.text(i18n::Key::CliLintDenyWarningsHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("no-borrow-checks")
-                       .help(usage.text(i18n::Key::CliLintNoBorrowChecksHelp))
-                       .is_flag(true)
-                       .build())
-          .add_arg(arg::ArgBuilder("allow")
-                       .help(usage.text(i18n::Key::CliLintAllowHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("warn")
-                       .help(usage.text(i18n::Key::CliLintWarnHelp))
-                       .default_value("")
-                       .build())
-          .add_arg(arg::ArgBuilder("deny")
-                       .help(usage.text(i18n::Key::CliLintDenyHelp))
-                       .default_value("")
-                       .build())
-          .build());
+  {
+    arg::CommandBuilder fmt_cmd = build_subcommand(
+        "fmt", std::string(usage.text(i18n::Key::CliFmtAbout)));
+    fmt_cmd
+        .add_arg(arg::ArgBuilder("file")
+                     .help(usage.text(i18n::Key::CliFmtFileHelp))
+                     .default_value("")
+                     .build())
+        .add_arg(arg::ArgBuilder("stdin")
+                     .help("Read the program from standard input.")
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("stdout")
+                     .help("Write one file's result to standard output.")
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("check")
+                     .help(usage.text(i18n::Key::CliFmtCheckHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("diff")
+                     .help("Show a unified diff instead of writing. A change "
+                           "set too scattered to line up is shown as a "
+                           "wholesale replacement.")
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("exclude")
+                     .help("Skip files whose path ends with this suffix.")
+                     .default_value("")
+                     .build());
+    add_quiet_arg(fmt_cmd, usage);
+    builder.add_subcommand(std::move(fmt_cmd).build());
+  }
+  {
+    arg::CommandBuilder lint_cmd = build_subcommand(
+        "lint", std::string(usage.text(i18n::Key::CliLintAbout)));
+    lint_cmd
+        .add_arg(arg::ArgBuilder("file")
+                     .help(usage.text(i18n::Key::CliLintFileHelp))
+                     .default_value("")
+                     .build())
+        .add_arg(arg::ArgBuilder("fix")
+                     .help(usage.text(i18n::Key::CliLintFixHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("list-rules")
+                     .help(usage.text(i18n::Key::CliLintListRulesHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("deny-warnings")
+                     .help(usage.text(i18n::Key::CliLintDenyWarningsHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("no-borrow-checks")
+                     .help(usage.text(i18n::Key::CliLintNoBorrowChecksHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("allow")
+                     .help(usage.text(i18n::Key::CliLintAllowHelp))
+                     .default_value("")
+                     .build())
+        .add_arg(arg::ArgBuilder("warn")
+                     .help(usage.text(i18n::Key::CliLintWarnHelp))
+                     .default_value("")
+                     .build())
+        .add_arg(arg::ArgBuilder("deny")
+                     .help(usage.text(i18n::Key::CliLintDenyHelp))
+                     .default_value("")
+                     .build());
+    add_quiet_arg(lint_cmd, usage);
+    builder.add_subcommand(std::move(lint_cmd).build());
+  }
   builder.add_subcommand(
       build_subcommand("lsp", std::string(usage.text(i18n::Key::CliLspAbout)))
           .add_arg(arg::ArgBuilder("transport")
