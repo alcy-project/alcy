@@ -26,3 +26,8 @@ reason = "the rich renderer prints a snippet, marker, and note block per finding
 row = "lint find1-w300"
 max_delta_percent = 35.0
 reason = "the rich renderer prints a snippet, marker, and note block per finding"
+
+[[allow]]
+row = "check print300"
+max_delta_percent = 4.5
+reason = "the std grew with the file-io and syscall move (arch/syscall.al is a new module; error.al, sys/raw.al and io/file.al all got bigger), and every check pays the parse once; the rich finding output the diagnostics rework prints costs more per finding as well. Measured +3.93% on the merged tree. Revisit if the std shrinks again."
