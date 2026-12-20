@@ -20,24 +20,34 @@
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::alloc
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::dealloc
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::uninit_assume
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::uninit_write
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use core::mem::drop_in_place
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use core::mem::read
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::error::OsError
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::error::errno
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::error::from_errno
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use time::duration::Duration
+
 #[when(testing && !target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::vec::Vec
 
@@ -49,14 +59,21 @@ extern "C" {
   fn pthread_create(
     thread: *mut u64,
     attr: *u8,
-    start: extern "C" fn(*mut u8) -> *mut u8,
+    start: extern "C" fn (*mut u8) -> *mut u8,
     arg: *mut u8,
-  ) -> i32
+  ) ->
+    i32
+
   fn pthread_join(thread: u64, retval: *mut *mut u8) -> i32
+
   fn pthread_detach(thread: u64) -> i32
+
   fn pthread_self() -> u64
+
   fn pthread_equal(a: u64, b: u64) -> i32
+
   fn sched_yield() -> i32
+
   fn nanosleep(req: *Timespec, rem: *mut Timespec) -> i32
 }
 
@@ -90,10 +107,15 @@ struct SpawnState<R> {
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 extern "C" fn spawn_trampoline<R>(arg: *mut u8) -> *mut u8 {
   state := unsafe { &mut *(arg as *mut SpawnState<R>) }
+
   result := (state.f)()
+
   unsafe { uninit_write(&mut *state.slot, result) }
+
   unsafe { drop_in_place(&mut state.f) }
+
   unsafe { dealloc(&mut *(arg as *mut MaybeUninit<SpawnState<R>>), 1) }
+
   ret 0 as *mut u8
 }
 
@@ -118,7 +140,7 @@ impl<R> JoinHandle<R> {
       ret Result::Err(from_errno(rc as u32).or_panic("a reported pthread error is an errno"))
     }
     slot := self.slot
-    self.slot = 0 as *mut MaybeUninit<R>
+    self.slot = 0 as *mut MaybeUninit<R>;
     value := unsafe { read(uninit_assume(&mut *slot) as *R) }
     unsafe { dealloc(&mut *slot, 1) }
     ret Result::Ok(value)
@@ -174,11 +196,11 @@ impl Eq for ThreadId {
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 pub fn spawn<R>(f: () -> R) -> Result<JoinHandle<R>, OsError> {
   slot := unsafe { alloc::<MaybeUninit<R>>(1) }
-  slot_ptr := (&mut *slot) as *mut MaybeUninit<R>
+  slot_ptr := (&mut *slot) as *mut MaybeUninit<R>;
   state := unsafe { alloc::<SpawnState<R>>(1) }
   uninit_write(&mut *state, SpawnState { f: f, slot: slot_ptr })
   mut tid := 0u64
-  state_ptr := (&mut *state) as *mut MaybeUninit<SpawnState<R>>
+  state_ptr := (&mut *state) as *mut MaybeUninit<SpawnState<R>>;
   rc := unsafe {
     pthread_create(
       (&mut tid) as *mut u64,
@@ -244,7 +266,7 @@ pub fn sleep(dur: Duration) {
     mut items := Vec::<i32>::new()
     items.push(7i32)
     items.push(8i32)
-    handle := spawn([items] () -> items.len()).or_panic("the spawn should succeed")
+    handle := spawn([items]() -> items.len()).or_panic("the spawn should succeed")
     len := handle.join().or_panic("the thread should join")
     assert(len == 2usize, "the capture moved into the thread")
   }

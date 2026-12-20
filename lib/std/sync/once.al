@@ -48,16 +48,24 @@ impl Once {
   fn call_once_runs_the_initializer_exactly_once() {
     once := Once::new()
     count := Mutex::<i32>::new(0i32)
-    once.call_once([&count] () -> {
-      mut guard := count.lock()
-      current := *guard.get()
-      *guard.get_mut() = current + 1i32
-    })
-    once.call_once([&count] () -> {
-      mut guard := count.lock()
-      current := *guard.get()
-      *guard.get_mut() = current + 1i32
-    })
+    once
+      .call_once(
+        [&count]() ->
+          {
+            mut guard := count.lock()
+            current := *guard.get()
+            *guard.get_mut() = current + 1i32
+          }
+      )
+    once
+      .call_once(
+        [&count]() ->
+          {
+            mut guard := count.lock()
+            current := *guard.get()
+            *guard.get_mut() = current + 1i32
+          }
+      )
     guard := count.lock()
     assert(*guard.get() == 1i32, "the initializer ran exactly once")
   }

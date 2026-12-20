@@ -13,6 +13,7 @@ use fmt::display::display_u64
 
 #[when(testing)]
 use fmt::format::format
+
 // Writes `self` as seconds with a fractional part, its trailing zeros
 // cut: `0s`, `1.5s`, `1.000000005s`. The rendering never runs past 31
 // bytes, so the scratch fits the widest value one `u64` can render.
@@ -225,7 +226,10 @@ impl Sub for Duration {
 
   #[test]
   fn checked_add_refuses_overflow() {
-    assert(Duration::from_nanos(u64::MAX).checked_add(Duration::from_nanos(1u64)).is_none(), "overflow reports none")
+    assert(
+      Duration::from_nanos(u64::MAX).checked_add(Duration::from_nanos(1u64)).is_none(),
+      "overflow reports none",
+    )
   }
 
   #[test]
@@ -270,7 +274,10 @@ impl Sub for Duration {
     assert(format("{}", Duration::from_secs(0u64)).as_str() == "0s", "zero seconds")
     assert(format("{}", Duration::from_secs(65u64)).as_str() == "65s", "whole seconds")
     assert(format("{}", Duration::from_millis(1500u64)).as_str() == "1.5s", "fractional seconds")
-    assert(format("{}", Duration::from_millis(1250u64)).as_str() == "1.25s", "trailing zeros are cut")
+    assert(
+      format("{}", Duration::from_millis(1250u64)).as_str() == "1.25s",
+      "trailing zeros are cut",
+    )
     assert(
       format("{}", Duration::from_nanos(1_000_000_001u64)).as_str() == "1.000000001s",
       "nine fractional digits are kept",

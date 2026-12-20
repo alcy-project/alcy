@@ -12,20 +12,29 @@
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 extern "C" {
   fn pthread_cond_init(cond: *mut u64, attr: *u8) -> i32
+
   fn pthread_cond_destroy(cond: *mut u64) -> i32
+
   fn pthread_cond_wait(cond: *mut u64, mutex: *mut u64) -> i32
+
   fn pthread_cond_timedwait(cond: *mut u64, mutex: *mut u64, abstime: *mut Timespec) -> i32
+
   fn pthread_cond_signal(cond: *mut u64) -> i32
+
   fn pthread_cond_broadcast(cond: *mut u64) -> i32
+
   fn clock_gettime(clk_id: i32, tp: *mut Timespec) -> i32
 }
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::alloc
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::dealloc
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use package::mutex::MutexGuard
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use time::duration::Duration
 
@@ -108,13 +117,16 @@ impl Condvar {
       secs = 9223372036854775807u64
     }
     nsec := ts.nsec + (dur.subsec_nanos() as i64)
-    target := Timespec {
-      sec: ts.sec + (secs as i64) + nsec / 1_000_000_000i64,
-      nsec: nsec % 1_000_000_000i64,
-    }
+    target :=
+      Timespec {
+        sec: ts.sec + (secs as i64) + nsec / 1_000_000_000i64,
+        nsec: nsec % 1_000_000_000i64,
+      }
     loop {
       mut deadline := target
-      rc := unsafe { pthread_cond_timedwait(self.sys(), guard.storage, &mut deadline as *mut Timespec) }
+      rc := unsafe {
+        pthread_cond_timedwait(self.sys(), guard.storage, &mut deadline as *mut Timespec)
+      }
       if rc == 0 {
         ret (guard, false)
       }

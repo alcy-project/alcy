@@ -13,17 +13,23 @@
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 extern "C" {
   fn pthread_mutex_init(mutex: *mut u64, attr: *u8) -> i32
+
   fn pthread_mutex_destroy(mutex: *mut u64) -> i32
+
   fn pthread_mutex_lock(mutex: *mut u64) -> i32
+
   fn pthread_mutex_unlock(mutex: *mut u64) -> i32
 }
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::alloc
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::dealloc
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use core::mem::drop_in_place
+
 // glibc 40, musl 40, macOS 56 bytes; the buffer stays 64 bytes.
 // Growing it is a compatibility fix, not an optimization.
 

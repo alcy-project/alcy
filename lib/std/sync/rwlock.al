@@ -11,16 +11,22 @@
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 extern "C" {
   fn pthread_rwlock_init(rwlock: *mut u64, attr: *u8) -> i32
+
   fn pthread_rwlock_destroy(rwlock: *mut u64) -> i32
+
   fn pthread_rwlock_rdlock(rwlock: *mut u64) -> i32
+
   fn pthread_rwlock_wrlock(rwlock: *mut u64) -> i32
+
   fn pthread_rwlock_unlock(rwlock: *mut u64) -> i32
 }
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::alloc
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::dealloc
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use core::mem::drop_in_place
 

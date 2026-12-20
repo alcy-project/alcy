@@ -20,21 +20,25 @@ fn bytes_eq(a: &[u8], b: str) -> bool {
 fn run() -> i32 {
   // A child that exits 3 reports exit status 3.
   match Command::new("/bin/sh").arg("-c").arg("exit 3").spawn() {
-    Result::Ok(child) => match child.wait() {
-      Result::Ok(status) => match status.code() {
-        Option::Some(code) => {
-          if code != 3 {
-            ret 11
+    Result::Ok(child) => {
+      match child.wait() {
+        Result::Ok(status) => {
+          match status.code() {
+            Option::Some(code) => {
+              if code != 3 {
+                ret 11
+              }
+            }
+            Option::None => {
+              ret 12
+            }
           }
         }
-        Option::None => {
-          ret 12
+        Result::Err(_) => {
+          ret 13
         }
-      },
-      Result::Err(_) => {
-        ret 13
       }
-    },
+    }
     Result::Err(_) => {
       ret 14
     }
@@ -66,7 +70,12 @@ fn run() -> i32 {
   }
 
   // An environment overlay rides on top of a cleared environment.
-  overlay := Command::new("/bin/sh").arg("-c").arg("printf %s \"$ALCY_E2E_MARKER\"").env("ALCY_E2E_MARKER", "process-e2e-ok").env_clear()
+  overlay :=
+    Command::new("/bin/sh")
+    .arg("-c")
+    .arg("printf %s \"$ALCY_E2E_MARKER\"")
+    .env("ALCY_E2E_MARKER", "process-e2e-ok")
+    .env_clear()
   match overlay.output() {
     Result::Ok(out) => {
       if !bytes_eq(out.stdout.as_slice(), "process-e2e-ok") {

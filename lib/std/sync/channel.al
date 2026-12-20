@@ -14,16 +14,22 @@
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::alloc
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::dealloc
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use core::mem::drop_in_place
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::heap::uninit_write
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::vec::Vec
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use package::condvar::Condvar
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use package::mutex::Mutex
 
@@ -75,16 +81,21 @@ fn destroy_shared<T>(shared: *mut Shared<T>) {
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 pub fn channel<T>() -> (Sender<T>, Receiver<T>) {
   shared := unsafe { alloc::<Shared<T>>(1) }
-  uninit_write(shared, Shared {
-    inner: Mutex::<Inner<T>>::new(Inner {
-      front: Vec::<T>::new(),
-      back: Vec::<T>::new(),
-      senders: 1,
-      receiver_dropped: false,
-    }),
-    ready: Condvar::new(),
-  })
-  ptr := (&mut *shared) as *mut Shared<T>
+  uninit_write(
+    shared,
+    Shared {
+      inner: Mutex::<Inner<T>>::new(
+        Inner {
+          front: Vec::<T>::new(),
+          back: Vec::<T>::new(),
+          senders: 1,
+          receiver_dropped: false,
+        }
+      ),
+      ready: Condvar::new(),
+    },
+  )
+  ptr := (&mut *shared) as *mut Shared<T>;
   ret (Sender { shared: ptr }, Receiver { shared: ptr })
 }
 

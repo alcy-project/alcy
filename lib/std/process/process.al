@@ -24,7 +24,9 @@ extern "C" {
     attr: *u8,
     argv: *mut *u8,
     envp: *mut *u8,
-  ) -> i32
+  ) ->
+    i32
+
   fn posix_spawnp(
     pid: *mut i32,
     file: *u8,
@@ -32,26 +34,40 @@ extern "C" {
     attr: *u8,
     argv: *mut *u8,
     envp: *mut *u8,
-  ) -> i32
+  ) ->
+    i32
 }
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 extern "C" {
   fn posix_spawn_file_actions_init(actions: *mut u64) -> i32
+
   fn posix_spawn_file_actions_destroy(actions: *mut u64) -> i32
+
   fn posix_spawn_file_actions_adddup2(actions: *mut u64, fd: i32, newfd: i32) -> i32
-  fn posix_spawn_file_actions_addopen(actions: *mut u64, fd: i32, path: *u8, oflag: i32, mode: i32) -> i32
+
+  fn posix_spawn_file_actions_addopen(actions: *mut u64, fd: i32, path: *u8, oflag: i32, mode: i32) ->
+    i32
+
   fn posix_spawn_file_actions_addchdir_np(actions: *mut u64, path: *u8) -> i32
+
   fn close(fd: i32) -> i32
+
   fn pipe(fds: *mut i32) -> i32
+
   fn fcntl(fd: i32, cmd: i32, arg: i32) -> i32
+
   fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32
+
   fn kill(pid: i32, sig: i32) -> i32
 }
+
 // Linux reads the parent's environment from /proc/self/environ.
 #[when(!target.freestanding && target.os == "linux")]
 extern "C" {
   fn open(path: *u8, oflag: i32) -> i32
 }
+
 #[when(!target.freestanding && target.os == "darwin")]
 extern "C" {
   fn _NSGetEnviron() -> *mut *u8
@@ -71,36 +87,49 @@ const SIGKILL: i32 := 9
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 const O_RDONLY: i32 := 0
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 const O_WRONLY: i32 := 1
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 const F_SETFD: i32 := 2
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 const FD_CLOEXEC: i32 := 1
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use alloc::vec::Vec
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use ffi::cstring::CString
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::error::ErrorKind
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::error::OsError
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::error::errno
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::error::from_errno
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::raw::read
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use sys::fd::Fd
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use text::string::String
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use thread::prelude::JoinHandle
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use thread::prelude::spawn
+
 //
 // What the child process does with the three standard descriptors.
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
@@ -249,7 +278,7 @@ fn drain_fd(fd: i32) -> Result<Vec<u8>, OsError> {
 // Waits for a reader thread and unwraps the one result inside the
 // other.
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-fn join_reader(handle: JoinHandle<Result<Vec<u8>, OsError>>) -> Result<Vec<u8>, OsError> {
+fn join_reader(handle: JoinHandle < Result < Vec<u8>, OsError >>) -> Result<Vec<u8>, OsError> {
   match handle.join() {
     Result::Ok(inner) => ret inner,
     Result::Err(e) => ret Result::Err(e),
@@ -303,6 +332,7 @@ impl Child {
     }
   }
 }
+
 //
 // The parameters of a child process before it exists. Everything the
 // parent decides about the child lives here; nothing about the child
@@ -375,7 +405,9 @@ fn push_env_entry(out: &mut Vec<(String, String)>, entry: &[u8]) {
       if eq != 0 {
         match String::try_from_slice(unsafe { slice_from_parts(slice_at(entry, 0), eq) }) {
           Result::Ok(key) => {
-            match String::try_from_slice(unsafe { slice_from_parts(slice_at(entry, eq + 1), entry.len() - eq - 1) }) {
+            match String::try_from_slice(
+              unsafe { slice_from_parts(slice_at(entry, eq + 1), entry.len() - eq - 1) }
+            ) {
               Result::Ok(value) => out.push((key, value)),
               Result::Err(_) => {}
             }
@@ -458,7 +490,10 @@ fn read_parent_environ() -> Vec<(String, String)> {
 // overlay key replaces the inherited value; `clear` drops the
 // inherited half entirely before this runs.
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-fn merged_environment(base: Vec<(String, String)>, overlays: Vec<(String, String)>) -> Vec<(String, String)> {
+fn merged_environment(base: Vec<(String, String)>, overlays: Vec<(String, String)>) -> Vec<(
+  String,
+  String,
+)> {
   mut merged := base
   for item in overlays.into_iter() {
     (key, value) := item
@@ -508,6 +543,7 @@ fn env_pointer_array(entries: &Vec<(String, String)>) -> (Vec<CString>, Vec<*u8>
   pointers.push(0 as *u8)
   ret (owners, pointers)
 }
+
 //
 // The spawn itself, sharing the pieces `Command::spawn` and
 // `Command::output` need. Returns the child's pid and the parent's
@@ -571,7 +607,9 @@ fn spawn_parts(command: Command) -> Result<(i32, Option<i32>, Option<i32>, Optio
           parent_fds.push(read_end)
           parent_fds.push(write_end)
           child_fds.push(read_end)
-          dup := unsafe { posix_spawn_file_actions_adddup2(&mut actions[0] as *mut u64, read_end, 0) }
+          dup := unsafe {
+            posix_spawn_file_actions_adddup2(&mut actions[0] as *mut u64, read_end, 0)
+          }
           if dup != 0 {
             close_fds(parent_fds)
             _ := unsafe { posix_spawn_file_actions_destroy(&mut actions[0] as *mut u64) }
@@ -587,7 +625,15 @@ fn spawn_parts(command: Command) -> Result<(i32, Option<i32>, Option<i32>, Optio
     }
     Stdio::Null => {
       devnull := CString::from_str("/dev/null").or_panic("a constant with no NUL bytes is valid")
-      n := unsafe { posix_spawn_file_actions_addopen(&mut actions[0] as *mut u64, 0, devnull.as_ptr(), O_RDONLY, 0) }
+      n := unsafe {
+        posix_spawn_file_actions_addopen(
+          &mut actions[0] as *mut u64,
+          0,
+          devnull.as_ptr(),
+          O_RDONLY,
+          0,
+        )
+      }
       if n != 0 {
         _ := unsafe { posix_spawn_file_actions_destroy(&mut actions[0] as *mut u64) }
         ret Result::Err(from_errno(n as u32).or_panic("a reported spawn error is an errno"))
@@ -605,7 +651,9 @@ fn spawn_parts(command: Command) -> Result<(i32, Option<i32>, Option<i32>, Optio
           parent_fds.push(read_end)
           parent_fds.push(write_end)
           child_fds.push(write_end)
-          dup := unsafe { posix_spawn_file_actions_adddup2(&mut actions[0] as *mut u64, write_end, 1) }
+          dup := unsafe {
+            posix_spawn_file_actions_adddup2(&mut actions[0] as *mut u64, write_end, 1)
+          }
           if dup != 0 {
             close_fds(parent_fds)
             _ := unsafe { posix_spawn_file_actions_destroy(&mut actions[0] as *mut u64) }
@@ -622,7 +670,15 @@ fn spawn_parts(command: Command) -> Result<(i32, Option<i32>, Option<i32>, Optio
     }
     Stdio::Null => {
       devnull := CString::from_str("/dev/null").or_panic("a constant with no NUL bytes is valid")
-      n := unsafe { posix_spawn_file_actions_addopen(&mut actions[0] as *mut u64, 1, devnull.as_ptr(), O_WRONLY, 0o666) }
+      n := unsafe {
+        posix_spawn_file_actions_addopen(
+          &mut actions[0] as *mut u64,
+          1,
+          devnull.as_ptr(),
+          O_WRONLY,
+          0o666,
+        )
+      }
       if n != 0 {
         close_fds(parent_fds)
         _ := unsafe { posix_spawn_file_actions_destroy(&mut actions[0] as *mut u64) }
@@ -641,7 +697,9 @@ fn spawn_parts(command: Command) -> Result<(i32, Option<i32>, Option<i32>, Optio
           parent_fds.push(read_end)
           parent_fds.push(write_end)
           child_fds.push(write_end)
-          dup := unsafe { posix_spawn_file_actions_adddup2(&mut actions[0] as *mut u64, write_end, 2) }
+          dup := unsafe {
+            posix_spawn_file_actions_adddup2(&mut actions[0] as *mut u64, write_end, 2)
+          }
           if dup != 0 {
             close_fds(parent_fds)
             _ := unsafe { posix_spawn_file_actions_destroy(&mut actions[0] as *mut u64) }
@@ -658,7 +716,15 @@ fn spawn_parts(command: Command) -> Result<(i32, Option<i32>, Option<i32>, Optio
     }
     Stdio::Null => {
       devnull := CString::from_str("/dev/null").or_panic("a constant with no NUL bytes is valid")
-      n := unsafe { posix_spawn_file_actions_addopen(&mut actions[0] as *mut u64, 2, devnull.as_ptr(), O_WRONLY, 0o666) }
+      n := unsafe {
+        posix_spawn_file_actions_addopen(
+          &mut actions[0] as *mut u64,
+          2,
+          devnull.as_ptr(),
+          O_WRONLY,
+          0o666,
+        )
+      }
       if n != 0 {
         close_fds(parent_fds)
         _ := unsafe { posix_spawn_file_actions_destroy(&mut actions[0] as *mut u64) }
@@ -672,7 +738,9 @@ fn spawn_parts(command: Command) -> Result<(i32, Option<i32>, Option<i32>, Optio
     Option::Some(dir) => {
       match CString::from_str(dir.as_str()) {
         Result::Ok(dir_cstr) => {
-          n := unsafe { posix_spawn_file_actions_addchdir_np(&mut actions[0] as *mut u64, dir_cstr.as_ptr()) }
+          n := unsafe {
+            posix_spawn_file_actions_addchdir_np(&mut actions[0] as *mut u64, dir_cstr.as_ptr())
+          }
           if n != 0 {
             close_fds(parent_fds)
             _ := unsafe { posix_spawn_file_actions_destroy(&mut actions[0] as *mut u64) }
@@ -692,9 +760,27 @@ fn spawn_parts(command: Command) -> Result<(i32, Option<i32>, Option<i32>, Optio
   mut rc := -1
   mut pid := 0i32
   if has_slash {
-    rc = unsafe { posix_spawn(&mut pid as *mut i32, prog_ptr, &mut actions[0] as *mut u64, 0 as *u8, argv_ptr, envp_ptr) }
+    rc = unsafe {
+      posix_spawn(
+        &mut pid as *mut i32,
+        prog_ptr,
+        &mut actions[0] as *mut u64,
+        0 as *u8,
+        argv_ptr,
+        envp_ptr,
+      )
+    }
   } else {
-    rc = unsafe { posix_spawnp(&mut pid as *mut i32, prog_ptr, &mut actions[0] as *mut u64, 0 as *u8, argv_ptr, envp_ptr) }
+    rc = unsafe {
+      posix_spawnp(
+        &mut pid as *mut i32,
+        prog_ptr,
+        &mut actions[0] as *mut u64,
+        0 as *u8,
+        argv_ptr,
+        envp_ptr,
+      )
+    }
   }
   if rc != 0 {
     close_fds(parent_fds)
@@ -705,6 +791,7 @@ fn spawn_parts(command: Command) -> Result<(i32, Option<i32>, Option<i32>, Optio
   _ := unsafe { posix_spawn_file_actions_destroy(&mut actions[0] as *mut u64) }
   ret Result::Ok((pid, stdin_fd, stdout_fd, stderr_fd))
 }
+
 //
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 impl Command {
@@ -805,7 +892,7 @@ impl Command {
         }
         out_fd := stdout_fd.or_panic("output() always pipes stdout")
         err_fd := stderr_fd.or_panic("output() always pipes stderr")
-        out_join := match spawn([out_fd] () -> drain_fd(out_fd)) {
+        out_join := match spawn([out_fd]() -> drain_fd(out_fd)) {
           Result::Ok(h) => h,
           Result::Err(e) => {
             _ := unsafe { close(out_fd) }
@@ -814,7 +901,7 @@ impl Command {
             ret Result::Err(e)
           }
         }
-        err_join := match spawn([err_fd] () -> drain_fd(err_fd)) {
+        err_join := match spawn([err_fd]() -> drain_fd(err_fd)) {
           Result::Ok(h) => h,
           Result::Err(e) => {
             _ := unsafe { close(err_fd) }
@@ -848,9 +935,9 @@ impl Command {
     }
   }
 }
+
 //
-#[when(testing && !target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-{
+#[when(testing && !target.freestanding && (target.os == "linux" || target.os == "darwin"))] {
   fn bytes_eq_str(bytes: &[u8], s: str) -> bool {
     if bytes.len() != s.len_bytes() {
       ret false
@@ -966,7 +1053,10 @@ impl Command {
 
   #[test]
   fn output_applies_env_overlay_on_clear() {
-    match Command::new("/bin/sh").arg("-c").arg("printf %s \"$ALCY_TEST_VAR\"").env("ALCY_TEST_VAR", "fromtest").env_clear().output() {
+    match Command::new("/bin/sh").arg("-c").arg("printf %s \"$ALCY_TEST_VAR\"").env(
+      "ALCY_TEST_VAR",
+      "fromtest",
+    ).env_clear().output() {
       Result::Ok(out) => {
         assert(bytes_eq_str(out.stdout.as_slice(), "fromtest"), "the overlay reaches the child")
       }

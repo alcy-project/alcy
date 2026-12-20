@@ -9,13 +9,18 @@
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 pub use package::thread::spawn
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 pub use package::thread::JoinHandle
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 pub use package::thread::ThreadId
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 pub use package::thread::current
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 pub use package::thread::yield_now
+
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 pub use package::thread::sleep

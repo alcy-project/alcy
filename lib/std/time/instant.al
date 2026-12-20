@@ -15,7 +15,6 @@ use core::cmp::Ordering
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use package::duration::Duration
 
-
 // Overflow-safe primitives; the language's arithmetic is wrapping or
 // checked-by-build, so the helpers spell the cases out.
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
