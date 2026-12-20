@@ -1,2 +1,5 @@
 [program.expect]
 exit = 0
+
+[program.sweep.wasm]
+skip = "no function pointers in the wasm backend"
