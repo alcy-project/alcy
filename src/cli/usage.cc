@@ -60,21 +60,30 @@ std::string format_option_spec(const arg::Arg& argument, Language language) {
     spec += argument.long_name();
   }
 
-  if (!argument.is_flag()) {
-    spec += " <";
+  const bool plain_flag = argument.is_flag() && !argument.is_optional_value();
+  if (!plain_flag) {
+    std::string choices;
     if (!argument.value_name().empty()) {
-      spec += argument.value_name();
+      choices = std::string(argument.value_name());
     } else if (!argument.choices().empty()) {
       for (usize i = 0; i < argument.choices().size(); ++i) {
         if (i > 0) {
-          spec += '|';
+          choices += '|';
         }
-        spec += argument.choices()[i];
+        choices += argument.choices()[i];
       }
     } else {
-      spec += i18n::text<Key::ArgValueName>(language);
+      choices = i18n::text<Key::ArgValueName>(language);
     }
-    spec += '>';
+    if (argument.is_optional_value()) {
+      spec += "[=";
+      spec += choices;
+      spec += ']';
+    } else {
+      spec += " <";
+      spec += choices;
+      spec += '>';
+    }
   }
 
   return spec;

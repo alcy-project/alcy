@@ -651,7 +651,7 @@
   F(CliTestUnmeasured, Note, Pipeline, "unmeasured") \
   F(CliTestVerdictFailed, Note, Pipeline, "FAILED") \
   F(CliTestVerdictPassed, Note, Pipeline, "PASS") \
-  F(CliTimeTraceHelp, Note, Pipeline, "Time the compilation phases and report where the run went; with --json they embed in the document.") \
+  F(CliTimeTraceHelp, Note, Pipeline, "Time the compilation phases and report where the run went; `full` keeps every phase instead of a pruned tree. With --json they embed in the document.") \
   F(CliUnknownSubcommand, Note, Pipeline, "Unknown subcommand '{}'; see '{} --help'") \
   F(CliVcsHelp, Note, Pipeline, "Version control to prepare the package for: git writes .gitignore, none writes no ignore file; neither creates a repository.") \
   F(CliUnitsBuilt, Note, Pipeline, "{} {} built") \

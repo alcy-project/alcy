@@ -57,7 +57,13 @@ const std::vector<std::string>& check_target_choices() {
 base::Result<CliConfig, ParseFailure> extract_from_matches(
     arg::Matches&& matches) {
   CliConfig c{};
-  c.time_trace = matches.get<bool>("time-trace").unwrap_or(c.time_trace);
+  const bool trace = matches.has("time-trace");
+  c.time_trace = trace;
+  // A bare --time-trace records the brief report; =full keeps every
+  // phase, and anything else is rejected by the choice list before now.
+  c.time_trace_full =
+      trace &&
+      matches.get<std::string_view>("time-trace").unwrap_or("") == "full";
   c.json = matches.get<bool>("json").unwrap_or(c.json);
   // A count the parser cannot read is a rejected command line rather than a
   // default nobody asked for, so it is reported the way the parser reports
@@ -457,7 +463,9 @@ arg::Parser build_parser(i18n::Language language) {
   builder.add_arg(arg::ArgBuilder("time-trace")
                       .short_name('t')
                       .help(usage.text(i18n::Key::CliTimeTraceHelp))
-                      .is_flag(true)
+                      .choices({"brief", "full"})
+                      .default_value("brief")
+                      .optional_value()
                       .build());
   builder.add_arg(arg::ArgBuilder("json")
                       .help(usage.text(i18n::Key::CliJsonHelp))

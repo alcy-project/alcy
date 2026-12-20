@@ -73,6 +73,10 @@ TraceReport build_trace_report(const TraceCapture& trace);
 // and a collapsed row dims whole: they annotate the data, they are not
 // it.
 //
+// `full` prints every recorded phase and the full name of each: no
+// pruning, no truncation, no collapsed row. It is the report for reading
+// the run end to end rather than its shape.
+//
 // `wall_ns` is what every share and every pruning floor answers against;
 // zero falls back to the report's own span. The caller passes the
 // envelope's wall, so the percentages agree with the duration printed on
@@ -80,6 +84,7 @@ TraceReport build_trace_report(const TraceCapture& trace);
 std::string render_trace_text(const TraceReport& report,
                               const debug::Profiler& profiler,
                               u64 wall_ns,
-                              bool color);
+                              bool color,
+                              bool full = false);
 
 }  // namespace cli

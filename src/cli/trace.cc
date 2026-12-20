@@ -15,8 +15,10 @@
 
 namespace cli {
 
-TraceSession::TraceSession(pipeline::PipelineContext& ctx, bool enabled)
-    : ctx_(ctx), enabled_(enabled) {
+TraceSession::TraceSession(pipeline::PipelineContext& ctx,
+                           bool enabled,
+                           bool full)
+    : ctx_(ctx), enabled_(enabled), full_(full) {
   if (enabled_) {
     debug::Profiler::global().clear();
     debug::Profiler::global().start();
@@ -66,7 +68,7 @@ TraceCapture TraceSession::take_events() {
   // the envelope own the events without owning the interner. The
   // samples stopped with the session, so they move out whole.
   return {debug::Profiler::global().copy_events(), std::move(samples_),
-          &debug::Profiler::global()};
+          &debug::Profiler::global(), full_};
 }
 
 }  // namespace cli

@@ -39,7 +39,7 @@ namespace cli {
 ResultCode run_build(const CliConfig& config,
                      pipeline::PipelineContext& ctx,
                      Envelope& envelope) {
-  TraceSession trace(ctx, config.time_trace);
+  TraceSession trace(ctx, config.time_trace, config.time_trace_full);
   envelope.bag = &ctx.bag;
   ctx.asm_syntax = config.asm_syntax;
   envelope.sources = &ctx.sources;

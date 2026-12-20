@@ -355,7 +355,42 @@ TEST_CASE("Parse time-trace flag") {
   const std::string_view args[] = {"alcy", "-t", "build"};
   const CliConfig config = parse_ok(args);
   CHECK(config.time_trace);
+  CHECK_FALSE(config.time_trace_full);
   CHECK(config.subcommand == Subcommand::Build);
+}
+
+TEST_CASE("Parse time-trace with an explicit value") {
+  const std::string_view bare[] = {"alcy", "--time-trace", "build"};
+  const CliConfig brief = parse_ok(bare);
+  CHECK(brief.time_trace);
+  CHECK_FALSE(brief.time_trace_full);
+
+  const std::string_view full[] = {"alcy", "--time-trace=full", "build"};
+  const CliConfig full_config = parse_ok(full);
+  CHECK(full_config.time_trace);
+  CHECK(full_config.time_trace_full);
+
+  const std::string_view explicit_brief[] = {"alcy", "--time-trace=brief",
+                                             "build"};
+  const CliConfig brief_config = parse_ok(explicit_brief);
+  CHECK(brief_config.time_trace);
+  CHECK_FALSE(brief_config.time_trace_full);
+
+  const std::string_view short_full[] = {"alcy", "-t=full", "build"};
+  const CliConfig short_config = parse_ok(short_full);
+  CHECK(short_config.time_trace_full);
+
+  // A bare --time-trace never eats the next argument.
+  const std::string_view positional[] = {"alcy", "build", "--time-trace",
+                                         "mydir"};
+  const CliConfig trailing = parse_ok(positional);
+  CHECK(trailing.time_trace);
+  CHECK(trailing.input == "mydir");
+}
+
+TEST_CASE("Parse time-trace with an unknown value is rejected") {
+  const std::string_view bogus[] = {"alcy", "--time-trace=verbose", "build"};
+  CHECK(parse(bogus).is<ParseFailure>());
 }
 
 TEST_CASE("Parse bare invocation has no subcommand") {

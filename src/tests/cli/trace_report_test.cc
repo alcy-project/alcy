@@ -50,9 +50,10 @@ void add_event(Recorded& recorded,
 
 std::string render(const Recorded& recorded,
                    u64 wall_ns = 0,
-                   bool color = false) {
+                   bool color = false,
+                   bool full = false) {
   const TraceReport report = build_trace_report(recorded.trace);
-  return render_trace_text(report, recorded.profiler, wall_ns, color);
+  return render_trace_text(report, recorded.profiler, wall_ns, color, full);
 }
 
 // The rows of a rendered report, header included.
@@ -300,6 +301,32 @@ TEST_CASE("A trace report collapses a long tail past the cover") {
 
   recorded.trace.events = recorded.events;
   CHECK(render(recorded).find("... 6 more") != std::string::npos);
+}
+
+// Full mode keeps every phase, drops the collapsed remainder entirely,
+// and prints names whole instead of eliding them to the column.
+TEST_CASE("A full trace keeps every child and every name") {
+  Recorded recorded;
+  add_event(recorded, "run", "frontend", 0, 1000);
+  // Under the floor in brief mode, present in full mode.
+  for (u32 i = 0; i < 3; ++i) {
+    add_event(recorded, "tiny-child", "frontend", 10 + i * 3, 1);
+  }
+  add_event(recorded, "a-phase-name-far-longer-than-the-name-column", "backend",
+            100, 500);
+
+  recorded.trace.events = recorded.events;
+  const std::string text = render(recorded, 0, false, true);
+  CHECK(text.find("...") == std::string::npos);
+  CHECK(text.find("tiny-child") != std::string::npos);
+  CHECK(text.find("a-phase-name-far-longer-than-the-name-column") !=
+        std::string::npos);
+  // Every recorded phase got a row of its own.
+  usize rows = 0;
+  for (const char* scan = text.c_str(); *scan != '\0'; ++scan) {
+    rows += *scan == '\n' ? 1 : 0;
+  }
+  CHECK(rows == 6);  // header + run + 3 tiny children + one long-name phase
 }
 
 // A share under a tenth of a percent is not a zero, and the collapsed

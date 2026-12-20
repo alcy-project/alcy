@@ -40,7 +40,10 @@ enum class Subcommand : u8 {
 };
 
 struct CliConfig {
+  // A trace is on when --time-trace was given; `time_trace_full` picks
+  // the report that elides nothing over the default pruned one.
   bool time_trace = false;
+  bool time_trace_full = false;
   // Presentation preference; cli resolves terminal capability before dispatch.
   term::ColorMode color_mode = term::ColorMode::Auto;
   // Language every message of this invocation is written in. Asked for

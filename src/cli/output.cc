@@ -89,7 +89,7 @@ void append_trace_text(std::string& out, const Envelope& envelope, bool color) {
   const TraceReport report = build_trace_report(envelope.trace);
   out += '\n';
   out += render_trace_text(report, *envelope.trace.profiler, envelope.wall_ns,
-                           color);
+                           color, envelope.trace.full);
 }
 
 void append_trace_json(std::string& out, const Envelope& envelope) {

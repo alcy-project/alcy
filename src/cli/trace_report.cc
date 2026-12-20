@@ -62,8 +62,9 @@ std::string_view node_category(const debug::Profiler& profiler,
 // clock, at or above the floor. The root's share of the wall is what
 // every child answers against, so a phase that matters in a small
 // program and a phase that matters in a large one clear the same bar.
-bool worth_showing(u64 child_ns, u64 wall_ns) {
-  if (wall_ns == 0) {
+// `full` shows each child whatever its share.
+bool worth_showing(u64 child_ns, u64 wall_ns, bool full) {
+  if (full || wall_ns == 0) {
     return true;
   }
   // Half a percent: at or above it a phase is a phase, and below it a
@@ -78,9 +79,10 @@ bool worth_showing(u64 child_ns, u64 wall_ns) {
 // the rest - however many of them there are - become one row. A parent
 // whose children are all alike therefore reads as its largest few and
 // their remainder, and a parent with one dominant child reads as that
-// child.
+// child. `full` keeps every child and collapses nothing.
 void split_children(const TraceReport::Node& node,
                     u64 wall_ns,
+                    bool full,
                     std::vector<const TraceReport::Node*>& shown,
                     std::vector<const TraceReport::Node*>& collapsed) {
   struct Candidate {
@@ -89,7 +91,7 @@ void split_children(const TraceReport::Node& node,
   };
   std::vector<Candidate> by_size;
   for (const TraceReport::Node& child : node.children) {
-    if (worth_showing(child.event.duration_ns, wall_ns)) {
+    if (worth_showing(child.event.duration_ns, wall_ns, full)) {
       by_size.push_back({&child, child.event.duration_ns});
     } else {
       collapsed.push_back(&child);
@@ -102,6 +104,16 @@ void split_children(const TraceReport::Node& node,
               }
               return a.node->event.start_time_ns < b.node->event.start_time_ns;
             });
+  if (full) {
+    for (const Candidate& candidate : by_size) {
+      shown.push_back(candidate.node);
+    }
+    std::sort(shown.begin(), shown.end(),
+              [](const TraceReport::Node* a, const TraceReport::Node* b) {
+                return a->event.start_time_ns < b->event.start_time_ns;
+              });
+    return;
+  }
   // Keep the largest while they cover less than ninety-five percent of
   // the parent's own time: what is left over - the tail, and everything
   // below the floor - is the remainder.
@@ -138,11 +150,19 @@ constexpr usize INDENT = 2;
 // `PassManager<LazyCallGraph::SCC, ...>` - and an unbounded column would
 // push every time and share off the line a reader is scanning. The head
 // of the name is the part worth reading, so the tail goes, and the dots
-// say that happened.
-std::string name_field(std::string_view name, usize depth) {
+// say that happened. `full` keeps the whole name: a column the names
+// run past still reads fine, it pushes the figures right instead of
+// hiding what a phase was called.
+std::string name_field(std::string_view name, usize depth, bool full) {
   const usize start = MARGIN + depth * INDENT;
   std::string field(start, ' ');
   const usize room = start < NAME_COLUMN ? NAME_COLUMN - start : 0;
+  if (full && name.size() > room) {
+    // Over the column: the figures move right past it on this row.
+    field.append(name);
+    field += ' ';
+    return field;
+  }
   if (name.size() <= room) {
     field.append(name);
     field.append(room - name.size(), ' ');
@@ -184,8 +204,9 @@ void append_phase_row(std::string& out,
                       u64 wall_ns,
                       usize depth,
                       std::string_view parent_category,
-                      bool color) {
-  out += name_field(node_name(profiler, node), depth);
+                      bool color,
+                      bool full) {
+  out += name_field(node_name(profiler, node), depth, full);
   fmt::format_to(std::back_inserter(out), " {:>8}  ",
                  format_duration(node.event.duration_ns));
   // The share and the category annotate the phase; the name and the
@@ -218,7 +239,7 @@ void append_collapsed_row(
     total_ns += node->event.duration_ns;
   }
   std::string row =
-      name_field(fmt::format("... {} more", collapsed.size()), depth);
+      name_field(fmt::format("... {} more", collapsed.size()), depth, false);
   append_collapsed_figures(row, total_ns, wall_ns);
   if (color) {
     out.append(term::DIM);
@@ -236,20 +257,23 @@ void append_node(std::string& out,
                  u64 wall_ns,
                  usize depth,
                  std::string_view parent_category,
-                 bool color);
+                 bool color,
+                 bool full);
 
 void append_children(std::string& out,
                      const debug::Profiler& profiler,
                      const TraceReport::Node& node,
                      u64 wall_ns,
                      usize depth,
-                     bool color) {
+                     bool color,
+                     bool full) {
   std::vector<const TraceReport::Node*> shown;
   std::vector<const TraceReport::Node*> collapsed;
-  split_children(node, wall_ns, shown, collapsed);
+  split_children(node, wall_ns, full, shown, collapsed);
   const std::string_view category = node_category(profiler, node);
   for (const TraceReport::Node* child : shown) {
-    append_node(out, profiler, *child, wall_ns, depth + 1, category, color);
+    append_node(out, profiler, *child, wall_ns, depth + 1, category, color,
+                full);
   }
   if (!collapsed.empty()) {
     append_collapsed_row(out, collapsed, wall_ns, depth + 1, color);
@@ -262,9 +286,11 @@ void append_node(std::string& out,
                  u64 wall_ns,
                  usize depth,
                  std::string_view parent_category,
-                 bool color) {
-  append_phase_row(out, profiler, node, wall_ns, depth, parent_category, color);
-  append_children(out, profiler, node, wall_ns, depth, color);
+                 bool color,
+                 bool full) {
+  append_phase_row(out, profiler, node, wall_ns, depth, parent_category, color,
+                   full);
+  append_children(out, profiler, node, wall_ns, depth, color, full);
 }
 
 }  // namespace
@@ -386,13 +412,14 @@ TraceReport build_trace_report(const TraceCapture& trace) {
 std::string render_trace_text(const TraceReport& report,
                               const debug::Profiler& profiler,
                               u64 wall_ns,
-                              bool color) {
+                              bool color,
+                              bool full) {
   const u64 wall = wall_ns != 0 ? wall_ns : report.wall_ns;
   std::string out;
   fmt::format_to(std::back_inserter(out), "time trace ({} event{})\n",
                  report.event_count, report.event_count == 1 ? "" : "s");
   for (const TraceReport::Node& root : report.roots) {
-    append_node(out, profiler, root, wall, 0, {}, color);
+    append_node(out, profiler, root, wall, 0, {}, color, full);
   }
   return out;
 }

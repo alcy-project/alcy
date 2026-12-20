@@ -22,21 +22,24 @@ struct MemorySample {
 
 // A recorded trace and the profiler that resolves it. An event names its
 // phase and category with ids into that profiler rather than with text,
-// so the two travel together.
+// so the two travel together. `full` asks the renderer for the report
+// that elides nothing; the session sets it from --time-trace=full.
 struct TraceCapture {
   std::vector<debug::ProfileEvent> events;
   std::vector<MemorySample> memory_samples;
   const debug::Profiler* profiler = nullptr;
+  bool full = false;
 };
 
 // A --time-trace session for one command. While alive it points the
 // context at the global profiler; take_events() stops the profiler and
 // hands over what it recorded, for the result envelope to carry. The
 // destructor stops an unfinished session, so early returns never leak a
-// running profiler into the next command in the process.
+// running profiler into the next command in the process. `full` marks
+// the capture for renderers that can print every recorded phase.
 class TraceSession {
  public:
-  TraceSession(pipeline::PipelineContext& ctx, bool enabled);
+  TraceSession(pipeline::PipelineContext& ctx, bool enabled, bool full = false);
   ~TraceSession();
 
   TraceSession(const TraceSession&) = delete;
@@ -53,6 +56,7 @@ class TraceSession {
 
   pipeline::PipelineContext& ctx_;
   bool enabled_;
+  bool full_ = false;
   bool done_ = false;
   std::atomic<bool> sampling_{false};
   std::thread sampler_;
