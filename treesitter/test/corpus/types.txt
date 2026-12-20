@@ -522,3 +522,44 @@ fn f(a: ArrayVec<i32, 4>, b: ArrayVec<i32, K>, c: ArrayVec<i32, -1>) {}
               (primitive_type)
               (integer))))))
     (block)))
+
+================================================================================
+An extern "C" function pointer type
+================================================================================
+
+fn apply(f: extern "C" fn(i32) -> i32, x: i32) -> i32 {
+  ret unsafe { f(x) }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (identifier)
+    (parameters
+      (parameter
+        (identifier_pattern
+          (identifier))
+        (extern_function_type
+          (string)
+          (function_parameters
+            (primitive_type))
+          (primitive_type)))
+      (parameter
+        (identifier_pattern
+          (identifier))
+        (primitive_type)))
+    (return_type
+      (primitive_type))
+    (block
+      (return_expression
+        (unsafe_block
+          (block
+            (call_expression
+              (path_expression
+                (path
+                  (identifier)))
+              (arguments
+                (path_expression
+                  (path
+                    (identifier)))))))))))

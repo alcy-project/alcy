@@ -258,9 +258,14 @@ module.exports = grammar({
     // function whose calls happen during compilation (comp.md,
     // "Functions"). The two markers do not combine yet, so at most one
     // is read.
+    // An `extern "C" fn` is a definition with the platform C ABI for
+    // callers outside the language (ffi.md, "External functions"); the
+    // convention is part of the spelling and the parser checks it like
+    // any other convention.
     function_item: $ => seq(
       optional(field('visibility', $.visibility)),
       optional(choice('unsafe', 'comp')),
+      optional(seq('extern', field('convention', $.string))),
       'fn',
       field('name', $.identifier),
       optional(field('type_parameters', $.type_parameters)),
@@ -503,6 +508,7 @@ module.exports = grammar({
       $.paren_type,
       $.function_type,
       $.owning_function_type,
+      $.extern_function_type,
       $.array_type,
       $.slice_type,
       $.reference_type,
@@ -556,6 +562,18 @@ module.exports = grammar({
     // `fn(A, B) -> R`: the owning spelling of the same signature
     // ; the parameter list mirrors the structural one.
     owning_function_type: $ => seq(
+      'fn',
+      field('parameters', $.function_parameters),
+      '->',
+      field('return', $._type),
+    ),
+
+    // `extern "C" fn(A, B) -> R`: the C function pointer type
+    // (ffi.md, "External functions"); the convention is part of the
+    // spelling and the parser checks it like any other convention.
+    extern_function_type: $ => seq(
+      'extern',
+      field('convention', $.string),
       'fn',
       field('parameters', $.function_parameters),
       '->',

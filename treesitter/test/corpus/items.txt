@@ -1072,3 +1072,69 @@ pub intrinsic fn copy(dst: &mut u8) -> Option<i32>
           (identifier)
           (type_arguments
             (primitive_type)))))))
+
+================================================================================
+An extern "C" fn defines a function with the C ABI
+================================================================================
+
+extern "C" fn double(x: i32) -> i32 {
+  ret x * 2
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (string)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier_pattern
+          (identifier))
+        (primitive_type)))
+    (return_type
+      (primitive_type))
+    (block
+      (return_expression
+        (binary_expression
+          (path_expression
+            (path
+              (identifier)))
+          (integer))))))
+
+================================================================================
+A pub extern "C" fn takes type parameters
+================================================================================
+
+pub extern "C" fn passthrough<T>(x: *mut T) -> *mut T {
+  ret x
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (visibility)
+    (string)
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (identifier)))
+    (parameters
+      (parameter
+        (identifier_pattern
+          (identifier))
+        (raw_ptr_type
+          (path_type
+            (path
+              (identifier))))))
+    (return_type
+      (raw_ptr_type
+        (path_type
+          (path
+            (identifier)))))
+    (block
+      (return_expression
+        (path_expression
+          (path
+            (identifier)))))))
