@@ -188,17 +188,17 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     const ir::Function& function = storage.functions()[index];
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(
         request.options.profiler, strings.get(function.meta.name), "emit-fn");
-    base::Result<Body, codegen::EmitError> selected =
-        select_function(SelectContext{.storage = storage,
-                                      .strings = strings,
-                                      .spans = request.instr_spans,
-                                      .function = function,
-                                      .bag = bag,
-                                      .width = request.target.width,
-                                      .rodata = rodata,
-                                      .overlay = request.overlay,
-                                      .site_names = request.instr_site_names,
-                                      .backtrace = request.options.backtrace});
+    base::Result<Body, codegen::EmitError> selected = select_function(
+        SelectContext{.storage = storage,
+                      .strings = strings,
+                      .spans = request.instr_spans,
+                      .function = function,
+                      .bag = bag,
+                      .width = request.target.width,
+                      .rodata = rodata,
+                      .overlay = request.overlay,
+                      .instr_site_names = request.instr_site_names,
+                      .backtrace = request.options.backtrace});
     if (selected.is_err()) {
       return base::make_err(std::move(selected).unwrap_err());
     }

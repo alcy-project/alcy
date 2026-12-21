@@ -16,15 +16,13 @@
 #include <vector>
 
 #include "codegen/backend.h"
-#include "codegen/diag_code.h"
+#include "codegen/direct/selector_base.h"
 #include "codegen/direct/x86_64/frame.h"
 #include "codegen/direct/x86_64/isa.h"
 #include "codegen/direct/x86_64/minst.h"
 #include "codegen/direct/x86_64/regalloc.h"
-#include "codegen/direct/x86_64/rodata.h"
 #include "codegen/direct_asm.h"
 #include "debug/dcheck.h"
-#include "diag/bag.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -108,11 +106,6 @@ constexpr bool is_float(const ir::TypeTag tag) {
 bool is_two_word(const ir::TypeTag tag) {
   return tag == ir::TypeTag::Str || tag == ir::TypeTag::Func ||
          tag == ir::TypeTag::Slice;
-}
-
-constexpr bool is_aggregate(const ir::TypeTag tag) {
-  return tag == ir::TypeTag::Struct || tag == ir::TypeTag::Array ||
-         tag == ir::TypeTag::Enum || tag == ir::TypeTag::Tuple;
 }
 
 constexpr Cond compare_of(const ir::Opcode op, const bool plus_signed) {
@@ -251,43 +244,44 @@ std::optional<RegRef> regref_of(const std::optional<Operand>& operand) {
   return std::nullopt;
 }
 
-class Selector {
+class Selector final : public SelectorBase<Selector,
+                                           Body,
+                                           Operand,
+                                           SymbolRef,
+                                           i18n::Key::CodegenX86Unsupported> {
  public:
   explicit Selector(const SelectContext& context)
-      : storage_(context.storage),
-        strings_(context.strings),
-        spans_(context.spans),
-        function_(context.function),
-        bag_(context.bag),
-        width_(context.width),
-        rodata_(context.rodata),
-        checks_(context.overlay),
-        current_instr_idx_(ir::InstructionIdx::invalid()),
-        site_names_(context.site_names),
-        backtrace_(context.backtrace) {}
+      : SelectorBase<Selector,
+                     Body,
+                     Operand,
+                     SymbolRef,
+                     i18n::Key::CodegenX86Unsupported>(context) {}
 
-  base::Result<Body, codegen::EmitError> run();
+  // The SelectorBase hooks. A new vreg records nothing past its type
+  // here; frame layout sizes it from the type.
+  void record_vreg(u32, ir::RegisterIdx, ir::TypeIdx) {}
 
- private:
-  // A construct with no lowering, at the place it was written.
-  base::Result<Body, codegen::EmitError> unsupported(const diag::Span span,
-                                                     std::string_view what);
-
-  // The vreg one IR register selects to, making one on first use. The
-  // register indexes are the module's, so the map is what keeps a body's
-  // vregs dense.
-  u32 vreg_of(ir::RegisterIdx reg, ir::TypeIdx type);
-
-  diag::Span span_of(const ir::InstructionIdx index) const {
-    return index.idx < spans_.size() ? spans_[index.idx] : diag::Span{};
+  void note_alloca(const ir::Instruction& instr) {
+    if (instr.dst.is_valid()) {
+      note_pointee(instr.dst, storage_.registers()[instr.dst].type);
+    }
   }
 
-  // One instruction's lowering. Returns false when it reported a
-  // construct it has no lowering for.
-  [[nodiscard]] bool emit(const ir::Instruction& instr,
-                          const diag::Span span,
-                          const overlay::Entry* check);
+  void note_sret() {}
+  void after_labels() {}
+  void push_nop() { push(make_inst(MOp::Nop, 8)); }
+  void finish_body();
 
+  // Brings the function's own parameters in from where the ABI put
+  // them, at the head of the entry block. A wide answer takes the
+  // caller's slot first, which is the pointer the first register held.
+  bool receive_entry_params(const ir::Block& entry);
+
+  bool emit_inner(const ir::Instruction& instr,
+                  const diag::Span span,
+                  const overlay::Entry* check);
+
+ private:
   // The opcode groups `emit` dispatches to. An optional answer says
   // whether the group handled the opcode; no group means a scalar
   // instruction, whose lowering reads and writes one value.
@@ -350,11 +344,6 @@ class Selector {
   // the block lowers to.
   void push(MInst inst);
 
-  // Brings the function's own parameters in from where the ABI put
-  // them, at the head of the entry block. A wide answer takes the
-  // caller's slot first, which is the pointer the first register held.
-  [[nodiscard]] bool receive_parameters(const ir::Block& entry);
-
   // The type one parameter rides in, which is what decides how it
   // crosses a call.
   enum class Passage : u8 { Register, TwoWord, ByAddress };
@@ -381,61 +370,19 @@ class Selector {
 
   void note_alloca(ir::RegisterIdx reg);
 
-  // The symbol reference one string's bytes answer to, in this body's
-  // own table.
-  [[nodiscard]] SymbolRef string_ref(const std::string& symbol);
-
   // The memory reference one place reads, at the offset from it. A
   // register an `alloca` named names its own storage; any other holds
   // the address, and the reference goes through it.
   [[nodiscard]] Operand place_of(const ir::Operand& place, i32 offset);
 
-  const ir::Storage& storage_;
-  const ir::SymbolTable& strings_;
-  std::span<const diag::Span> spans_;
-  const ir::Function& function_;
-  diag::DiagBag& bag_;
-  ir::PointerWidth width_;
-  RoData& rodata_;
-  const overlay::Overlay* checks_ = nullptr;
   ir::Opcode current_op_ = ir::Opcode::Noop;
 
-  Body body_;
-  // The names body_.symbols holds, by index: a body that calls in a
-  // loop names the same symbols once per call, and a linear scan per
-  // name was quadratic in the number of calls.
-  std::unordered_map<std::string, u32> symbol_ids_;
-  std::unordered_map<u32, u32> vreg_of_register_;
   std::unordered_map<u32, ir::TypeIdx> pointee_of_register_;
   // The vregs an `alloca` named, whose slot is the storage itself. A
   // projection's destination is not one: it holds the address, and a
   // read through it dereferences like any pointer.
   std::unordered_set<u32> alloca_storage_;
-  // The vreg that holds the caller's return slot, when the answer is
-  // wider than two words; `NO_SRET` when the answer rides in registers.
-  static constexpr u32 NO_SRET = 0xffffffff;
-  u32 sret_vreg_ = NO_SRET;
-  bool failed_ = false;
-  // Whether this block's first instruction has been placed, which is
-  // what decides where its label sits.
-  bool placed_ = false;
-  u32 label_ = 0;
-  // The instruction a backtrace would name, and the build's site table.
-  ir::InstructionIdx current_instr_idx_;
-  std::span<const str::StringPoolId> site_names_;
-  bool backtrace_ = false;
 };
-
-u32 Selector::vreg_of(const ir::RegisterIdx reg, const ir::TypeIdx type) {
-  const auto found = vreg_of_register_.find(reg.idx);
-  if (found != vreg_of_register_.end()) {
-    return found->second;
-  }
-  const u32 index = static_cast<u32>(body_.vreg_types.size());
-  body_.vreg_types.push_back(type.idx);
-  vreg_of_register_.emplace(reg.idx, index);
-  return index;
-}
 
 void Selector::note_pointee(const ir::RegisterIdx reg, const ir::TypeIdx type) {
   pointee_of_register_.emplace(reg.idx, type);
@@ -467,27 +414,6 @@ Operand Selector::place_of(const ir::Operand& place, const i32 offset) {
     return Operand{SlotRef{vreg, offset}};
   }
   return Operand{make_mem(VReg{vreg}, std::nullopt, 1, offset)};
-}
-
-SymbolRef Selector::string_ref(const std::string& symbol) {
-  const auto found = symbol_ids_.find(symbol);
-  if (found != symbol_ids_.end()) {
-    return SymbolRef{found->second};
-  }
-  body_.symbols.push_back(symbol);
-  symbol_ids_.emplace(symbol, static_cast<u32>(body_.symbols.size() - 1));
-  return SymbolRef{static_cast<u32>(body_.symbols.size() - 1)};
-}
-
-base::Result<Body, codegen::EmitError> Selector::unsupported(
-    const diag::Span span,
-    const std::string_view what) {
-  if (!failed_) {
-    (void)bag_.emit<i18n::Key::CodegenX86Unsupported>(
-        codegen::DiagCode::Unsupported, span, what);
-    failed_ = true;
-  }
-  return base::make_err(codegen::EmitError::Unsupported);
 }
 
 std::optional<Operand> Selector::operand_of(const ir::Operand& op) {
@@ -571,75 +497,7 @@ std::optional<Operand> Selector::scalar_of(const ir::Operand& op,
   return std::nullopt;
 }
 
-base::Result<Body, codegen::EmitError> Selector::run() {
-  // A function whose answer is wider than two words takes the slot the
-  // caller named: one hidden vreg holds the pointer, and the return
-  // stores through it.
-  const ir::TypeTag returned =
-      storage_.types()[function_.meta.return_type.idx].tag;
-  if (is_aggregate(returned)) {
-    sret_vreg_ = static_cast<u32>(body_.vreg_types.size());
-    body_.vreg_types.push_back(ir::primitive_idx(ir::TypeTag::Ptr).idx);
-  }
-
-  // A pointer's pointee can be named in a block the emitter reaches
-  // later than the one that projects it (block order is not control
-  // flow order). Gather every alloca's hint up front so a projection
-  // in an earlier block still knows what its base points at.
-  usize ir_instructions = 0;
-  for (const ir::BlockIdx block_idx : function_.blocks) {
-    ir_instructions += storage_.blocks()[block_idx].instrs.size();
-    for (const ir::InstructionIdx instr_idx :
-         storage_.blocks()[block_idx].instrs) {
-      const ir::Instruction& instr = storage_.instrs()[instr_idx];
-      if (instr.op == ir::Opcode::Alloca && instr.dst.is_valid()) {
-        note_pointee(instr.dst, storage_.registers()[instr.dst].type);
-      }
-    }
-  }
-  body_.insts.reserve(ir_instructions * 4 + 8);
-
-  // Every block the body carries gets a label, whether or not a branch
-  // names it: a block's first instruction is where its label sits, and
-  // the map from block to label is what the branches read.
-  bool entry = true;
-  for (const ir::BlockIdx block_idx : function_.blocks) {
-    body_.block_labels.emplace(block_idx.idx, body_.label_count++);
-  }
-  for (const ir::BlockIdx block_idx : function_.blocks) {
-    label_ = body_.block_labels[block_idx.idx];
-    placed_ = false;
-    const ir::Block& block = storage_.blocks()[block_idx];
-    if (entry) {
-      entry = false;
-      // The entry block's parameters are the function's own, and they
-      // arrive where the ABI put them. Every one moves to the slot its
-      // vreg holds, which is where the body reads it from.
-      if (!receive_parameters(block)) {
-        return base::make_err(codegen::EmitError::Unsupported);
-      }
-    }
-    for (const ir::InstructionIdx instr_idx : block.instrs) {
-      current_instr_idx_ = instr_idx;
-      const ir::Instruction& instr = storage_.instrs()[instr_idx];
-      const overlay::Entry* check = nullptr;
-      if (checks_ != nullptr && instr_idx.idx < checks_->entries.size() &&
-          checks_->entries[instr_idx.idx].kind != overlay::Check::None) {
-        check = &checks_->entries[instr_idx.idx];
-      }
-      if (!emit(instr, span_of(instr_idx), check)) {
-        return base::make_err(codegen::EmitError::Unsupported);
-      }
-    }
-    if (!placed_) {
-      // A block with no instructions still needs its label to name a
-      // byte, or a branch to it lands at offset zero.
-      push(make_inst(MOp::Nop, 8));
-    }
-  }
-  if (failed_) {
-    return base::make_err(codegen::EmitError::Unsupported);
-  }
+void Selector::finish_body() {
   body_.vreg_reg.assign(body_.vreg_types.size(), std::nullopt);
   bool borrowed = true;
   for (const MInst& inst : body_.insts) {
@@ -668,8 +526,7 @@ base::Result<Body, codegen::EmitError> Selector::run() {
     const ir::FunctionIdx f{
         static_cast<u32>(&function_ - storage_.functions().data())};
     body_.vreg_reg = allocate_ssa_registers(
-        storage_, f, vreg_of_register_,
-        static_cast<u32>(body_.vreg_types.size()), width_,
+        storage_, f, vregs_, static_cast<u32>(body_.vreg_types.size()), width_,
         asm_reserved_mask_for(storage_, strings_, function_));
     std::vector<bool> addressed(body_.vreg_reg.size(), false);
     for (const MInst& inst : body_.insts) {
@@ -697,7 +554,6 @@ base::Result<Body, codegen::EmitError> Selector::run() {
       }
     }
   }
-  return base::make_ok(std::move(body_));
 }
 
 void Selector::push(const MInst inst) {
@@ -713,7 +569,7 @@ void Selector::push(const MInst inst) {
 
 Selector::Passage Selector::passage_of(const ir::TypeIdx type) const {
   const ir::TypeTag tag = storage_.types()[type.idx].tag;
-  if (is_aggregate(tag)) {
+  if (is_aggregate_tag(tag)) {
     return Passage::ByAddress;
   }
   // A reference to a slice is the fat pointer the callers handle beside
@@ -738,7 +594,7 @@ Selector::Passage Selector::passage_of(const ir::TypeIdx type) const {
   return Passage::Register;
 }
 
-bool Selector::receive_parameters(const ir::Block& entry) {
+bool Selector::receive_entry_params(const ir::Block& entry) {
   // The argument registers the call filled, in the order the
   // declaration names its parameters. A wide answer took the first one
   // for the caller's slot.
@@ -939,9 +795,9 @@ bool Selector::emit_check_prelude(const ir::Instruction& instr,
   return true;
 }
 
-bool Selector::emit(const ir::Instruction& instr,
-                    const diag::Span span,
-                    const overlay::Entry* check) {
+bool Selector::emit_inner(const ir::Instruction& instr,
+                          const diag::Span span,
+                          const overlay::Entry* check) {
   current_op_ = instr.op;
   using O = ir::Opcode;
   const ir::OperandIdxRange ops = instr.operands;
@@ -1292,7 +1148,7 @@ std::optional<bool> Selector::emit_memory(const ir::Instruction& instr,
       // a memory-to-memory move x86 does not have.
       const ir::TypeLayout layout = storage_.layout_of(dst_type(instr), width_);
       if (passage_of(dst_type(instr)) != Passage::Register ||
-          is_aggregate(loaded)) {
+          is_aggregate_tag(loaded)) {
         const u32 vreg = vreg_of(instr.dst, dst_type(instr));
         push(make_inst(
             MOp::Mov, static_cast<u8>(layout.size > 8 ? 8 : layout.size),
@@ -1320,7 +1176,8 @@ std::optional<bool> Selector::emit_memory(const ir::Instruction& instr,
       const ir::Operand& value = operand_at(instr, 0);
       const ir::TypeTag tag = storage_.types()[value.type].tag;
       const ir::TypeLayout layout = storage_.layout_of(value.type, width_);
-      if (is_aggregate(tag) || passage_of(value.type) != Passage::Register) {
+      if (is_aggregate_tag(tag) ||
+          passage_of(value.type) != Passage::Register) {
         const u32 dst = vreg_of(operand_at(instr, 1).as_register(),
                                 operand_at(instr, 1).type);
         if (!value.is<ir::RegisterIdx>()) {
