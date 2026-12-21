@@ -91,6 +91,15 @@ bool asm_is_control_flow(std::string_view mnemonic, std::string_view arch) {
     // straight-line RV64I/C instruction does.
     return !m.empty() && m[0] == 'b';
   }
+  if (arch == "aarch64") {
+    // The b-prefixed branches plus the register-testing transfers and
+    // the return; no straight-line AArch64 instruction starts with `b`.
+    if (lowered == "ret" || lowered == "cbz" || lowered == "cbnz" ||
+        lowered == "tbz" || lowered == "tbnz") {
+      return true;
+    }
+    return !lowered.empty() && lowered[0] == 'b';
+  }
   const std::string_view m = lowered;
   // jcc/jmp and friends: every j-word on x86-64 is a control transfer.
   if (!m.empty() && m[0] == 'j') {
@@ -6177,7 +6186,8 @@ Val Lowerer::lower_asm(ast::ExprIdx expr) {
   const ast::ExprAsm& a = node.payload.get<ast::ExprAsm>();
   const diag::Span span = node.span;
 
-  const bool arch_ok = arch == "x86_64" || arch == "riscv64";
+  const bool arch_ok =
+      arch == "x86_64" || arch == "riscv64" || arch == "aarch64";
   if (!arch_ok) {
     const u32 index = bag.emit<i18n::Key::LowerAsmTargetUnsupported>(
         DiagCode::Unsupported, span, arch);
@@ -6185,8 +6195,9 @@ Val Lowerer::lower_asm(ast::ExprIdx expr) {
     failed = true;
     return Val{size_one, error_type(), false, false};
   }
-  const u8 arch_bit =
-      arch == "x86_64" ? ir::ASM_ARCH_X86_64 : ir::ASM_ARCH_RISCV64;
+  const u8 arch_bit = arch == "x86_64"    ? ir::ASM_ARCH_X86_64
+                      : arch == "aarch64" ? ir::ASM_ARCH_AARCH64
+                                          : ir::ASM_ARCH_RISCV64;
 
   const std::string templ = text::unescape_string(a.templ);
   // A straight-line template only: no labels, no branches, no returns.
@@ -6241,11 +6252,20 @@ Val Lowerer::lower_asm(ast::ExprIdx expr) {
   // The register the frame lives on is off limits: the stack pointer is
   // always reserved, and each backend's frame pointer with it.
   const std::string_view target_arch = arch;
-  const std::string_view frame_base = target_arch == "x86_64" ? "rbp" : "s1";
+  const std::string_view frame_base = target_arch == "x86_64"    ? "rbp"
+                                      : target_arch == "aarch64" ? "x29"
+                                                                 : "s1";
   const auto is_reserved = [target_arch,
                             frame_base](std::string_view name) -> bool {
     if (target_arch == "x86_64") {
       return name == "rsp" || name == frame_base;
+    }
+    if (target_arch == "aarch64") {
+      // sp/x31 and fp/x29 anchor the frame; x21 and x22 are pinned by
+      // the entry wrapper for argc and argv, which the runtime reads;
+      // x28 carries the indirect-result pointer across the body.
+      return name == "sp" || name == "x31" || name == frame_base ||
+             name == "x21" || name == "x22" || name == "x28";
     }
     // sp/x2 and s1/x9 anchor the frame; tp/x4 and s5/x21 are pinned by
     // the entry wrapper for argv and argc, which the runtime reads.

@@ -18,6 +18,8 @@ source_set("aarch64") {
     "printer.cc",
     "printer.h",
     "rodata.h",
+    "selector.cc",
+    "selector.h",
   ]
   deps = [
     "//src:base_modules",

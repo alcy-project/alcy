@@ -108,6 +108,26 @@ constexpr Reg ARG_REGS[] = {Reg::X0, Reg::X1, Reg::X2, Reg::X3,
 constexpr u8 ARG_REG_COUNT = 8;
 constexpr Reg SRET_REG = Reg::X8;
 
+// The argument aliases the selector and runtime spell.
+constexpr Reg A0 = Reg::X0;
+constexpr Reg A1 = Reg::X1;
+constexpr Reg A2 = Reg::X2;
+constexpr Reg A3 = Reg::X3;
+constexpr Reg A4 = Reg::X4;
+constexpr Reg A5 = Reg::X5;
+constexpr Reg A6 = Reg::X6;
+constexpr Reg A7 = Reg::X7;
+
+// The intra-body scratch the selector borrows for sequences longer
+// than one instruction. x9-x15 are caller-saved and outside the
+// argument range; the allocator's per-instruction pool shares them,
+// which is safe because every selector sequence ends before the next
+// instruction's operands are resolved.
+constexpr Reg T0 = Reg::X9;
+constexpr Reg T1 = Reg::X10;
+constexpr Reg T2 = Reg::X11;
+constexpr Reg T3 = Reg::X12;
+
 constexpr Reg ARG_FREGS[] = {Reg::V0, Reg::V1, Reg::V2, Reg::V3,
                              Reg::V4, Reg::V5, Reg::V6, Reg::V7};
 constexpr u8 ARG_FREG_COUNT = 8;

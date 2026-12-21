@@ -34,6 +34,7 @@ struct InlineAsmOperand {
 // and refuses the rest.
 inline constexpr u8 ASM_ARCH_X86_64 = 1 << 0;
 inline constexpr u8 ASM_ARCH_RISCV64 = 1 << 1;
+inline constexpr u8 ASM_ARCH_AARCH64 = 1 << 2;
 
 struct AsmRegister {
   std::string_view name;
@@ -125,6 +126,41 @@ inline constexpr AsmRegister ASM_REGISTERS[] = {
     {"x29", 64, ASM_ARCH_RISCV64},
     {"x30", 64, ASM_ARCH_RISCV64},
     {"x31", 64, ASM_ARCH_RISCV64},
+    // AArch64: the x-numbered general registers and the stack pointer.
+    // The w-suffixed forms are not accepted, as on the other targets:
+    // an operand is a full-width integer or it is not accepted.
+    {"sp", 64, ASM_ARCH_AARCH64},
+    {"x0", 64, ASM_ARCH_AARCH64},
+    {"x1", 64, ASM_ARCH_AARCH64},
+    {"x2", 64, ASM_ARCH_AARCH64},
+    {"x3", 64, ASM_ARCH_AARCH64},
+    {"x4", 64, ASM_ARCH_AARCH64},
+    {"x5", 64, ASM_ARCH_AARCH64},
+    {"x6", 64, ASM_ARCH_AARCH64},
+    {"x7", 64, ASM_ARCH_AARCH64},
+    {"x8", 64, ASM_ARCH_AARCH64},
+    {"x9", 64, ASM_ARCH_AARCH64},
+    {"x10", 64, ASM_ARCH_AARCH64},
+    {"x11", 64, ASM_ARCH_AARCH64},
+    {"x12", 64, ASM_ARCH_AARCH64},
+    {"x13", 64, ASM_ARCH_AARCH64},
+    {"x14", 64, ASM_ARCH_AARCH64},
+    {"x15", 64, ASM_ARCH_AARCH64},
+    {"x16", 64, ASM_ARCH_AARCH64},
+    {"x17", 64, ASM_ARCH_AARCH64},
+    {"x18", 64, ASM_ARCH_AARCH64},
+    {"x19", 64, ASM_ARCH_AARCH64},
+    {"x20", 64, ASM_ARCH_AARCH64},
+    {"x21", 64, ASM_ARCH_AARCH64},
+    {"x22", 64, ASM_ARCH_AARCH64},
+    {"x23", 64, ASM_ARCH_AARCH64},
+    {"x24", 64, ASM_ARCH_AARCH64},
+    {"x25", 64, ASM_ARCH_AARCH64},
+    {"x26", 64, ASM_ARCH_AARCH64},
+    {"x27", 64, ASM_ARCH_AARCH64},
+    {"x28", 64, ASM_ARCH_AARCH64},
+    {"x29", 64, ASM_ARCH_AARCH64},
+    {"x30", 64, ASM_ARCH_AARCH64},
 };
 
 // The row for `name`, or null when the name is not a register the set
