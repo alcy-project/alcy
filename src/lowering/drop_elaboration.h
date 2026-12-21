@@ -113,7 +113,7 @@ class DestructorQuery {
  public:
   DestructorQuery(std::span<const u8> needs_drop,
                   const ir::StorageBuilder& builder,
-                  std::span<const u32> type_origins)
+                  const std::vector<u32>& type_origins)
       : needs_drop_(needs_drop),
         builder_(builder),
         type_origins_(type_origins) {}
@@ -149,7 +149,9 @@ class DestructorQuery {
 
   std::span<const u8> needs_drop_;
   const ir::StorageBuilder& builder_;
-  std::span<const u32> type_origins_;
+  // A reference, not a span: the table grows while the pass runs, and a
+  // span captured at the start would keep reading the old buffer.
+  const std::vector<u32>& type_origins_;
   // One byte per type past the end of the analyzer's table, indexed from
   // where it ends: `0` unanswered, `1` no, `2` yes.
   mutable std::vector<u8> interned_;
@@ -164,8 +166,9 @@ struct DropElaborationInputs {
   // Whether a type ends with code: a fresh span of the caller's table,
   // which the pass reads through its own per-type memo.
   std::span<const u8> needs_drop;
-  // Types that are never moved: their end only ends.
-  std::span<const u8> not_movable;
+  // Types that are never moved: their end only ends. A reference, not a
+  // span: the caller's table grows while the pass runs.
+  const std::vector<u8>& not_movable;
   // Parallel to the type table: whether a type a summary brought in
   // carries a destructor whose body did not cross. Ending one is
   // refused rather than skipped.
@@ -195,8 +198,10 @@ struct DropElaborationInputs {
   // The number `blocks.front()` carries: a block maps to its stream by
   // the offset of its number from the base.
   u32 base = 0;
-  // Where each type copy came from (the lowering's origin links).
-  std::span<const u32> type_origins;
+  // Where each type copy came from (the lowering's origin links). A
+  // reference, not a span: the table grows while the pass runs, and a
+  // span captured at the start would keep reading the old buffer.
+  const std::vector<u32>& type_origins;
   // Values the caller already interned: its `1` and `0` operands.
   ir::OperandIdx size_one;
   ir::OperandIdx zero_i32;

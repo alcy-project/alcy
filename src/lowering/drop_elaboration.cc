@@ -511,7 +511,7 @@ class DropElaborator {
                   u32 seq);
 
   DestructorQuery drops_;
-  std::span<const u8> not_movable;
+  const std::vector<u8>& not_movable;
   std::span<const u8> summary_drops;
   std::span<const analyzer::CheckedModule::DropGlue> drop_glue;
   ir::StorageBuilder& builder;
@@ -533,7 +533,7 @@ class DropElaborator {
   std::vector<ir::BlockIdx>& fn_blocks_;
   DropWorkingSet::Tables& tables_;
   u32 base_ = 0;
-  std::span<const u32> type_origins_;
+  const std::vector<u32>& type_origins_;
   ir::OperandIdx size_one = ir::OperandIdx(0);
   ir::OperandIdx zero_i32 = ir::OperandIdx(0);
   std::function<ir::FunctionIdx(u32, u32)> drop_method_;

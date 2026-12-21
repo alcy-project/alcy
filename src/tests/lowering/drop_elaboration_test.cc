@@ -120,6 +120,73 @@ TEST_CASE("The drop pass ends a bound local at its site") {
   CHECK(state.instrs[placed[3].idx].op == ir::Opcode::Call);
 }
 
+TEST_CASE("The drop pass reads the origin table its callbacks grow") {
+  Fixture fx;
+  const ir::TypeIdx type = fx.drop_type(ir::TypeTag::U32, 0);
+  const ir::RegisterIdx addr = fx.builder.reg(
+      {.type = type, .def_idx = ir::InstructionIdx(base::INVALID_IDX)});
+
+  // The table the lowering's index step leaves behind, and the room a
+  // reserved row's signature copies need: interning a storage copy
+  // grows the table past its capacity while the pass holds it, so the
+  // pass has to read the live table and not a snapshot of it.
+  fx.type_origins.assign(64, base::INVALID_IDX);
+
+  const std::vector<Local> locals{Local{"value", addr, type}};
+  const std::vector<OwnershipEvent> events{
+      OwnershipEvent{.kind = OwnershipEvent::Kind::Bind,
+                     .local = 0,
+                     .path = {},
+                     .block = ir::BlockIdx(0),
+                     .offset = 0,
+                     .seq = 0,
+                     .span = {}}};
+  const std::vector<EndSite> sites{EndSite{.block = ir::BlockIdx(0),
+                                           .offset = 0,
+                                           .seq = 1,
+                                           .locals = {0},
+                                           .span = {}}};
+  fx.streams.emplace_back();
+  fx.blocks.emplace_back(0);
+
+  const DropElaborationInputs inputs{
+      .needs_drop = fx.needs_drop,
+      .not_movable = {},
+      .drop_glue = fx.drop_glue,
+      .builder = fx.builder,
+      .bag = fx.bag,
+      .strings = fx.strings,
+      .locals = locals,
+      .ownership = events,
+      .end_sites = sites,
+      .instr_spans = fx.instr_spans,
+      .streams = fx.streams,
+      .blocks = fx.blocks,
+      .base = 0,
+      .type_origins = fx.type_origins,
+      .size_one = ir::OperandIdx(0),
+      .zero_i32 = ir::OperandIdx(0),
+      .drop_method =
+          [&fx](u32, u32) {
+            fx.type_origins.resize(4096, base::INVALID_IDX);
+            return ir::FunctionIdx(0);
+          },
+      .reserve_block = [] { return ir::BlockIdx(0); },
+  };
+  elaborate_drops(inputs);
+
+  const base::IdxRange<ir::InstructionIdx> placed = fx.streams[0].finish();
+  CHECK(placed.size() == 4);
+  if (placed.size() != 4) {
+    return;
+  }
+  const ir::StorageState& state = fx.builder.state();
+  CHECK(state.instrs[placed[0].idx].op == ir::Opcode::Drop);
+  CHECK(state.instrs[placed[1].idx].op == ir::Opcode::Load);
+  CHECK(state.instrs[placed[2].idx].op == ir::Opcode::Move);
+  CHECK(state.instrs[placed[3].idx].op == ir::Opcode::Call);
+}
+
 TEST_CASE("The drop pass leaves a moved local alone") {
   Fixture fx;
   const ir::TypeIdx type = fx.drop_type(ir::TypeTag::U32, 0);
