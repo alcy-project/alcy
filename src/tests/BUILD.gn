@@ -140,6 +140,12 @@ executable("tests") {
       "codegen/x86_64_printer_test.cc",
     ]
   }
+  if (alcy_has_direct_aarch64) {
+    sources += [
+      "codegen/aarch64_encoder_test.cc",
+      "codegen/aarch64_printer_test.cc",
+    ]
+  }
   if (alcy_has_direct_riscv64) {
     sources += [
       "codegen/riscv64_encoder_test.cc",
@@ -210,5 +216,8 @@ executable("tests") {
   # are host-only, and so is its module.
   if (!is_wasm) {
     deps += [ "//src/ssg" ]
+  }
+  if (alcy_has_direct_aarch64) {
+    deps += [ "//src/codegen/direct/aarch64" ]
   }
 }

@@ -3,10 +3,16 @@
 
 source_set("aarch64") {
   sources = [
+    "encoder.cc",
+    "encoder.h",
     "isa.cc",
     "isa.h",
+    "materialize.cc",
+    "materialize.h",
     "minst.cc",
     "minst.h",
+    "printer.cc",
+    "printer.h",
     "rodata.h",
   ]
   deps = [

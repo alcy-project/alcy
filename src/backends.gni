@@ -21,6 +21,7 @@ KNOWN_LLVM_TARGETS = [
   "x86_64",
 ]
 KNOWN_DIRECT_TARGETS = [
+  "aarch64",
   "riscv64",
   "wasm32",
   "x86_64",
@@ -88,6 +89,8 @@ alcy_has_direct_x86_64 =
     has_direct && filter_include(direct_targets, [ "x86_64" ]) != []
 alcy_has_direct_riscv64 =
     has_direct && filter_include(direct_targets, [ "riscv64" ]) != []
+alcy_has_direct_aarch64 =
+    has_direct && filter_include(direct_targets, [ "aarch64" ]) != []
 alcy_has_direct_wasm32 =
     has_direct && filter_include(direct_targets, [ "wasm32" ]) != []
 
