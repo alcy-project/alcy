@@ -3,8 +3,12 @@
 
 source_set("aarch64") {
   sources = [
+    "allocator.cc",
+    "allocator.h",
     "encoder.cc",
     "encoder.h",
+    "frame.cc",
+    "frame.h",
     "isa.cc",
     "isa.h",
     "materialize.cc",

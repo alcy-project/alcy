@@ -1,0 +1,304 @@
+// Copyright 2026 The Alcy Project Authors
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+#include "codegen/direct/aarch64/allocator.h"
+
+#include <cstdint>
+#include <optional>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "codegen/direct/aarch64/frame.h"
+#include "codegen/direct/aarch64/isa.h"
+#include "codegen/direct/aarch64/materialize.h"
+#include "codegen/direct/aarch64/minst.h"
+
+namespace codegen::direct::aarch64 {
+namespace {
+
+// The registers allocation borrows to resolve one instruction's
+// operands. Values at instruction boundaries live in frame slots, so
+// these are free again by the next instruction; the selector keeps its
+// own cross-instruction temporaries out of both pools (the riscv64
+// backend's pairing, with the AAPCS64 caller-saved ranges).
+constexpr Reg INTEGER_SCRATCH[] = {Reg::X9,  Reg::X10, Reg::X11, Reg::X12,
+                                   Reg::X13, Reg::X14, Reg::X15};
+constexpr Reg FLOAT_SCRATCH[] = {Reg::V16, Reg::V17, Reg::V18, Reg::V19,
+                                 Reg::V20, Reg::V21, Reg::V22, Reg::V23};
+
+bool writes_result(const MOp op) {
+  return op_traits(op).writes_result;
+}
+
+bool is_float_op(const MOp op) {
+  return op_traits(op).is_float;
+}
+
+bool needs_register_operands(const MOp op) {
+  return op_traits(op).needs_register_operands;
+}
+
+// Whether this instruction encodes the immediate itself, by the forms
+// the encoder carries. Shift amounts are the selector's guarantee and
+// always ride.
+bool imm_encodable(const MOp op, const i64 value) {
+  switch (op) {
+    case MOp::Addi:
+    case MOp::Subi:
+    case MOp::Cmp: return fits_add_imm(value);
+    case MOp::Andi:
+    case MOp::Ori:
+    case MOp::Eori:
+    case MOp::Tst: {
+      u32 encoding = 0;
+      return encode_logical_imm(static_cast<u64>(value), encoding);
+    }
+    case MOp::LslImm:
+    case MOp::LsrImm:
+    case MOp::AsrImm: return true;
+    default: return false;
+  }
+}
+
+std::pair<MOp, u8> load_form(const Frame& frame, const VReg vreg) {
+  switch (frame.vreg_size[vreg.index]) {
+    case 1:
+      return frame.vreg_signed[vreg.index] ? std::pair{MOp::Ldrsb, u8{8}}
+                                           : std::pair{MOp::Ldrb, u8{1}};
+    case 2:
+      return frame.vreg_signed[vreg.index] ? std::pair{MOp::Ldrsh, u8{8}}
+                                           : std::pair{MOp::Ldrh, u8{2}};
+    case 4: return {MOp::Ldr, 4};
+    default: return {MOp::Ldr, 8};
+  }
+}
+
+std::pair<MOp, u8> store_form(const Frame& frame, const VReg vreg) {
+  switch (frame.vreg_size[vreg.index]) {
+    case 1: return {MOp::Strb, 1};
+    case 2: return {MOp::Strh, 2};
+    case 4: return {MOp::Str, 4};
+    default: return {MOp::Str, 8};
+  }
+}
+
+}  // namespace
+
+void allocate(Body& body, const Frame& frame) {
+  std::vector<MInst> out;
+  out.reserve(body.insts.size() + 8);
+  const auto push = [&](MInst inst) { out.push_back(inst); };
+  // A label names the start of an MInst. When an instruction expands to
+  // several words, attach it to the first one so a jump cannot skip the
+  // materialization prefix.
+  u32 pending_label = MInst::NO_LABEL;
+  const auto emit = [&](MInst inst) {
+    if (pending_label != MInst::NO_LABEL) {
+      inst.label = pending_label;
+      pending_label = MInst::NO_LABEL;
+    }
+    push(inst);
+  };
+  // Places a constant, putting the pending label on its first word.
+  const auto emit_materialized = [&](const Reg dst, const i64 value) {
+    std::vector<MInst> seq;
+    emit_materialize(seq, dst, value);
+    emit(seq.front());
+    for (u32 i = 1; i < seq.size(); ++i) {
+      push(seq[i]);
+    }
+  };
+  // Places a constant with no label to carry (prologue and epilogue).
+  const auto push_materialized = [&](const Reg dst, const i64 value) {
+    emit_materialize(out, dst, value);
+  };
+  // A displacement the encoder cannot spell from sp needs its address
+  // materialized into a scratch before the access. IP0 is the
+  // platform's own intra-frame scratch, live for exactly one access.
+  constexpr Reg ADDR = IP0;
+  const auto address = [&](const i64 disp) -> Mem {
+    const bool scaled = disp >= 0 && disp % 8 == 0 && disp < 32768;
+    if (scaled || (disp >= -256 && disp <= 255)) {
+      return make_mem(RegRef{SP}, static_cast<i32>(disp));
+    }
+    emit_materialized(ADDR, disp);
+    push(make_inst(MOp::Add, 8, Operand{ADDR}, Operand{SP}, Operand{ADDR}));
+    return make_mem(RegRef{ADDR}, 0);
+  };
+  const auto slot = [&](const VReg vreg) {
+    return address(frame.vreg_disp[vreg.index]);
+  };
+
+  // A frame the size immediate cannot spell materializes it into a
+  // caller-saved scratch first.
+  const bool big_frame = !fits_add_imm(frame.size);
+  if (big_frame) {
+    push_materialized(Reg::X9, frame.size);
+    push(make_inst(MOp::Sub, 8, Operand{SP}, Operand{SP}, Operand{Reg::X9}));
+  } else {
+    push(make_inst(MOp::Subi, 8, Operand{SP}, Operand{SP},
+                   Operand{Imm{frame.size}}));
+  }
+  for (u32 i = 0; i < std::size(SAVED_REGS); ++i) {
+    if (!frame.save_reg[i]) {
+      continue;
+    }
+    push(make_inst(MOp::Str, 8, Operand{SAVED_REGS[i]},
+                   Operand{address(save_disp(frame.size, i))}));
+  }
+  const i64 fp_disp = save_disp(frame.size, 1);
+  if (fits_add_imm(fp_disp)) {
+    push(make_inst(MOp::Addi, 8, Operand{FP}, Operand{SP},
+                   Operand{Imm{fp_disp}}));
+  } else {
+    push_materialized(Reg::X9, fp_disp);
+    push(make_inst(MOp::Add, 8, Operand{FP}, Operand{SP}, Operand{Reg::X9}));
+  }
+
+  for (MInst inst : body.insts) {
+    pending_label = inst.label;
+    inst.label = MInst::NO_LABEL;
+    const bool floats = is_float_op(inst.op);
+    const Reg* pool = floats ? FLOAT_SCRATCH : INTEGER_SCRATCH;
+    const u32 pool_size = floats ? 8 : 7;
+    u32 next = 0;
+    const bool write = writes_result(inst.op);
+    std::optional<VReg> dest_vreg;
+
+    // The address of a frame slot is materialized from sp, not loaded.
+    if (inst.op == MOp::Addr && inst.count == 2) {
+      const SlotRef* ref = std::get_if<SlotRef>(&inst.ops[1]);
+      if (ref == nullptr) {
+        continue;
+      }
+      const i64 disp = frame.vreg_disp[ref->vreg] + ref->offset;
+      const Reg into = std::holds_alternative<VReg>(inst.ops[0])
+                           ? pool[0]
+                           : std::get<Reg>(inst.ops[0]);
+      const u32 label = pending_label;
+      pending_label = MInst::NO_LABEL;
+      if (fits_add_imm(disp)) {
+        MInst addr = make_inst(MOp::Addi, 8, Operand{into}, Operand{SP},
+                               Operand{Imm{disp}});
+        addr.label = label;
+        push(addr);
+      } else {
+        std::vector<MInst> seq;
+        emit_materialize(seq, into, disp);
+        seq.front().label = label;
+        push(seq.front());
+        for (u32 i = 1; i < seq.size(); ++i) {
+          push(seq[i]);
+        }
+        push(make_inst(MOp::Add, 8, Operand{into}, Operand{SP}, Operand{into}));
+      }
+      if (std::holds_alternative<VReg>(inst.ops[0])) {
+        const VReg& dst = std::get<VReg>(inst.ops[0]);
+        push(make_inst(MOp::Str, 8, Operand{into}, Operand{slot(dst)}));
+      }
+      continue;
+    }
+
+    // An immediate the instruction cannot spell materializes into a
+    // scratch register before the encoder sees it; a store's value at
+    // operand 0 always rides a register.
+    u32 immediates_seen = 0;
+    const bool all_register = needs_register_operands(inst.op);
+    for (u32 at = 0; at < inst.count; ++at) {
+      Operand& operand = inst.ops[at];
+      if (const Imm* value = std::get_if<Imm>(&operand); value != nullptr) {
+        if (at == 0 || immediates_seen > 0 || all_register ||
+            !imm_encodable(inst.op, value->value)) {
+          const Reg into = pool[next++ % pool_size];
+          emit_materialized(into, value->value);
+          operand = Operand{into};
+        } else {
+          ++immediates_seen;
+        }
+        continue;
+      }
+      if (const SlotRef* slot_ref = std::get_if<SlotRef>(&operand);
+          slot_ref != nullptr) {
+        operand = address(frame.vreg_disp[slot_ref->vreg] + slot_ref->offset);
+        continue;
+      }
+      if (const VReg* vreg = std::get_if<VReg>(&operand); vreg != nullptr) {
+        if (at == 0 && write) {
+          dest_vreg = *vreg;
+        }
+        const Reg reg = pool[next++ % pool_size];
+        std::pair<MOp, u8> load = load_form(frame, *vreg);
+        if (floats) {
+          load = frame.vreg_size[vreg->index] == 4
+                     ? std::pair{MOp::LdrF, u8{4}}
+                     : std::pair{MOp::LdrF, u8{8}};
+        }
+        emit(make_inst(load.first, load.second, Operand{reg},
+                       Operand{slot(*vreg)}));
+        operand = Operand{reg};
+      } else if (Mem* mem = std::get_if<Mem>(&operand); mem != nullptr) {
+        if (mem->base.has_value()) {
+          const VReg* vreg = std::get_if<VReg>(&*mem->base);
+          if (vreg == nullptr) {
+            continue;
+          }
+          // A memory base is an integer address even in a float op; a
+          // float scratch register cannot hold it.
+          constexpr u32 INTEGER_COUNT = std::size(INTEGER_SCRATCH);
+          const Reg reg = INTEGER_SCRATCH[next++ % INTEGER_COUNT];
+          emit(make_inst(MOp::Ldr, 8, Operand{reg}, Operand{slot(*vreg)}));
+          mem->base = RegRef{reg};
+        }
+      }
+    }
+
+    emit(inst);
+
+    if (write && dest_vreg.has_value()) {
+      std::pair<MOp, u8> store = store_form(frame, *dest_vreg);
+      if (floats) {
+        store = frame.vreg_size[dest_vreg->index] == 4
+                    ? std::pair{MOp::StrF, u8{4}}
+                    : std::pair{MOp::StrF, u8{8}};
+      }
+      // Slots are at least a word wide. Clear the whole slot before a
+      // narrow store so stale high bytes do not leak into a later wide
+      // materialization (e.g. a byte-sized condition read by a branch).
+      if (!floats && frame.vreg_size[dest_vreg->index] < 8) {
+        emit(make_inst(MOp::Str, 8, Operand{ZERO}, Operand{slot(*dest_vreg)}));
+      }
+      emit(make_inst(store.first, store.second, Operand{inst.ops[0]},
+                     Operand{slot(*dest_vreg)}));
+    }
+  }
+
+  if (body.uses_sret) {
+    u32 sret_slot = 0;
+    for (u32 i = 0; i < std::size(SAVED_REGS); ++i) {
+      if (SAVED_REGS[i] == SRET_HOLD) {
+        sret_slot = i;
+      }
+    }
+    push(make_inst(MOp::Ldr, 8, Operand{SRET_HOLD},
+                   Operand{address(save_disp(frame.size, sret_slot))}));
+  }
+  for (u32 i = 0; i < std::size(SAVED_REGS); ++i) {
+    if (!frame.save_reg[i]) {
+      continue;
+    }
+    push(make_inst(MOp::Ldr, 8, Operand{SAVED_REGS[i]},
+                   Operand{address(save_disp(frame.size, i))}));
+  }
+  if (big_frame) {
+    push_materialized(Reg::X9, frame.size);
+    push(make_inst(MOp::Add, 8, Operand{SP}, Operand{SP}, Operand{Reg::X9}));
+  } else {
+    push(make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP},
+                   Operand{Imm{frame.size}}));
+  }
+  push(make_inst(MOp::Ret, 8));
+  body.insts = std::move(out);
+}
+
+}  // namespace codegen::direct::aarch64
