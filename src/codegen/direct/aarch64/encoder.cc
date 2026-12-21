@@ -199,6 +199,7 @@ Encoded encode(const Body& body) {
           word = 0x91000000u | reg(inst.at(1)) << 5 | reg(inst.at(0));
           break;
         }
+        DCHECK(std::holds_alternative<Imm>(inst.at(2)));
         const u32 base = inst.op == MOp::Addi ? 0x91000000u : 0xD1000000u;
         word = base | addsub_imm_fields(imm(inst.at(2))) |
                reg(inst.at(1)) << 5 | reg(inst.at(0));

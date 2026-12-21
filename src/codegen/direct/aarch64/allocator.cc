@@ -213,6 +213,16 @@ void allocate(Body& body, const Frame& frame) {
           const Reg into = pool[next++ % pool_size];
           emit_materialized(into, value->value);
           operand = Operand{into};
+          // The immediate forms encode an immediate operand only; a
+          // materialized one rides the register form instead.
+          switch (inst.op) {
+            case MOp::Addi: inst.op = MOp::Add; break;
+            case MOp::Subi: inst.op = MOp::Sub; break;
+            case MOp::Andi: inst.op = MOp::And; break;
+            case MOp::Ori: inst.op = MOp::Or; break;
+            case MOp::Eori: inst.op = MOp::Eor; break;
+            default: break;
+          }
         } else {
           ++immediates_seen;
         }
