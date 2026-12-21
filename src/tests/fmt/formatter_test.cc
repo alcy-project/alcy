@@ -182,6 +182,28 @@ TEST_CASE("Spelled-out semicolons drop where the newline separates") {
   CHECK(idempotent_default("fn f() { x := 1 as Option<i32>; y := 2 }\n"));
 }
 
+TEST_CASE("A line ending in a closing greater-than splits the statement") {
+  // The lexer does not insert a semicolon after `>`, so the break is
+  // the only thing that tells the statements apart: gluing them puts
+  // `ret` right after the type arguments and the source stops parsing.
+  CHECK(once("fn f() {\n  g := add::<i32>\n  ret g(1i32)\n}\n") ==
+        "fn f() {\n  g := add::<i32>\n  ret g(1i32)\n}\n");
+  CHECK(once("fn f(a: i32, b: i32, c: i32) -> bool {\n"
+             "  ok := a >\n"
+             "  b + c\n"
+             "  ret ok\n"
+             "}\n") ==
+        "fn f(a: i32, b: i32, c: i32) -> bool {\n"
+        "  ok := a >\n"
+        "  b + c\n"
+        "  ret ok\n"
+        "}\n");
+  // A semicolon the source wrote stays: it is what the parser reads.
+  CHECK(once("fn f() {\n  g := add::<i32>;\n  ret g(1i32)\n}\n") ==
+        "fn f() {\n  g := add::<i32>;\n  ret g(1i32)\n}\n");
+  CHECK(idempotent_default("fn f() {\n  g := add::<i32>\n  ret g(1i32)\n}\n"));
+}
+
 TEST_CASE("A block arm after a match arm keeps its block") {
   // The inner match is a complete expression, so the arm that holds it
   // takes a comma; the next arm is a block and takes none. Before the

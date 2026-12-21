@@ -397,8 +397,9 @@ Doc Printer::print_brace_body(const cst::Node& group) {
     std::vector<Doc> inner_parts;
     inner_parts.reserve(2);
     inner_parts.push_back(doc_line());
-    inner_parts.push_back(chunk_line(
-        chunks[0], chunk_terminator(chunks[0], code, role, false, false)));
+    inner_parts.push_back(
+        chunk_line(chunks[0], chunk_terminator(chunks[0], code, role, false,
+                                               false, chunks[0].spelled_semi)));
     std::vector<Doc> parts;
     parts.reserve(4);
     parts.push_back(doc_text("{"));

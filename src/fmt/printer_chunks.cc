@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 #include <iterator>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,6 +22,11 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
   const bool split_comma = role == cst::BraceRole::StructBody ||
                            role == cst::BraceRole::EnumBody ||
                            role == cst::BraceRole::MatchBody;
+  std::vector<const cst::Node*> nodes;
+  nodes.reserve(seq.kids.size());
+  for (const cst::Node& node : seq.kids) {
+    nodes.push_back(&node);
+  }
   std::vector<Chunk> chunks;
   chunks.reserve(seq.kids.size() / 2 + 1);
   Chunk current;
@@ -36,11 +42,35 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
     }
   };
   usize separator_end = 0;
-  for (const cst::Node& node : seq.kids) {
+  usize last_token = std::numeric_limits<usize>::max();
+  for (usize i = 0; i < nodes.size(); ++i) {
+    const cst::Node& node = *nodes[i];
+    // The lexer cannot prove a statement ends after a closing `>`, so it
+    // does not insert a semicolon. The parser reads the newline itself,
+    // but the chunker has to know the boundary exists: a newline here
+    // separates statements (a `>` followed by an operand continues the
+    // expression, and the parser glues it back the same way it glued the
+    // source, so splitting a token-leading line is safe either way).
+    // A group is left alone: a `{` on the next line continues what the
+    // `>` closed (a struct literal), and splitting there would only
+    // move the line break, not the meaning.
+    if (node.newlines_before >= 1 && !current.nodes.empty() &&
+        node.kind != cst::NodeKind::Group &&
+        last_token != std::numeric_limits<usize>::max() &&
+        nodes[last_token]->kind == cst::NodeKind::Token &&
+        (nodes[last_token]->token == lexer::TokenKind::Greater ||
+         nodes[last_token]->token == lexer::TokenKind::GreaterGreater)) {
+      flush();
+    }
     if (node.kind == cst::NodeKind::Token &&
         node.token == lexer::TokenKind::Semicolon) {
       // A semicolon with no chunk in front of it ends nothing: the
-      // grammar skips a stray one.
+      // grammar skips a stray one. Keep track of whether the source
+      // spelled it: the terminator needs to tell a spelled one from
+      // one the lexer inserted at the newline.
+      if (!current.nodes.empty()) {
+        current.spelled_semi = !node.synthetic_semi;
+      }
       flush();
       after_separator = true;
       separator_end = node.offset + node.length;
@@ -82,6 +112,9 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
       current.newlines_before = node.newlines_before;
     }
     current.nodes.push_back(&node);
+    if (node.kind == cst::NodeKind::Token) {
+      last_token = i;
+    }
     after_separator = false;
   }
   flush();
@@ -372,14 +405,32 @@ bool Printer::chunk_starts_with_suppressor(const Chunk& chunk) {
 
 // A semicolon is written only where the break that replaces it would
 // not read back as the same boundary: after a run the lexer does not
-// end a statement after (a generic type closing in `>`, a `!`) when
-// another line follows, or before a line that starts with a token
-// the lexer suppresses insertion before. Everywhere else the
+// end a statement after (a `!`), or before a line that starts with a
+// token the lexer suppresses insertion before. Everywhere else the
 // newline the layout writes is separator enough, and a spelled
-// semicolon drops.
+// semicolon drops. A run closing in `>` gets a semicolon only when
+// the source spelled one: the bytes after the `>` continue the
+// expression on the next line when they can, so a semicolon invented
+// here either closes the expression early or stands between a
+// turbofish and its call's parenthesis.
 bool Printer::keeps_semicolon(const std::vector<const cst::Node*>& code,
                               bool following_code,
-                              bool next_suppresses) {
+                              bool next_suppresses,
+                              bool spelled_semi) {
+  for (usize i = code.size(); i > 0; --i) {
+    const cst::Node* node = code[i - 1];
+    if (node->kind == cst::NodeKind::Comment) {
+      continue;
+    }
+    if (node->kind == cst::NodeKind::Group) {
+      break;
+    }
+    if (node->token == lexer::TokenKind::Greater ||
+        node->token == lexer::TokenKind::GreaterGreater) {
+      return following_code && spelled_semi;
+    }
+    break;
+  }
   return following_code && (next_suppresses || !ends_like_statement(code));
 }
 
@@ -496,7 +547,7 @@ Doc Printer::print_body_lines(const std::vector<Chunk>& chunks,
     }
     parts.push_back(chunk_line(
         chunks[k], chunk_terminator(chunks[k], code, role, following_code,
-                                    next_suppresses)));
+                                    next_suppresses, chunks[k].spelled_semi)));
   }
   return doc_concat(std::move(parts));
 }
@@ -510,7 +561,8 @@ Doc Printer::chunk_terminator(const Chunk& chunk,
                               const std::vector<const cst::Node*>& code,
                               cst::BraceRole role,
                               bool following_code,
-                              bool next_suppresses) {
+                              bool next_suppresses,
+                              bool spelled_semi) {
   // An attribute on its own line leads the member that follows it, so
   // the member's comma is the member's, not the attribute's: the next
   // chunk ends the member and carries the separator.
@@ -548,8 +600,9 @@ Doc Printer::chunk_terminator(const Chunk& chunk,
     }
     return doc_text(",");
   }
-  return keeps_semicolon(code, following_code, next_suppresses) ? doc_text(";")
-                                                                : doc_empty();
+  return keeps_semicolon(code, following_code, next_suppresses, spelled_semi)
+             ? doc_text(";")
+             : doc_empty();
 }
 
 Doc Printer::print_line(const std::vector<const cst::Node*>& nodes) {

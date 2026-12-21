@@ -45,6 +45,9 @@ class Printer {
     // bytes the terminator already wrote.
     bool has_riding_gap = false;
     usize riding_gap_start = 0;
+    // The chunk was closed by a semicolon the source wrote, not the
+    // one the lexer inserts at every newline.
+    bool spelled_semi = false;
   };
 
   std::vector<Chunk> collect_chunks(const cst::Node& seq,
@@ -54,7 +57,8 @@ class Printer {
   static bool ends_in_block(const std::vector<const cst::Node*>& code);
   static bool keeps_semicolon(const std::vector<const cst::Node*>& code,
                               bool following_code,
-                              bool next_suppresses);
+                              bool next_suppresses,
+                              bool spelled_semi);
   static bool chunk_starts_with_suppressor(const Chunk& chunk);
   Doc print_body_lines(const std::vector<Chunk>& chunks,
                        cst::BraceRole role,
@@ -63,7 +67,8 @@ class Printer {
                        const std::vector<const cst::Node*>& code,
                        cst::BraceRole role,
                        bool following_code,
-                       bool next_suppresses);
+                       bool next_suppresses,
+                       bool spelled_semi);
   static bool ends_like_statement(const std::vector<const cst::Node*>& nodes);
   Doc print_line(const std::vector<const cst::Node*>& nodes);
   Doc print_flow(const std::vector<const cst::Node*>& nodes, bool allow_wrap);
