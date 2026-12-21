@@ -21,7 +21,7 @@ pub fn doubled_capacity(cap: usize) -> usize {
 // reference uniquely owns the block and must be released with
 // `dealloc<T>(ptr, count)`. `T` is fixed by the call's turbofish, so a
 // call admits one instantiation.
-pub unsafe intrinsic fn alloc<T>(count: usize) -> &mut MaybeUninit<T>;
+pub unsafe intrinsic fn alloc<T>(count: usize) -> &mut MaybeUninit<T>
 
 pub unsafe intrinsic fn dealloc<T>(ptr: &mut MaybeUninit<T>, count: usize)
 
@@ -29,12 +29,12 @@ pub unsafe intrinsic fn dealloc<T>(ptr: &mut MaybeUninit<T>, count: usize)
 // buffer `ptr` addresses, and is in bounds exactly when the caller keeps
 // `index` within the buffer's length. Element type `T` is fixed by the
 // pointee of `ptr`, so the call admits one instantiation.
-pub unsafe intrinsic fn elem_ptr<T>(ptr: &mut MaybeUninit<T>, index: usize) -> &mut MaybeUninit<T>;
+pub unsafe intrinsic fn elem_ptr<T>(ptr: &mut MaybeUninit<T>, index: usize) -> &mut MaybeUninit<T>
 
 // Shared counterpart of `elem_ptr`, so a buffer is readable through a
 // shared borrow of the value that owns it. `&mut T` coerces to `&T`, so
 // the argument may name the buffer either way.
-pub unsafe intrinsic fn elem_ref<T>(ptr: &MaybeUninit<T>, index: usize) -> &MaybeUninit<T>;
+pub unsafe intrinsic fn elem_ref<T>(ptr: &MaybeUninit<T>, index: usize) -> &MaybeUninit<T>
 
 // Writes `value` into an uninitialized slot. Moving the value in leaves
 // the slot initialized, so a later `uninit_assume` on it is sound.

@@ -20,25 +20,21 @@ fn bytes_eq(a: &[u8], b: str) -> bool {
 fn run() -> i32 {
   // A child that exits 3 reports exit status 3.
   match Command::new("/bin/sh").arg("-c").arg("exit 3").spawn() {
-    Result::Ok(child) => {
-      match child.wait() {
-        Result::Ok(status) => {
-          match status.code() {
-            Option::Some(code) => {
-              if code != 3 {
-                ret 11
-              }
-            }
-            Option::None => {
-              ret 12
-            }
+    Result::Ok(child) => match child.wait() {
+      Result::Ok(status) => match status.code() {
+        Option::Some(code) => {
+          if code != 3 {
+            ret 11
           }
         }
-        Result::Err(_) => {
-          ret 13
+        Option::None => {
+          ret 12
         }
+      },
+      Result::Err(_) => {
+        ret 13
       }
-    }
+    },
     Result::Err(_) => {
       ret 14
     }

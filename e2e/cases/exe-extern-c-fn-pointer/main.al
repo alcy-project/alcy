@@ -33,7 +33,7 @@ fn main() -> i32 {
   }
   mut storage := 41i64
   p := (&mut storage) as *mut u8
-  f := add::<i64>;
+  f := add::<i64>
   r := unsafe { f(p) }
   if r != p as *u8 {
     ret 3

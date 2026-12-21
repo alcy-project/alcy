@@ -95,7 +95,7 @@ pub fn channel<T>() -> (Sender<T>, Receiver<T>) {
       ready: Condvar::new(),
     },
   )
-  ptr := (&mut *shared) as *mut Shared<T>;
+  ptr := (&mut *shared) as *mut Shared<T>
   ret (Sender { shared: ptr }, Receiver { shared: ptr })
 }
 

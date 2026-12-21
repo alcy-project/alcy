@@ -140,7 +140,7 @@ impl<R> JoinHandle<R> {
       ret Result::Err(from_errno(rc as u32).or_panic("a reported pthread error is an errno"))
     }
     slot := self.slot
-    self.slot = 0 as *mut MaybeUninit<R>;
+    self.slot = 0 as *mut MaybeUninit<R>
     value := unsafe { read(uninit_assume(&mut *slot) as *R) }
     unsafe { dealloc(&mut *slot, 1) }
     ret Result::Ok(value)
@@ -196,11 +196,11 @@ impl Eq for ThreadId {
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 pub fn spawn<R>(f: () -> R) -> Result<JoinHandle<R>, OsError> {
   slot := unsafe { alloc::<MaybeUninit<R>>(1) }
-  slot_ptr := (&mut *slot) as *mut MaybeUninit<R>;
+  slot_ptr := (&mut *slot) as *mut MaybeUninit<R>
   state := unsafe { alloc::<SpawnState<R>>(1) }
   uninit_write(&mut *state, SpawnState { f: f, slot: slot_ptr })
   mut tid := 0u64
-  state_ptr := (&mut *state) as *mut MaybeUninit<SpawnState<R>>;
+  state_ptr := (&mut *state) as *mut MaybeUninit<SpawnState<R>>
   rc := unsafe {
     pthread_create(
       (&mut tid) as *mut u64,
