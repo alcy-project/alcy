@@ -1,0 +1,14 @@
+[package]
+name = "demo"
+version = "1.0.0"
+license = ""
+
+[modules]
+include = ["main", "prelude"]
+
+[[bin]]
+name = "demo"
+path = "main.al"
+
+[lib]
+path = "prelude.al"

@@ -832,6 +832,128 @@ TEST_CASE("An explicit use shadows a facade's import") {
   CHECK(found);
 }
 
+TEST_CASE(
+    "An explicit use reaches a facade's re-export through the package root") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {
+               {"main.al", "use dep::write;\nfn main() {}\n"},
+               {"dep/prelude.al", "pub use package::other::write;\n"},
+               {"dep/mem.al", "pub fn write() {}\n"},
+               {"dep/other.al", "pub fn write() {}\n"},
+           });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  std::deque<std::string> name_storage;
+  std::vector<ModuleInput> inputs;
+  std::optional<ModuleInput> root_input =
+      tests::register_source(f.sources, dir, "main.al", true, name_storage);
+  CHECK(root_input.has_value());
+  if (!root_input.has_value()) {
+    return;
+  }
+  inputs.push_back(*root_input);
+  StagedCase staged;
+  CHECK(stage_dep(f, dir, staged));
+  base::Result<ModuleTree, diag::Reported> resolved = pipeline::resolve_inputs(
+      f.ctx, root_input->id, inputs, "testpkg", staged.prelude_inputs, {}, {},
+      std::span<const PackagePolicy>{&staged.policy, 1});
+  CHECK(resolved.is_ok());
+  if (resolved.is_err()) {
+    return;
+  }
+  ModuleTree tree = std::move(resolved).unwrap();
+  CHECK(!f.bag.has_errors());
+  const ModuleNode* root = find_module(tree, "");
+  const ModuleNode* other = find_module(tree, "dep::other");
+  CHECK(root != nullptr);
+  CHECK(other != nullptr);
+  if (root == nullptr || other == nullptr) {
+    return;
+  }
+  u32 other_index = 0;
+  for (u32 i = 0; i < static_cast<u32>(tree.modules.size()); ++i) {
+    if (tree.modules[i] == other) {
+      other_index = i;
+    }
+  }
+  // One import stands for the name: the explicit use replaced the
+  // injected one, and both point at the declaring module.
+  u32 count = 0;
+  for (const Import& import : root->imports) {
+    if (import.ns == Namespace::Value && import.name == "write") {
+      ++count;
+      CHECK(import.target_module == other_index);
+      CHECK(!import.injected);
+    }
+  }
+  CHECK(count == 1);
+}
+
+TEST_CASE("An explicit use reaches the package's own facade") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {
+               {"main.al", "use package::help;\nfn main() {}\n"},
+               {"prelude.al", "pub fn help() {}\n"},
+           });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  std::deque<std::string> name_storage;
+  std::vector<ModuleInput> inputs;
+  std::optional<ModuleInput> root_input =
+      tests::register_source(f.sources, dir, "main.al", true, name_storage);
+  CHECK(root_input.has_value());
+  if (!root_input.has_value()) {
+    return;
+  }
+  inputs.push_back(*root_input);
+  // The manifest's `[lib]` file: a regular module the pipeline marks as
+  // the package's facade, which is no prelude of its own.
+  const tests::VirtualSource* const facade = dir.find("prelude.al");
+  CHECK(facade != nullptr);
+  if (facade == nullptr) {
+    return;
+  }
+  name_storage.emplace_back("prelude");
+  inputs.push_back({name_storage.back(),
+                    f.sources.add_virtual(facade->name, facade->bytes), true});
+  base::Result<ModuleTree, diag::Reported> resolved =
+      pipeline::resolve_inputs(f.ctx, root_input->id, inputs, "testpkg");
+  CHECK(resolved.is_ok());
+  if (resolved.is_err()) {
+    return;
+  }
+  ModuleTree tree = std::move(resolved).unwrap();
+  CHECK(!f.bag.has_errors());
+  const ModuleNode* root = find_module(tree, "");
+  const ModuleNode* facade_module = find_module(tree, "prelude");
+  CHECK(root != nullptr);
+  CHECK(facade_module != nullptr);
+  if (root == nullptr || facade_module == nullptr) {
+    return;
+  }
+  // The facade is no prelude: nothing injected the name into the using
+  // module, and the one import is the use's own.
+  CHECK(!facade_module->is_prelude);
+  u32 count = 0;
+  for (const Import& import : root->imports) {
+    if (import.ns == Namespace::Value && import.name == "help") {
+      ++count;
+      CHECK(!import.injected);
+    }
+  }
+  CHECK(count == 1);
+}
+
 TEST_CASE("Two explicit imports under one name stay ambiguous") {
   VirtualDir dir;
   const bool setup = tests::write_all(

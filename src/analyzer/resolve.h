@@ -112,6 +112,11 @@ struct ModuleNode {
   std::span<const ast::ItemIdx> items;
   std::span<ModuleNode* const> children;
   std::span<const Import> imports;
+  // The facade module whose public surface is this package's implicit
+  // one, set on the fileless root the facade hangs under. NO_MODULE
+  // for a module that opens no prelude package: a path dependency's
+  // root, the package's own modules, and the facade itself.
+  u32 facade_module = NO_MODULE;
   // Toolchain prelude sources; user modules never set this.
   bool is_prelude = false;
   // Any module the staged standard library added: facades, their
@@ -250,9 +255,10 @@ std::string_view describe_module_tree_error(ModuleTreeError error);
 struct ModuleInput {
   std::string_view name;
   source::FileId id = source::UNKNOWN_FILE;
-  // A facade's public surface is in scope without a `use`. Set by
-  // std_prelude for a staged `prelude.al`, never from a user's module
-  // name.
+  // A facade's public surface is in scope without a `use` for the
+  // staged standard library, and reachable through the package root
+  // for the package that declares it. Set by std_prelude for a staged
+  // `prelude.al` and by the pipeline for a manifest's `[lib]` file.
   bool is_facade = false;
   // A module a summary spelled carries the symbols its items link by.
   // The default keeps every module input's aggregate initializer

@@ -1,0 +1,7 @@
+[cli]
+subcommand = "build"
+
+[cli.expect]
+exit = 0
+contains = ["Summary   1 package built"]
+not_contains = ["error"]

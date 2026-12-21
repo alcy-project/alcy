@@ -209,6 +209,22 @@ base::Result<std::vector<analyzer::ModuleInput>, diag::Reported> select_modules(
         ctx.bag, diag::file_origin(id), DiagCode::UnselectedFile,
         ctx.sources.name(id).value_or(std::string_view{"[unknown file]"}));
   }
+  // The manifest's `[lib]` file is the package's facade: a use that
+  // opens the package reaches its surface without naming the module it
+  // sits in, the way a dependent spells it. The resolver reads the flag
+  // off the selection; a lib target roots at the file itself, where the
+  // flag is beside the point.
+  if (manifest.lib != nullptr &&
+      path::has_source_extension(manifest.lib->path)) {
+    const std::string_view lib_module = manifest.lib->path.substr(
+        0, manifest.lib->path.size() - path::SOURCE_EXTENSION.size());
+    for (analyzer::ModuleInput& selected_input : selected) {
+      if (selected_input.name == lib_module) {
+        selected_input.is_facade = true;
+        break;
+      }
+    }
+  }
   return base::make_ok(std::move(selected));
 }
 

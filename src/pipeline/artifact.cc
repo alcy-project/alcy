@@ -882,7 +882,7 @@ base::Result<Artifact, diag::Reported> resolve_target(
       return base::make_err(diag::Reported{});
     }
     claimed.emplace(name, entry.id);
-    inputs.push_back({name, entry.id});
+    inputs.push_back({name, entry.id, entry.is_facade});
   }
   if (!root_selected) {
     if (kind == ArtifactKind::Lib) {

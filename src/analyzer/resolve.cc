@@ -258,6 +258,7 @@ class Resolver {
     if (file_data[root_file].is_facade) {
       modules[root_module]->is_prelude = true;
       prelude_modules.push_back(root_module);
+      modules[root_module]->facade_module = root_module;
     }
 
     for (u32 i = 0; i < static_cast<u32>(file_data.size()); ++i) {
@@ -267,6 +268,13 @@ class Resolver {
       attach_module(root_module, file_data[i].name, i);
       if (out_of_arena) {
         return;
+      }
+      // The manifest's `[lib]` file is the package's facade: a use that
+      // opens the package reaches its surface without naming the module
+      // it sits in. Unlike a staged prelude it is not in scope without
+      // a `use`, so it is no prelude here.
+      if (file_data[i].is_facade && file_data[i].module != NO_MODULE) {
+        modules[root_module]->facade_module = file_data[i].module;
       }
     }
 
@@ -963,29 +971,34 @@ class Resolver {
     // A struct or enum name occupies the type and value namespaces alike.
     const Namespace namespaces[] = {Namespace::Module, Namespace::Type,
                                     Namespace::Spec, Namespace::Value};
-    for (Namespace ns : namespaces) {
-      if (!lookup_local(current, member, ns)) {
-        continue;
-      }
-      if (!declaration_visible(module, current,
-                               find_declaration(current, member, ns))) {
-        if (!private_seen) {
-          private_seen = true;
-          const u32 index = bag.emit<i18n::Key::AnalyzerPrivateItem>(
-              DiagCode::PrivateAccess, node.span, member);
-          (void)index;
+    // Reads `member` in one module's namespaces: locals, then the
+    // module's public imports. A private hit reports itself and keeps
+    // the caller from reading "unresolved" instead.
+    const auto try_member = [&](u32 m) {
+      for (Namespace ns : namespaces) {
+        if (!lookup_local(m, member, ns)) {
+          continue;
         }
-        continue;
+        if (!declaration_visible(module, m, find_declaration(m, member, ns))) {
+          if (!private_seen) {
+            private_seen = true;
+            const u32 index = bag.emit<i18n::Key::AnalyzerPrivateItem>(
+                DiagCode::PrivateAccess, node.span, member);
+            (void)index;
+          }
+          continue;
+        }
+        add_import(module, use, name, ns, m, member);
+        resolved = true;
       }
-      add_import(module, use, name, ns, current, member);
-      resolved = true;
-    }
-    if (!resolved && !private_seen) {
-      if (current != module) {
-        resolve_exports(current);
+      if (resolved) {
+        return;
+      }
+      if (m != module) {
+        resolve_exports(m);
       }
       for (Namespace ns : namespaces) {
-        if (!lookup_reexport(current, member, ns, target, final_member)) {
+        if (!lookup_reexport(m, member, ns, target, final_member)) {
           continue;
         }
         if (!declaration_visible(module, target,
@@ -1000,6 +1013,16 @@ class Resolver {
         }
         add_import(module, use, name, ns, target, final_member);
         resolved = true;
+      }
+    };
+    try_member(current);
+    // A name the package's prelude offers lives on the facade, not on
+    // the fileless root the head opened: an explicit use reaches it the
+    // way the injected import does, and shadows it.
+    if (!resolved && !private_seen) {
+      const u32 facade = modules[current]->facade_module;
+      if (facade != NO_MODULE && facade != current) {
+        try_member(facade);
       }
     }
     if (!resolved && !private_seen) {
@@ -1112,6 +1135,15 @@ class Resolver {
         if (file.is_facade) {
           modules[parent]->is_prelude = true;
           prelude_modules.push_back(parent);
+          // The facade is the package's implicit surface: the fileless
+          // root the facade hangs under remembers it, so a use that
+          // opens the package reaches the surface without naming the
+          // facade's own module.
+          u32 root = parent;
+          while (parents[root] != NO_MODULE) {
+            root = parents[root];
+          }
+          modules[root]->facade_module = parent;
         }
       }
     }
