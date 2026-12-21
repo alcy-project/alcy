@@ -108,6 +108,26 @@ class Header {
       // a type, an index, or a match subject.
       last_group_is_attribute_ = closer == lexer::TokenKind::RBracket &&
                                  last_ == lexer::TokenKind::Hash;
+      // A group that closes a construct retires that construct's
+      // keyword: the construct is complete, so its flag must not
+      // color the next brace in the sequence. Parens and brackets
+      // belong to whatever construct they sit in (a parameter list, a
+      // match subject) and settle nothing; a brace closes exactly the
+      // construct it was put there to close. A block- or expr-block
+      // group carries no keyword of its own: it may be a control
+      // construct's body, but equally an if condition's struct pattern,
+      // so the control flag keeps the frame's lifetime and is not
+      // cleared here.
+      switch (node.brace_role) {
+        case BraceRole::MatchBody: has_match_ = false; break;
+        case BraceRole::StructBody: has_struct_ = false; break;
+        case BraceRole::EnumBody: has_enum_ = false; break;
+        case BraceRole::ImplBody: has_impl_ = false; break;
+        case BraceRole::SpecBody: has_spec_ = false; break;
+        case BraceRole::ExternBody: has_extern_ = false; break;
+        case BraceRole::FnBody: has_fn_ = false; break;
+        default: break;
+      }
       last_ = closer;
       has_read_ = true;
       return;

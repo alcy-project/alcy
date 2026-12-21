@@ -182,6 +182,54 @@ TEST_CASE("Spelled-out semicolons drop where the newline separates") {
   CHECK(idempotent_default("fn f() { x := 1 as Option<i32>; y := 2 }\n"));
 }
 
+TEST_CASE("A block arm after a match arm keeps its block") {
+  // The inner match is a complete expression, so the arm that holds it
+  // takes a comma; the next arm is a block and takes none. Before the
+  // fix, the inner match left the match flag set and the block arm
+  // inherited a comma it did not get to keep.
+  CHECK(once("fn f(x: i32, y: i32) -> i32 {\n"
+             "  match y {\n"
+             "    1 => match x {\n"
+             "      1 => { ret 10 }\n"
+             "      _ => { ret 11 }\n"
+             "    },\n"
+             "    2 => { ret 20 }\n"
+             "  }\n"
+             "}\n") ==
+        "fn f(x: i32, y: i32) -> i32 {\n"
+        "  match y {\n"
+        "    1 => match x {\n"
+        "      1 => {\n"
+        "        ret 10\n"
+        "      }\n"
+        "      _ => {\n"
+        "        ret 11\n"
+        "      }\n"
+        "    },\n"
+        "    2 => {\n"
+        "      ret 20\n"
+        "    }\n"
+        "  }\n"
+        "}\n");
+}
+
+TEST_CASE("An if condition with a trailing unsafe block keeps its body") {
+  // The unsafe block closes inside the condition; the if's own brace
+  // still belongs to the if, not to the unsafe expression.
+  CHECK(once("fn f(b: &mut [u8]) -> i32 {\n"
+             "  if unsafe { *b.as_ptr() } != 7 {\n"
+             "    ret 5\n"
+             "  }\n"
+             "  ret 0\n"
+             "}\n") ==
+        "fn f(b: &mut [u8]) -> i32 {\n"
+        "  if unsafe { *b.as_ptr() } != 7 {\n"
+        "    ret 5\n"
+        "  }\n"
+        "  ret 0\n"
+        "}\n");
+}
+
 TEST_CASE("Doc comments stay attached to the item that follows") {
   const std::string out = once("/// One.\n/// Two.\nfn f() {}");
   CHECK(out == "/// One.\n/// Two.\nfn f() {}\n");
