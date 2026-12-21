@@ -53,6 +53,19 @@ Val Lowerer::Comp::materialize(const CompVal& value, diag::Span span) {
     }
     case CompValue::Tag::Void:
       return Val{owner_.size_one, value.type, false, false};
+    case CompValue::Tag::Float: {
+      // The digits rounded once at evaluation; the value lands in the
+      // immutable at its own type without a second rounding.
+      ir::Immutable imm{.type = value.type, .data = {}};
+      if (tag == ir::TypeTag::F32) {
+        imm.data.f32_value = static_cast<f32>(value.value.float_value);
+      } else {
+        imm.data.f64_value = value.value.float_value;
+      }
+      const ir::ImmutableIdx built = owner_.builder.immutable(imm);
+      return Val{owner_.to_operand(built, value.type), value.type, false,
+                 false};
+    }
     case CompValue::Tag::Tuple: {
       const ir::TupleType& shape =
           owner_.builder.state()

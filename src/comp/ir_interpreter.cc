@@ -4,6 +4,7 @@
 #include "comp/ir_interpreter.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <optional>
 #include <span>
@@ -419,6 +420,13 @@ bool Interpreter::resolve(const ir::Operand& operand,
     const ir::Immutable& immutable =
         storage_.immutables[operand.as_immutable()];
     const TypeTag tag = tag_of(immutable.type);
+    if (ir::is_float_type(tag)) {
+      // A float rides its IEEE pattern in the scalar bits; the type
+      // carries what the bits mean, and the opcodes that would read
+      // them as a magnitude refuse floats on their own.
+      out = Slot{Slot::Kind::Scalar, 0, immutable.as_u64_bits(tag)};
+      return true;
+    }
     if (!ir::is_integer_type(tag)) {
       return fail(IrRunError::Kind::Unsupported, instr,
                   "non-integer constant in comp evaluation");
@@ -483,8 +491,12 @@ bool Interpreter::bind_slot(ir::TypeIdx type,
     return true;
   }
   if (ir::is_float_type(tag)) {
-    return fail(IrRunError::Kind::Unsupported, instr,
-                "float value in comp evaluation");
+    if (from.kind != Slot::Kind::Scalar) {
+      return fail(IrRunError::Kind::Internal, instr,
+                  "float value of a non-scalar");
+    }
+    to = from;
+    return true;
   }
   if (from.kind == Slot::Kind::Semantic || from.kind == Slot::Kind::Address) {
     to = from;
@@ -522,9 +534,17 @@ bool Interpreter::comp_val_to_slot(ir::TypeIdx type,
                 "reference argument in comp evaluation");
   }
   if (ir::is_float_type(tag)) {
-    return fail(IrRunError::Kind::Unsupported,
-                ir::InstructionIdx(base::INVALID_IDX),
-                "float argument in comp evaluation");
+    if (value.value.tag != CompValue::Tag::Float) {
+      return fail(IrRunError::Kind::Unsupported,
+                  ir::InstructionIdx(base::INVALID_IDX),
+                  "comp argument is not an integer");
+    }
+    out = Slot{Slot::Kind::Scalar, 0,
+               tag == TypeTag::F32
+                   ? static_cast<u64>(std::bit_cast<u32>(
+                         static_cast<f32>(value.value.float_value)))
+                   : std::bit_cast<u64>(value.value.float_value)};
+    return true;
   }
   return fail(IrRunError::Kind::Unsupported,
               ir::InstructionIdx(base::INVALID_IDX),
@@ -2049,9 +2069,17 @@ base::Result<CompVal, IrRunError> Interpreter::to_result(
     return error_result();
   }
   if (ir::is_float_type(tag)) {
-    fail(IrRunError::Kind::Unsupported, ir::InstructionIdx(base::INVALID_IDX),
-         "float result in comp evaluation");
-    return error_result();
+    if (returned.slot.kind != Slot::Kind::Scalar) {
+      fail(IrRunError::Kind::Internal, ir::InstructionIdx(base::INVALID_IDX),
+           "float result is not a scalar");
+      return error_result();
+    }
+    value.tag = CompValue::Tag::Float;
+    value.float_value = tag == TypeTag::F32
+                            ? static_cast<f64>(std::bit_cast<f32>(
+                                  static_cast<u32>(returned.slot.bits)))
+                            : std::bit_cast<f64>(returned.slot.bits);
+    return base::make_ok(CompVal{std::move(value), returned.type});
   }
   fail(IrRunError::Kind::Unsupported, ir::InstructionIdx(base::INVALID_IDX),
        "aggregate result in comp evaluation");

@@ -2557,6 +2557,23 @@ static ir::OperandIdx emit_literal_expr(
     value.type = type;
     return emitter.add_semantic(value, type);
   }
+  if (literal.kind == ast::LiteralKind::Float) {
+    // The digits round once, to the type the checker fixed: the same
+    // parse the fit check ran, so a const and a written literal of the
+    // same digits hold one value.
+    const ir::TypeTag tag = emitter.builder().state().types[type].tag;
+    if (tag != ir::TypeTag::F32 && tag != ir::TypeTag::F64) {
+      return ir::OperandIdx(base::INVALID_IDX);
+    }
+    ir::Immutable built{.type = type, .data = {}};
+    if (tag == ir::TypeTag::F32) {
+      built.data.f32_value = comp::parse_f32_value(literal.spelling);
+    } else {
+      built.data.f64_value = comp::parse_f64_value(literal.spelling);
+    }
+    const ir::ImmutableIdx imm = emitter.builder().immutable(built);
+    return emitter.builder().operand(ir::Operand::from_immutable(imm, type));
+  }
   if (literal.kind != ast::LiteralKind::Integer &&
       literal.kind != ast::LiteralKind::Bool) {
     return ir::OperandIdx(base::INVALID_IDX);

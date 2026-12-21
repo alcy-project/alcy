@@ -28,6 +28,7 @@ struct CompValue {
     Int,
     Bool,
     Str,
+    Float,
     Tuple,
     Array,
     Struct,
@@ -44,6 +45,9 @@ struct CompValue {
   Tag tag = Tag::Void;
   u64 int_value = 0;
   bool bool_value = false;
+  // The float a Float value holds, at the precision its type names: an
+  // F32 value keeps f32 precision here.
+  f64 float_value = 0.0;
   // A string from source is held in the compilation's pool; a
   // value synthesized by comp evaluation keeps owned bytes.
   str::StringPoolId str_id = str::INVALID_STRING_POOL_ID;

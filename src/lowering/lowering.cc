@@ -4,6 +4,7 @@
 #include "lowering/lowering.h"
 
 #include <algorithm>
+#include <bit>
 #include <charconv>
 #include <cstring>
 #include <functional>
@@ -1636,6 +1637,12 @@ void Lowerer::comp_key_into(std::string& key, const CompValue& value) {
       key += "i" + std::to_string(value.int_value) + ";";
       return;
     case CompValue::Tag::Bool: key += value.bool_value ? "t;" : "f;"; return;
+    case CompValue::Tag::Float: {
+      // The IEEE bits name the value exactly; decimal digits of the
+      // value itself would round and could collide with a neighbour.
+      key += "d" + std::to_string(std::bit_cast<u64>(value.float_value)) + ";";
+      return;
+    }
     case CompValue::Tag::Str: {
       const std::string_view bytes = comp::string_bytes(value, strings);
       key += "s" + std::to_string(bytes.size()) + ":";

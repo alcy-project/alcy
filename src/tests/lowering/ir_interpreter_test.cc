@@ -4,6 +4,7 @@
 #include "comp/ir_interpreter.h"
 
 #include <array>
+#include <bit>
 #include <initializer_list>
 #include <optional>
 #include <span>
@@ -27,6 +28,7 @@
 #include "ir/storage_builder.h"
 #include "ir/symbol_table.h"
 #include "ir/type.h"
+#include "ir/type_util.h"
 #include "ir/verifier.h"
 #include "lowering/lowering.h"
 #include "tests/lowering/lowering_fixture.h"
@@ -214,6 +216,18 @@ void check_same_value(const ir::Storage& storage,
     CHECK(expected.value.owned_str == actual.value.owned_str);
     CHECK(comp::string_bytes(expected.value, strings) ==
           comp::string_bytes(actual.value, strings));
+    return;
+  }
+  if (expected.value.tag == comp::CompValue::Tag::Float) {
+    // The value carries its IEEE bits, so the read-back comparison is
+    // exact whatever the digits rounded to.
+    const ir::TypeTag tag = storage.types()[expected.type].tag;
+    CHECK(ir::is_float_type(tag));
+    if (!ir::is_float_type(tag)) {
+      return;
+    }
+    CHECK(std::bit_cast<u64>(expected.value.float_value) ==
+          std::bit_cast<u64>(actual.value.float_value));
     return;
   }
   if (expected.value.tag == comp::CompValue::Tag::Enum) {
@@ -406,6 +420,35 @@ TEST_CASE("Checker and lowering read one value from branches and arithmetic") {
   check_same_value(storage, scenario.fixture.strings, scenario.asts[0],
                    run.value);
   check_int_value(storage, run.value, 25);
+}
+
+TEST_CASE("A float constant keeps the digits' value at its own type") {
+  // The largest finite double rides the summary path: its initializer
+  // is a float literal the const evaluator must carry whole, at the
+  // type the checker fixed, so a use reads the value the digits name.
+  VirtualDir dir;
+  Scenario scenario;
+  const bool built =
+      build_scenario(dir,
+                     "const WIDE: f64 := 1.7976931348623157e308f64\n"
+                     "const HALF: f32 := 0.5f32\n"
+                     "fn main() {\n"
+                     "}\n",
+                     {"WIDE", "HALF"}, scenario);
+  CHECK(built);
+  if (!built) {
+    return;
+  }
+  CHECK(scenario.asts.size() == 2);
+  if (scenario.asts.size() != 2) {
+    return;
+  }
+  const comp::CompVal& wide = scenario.asts[0];
+  CHECK(wide.value.tag == comp::CompValue::Tag::Float);
+  CHECK(std::bit_cast<u64>(wide.value.float_value) == 0x7fefffffffffffffull);
+  const comp::CompVal& half = scenario.asts[1];
+  CHECK(half.value.tag == comp::CompValue::Tag::Float);
+  CHECK(half.value.float_value == 0.5);
 }
 
 TEST_CASE("Checker and lowering read one value from a while loop") {
