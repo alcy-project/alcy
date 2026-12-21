@@ -9,9 +9,11 @@ source_set("direct_common") {
   sources = [
     "backtrace_tables.cc",
     "backtrace_tables.h",
+    "runtime_registry.h",
   ]
   deps = [
     "//src:base_modules",
+    "//src/codegen",
     "//src/codegen/object",
   ]
   configs += [ "//src:alcy_config" ]

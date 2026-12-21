@@ -9,10 +9,10 @@
 #include <string_view>
 #include <variant>
 
+#include "codegen/direct/runtime_registry.h"
 #include "codegen/direct/x86_64/isa.h"
 #include "codegen/direct/x86_64/minst.h"
 #include "codegen/direct/x86_64/rodata.h"
-#include "debug/dcheck.h"
 #include "fpag/base/numeric.h"
 
 namespace codegen::direct::x86_64::runtime {
@@ -598,11 +598,7 @@ Body build_environ_entry() {
 // One table holds both the names this runtime answers and the bodies
 // behind them. A new entry is one line, so `defines` and `build` cannot
 // disagree about what the backend carries.
-using Builder = Body (*)(RoData&, bool freestanding);
-struct RuntimeEntry {
-  std::string_view name;
-  Builder build;
-};
+using RuntimeEntry = direct::RuntimeEntry<Body>;
 
 constexpr RuntimeEntry RUNTIME[] = {
     {"alcy_panic", [](RoData& rodata, bool) { return build_panic(rodata); }},
@@ -621,31 +617,16 @@ constexpr RuntimeEntry RUNTIME[] = {
     {"alcy_environ_entry", [](RoData&, bool) { return build_environ_entry(); }},
 };
 
-const RuntimeEntry* find(const std::string_view name) {
-  for (const RuntimeEntry& entry : RUNTIME) {
-    if (entry.name == name) {
-      return &entry;
-    }
-  }
-  return nullptr;
-}
-
 }  // namespace
 
 bool defines(const std::string_view name) {
-  return find(name) != nullptr;
+  return direct::runtime_defines(RUNTIME, name);
 }
 
 Body build(const std::string_view name,
            RoData& rodata,
            const bool freestanding) {
-  const RuntimeEntry* entry = find(name);
-  DCHECK_MSG(entry != nullptr,
-             "the runtime was asked for a name it does not define");
-  if (entry == nullptr) {
-    return Body{};
-  }
-  return entry->build(rodata, freestanding);
+  return direct::build_runtime_entry(RUNTIME, name, rodata, freestanding);
 }
 
 }  // namespace codegen::direct::x86_64::runtime

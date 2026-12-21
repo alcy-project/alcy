@@ -10,7 +10,7 @@
 #include "codegen/direct/riscv64/isa.h"
 #include "codegen/direct/riscv64/minst.h"
 #include "codegen/direct/riscv64/rodata.h"
-#include "debug/dcheck.h"
+#include "codegen/direct/runtime_registry.h"
 
 namespace codegen::direct::riscv64::runtime {
 namespace {
@@ -535,12 +535,7 @@ Body build_arg_count() {
   return body;
 }
 
-using Builder = Body (*)(RoData&, bool);
-
-struct RuntimeEntry {
-  std::string_view name;
-  Builder build;
-};
+using RuntimeEntry = direct::RuntimeEntry<Body>;
 
 // One table holds the names this runtime answers and the bodies behind
 // them, so `defines` and `build` cannot disagree about what it carries.
@@ -559,29 +554,14 @@ constexpr RuntimeEntry RUNTIME[] = {
     {"memcpy", [](RoData&, bool) { return build_memcpy(); }},
 };
 
-const RuntimeEntry* find(const std::string_view name) {
-  for (const RuntimeEntry& entry : RUNTIME) {
-    if (entry.name == name) {
-      return &entry;
-    }
-  }
-  return nullptr;
-}
-
 }  // namespace
 
 bool defines(const std::string_view name) {
-  return find(name) != nullptr;
+  return direct::runtime_defines(RUNTIME, name);
 }
 
 Body build(const std::string_view name, RoData& rodata, const bool backtrace) {
-  const RuntimeEntry* entry = find(name);
-  DCHECK_MSG(entry != nullptr,
-             "the runtime was asked for a name it does not define");
-  if (entry == nullptr) {
-    return Body{};
-  }
-  return entry->build(rodata, backtrace);
+  return direct::build_runtime_entry(RUNTIME, name, rodata, backtrace);
 }
 
 }  // namespace codegen::direct::riscv64::runtime
