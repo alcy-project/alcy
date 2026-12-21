@@ -16,13 +16,11 @@
 #include <vector>
 
 #include "codegen/backend.h"
-#include "codegen/diag_code.h"
 #include "codegen/direct/riscv64/isa.h"
 #include "codegen/direct/riscv64/materialize.h"
 #include "codegen/direct/riscv64/minst.h"
-#include "codegen/direct/riscv64/rodata.h"
+#include "codegen/direct/selector_base.h"
 #include "codegen/direct_asm.h"
-#include "diag/bag.h"
 #include "diag/span.h"
 #include "i18n/messages.h"
 #include "ir/block.h"
@@ -49,10 +47,6 @@ constexpr bool is_two_word(const ir::TypeTag tag) {
 }
 namespace {
 
-constexpr bool is_aggregate_tag(const ir::TypeTag tag) {
-  return tag == ir::TypeTag::Struct || tag == ir::TypeTag::Array ||
-         tag == ir::TypeTag::Enum || tag == ir::TypeTag::Tuple;
-}
 enum class Passage : u8 { Register, TwoWord, ByAddress };
 
 constexpr bool is_float_tag(const ir::TypeTag tag) {
@@ -123,31 +117,24 @@ const std::optional<MOp> asm_op_of(const std::string_view line) {
   return std::nullopt;
 }
 
-class Selector {
+class Selector final
+    : public SelectorBase<Selector,
+                          Body,
+                          Operand,
+                          SymbolRef,
+                          i18n::Key::CodegenRiscv64Unsupported> {
  public:
   explicit Selector(const SelectContext& context)
-      : storage_(context.storage),
-        strings_(context.strings),
-        function_(context.function),
-        spans_(context.spans),
-        bag_(context.bag),
-        width_(context.width),
-        rodata_(context.rodata),
-        overlay_(context.overlay),
-        site_names_(context.instr_site_names),
-        backtrace_(context.backtrace) {}
+      : SelectorBase<Selector,
+                     Body,
+                     Operand,
+                     SymbolRef,
+                     i18n::Key::CodegenRiscv64Unsupported>(context) {}
 
-  base::Result<Body, EmitError> run();
-
- private:
-  u32 vreg_of(ir::RegisterIdx reg, ir::TypeIdx type) {
-    const auto found = vregs_.find(reg.idx);
-    if (found != vregs_.end()) {
-      return found->second;
-    }
-    const u32 index = static_cast<u32>(body_.vreg_types.size());
-    vregs_[reg.idx] = index;
-    body_.vreg_types.push_back(type.idx);
+  // The SelectorBase hooks. What a new vreg records beyond its type.
+  void record_vreg(const u32 index,
+                   const ir::RegisterIdx reg,
+                   const ir::TypeIdx type) {
     const ir::TypeLayout layout = storage_.layout_of(type, width_);
     body_.vreg_sizes.push_back(static_cast<u32>(layout.size));
     const ir::TypeTag tag = storage_.types()[type.idx].tag;
@@ -159,13 +146,34 @@ class Selector {
     if (alloca_regs_.contains(reg.idx)) {
       alloca_storage_.insert(index);
     }
-    return index;
   }
 
-  u32 vreg_of(const ir::Operand& operand) {
-    return vreg_of(operand.as_register(), operand.type);
+  void note_alloca(const ir::Instruction& instr) {
+    alloca_regs_.insert(instr.dst.idx);
   }
 
+  void note_sret() {
+    body_.uses_sret = true;
+    body_.vreg_sizes.push_back(8);
+    body_.vreg_signed.push_back(false);
+  }
+
+  void after_labels() { return_label_ = body_.label_count++; }
+
+  void push_nop() { push(make_inst(MOp::Nop, 8)); }
+
+  void finish_body() {
+    MInst at_return = make_inst(MOp::Nop, 8);
+    at_return.label = return_label_;
+    push(at_return);
+  }
+
+  bool receive_entry_params(const ir::Block& block);
+  bool emit_inner(const ir::Instruction& instr,
+                  const diag::Span span,
+                  const overlay::Entry* check);
+
+ private:
   Operand dst_of(const ir::Instruction& instr) {
     return Operand{
         VReg{vreg_of(instr.dst, storage_.registers()[instr.dst].type)}};
@@ -448,9 +456,6 @@ class Selector {
     return offset;
   }
 
-  bool emit_inner(const ir::Instruction& instr,
-                  const diag::Span span,
-                  const overlay::Entry* check);
   void emit_panic_call(std::string_view message, str::StringPoolId site);
   bool emit_check_prelude(const ir::Instruction& instr,
                           const overlay::Entry& check);
@@ -458,8 +463,6 @@ class Selector {
                            const overlay::Entry& check,
                            Operand lhs,
                            Operand rhs);
-  [[nodiscard]] SymbolRef string_ref(const std::string& symbol);
-  bool unsupported(diag::Span span, std::string_view what);
   bool emit_call(const ir::Instruction& instr, const diag::Span span);
   // The inline asm expression: moves the operands into the named
   // registers, emits the whitelisted template instructions, and moves the
@@ -467,174 +470,96 @@ class Selector {
   bool emit_asm(const ir::Instruction& instr, const diag::Span span);
   void emit_asm_imm(const Reg dst, const i64 value);
 
-  const ir::Storage& storage_;
-  const ir::SymbolTable& strings_;
-  const ir::Function& function_;
-  std::span<const diag::Span> spans_;
-  diag::DiagBag& bag_;
-  ir::PointerWidth width_;
-  RoData& rodata_;
-  const overlay::Overlay* overlay_ = nullptr;
-  std::span<const str::StringPoolId> site_names_;
-  bool backtrace_ = false;
-  bool failed_ = false;
-  ir::InstructionIdx current_instr_idx_ = ir::InstructionIdx::invalid();
-  Body body_;
-  std::unordered_map<u32, u32> vregs_;
-  std::unordered_map<std::string, u32> symbol_ids_;
   std::unordered_set<u32> alloca_storage_;
   std::unordered_set<u32> alloca_regs_;
   std::unordered_map<u32, ir::TypeIdx> pointee_of_vreg_;
-  std::unordered_map<u32, u32> block_labels_;
-  u32 label_ = 0;
-  bool placed_ = false;
   u32 return_label_ = MInst::NO_LABEL;
   u32 float_literal_count_ = 0;
-  static constexpr u32 NO_SRET = 0xffffffff;
-  u32 sret_vreg_ = NO_SRET;
 };
 
-base::Result<Body, EmitError> Selector::run() {
-  // Blocks need not be laid out in dominance order. Note every alloca
-  // register up front so a use in an earlier-laid-out block still marks
-  // its vreg as slot-backed when vreg_of first creates it.
-  usize ir_instructions = 0;
-  for (const ir::BlockIdx block : function_.blocks) {
-    ir_instructions += storage_.blocks()[block].instrs.size();
-    for (const ir::InstructionIdx instr_idx : storage_.blocks()[block].instrs) {
-      const ir::Instruction& instr = storage_.instrs()[instr_idx];
-      if (instr.op == ir::Opcode::Alloca) {
-        alloca_regs_.insert(instr.dst.idx);
+bool Selector::receive_entry_params(const ir::Block& block) {
+  u32 arg = 0;
+  u32 next_float = 0;
+  u32 stack_offset = 0;
+  // Arguments past the register count arrive just above the caller's
+  // frame pointer; the word at [fp] is the previous fp and [fp+8] the
+  // return address, so stack arguments begin at [fp+16].
+  const auto from_stack = [&]() {
+    const Operand slot =
+        Operand{make_mem(RegRef{S1}, static_cast<i32>(16 + stack_offset))};
+    stack_offset += 8;
+    return slot;
+  };
+  if (sret_vreg_ != NO_SRET) {
+    emit_move(Operand{S0}, Operand{ARG_REGS[arg++]});
+  }
+  for (const ir::BlockParamIdx param_idx : block.block_params) {
+    const ir::BlockParam& param = storage_.block_params()[param_idx];
+    const u32 vreg = vreg_of(param.reg, param.type);
+    const ir::TypeTag tag = storage_.types()[param.type.idx].tag;
+    if (passage_of(param.type) == Passage::ByAddress) {
+      alloca_storage_.insert(vreg);
+      const Operand source = arg >= ARG_REG_COUNT
+                                 ? from_stack()
+                                 : Operand{make_mem(RegRef{ARG_REGS[arg]}, 0)};
+      if (arg < ARG_REG_COUNT) {
+        ++arg;
       }
+      emit_copy(Operand{SlotRef{vreg, 0}}, source,
+                storage_.layout_of(param.type, width_).size);
+      continue;
     }
-  }
-  body_.insts.reserve(ir_instructions * 4 + 8);
-  for (const ir::BlockIdx block : function_.blocks) {
-    block_labels_[block.idx] = body_.label_count++;
-  }
-  return_label_ = body_.label_count++;
-  const ir::TypeTag returned =
-      storage_.types()[function_.meta.return_type.idx].tag;
-  if (is_aggregate_tag(returned)) {
-    body_.uses_sret = true;
-    sret_vreg_ = static_cast<u32>(body_.vreg_types.size());
-    body_.vreg_types.push_back(ir::primitive_idx(ir::TypeTag::Ptr).idx);
-    body_.vreg_sizes.push_back(8);
-    body_.vreg_signed.push_back(false);
-  }
-  bool entry = true;
-  for (const ir::BlockIdx block_idx : function_.blocks) {
-    label_ = block_labels_[block_idx.idx];
-    placed_ = false;
-    const ir::Block& block = storage_.blocks()[block_idx];
-    if (entry) {
-      entry = false;
-      u32 arg = 0;
-      u32 next_float = 0;
-      u32 stack_offset = 0;
-      // Arguments past the register count arrive just above the caller's
-      // frame pointer; the word at [fp] is the previous fp and [fp+8] the
-      // return address, so stack arguments begin at [fp+16].
-      const auto from_stack = [&]() {
-        const Operand slot =
-            Operand{make_mem(RegRef{S1}, static_cast<i32>(16 + stack_offset))};
+    if (is_float_tag(tag)) {
+      const u8 w = tag == ir::TypeTag::F32 ? 4 : 8;
+      if (next_float >= ARG_FREG_COUNT) {
+        // The slot address is [fp+16+stack_offset]; borrow a scratch
+        // GPR to hold that address for the float load.
+        constexpr Reg ADDR = Reg::X29;
+        const i64 disp = 16 + static_cast<i64>(stack_offset);
+        push(make_inst(MOp::Addi, 8, Operand{ADDR}, Operand{S1},
+                       Operand{Imm{disp}}));
+        push(make_inst(w == 4 ? MOp::Flw : MOp::Fld, w, Operand{Reg::F0},
+                       Operand{make_mem(RegRef{ADDR}, 0)}));
+        push(make_inst(w == 4 ? MOp::Fsw : MOp::Fsd, w, Operand{Reg::F0},
+                       Operand{SlotRef{vreg, 0}}));
         stack_offset += 8;
-        return slot;
-      };
-      if (sret_vreg_ != NO_SRET) {
-        emit_move(Operand{S0}, Operand{ARG_REGS[arg++]});
+        continue;
       }
-      for (const ir::BlockParamIdx param_idx : block.block_params) {
-        const ir::BlockParam& param = storage_.block_params()[param_idx];
-        const u32 vreg = vreg_of(param.reg, param.type);
-        const ir::TypeTag tag = storage_.types()[param.type.idx].tag;
-        if (passage_of(param.type) == Passage::ByAddress) {
-          alloca_storage_.insert(vreg);
-          const Operand source =
-              arg >= ARG_REG_COUNT
-                  ? from_stack()
-                  : Operand{make_mem(RegRef{ARG_REGS[arg]}, 0)};
-          if (arg < ARG_REG_COUNT) {
-            ++arg;
-          }
-          emit_copy(Operand{SlotRef{vreg, 0}}, source,
-                    storage_.layout_of(param.type, width_).size);
-          continue;
-        }
-        if (is_float_tag(tag)) {
-          const u8 w = tag == ir::TypeTag::F32 ? 4 : 8;
-          if (next_float >= ARG_FREG_COUNT) {
-            // The slot address is [fp+16+stack_offset]; borrow a scratch
-            // GPR to hold that address for the float load.
-            constexpr Reg ADDR = Reg::X29;
-            const i64 disp = 16 + static_cast<i64>(stack_offset);
-            push(make_inst(MOp::Addi, 8, Operand{ADDR}, Operand{S1},
-                           Operand{Imm{disp}}));
-            push(make_inst(w == 4 ? MOp::Flw : MOp::Fld, w, Operand{Reg::F0},
-                           Operand{make_mem(RegRef{ADDR}, 0)}));
-            push(make_inst(w == 4 ? MOp::Fsw : MOp::Fsd, w, Operand{Reg::F0},
-                           Operand{SlotRef{vreg, 0}}));
-            stack_offset += 8;
-            continue;
-          }
-          push(make_inst(w == 4 ? MOp::Fsw : MOp::Fsd, w,
-                         Operand{ARG_FREGS[next_float]},
-                         Operand{SlotRef{vreg, 0}}));
-          ++next_float;
-          continue;
-        }
-        if (passage_of(param.type) == Passage::TwoWord) {
-          if (arg + 1 >= ARG_REG_COUNT) {
-            const Operand low = from_stack();
-            (void)from_stack();
-            push(make_inst(MOp::Ld, 8, Operand{T0}, low));
-            push(make_inst(MOp::Sd, 8, Operand{T0}, Operand{SlotRef{vreg, 0}}));
-            push(make_inst(MOp::Ld, 8, Operand{T0}, from_stack()));
-            push(make_inst(MOp::Sd, 8, Operand{T0}, Operand{SlotRef{vreg, 8}}));
-            alloca_storage_.insert(vreg);
-            continue;
-          }
-          // The words live in this vreg's own slot; a later projection
-          // reads the slot rather than dereferencing the first word.
-          alloca_storage_.insert(vreg);
-          push(make_inst(MOp::Sd, 8, Operand{ARG_REGS[arg++]},
-                         Operand{SlotRef{vreg, 0}}));
-          push(make_inst(MOp::Sd, 8, Operand{ARG_REGS[arg++]},
-                         Operand{SlotRef{vreg, 8}}));
-        } else {
-          if (arg >= ARG_REG_COUNT) {
-            push(make_inst(MOp::Ld, 8, Operand{T0}, from_stack()));
-            push(make_inst(MOp::Sd, 8, Operand{T0}, Operand{SlotRef{vreg, 0}}));
-            alloca_storage_.insert(vreg);
-          } else {
-            emit_move(Operand{VReg{vreg}}, Operand{ARG_REGS[arg++]});
-          }
-        }
-      }
+      push(make_inst(w == 4 ? MOp::Fsw : MOp::Fsd, w,
+                     Operand{ARG_FREGS[next_float]},
+                     Operand{SlotRef{vreg, 0}}));
+      ++next_float;
+      continue;
     }
-    for (const ir::InstructionIdx instr_idx : block.instrs) {
-      const ir::Instruction& instr = storage_.instrs()[instr_idx];
-      const diag::Span span =
-          instr_idx.idx < spans_.size() ? spans_[instr_idx.idx] : diag::Span{};
-      const overlay::Entry* check =
-          overlay_ == nullptr || instr_idx.idx >= overlay_->entries.size()
-              ? nullptr
-              : &overlay_->entries[instr_idx.idx];
-      current_instr_idx_ = instr_idx;
-      if (!emit_inner(instr, span, check)) {
-        return base::make_err(EmitError::Unsupported);
+    if (passage_of(param.type) == Passage::TwoWord) {
+      if (arg + 1 >= ARG_REG_COUNT) {
+        const Operand low = from_stack();
+        (void)from_stack();
+        push(make_inst(MOp::Ld, 8, Operand{T0}, low));
+        push(make_inst(MOp::Sd, 8, Operand{T0}, Operand{SlotRef{vreg, 0}}));
+        push(make_inst(MOp::Ld, 8, Operand{T0}, from_stack()));
+        push(make_inst(MOp::Sd, 8, Operand{T0}, Operand{SlotRef{vreg, 8}}));
+        alloca_storage_.insert(vreg);
+        continue;
       }
-    }
-    if (!placed_) {
-      // Instructions that lower to no machine words still need a label
-      // so branches to this block do not land in the next one.
-      push(make_inst(MOp::Nop, 8));
+      // The words live in this vreg's own slot; a later projection
+      // reads the slot rather than dereferencing the first word.
+      alloca_storage_.insert(vreg);
+      push(make_inst(MOp::Sd, 8, Operand{ARG_REGS[arg++]},
+                     Operand{SlotRef{vreg, 0}}));
+      push(make_inst(MOp::Sd, 8, Operand{ARG_REGS[arg++]},
+                     Operand{SlotRef{vreg, 8}}));
+    } else {
+      if (arg >= ARG_REG_COUNT) {
+        push(make_inst(MOp::Ld, 8, Operand{T0}, from_stack()));
+        push(make_inst(MOp::Sd, 8, Operand{T0}, Operand{SlotRef{vreg, 0}}));
+        alloca_storage_.insert(vreg);
+      } else {
+        emit_move(Operand{VReg{vreg}}, Operand{ARG_REGS[arg++]});
+      }
     }
   }
-  MInst at_return = make_inst(MOp::Nop, 8);
-  at_return.label = return_label_;
-  push(at_return);
-  return base::make_ok(std::move(body_));
+  return true;
 }
 
 MOp alu_of(const ir::Opcode op, bool& immediate) {
@@ -982,7 +907,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
         }
       }
       push(make_inst(MOp::Jal, 8, Operand{ZERO},
-                     Operand{Label{block_labels_[target.idx]}}));
+                     Operand{Label{label_of(target.idx)}}));
       return true;
     }
     case O::Switch: {
@@ -1001,13 +926,13 @@ bool Selector::emit_inner(const ir::Instruction& instr,
         }
         const ir::BlockIdx target = at(instr, idx + 1).as_block();
         MInst branch = make_inst(MOp::Beq, 8, *value, *case_value,
-                                 Operand{Label{block_labels_[target.idx]}});
+                                 Operand{Label{label_of(target.idx)}});
         branch.cond = Cond::Eq;
         push(branch);
       }
       const ir::BlockIdx fallback = at(instr, 1).as_block();
       push(make_inst(MOp::Jal, 8, Operand{ZERO},
-                     Operand{Label{block_labels_[fallback.idx]}}));
+                     Operand{Label{label_of(fallback.idx)}}));
       return true;
     }
     case O::CondBr: {
@@ -1018,11 +943,11 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       const ir::BlockIdx yes = at(instr, 1).as_block();
       const ir::BlockIdx no = at(instr, 2).as_block();
       MInst branch = make_inst(MOp::Bne, 8, *condition, Operand{ZERO},
-                               Operand{Label{block_labels_[yes.idx]}});
+                               Operand{Label{label_of(yes.idx)}});
       branch.cond = Cond::Ne;
       push(branch);
       push(make_inst(MOp::Jal, 8, Operand{ZERO},
-                     Operand{Label{block_labels_[no.idx]}}));
+                     Operand{Label{label_of(no.idx)}}));
       return true;
     }
     case O::Unreachable: {
@@ -2060,26 +1985,6 @@ bool Selector::emit_asm(const ir::Instruction& instr, const diag::Span span) {
                    Operand{SlotRef{vreg, 0}}));
   }
   return true;
-}
-
-SymbolRef Selector::string_ref(const std::string& symbol) {
-  const auto found = symbol_ids_.find(symbol);
-  if (found != symbol_ids_.end()) {
-    return SymbolRef{found->second};
-  }
-  const u32 at = static_cast<u32>(body_.symbols.size());
-  body_.symbols.push_back(symbol);
-  symbol_ids_.emplace(body_.symbols.back(), at);
-  return SymbolRef{at};
-}
-
-bool Selector::unsupported(const diag::Span span, const std::string_view what) {
-  if (!failed_) {
-    (void)bag_.emit<i18n::Key::CodegenRiscv64Unsupported>(
-        DiagCode::Unsupported, span, std::string(what));
-    failed_ = true;
-  }
-  return false;
 }
 
 bool Selector::emit_call(const ir::Instruction& instr, const diag::Span span) {

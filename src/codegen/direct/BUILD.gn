@@ -10,11 +10,16 @@ source_set("direct_common") {
     "backtrace_tables.cc",
     "backtrace_tables.h",
     "runtime_registry.h",
+    "selector_base.h",
   ]
   deps = [
     "//src:base_modules",
     "//src/codegen",
     "//src/codegen/object",
+    "//src/diag",
+    "//src/i18n",
+    "//src/ir",
+    "//src/overlay",
   ]
   configs += [ "//src:alcy_config" ]
 }
