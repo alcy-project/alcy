@@ -15,6 +15,7 @@
 #include "codegen/backend.h"
 #include "codegen/capability.h"
 #include "codegen/diag_code.h"
+#include "codegen/direct/backtrace_tables.h"
 #include "codegen/direct/x86_64/allocator.h"
 #include "codegen/direct/x86_64/encoder.h"
 #include "codegen/direct/x86_64/frame.h"
@@ -506,14 +507,8 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   put_u64(0);
   put_u64(0);
   put_u64(0);
-  object.symbols.push_back(object::Symbol{
-      .name = "alcy_bt_funcs_array",
-      .section = section,
-      .offset = functions_at,
-      .size = text.bytes.size() - functions_at,
-      .bind = object::SymbolBind::Local,
-      .type = object::SymbolType::Object,
-  });
+  add_backtrace_symbol(object, "alcy_bt_funcs_array", functions_at,
+                       text.bytes.size() - functions_at);
 
   const u64 sites_at = text.bytes.size();
   for (const BacktraceSite& site : backtrace_sites) {
@@ -525,14 +520,8 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   put_u64(0);
   put_u64(0);
   put_u64(0);
-  object.symbols.push_back(object::Symbol{
-      .name = "alcy_bt_sites_array",
-      .section = section,
-      .offset = sites_at,
-      .size = text.bytes.size() - sites_at,
-      .bind = object::SymbolBind::Local,
-      .type = object::SymbolType::Object,
-  });
+  add_backtrace_symbol(object, "alcy_bt_sites_array", sites_at,
+                       text.bytes.size() - sites_at);
 
   object.sections.push_back(std::move(text));
 

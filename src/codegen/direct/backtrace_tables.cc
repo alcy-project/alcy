@@ -1,13 +1,13 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-#include "codegen/direct/riscv64/tables.h"
+#include "codegen/direct/backtrace_tables.h"
 
 #include <vector>
 
 #include "codegen/object/elf64.h"
 
-namespace codegen::direct::riscv64 {
+namespace codegen::direct {
 namespace {
 
 constexpr u64 ENTRY_HEADER = 32;
@@ -45,10 +45,12 @@ void put_terminator(std::vector<u8>& bytes) {
   }
 }
 
-void add_symbol(object::Object& object,
-                const char* name,
-                const u64 offset,
-                const u64 size) {
+}  // namespace
+
+void add_backtrace_symbol(object::Object& object,
+                          const char* name,
+                          const u64 offset,
+                          const u64 size) {
   object.symbols.push_back(object::Symbol{
       .name = name,
       .section = 0,
@@ -58,8 +60,6 @@ void add_symbol(object::Object& object,
       .type = object::SymbolType::Object,
   });
 }
-
-}  // namespace
 
 u64 BacktraceTables::functions_size() const {
   return table_size(functions);
@@ -84,8 +84,8 @@ void emit_tables(const BacktraceTables& tables,
     put_entry(bytes, entry);
   }
   put_terminator(bytes);
-  add_symbol(object, "alcy_bt_funcs_array", functions_start,
-             bytes.size() - functions_start);
+  add_backtrace_symbol(object, "alcy_bt_funcs_array", functions_start,
+                       bytes.size() - functions_start);
 
   while (bytes.size() < sites_start) {
     bytes.push_back(0);
@@ -94,8 +94,8 @@ void emit_tables(const BacktraceTables& tables,
     put_entry(bytes, entry);
   }
   put_terminator(bytes);
-  add_symbol(object, "alcy_bt_sites_array", sites_start,
-             bytes.size() - sites_start);
+  add_backtrace_symbol(object, "alcy_bt_sites_array", sites_start,
+                       bytes.size() - sites_start);
 }
 
-}  // namespace codegen::direct::riscv64
+}  // namespace codegen::direct

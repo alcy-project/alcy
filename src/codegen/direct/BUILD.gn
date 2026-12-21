@@ -1,0 +1,18 @@
+# Copyright 2026 The Alcy Project Authors
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+# What the direct backends share: pieces no one machine's emission
+# spells differently. A backend whose table or walk spells its own
+# format keeps that spelling at home and depends on this only for the
+# parts that are literally the same code.
+source_set("direct_common") {
+  sources = [
+    "backtrace_tables.cc",
+    "backtrace_tables.h",
+  ]
+  deps = [
+    "//src:base_modules",
+    "//src/codegen/object",
+  ]
+  configs += [ "//src:alcy_config" ]
+}

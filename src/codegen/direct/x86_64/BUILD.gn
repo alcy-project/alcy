@@ -31,6 +31,7 @@ source_set("x86_64") {
   deps = [
     "//src:base_modules",
     "//src/codegen",
+    "//src/codegen/direct:direct_common",
     "//src/codegen/object",
     "//src/diag",
     "//src/i18n",
