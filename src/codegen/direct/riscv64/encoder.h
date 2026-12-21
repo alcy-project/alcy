@@ -11,6 +11,13 @@
 
 namespace codegen::direct::riscv64 {
 
+// The relocation types this backend's patches carry, in the ELF
+// numbering for the machine. CALL and CALL_PLT reach a symbol through
+// auipc+jalr; 64 is an absolute address.
+constexpr u32 R_RISCV_64 = 2;
+constexpr u32 R_RISCV_CALL = 18;
+constexpr u32 R_RISCV_CALL_PLT = 19;
+
 // One body's bytes and the label offsets they carry. Label operands
 // are patched to their offsets in this pass.
 struct Encoded {

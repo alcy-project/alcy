@@ -24,14 +24,6 @@ constexpr u32 SHT_NOBITS = 8;
 constexpr u64 SHF_WRITE = 1;
 constexpr u64 SHF_ALLOC = 2;
 constexpr u64 SHF_EXECINSTR = 4;
-constexpr u32 R_X86_64_64 = 1;
-constexpr u32 R_X86_64_PC32 = 2;
-constexpr u32 R_X86_64_PLT32 = 4;
-// RISC-V relocation numbers used by `reloc_type`. CALL and CALL_PLT
-// reach a symbol through auipc+jalr; 64 is an absolute address.
-constexpr u32 R_RISCV_64 = 2;
-constexpr u32 R_RISCV_CALL = 18;
-constexpr u32 R_RISCV_CALL_PLT = 19;
 constexpr u64 EH_SIZE = 64;
 constexpr u64 SH_SIZE = 64;
 constexpr u64 SYM_SIZE = 24;
@@ -84,23 +76,6 @@ u32 flags_of(const Section& section) {
     flags |= SHF_EXECINSTR;
   }
   return flags;
-}
-
-u32 reloc_type(const RelocKind kind, const Machine machine) {
-  if (machine == Machine::Riscv64) {
-    switch (kind) {
-      case RelocKind::Abs64: return R_RISCV_64;
-      case RelocKind::Pc32: return R_RISCV_CALL;
-      case RelocKind::Plt32: return R_RISCV_CALL_PLT;
-    }
-    return R_RISCV_CALL;
-  }
-  switch (kind) {
-    case RelocKind::Abs64: return R_X86_64_64;
-    case RelocKind::Pc32: return R_X86_64_PC32;
-    case RelocKind::Plt32: return R_X86_64_PLT32;
-  }
-  return R_X86_64_PC32;
 }
 
 u8 symbol_info(const Symbol& symbol) {
@@ -318,8 +293,8 @@ std::vector<u8> write_elf64(const Object& object, const Machine machine) {
     DCHECK(out.size() == rela_offset);
     for (const Relocation& reloc : object.relocations) {
       put64(out, reloc.offset);
-      const u64 info = static_cast<u64>(resolve(reloc.symbol)) << 32 |
-                       reloc_type(reloc.kind, machine);
+      const u64 info =
+          static_cast<u64>(resolve(reloc.symbol)) << 32 | reloc.type;
       put64(out, info);
       put64(out, static_cast<u64>(reloc.addend));
     }

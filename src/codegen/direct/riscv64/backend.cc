@@ -601,7 +601,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
     object.relocations.push_back(object::Relocation{
         .section = 0,
         .offset = patch.offset,
-        .kind = object::RelocKind::Plt32,
+        .type = R_RISCV_CALL_PLT,
         .symbol = patch.symbol,
         .addend = 0,
     });

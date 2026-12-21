@@ -7,10 +7,15 @@
 #include <vector>
 
 #include "codegen/direct/x86_64/minst.h"
-#include "codegen/object/elf64.h"
 #include "fpag/base/numeric.h"
 
 namespace codegen::direct::x86_64 {
+
+// The relocation types this backend's patches carry, in the ELF
+// numbering for the machine.
+constexpr u32 R_X86_64_64 = 1;
+constexpr u32 R_X86_64_PC32 = 2;
+constexpr u32 R_X86_64_PLT32 = 4;
 
 // One body's bytes, plus the patches the references in it ask for.
 struct Encoded {
@@ -20,7 +25,7 @@ struct Encoded {
   struct Patch {
     // Where in `bytes` the four bytes the patch fills start.
     u64 offset = 0;
-    object::RelocKind kind = object::RelocKind::Pc32;
+    u32 type = R_X86_64_PC32;
     // The name the patch reaches.
     std::string symbol;
     i64 addend = 0;

@@ -153,7 +153,7 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
       object.relocations.push_back(object::Relocation{
           .section = 0,
           .offset = at + patch.offset,
-          .kind = patch.kind,
+          .type = patch.type,
           .symbol = std::move(patch.symbol),
           .addend = patch.addend,
       });
@@ -452,7 +452,7 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
       object.relocations.push_back(object::Relocation{
           .section = 0,
           .offset = at + patch.offset,
-          .kind = patch.kind,
+          .type = patch.type,
           .symbol = std::move(patch.symbol),
           .addend = patch.addend,
       });
@@ -477,7 +477,7 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     object.relocations.push_back(object::Relocation{
         .section = section,
         .offset = text.bytes.size(),
-        .kind = object::RelocKind::Abs64,
+        .type = R_X86_64_64,
         .symbol = symbol,
         .addend = addend,
     });
@@ -488,7 +488,7 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     object.relocations.push_back(object::Relocation{
         .section = section,
         .offset = text.bytes.size(),
-        .kind = object::RelocKind::Abs64,
+        .type = R_X86_64_64,
         .symbol = name,
         .addend = 0,
     });

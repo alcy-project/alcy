@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/direct/x86_64/encoder.h"
 #include "codegen/direct/x86_64/isa.h"
 #include "codegen/direct/x86_64/minst.h"
 #include "codegen/object/elf64.h"
@@ -496,7 +497,7 @@ void emit_bytes_with_relocations(std::string& out,
       emit_bytes(out, std::vector<u8>(bytes.begin() + at,
                                       bytes.begin() + reloc->offset));
     }
-    if (reloc->kind == object::RelocKind::Abs64) {
+    if (reloc->type == R_X86_64_64) {
       out += "\t.quad " + reloc->symbol;
       if (reloc->addend > 0) {
         out += " + " + std::to_string(reloc->addend);

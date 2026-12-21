@@ -26,17 +26,14 @@ struct Section {
   bool bits = true;
 };
 
-// How a relocation reaches the symbol it names. `Abs64` writes the
-// address itself, for a pointer stored in data; the two `Pc` forms write
-// the distance from the next instruction, which is what a direct call
-// and a rip-relative reference read.
-enum class RelocKind : u8 { Abs64, Pc32, Plt32 };
-
 struct Relocation {
   // The section that carries the patched bytes, and the offset inside it.
   u32 section = 0;
   u64 offset = 0;
-  RelocKind kind = RelocKind::Pc32;
+  // The machine's own relocation type number for this patch (R_X86_64_*,
+  // R_RISCV_*, R_AARCH64_*): the writer records it verbatim, and each
+  // backend spells the numbers its patches need.
+  u32 type = 0;
   // The symbol the patch reaches, spelled as the object's own `Symbol`.
   std::string symbol;
   i64 addend = 0;
@@ -67,8 +64,8 @@ struct Object {
 };
 
 // The ELF machine an object names. The section and symbol layout is
-// shared; the machine selects the header's e_machine and the numbering
-// of relocation types. The enumerators spell the spec's own names
+// shared; the machine selects the header's e_machine. The enumerators
+// spell the spec's own names
 // (EM_X86_64, EM_RISCV), so the proper nouns keep them.
 // NOLINTNEXTLINE(readability-identifier-naming)
 enum class Machine : u8 { X86_64 = 62, Riscv64 = 243 };

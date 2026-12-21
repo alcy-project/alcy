@@ -10,7 +10,6 @@
 
 #include "codegen/direct/x86_64/isa.h"
 #include "codegen/direct/x86_64/minst.h"
-#include "codegen/object/elf64.h"
 #include "debug/check.h"
 #include "debug/dcheck.h"
 #include "fpag/base/numeric.h"
@@ -360,7 +359,7 @@ Encoded encode(const Body& body) {
             out.push_back(static_cast<u8>(0xb8 + reg_code(*to)));
             Encoded::Patch patch;
             patch.offset = out.size();
-            patch.kind = object::RelocKind::Abs64;
+            patch.type = R_X86_64_64;
             patch.symbol = body.symbols[from->id];
             patch.addend = 0;
             encoded.patches.push_back(std::move(patch));
@@ -714,7 +713,7 @@ Encoded encode(const Body& body) {
         out.push_back(0xe8);
         Encoded::Patch patch;
         patch.offset = out.size();
-        patch.kind = object::RelocKind::Plt32;
+        patch.type = R_X86_64_PLT32;
         patch.symbol = body.symbols[target.id];
         patch.addend = -4;
         encoded.patches.push_back(std::move(patch));

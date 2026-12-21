@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/direct/x86_64/encoder.h"
 #include "codegen/direct/x86_64/isa.h"
 #include "codegen/direct/x86_64/minst.h"
 #include "codegen/direct/x86_64/printer.h"
@@ -117,14 +118,14 @@ TEST_CASE("The printer writes relocated data as symbolic quads") {
   object.relocations.push_back(object::Relocation{
       .section = 0,
       .offset = 0,
-      .kind = object::RelocKind::Abs64,
+      .type = R_X86_64_64,
       .symbol = "foreign",
       .addend = 8,
   });
   object.relocations.push_back(object::Relocation{
       .section = 0,
       .offset = 8,
-      .kind = object::RelocKind::Abs64,
+      .type = R_X86_64_64,
       .symbol = "other",
       .addend = -4,
   });
