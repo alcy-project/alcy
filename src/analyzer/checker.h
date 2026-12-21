@@ -1030,10 +1030,18 @@ class Checker {
   // is fixed later against the expectation or the scrutinee, so the
   // error type marks "resolve from context".
   ir::TypeIdx nominal_owner_type(NominalEntry* entry);
+  // Walks a path's module prefix: the head opens a package, `self`, or
+  // a child module, and the middle segments name child modules. When
+  // the last middle segment names a type instead, the walk stops there
+  // and reports it through `type_head`, so the caller reads the member
+  // off the type the way a `Type::member` path does; `type_head` stays
+  // untouched when the walk ends on a module. Null asks for the old
+  // reading, where a type in the middle is unresolved.
   bool walk_module_prefix(u32 module,
                           ast::PathIdx path,
                           std::string_view what,
-                          u32& module_out);
+                          u32& module_out,
+                          ast::Ident* type_head = nullptr);
   bool resolve_type_path(u32 module,
                          ast::PathIdx path,
                          u32& module_out,
@@ -1574,6 +1582,23 @@ class Checker {
                                std::span<const ast::TypeIdx> type_args,
                                std::span<const ast::ExprIdx> call_args,
                                PathValue& out);
+  // The member a nominal prefix names: an enum variant, an associated
+  // function or constant, with the turbofish positions the expression
+  // carries. `head` is the spelling diagnostics and std hints read, so
+  // a caller that walked a module prefix passes the type's name.
+  // `scalar_prefix` allows a scalar or bound type parameter as the
+  // prefix (`i64::parse`), which only a path written without a module
+  // prefix can have.
+  bool resolve_nominal_member(u32 module,
+                              ast::ExprIdx expr,
+                              ast::PathIdx path,
+                              std::span<const ast::TypeIdx> type_args,
+                              std::span<const ast::ExprIdx> call_args,
+                              NominalEntry* nominal,
+                              std::string_view head,
+                              std::string_view member,
+                              bool scalar_prefix,
+                              PathValue& out);
   bool resolve_value_path(
       u32 module,
       ast::ExprIdx expr,
@@ -1587,6 +1612,11 @@ class Checker {
   // The name span of a named item, or an empty span.
   diag::Span item_name_span(ast::ItemIdx item) const;
   bool resolve_variant_path(u32 module, ast::PathIdx path, PathValue& out);
+  // Fills `out` with `member` as a variant of `nominal` when the
+  // nominal is an enum that declares it; false otherwise.
+  bool variant_of_nominal(NominalEntry* nominal,
+                          std::string_view member,
+                          PathValue& out);
   std::vector<ir::TypeIdx> variant_payloads(const PathValue& resolved,
                                             ir::TypeIdx enum_type,
                                             diag::Span span);

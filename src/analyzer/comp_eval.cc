@@ -640,16 +640,27 @@ bool CompEval::path_value(EvalSite site,
                           comp::CompVal& out) {
   const std::span<const ast::Ident> segments = ast.paths[path].segments;
   if (segments.size() != 1) {
-    if (segments.size() != 2) {
-      return false;
-    }
-    const auto* constant =
+    // A multi-segment path the checker resolved to an item it records:
+    // an associated constant, or a static the module prefix names.
+    const CheckedModule::AssociatedConstInfo* constant =
         inputs_.modules[site.module].associated_const_of(path);
-    if (constant == nullptr || !constant->init.is_valid()) {
+    const CheckedModule::StaticInfo* qualified = nullptr;
+    if (constant == nullptr && segments.size() >= 2) {
+      qualified = inputs_.modules[site.module].static_of(path);
+    }
+    const bool usable = constant != nullptr
+                            ? constant->init.is_valid()
+                            : qualified != nullptr && qualified->is_const &&
+                                  qualified->init.is_valid();
+    if (!usable) {
       return false;
     }
+    const u32 declaring_module =
+        constant != nullptr ? constant->module : qualified->module;
+    const ast::ExprIdx init =
+        constant != nullptr ? constant->init : qualified->init;
     if (call_depth_ >= COMP_MAX_CALL_DEPTH) {
-      return fail_budget(ast.paths[path].segments[1].span,
+      return fail_budget(ast.paths[path].segments[segments.size() - 1].span,
                          "const evaluation is too deep");
     }
     CompVal value;
@@ -658,8 +669,7 @@ bool CompEval::path_value(EvalSite site,
     CompScope nested;
     nested.frames.emplace_back();
     ++call_depth_;
-    const bool ok =
-        try_ir_eval(constant->module, constant->init, nested, value);
+    const bool ok = try_ir_eval(declaring_module, init, nested, value);
     --call_depth_;
     inst_ = saved_inst;
     if (!ok) {

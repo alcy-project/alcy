@@ -901,7 +901,8 @@ const Checker::ValueParam* Checker::value_param(std::string_view name) const {
 bool Checker::walk_module_prefix(u32 module,
                                  ast::PathIdx path,
                                  std::string_view what,
-                                 u32& module_out) {
+                                 u32& module_out,
+                                 ast::Ident* type_head) {
   const std::span<const ast::Ident> segments = ast.paths[path].segments;
   const std::string_view head = segments[0].name;
   const auto unresolved_segment =
@@ -959,10 +960,25 @@ bool Checker::walk_module_prefix(u32 module,
       }
     }
   }
+  // One past the last segment the module walk reads: the middle
+  // segments are modules, unless the walk stopped at a type head,
+  // which is no part of the module path.
+  usize module_span = segments.size() - 1;
   for (usize i = 1; i + 1 < segments.size(); ++i) {
     const u32 parent = current;
     current = find_child_module(parent, segments[i].name);
     if (current == NO_MODULE) {
+      // A member can ride on a type a module prefix reached:
+      // `mod::Type::member` stops the walk at the type and leaves the
+      // member to the caller, the way `Type::member` reads.
+      if (type_head != nullptr && i + 2 == segments.size() &&
+          find_nominal_in_scope(parent, segments[i].name) != nullptr) {
+        *type_head = segments[i];
+        module_out = parent;
+        current = parent;
+        module_span = i;
+        break;
+      }
       unresolved_segment(
           segments[i].name, segments[i].span,
           spelling_child_module(parent, segments[i].name, false));
@@ -975,7 +991,7 @@ bool Checker::walk_module_prefix(u32 module,
   // inside the dependency stays inside it.
   if (opened_root != analyzer::NO_PACKAGE_ROOT) {
     std::string module_path;
-    for (usize i = 1; i + 1 < segments.size(); ++i) {
+    for (usize i = 1; i < module_span; ++i) {
       if (!module_path.empty()) {
         module_path.push_back('/');
       }
@@ -1057,10 +1073,29 @@ bool Checker::resolve_value_argument(u32 module,
         ConstDefinition(*constant), span, out);
   }
   u32 target = NO_MODULE;
-  if (!walk_module_prefix(module, path_idx, "value", target)) {
+  ast::Ident type_head;
+  if (!walk_module_prefix(module, path_idx, "value", target, &type_head)) {
     return false;
   }
   const std::string_view member = path.segments.back().name;
+  // A constant a module prefix reaches through the type it names:
+  // `mod::Type::CONST` reads the associated constant the way
+  // `Type::CONST` does.
+  if (!type_head.name.empty()) {
+    NominalEntry* entry = find_nominal_in_scope(target, type_head.name);
+    const auto* constant = entry == nullptr
+                               ? nullptr
+                               : lookup_associated_const(intern_nominal(*entry),
+                                                         member, module, span);
+    if (constant == nullptr) {
+      const u32 index = bag.emit<i18n::Key::AnalyzerValueArgumentNotInteger>(
+          DiagCode::InvalidOperation, span);
+      (void)index;
+      return false;
+    }
+    return const_int_value<i18n::Key::AnalyzerValueArgumentNotInteger>(
+        ConstDefinition(*constant), span, out);
+  }
   if (const CheckedModule::StaticInfo* info = lookup_static(target, member)) {
     if (!check_item_access(module, info->module, info->is_pub, span, member)) {
       return false;
@@ -2721,8 +2756,27 @@ bool Checker::const_array_length(u32 module,
     }
   }
   u32 target = NO_MODULE;
-  if (!walk_module_prefix(module, path, "value", target)) {
+  ast::Ident type_head;
+  if (!walk_module_prefix(module, path, "value", target, &type_head)) {
     return false;
+  }
+  // A constant a module prefix reaches through the type it names:
+  // `mod::Type::CONST` reads the associated constant the way
+  // `Type::CONST` does.
+  if (!type_head.name.empty()) {
+    NominalEntry* entry = find_nominal_in_scope(target, type_head.name);
+    const auto* constant = entry == nullptr
+                               ? nullptr
+                               : lookup_associated_const(intern_nominal(*entry),
+                                                         name, module, span);
+    if (constant == nullptr) {
+      const u32 index = bag.emit<i18n::Key::AnalyzerArrayLengthNotConst>(
+          DiagCode::InvalidOperation, span);
+      (void)index;
+      return false;
+    }
+    return const_int_value<i18n::Key::AnalyzerArrayLengthNotConst>(
+        ConstDefinition(*constant), span, out);
   }
   const CheckedModule::StaticInfo* info = lookup_static(target, name);
   if (info != nullptr &&
@@ -4709,6 +4763,7 @@ bool Checker::resolve_value_path_impl(u32 module,
         out.kind = PathValue::Kind::Static;
         out.type = info->type;
         out.object = info;
+        modules[module].record_static_use(path, info);
         return true;
       }
       if (const CheckedModule::FnSig* fn = lookup_function(target, member)) {
@@ -4788,235 +4843,23 @@ bool Checker::resolve_value_path_impl(u32 module,
       return false;
     }
     // Nominal prefix: `Enum::Variant` or `Type::assoc`.
-    NominalEntry* nominal = find_nominal_in_scope(module, head);
-    if (nominal != nullptr) {
-      const ast::ItemNode& nominal_node = ast.items[nominal->item];
-      // `Enum::<T>::Variant` names the variant of one instance, the way
-      // `Enum::assoc::<T>` names the member of one. Only a unit variant
-      // needs it: a tuple variant takes the instance from its payload.
-      const u32 variant_turbofish_at =
-          ast.exprs[expr].kind == ast::ExprKind::Path
-              ? ast.exprs[expr].payload.get<ast::ExprPath>().type_args_segment
-              : base::INVALID_IDX;
-      const bool variant_owner_args =
-          !type_args.empty() && variant_turbofish_at == 0;
-      const auto variant_owner_type = [&](NominalEntry* entry) -> ir::TypeIdx {
-        if (!variant_owner_args || nominal_params(*entry).empty()) {
-          return nominal_owner_type(entry);
-        }
-        const std::span<const ast::GenericParam> params =
-            nominal_params(*entry);
-        std::vector<ir::TypeIdx> args;
-        args.reserve(type_args.size());
-        for (usize k = 0; k < type_args.size(); ++k) {
-          if (k < params.size() && is_value_param(ast, params[k])) {
-            u64 value = 0;
-            if (!resolve_value_argument(module, type_args[k],
-                                        params[k].name.name, node.span,
-                                        value)) {
-              return error_type();
-            }
-            args.push_back(builder.const_type(value));
-          } else {
-            args.push_back(resolve_type(module, type_args[k], nullptr));
-          }
-        }
-        return instantiate_generic(static_cast<u32>(entry - nominals.data()),
-                                   args, node.span);
-      };
-      if (nominal_node.kind == ast::ItemKind::Enum) {
-        for (u32 i = 0;
-             i < static_cast<u32>(
-                     nominal_node.payload.get<ast::ItemEnum>().variants.size());
-             ++i) {
-          if (nominal_node.payload.get<ast::ItemEnum>().variants[i].name.name ==
-              member) {
-            out.enom = nominal;
-            out.variant = i;
-            out.type = variant_owner_type(nominal);
-            out.kind = nominal_node.payload.get<ast::ItemEnum>()
-                               .variants[i]
-                               .fields.empty()
-                           ? PathValue::Kind::UnitVariant
-                           : PathValue::Kind::TupleVariant;
-            return true;
-          }
-        }
-      }
-    }
-    if (nominal != nullptr) {
-      // A turbofish after the owner (`P::<T>::id`) names the owner's
-      // arguments; one after the member (`P::id::<U>`) names the
-      // member's. The position decides, so a member turbofish no longer
-      // reads as the owner's.
-      const u32 turbofish_at =
-          ast.exprs[expr].kind == ast::ExprKind::Path
-              ? ast.exprs[expr].payload.get<ast::ExprPath>().type_args_segment
-              : base::INVALID_IDX;
-      const bool owner_args = !type_args.empty() && turbofish_at == 0;
-      const bool member_args = !type_args.empty() && turbofish_at == 1;
-      const bool generic_owner = !nominal_params(*nominal).empty();
-      ir::TypeIdx self = error_type();
-      if (generic_owner) {
-        // `Name::<T>::member` names the member of one instantiation.
-        if (!owner_args) {
-          const u32 index =
-              bag.emit<i18n::Key::AnalyzerAssociatedFunctionNeedsTypeArguments>(
-                  DiagCode::GenericArguments, node.span, head, head, member);
-          (void)index;
-          return false;
-        }
-        const std::span<const ast::GenericParam> params =
-            nominal_params(*nominal);
-        std::vector<ir::TypeIdx> args;
-        args.reserve(type_args.size());
-        for (usize i = 0; i < type_args.size(); ++i) {
-          if (i < params.size() && is_value_param(ast, params[i])) {
-            u64 value = 0;
-            if (!resolve_value_argument(module, type_args[i],
-                                        params[i].name.name, node.span,
-                                        value)) {
-              return false;
-            }
-            args.push_back(builder.const_type(value));
-          } else {
-            args.push_back(resolve_type(module, type_args[i], nullptr));
-          }
-        }
-        self = instantiate_generic(static_cast<u32>(nominal - nominals.data()),
-                                   args, node.span);
-        if (is_error(self)) {
-          return false;
-        }
-      } else if (owner_args) {
-        const u32 index = bag.emit<i18n::Key::AnalyzerUnexpectedTypeArguments>(
-            DiagCode::GenericArguments, node.span, head);
-        (void)index;
-        return false;
-      } else {
-        self = intern_nominal(*nominal);
-      }
-      if (member_args) {
-        // `Name::member::<U>` on a generic associated function
-        // instantiates it the way a method-call turbofish does. The
-        // name is resolved before its call is read, so an unspelled
-        // instantiation has no arguments to infer from here.
-        std::span<const ast::ExprIdx> no_args;
-        const CheckedModule::MethodInfo* method = instantiate_generic_method(
-            module, self, member, type_args, no_args, node.span);
-        if (method != nullptr &&
-            method->receiver == CheckedModule::ReceiverKind::None) {
-          out.kind = PathValue::Kind::AssocFunction;
-          out.method = method;
-          return true;
-        }
-        if (method != nullptr) {
-          const u32 index = bag.emit<i18n::Key::AnalyzerMethodNeedsReceiver>(
-              DiagCode::MethodNeedsReceiver, node.span, head, member);
-          (void)index;
-          return false;
-        }
-      } else if (!call_args.empty()) {
-        // A call's arguments bind an associated function's own
-        // parameters the way they bind a method's: the declaration
-        // pins what its parameter types spell, and an argument fills
-        // what stays open. An attempt that fails reports why, so the
-        // unresolved-name report below would only repeat it.
-        const u32 before = bag.error_count();
-        // The turbofish that reached here named the owner: only one
-        // turbofish is parsed per path, and the branch above takes the
-        // member's own. Passing the owner's arguments on would pin the
-        // member's first generics to them.
-        const CheckedModule::MethodInfo* method = instantiate_generic_method(
-            module, self, member, /*type_args=*/{}, call_args, node.span);
-        if (method != nullptr &&
-            method->receiver == CheckedModule::ReceiverKind::None) {
-          out.kind = PathValue::Kind::AssocFunction;
-          out.method = method;
-          return true;
-        }
-        if (bag.error_count() > before) {
-          return false;
-        }
-        if (method != nullptr) {
-          const u32 index = bag.emit<i18n::Key::AnalyzerMethodNeedsReceiver>(
-              DiagCode::MethodNeedsReceiver, node.span, head, member);
-          (void)index;
-          return false;
-        }
-      }
-      if (const CheckedModule::MethodInfo* method =
-              lookup_method(self, member, module, node.span, false)) {
-        if (method->receiver == CheckedModule::ReceiverKind::None) {
-          out.kind = PathValue::Kind::AssocFunction;
-          out.method = method;
-          return true;
-        }
-        const u32 index = bag.emit<i18n::Key::AnalyzerMethodNeedsReceiver>(
-            DiagCode::MethodNeedsReceiver, node.span, head, member);
-        (void)index;
-        return false;
-      }
-      if (const CheckedModule::AssociatedConstInfo* constant =
-              lookup_associated_const(self, member, module, node.span)) {
-        out.kind = PathValue::Kind::AssociatedConst;
-        out.type = constant->type;
-        out.associated_const = constant;
-        return true;
-      }
-    }
-    // A scalar or a bound type parameter as the prefix: `i64::parse`
-    // and `T::parse` reach an associated function or a spec's
-    // receiverless member. A bound parameter sees the
-    // instantiation's implementation, the way its receiver calls do
-    const ir::TypeIdx head_type = head_named_type(head);
-    if (!is_error(head_type)) {
-      if (const CheckedModule::MethodInfo* method =
-              lookup_method(head_type, member, module, node.span, false)) {
-        if (method->receiver == CheckedModule::ReceiverKind::None) {
-          out.kind = PathValue::Kind::AssocFunction;
-          out.method = method;
-          return true;
-        }
-        const u32 index = bag.emit<i18n::Key::AnalyzerMethodNeedsReceiver>(
-            DiagCode::MethodNeedsReceiver, node.span, head, member);
-        (void)index;
-        return false;
-      }
-      if (const CheckedModule::AssociatedConstInfo* constant =
-              lookup_associated_const(head_type, member, module, node.span)) {
-        out.kind = PathValue::Kind::AssociatedConst;
-        out.type = constant->type;
-        out.associated_const = constant;
-        return true;
-      }
-    }
-    // The hint names the package that carries `member` when one does,
-    // so a path through the wrong staged prefix (`core::Vec`) points at
-    // `collections`; the head answers only when the member is unknown.
-    std::string_view known = member;
-    std::string_view package = std_hint_package(std_hints, member);
-    if (package.empty()) {
-      known = head;
-      package = std_hint_package(std_hints, head);
-    }
-    if (!package.empty()) {
-      const u32 index =
-          bag.emit<i18n::Key::AnalyzerUnresolvedValueInStandardLibrary>(
-              DiagCode::UnknownValue, node.span, head, member, known, package);
-      (void)bag.attach_hint(index, {diag::Hint::Kind::StdDependency, package});
-      return false;
-    }
-    const u32 index = bag.emit<i18n::Key::AnalyzerUnresolvedValue>(
-        DiagCode::UnknownValue, node.span, head, member);
-    (void)index;
-    return false;
+    return resolve_nominal_member(module, expr, path, type_args, call_args,
+                                  find_nominal_in_scope(module, head), head,
+                                  member, true, out);
   }
   u32 target = NO_MODULE;
-  if (!walk_module_prefix(module, path, "value", target)) {
+  ast::Ident type_head;
+  if (!walk_module_prefix(module, path, "value", target, &type_head)) {
     return false;
   }
   const std::string_view member = node.segments.back().name;
+  if (!type_head.name.empty()) {
+    // The walk stopped at the type the member rides on: `mod::Type::member`
+    // reads its member off the type, the way `Type::member` does.
+    return resolve_nominal_member(module, expr, path, type_args, call_args,
+                                  find_nominal_in_scope(target, type_head.name),
+                                  type_head.name, member, false, out);
+  }
   if (const CheckedModule::StaticInfo* info = lookup_static(target, member)) {
     if (!check_item_access(module, info->module, info->is_pub, node.span,
                            member)) {
@@ -5024,6 +4867,8 @@ bool Checker::resolve_value_path_impl(u32 module,
     }
     out.kind = PathValue::Kind::Static;
     out.type = info->type;
+    out.object = info;
+    modules[module].record_static_use(path, info);
     return true;
   }
   if (const CheckedModule::FnSig* fn = lookup_function(target, member)) {
@@ -5051,10 +4896,253 @@ bool Checker::resolve_value_path_impl(u32 module,
   return false;
 }
 
+// The member a nominal prefix names: an enum variant, an associated
+// function or constant, with the turbofish positions the expression
+// carries. `head` is the spelling diagnostics and std hints read, so
+// a caller that walked a module prefix passes the type's name.
+// `scalar_prefix` allows a scalar or a bound type parameter as the
+// prefix (`i64::parse`), which only a path written without a module
+// prefix can have.
+bool Checker::resolve_nominal_member(u32 module,
+                                     ast::ExprIdx expr,
+                                     ast::PathIdx path,
+                                     std::span<const ast::TypeIdx> type_args,
+                                     std::span<const ast::ExprIdx> call_args,
+                                     NominalEntry* nominal,
+                                     std::string_view head,
+                                     std::string_view member,
+                                     bool scalar_prefix,
+                                     PathValue& out) {
+  const ast::Path& node = ast.paths[path];
+  if (nominal != nullptr) {
+    const ast::ItemNode& nominal_node = ast.items[nominal->item];
+    // `Enum::<T>::Variant` names the variant of one instance, the way
+    // `Enum::assoc::<T>` names the member of one. Only a unit variant
+    // needs it: a tuple variant takes the instance from its payload.
+    const u32 variant_turbofish_at =
+        ast.exprs[expr].kind == ast::ExprKind::Path
+            ? ast.exprs[expr].payload.get<ast::ExprPath>().type_args_segment
+            : base::INVALID_IDX;
+    const bool variant_owner_args =
+        !type_args.empty() && variant_turbofish_at == 0;
+    const auto variant_owner_type = [&](NominalEntry* entry) -> ir::TypeIdx {
+      if (!variant_owner_args || nominal_params(*entry).empty()) {
+        return nominal_owner_type(entry);
+      }
+      const std::span<const ast::GenericParam> params = nominal_params(*entry);
+      std::vector<ir::TypeIdx> args;
+      args.reserve(type_args.size());
+      for (usize k = 0; k < type_args.size(); ++k) {
+        if (k < params.size() && is_value_param(ast, params[k])) {
+          u64 value = 0;
+          if (!resolve_value_argument(module, type_args[k], params[k].name.name,
+                                      node.span, value)) {
+            return error_type();
+          }
+          args.push_back(builder.const_type(value));
+        } else {
+          args.push_back(resolve_type(module, type_args[k], nullptr));
+        }
+      }
+      return instantiate_generic(static_cast<u32>(entry - nominals.data()),
+                                 args, node.span);
+    };
+    if (nominal_node.kind == ast::ItemKind::Enum) {
+      for (u32 i = 0;
+           i < static_cast<u32>(
+                   nominal_node.payload.get<ast::ItemEnum>().variants.size());
+           ++i) {
+        if (nominal_node.payload.get<ast::ItemEnum>().variants[i].name.name ==
+            member) {
+          out.enom = nominal;
+          out.variant = i;
+          out.type = variant_owner_type(nominal);
+          out.kind = nominal_node.payload.get<ast::ItemEnum>()
+                             .variants[i]
+                             .fields.empty()
+                         ? PathValue::Kind::UnitVariant
+                         : PathValue::Kind::TupleVariant;
+          return true;
+        }
+      }
+    }
+  }
+  if (nominal != nullptr) {
+    // A turbofish after the owner (`P::<T>::id`) names the owner's
+    // arguments; one after the member (`P::id::<U>`) names the
+    // member's. The position decides, so a member turbofish no longer
+    // reads as the owner's.
+    const u32 turbofish_at =
+        ast.exprs[expr].kind == ast::ExprKind::Path
+            ? ast.exprs[expr].payload.get<ast::ExprPath>().type_args_segment
+            : base::INVALID_IDX;
+    const bool owner_args = !type_args.empty() && turbofish_at == 0;
+    const bool member_args = !type_args.empty() && turbofish_at == 1;
+    const bool generic_owner = !nominal_params(*nominal).empty();
+    ir::TypeIdx self = error_type();
+    if (generic_owner) {
+      // `Name::<T>::member` names the member of one instantiation.
+      if (!owner_args) {
+        const u32 index =
+            bag.emit<i18n::Key::AnalyzerAssociatedFunctionNeedsTypeArguments>(
+                DiagCode::GenericArguments, node.span, head, head, member);
+        (void)index;
+        return false;
+      }
+      const std::span<const ast::GenericParam> params =
+          nominal_params(*nominal);
+      std::vector<ir::TypeIdx> args;
+      args.reserve(type_args.size());
+      for (usize i = 0; i < type_args.size(); ++i) {
+        if (i < params.size() && is_value_param(ast, params[i])) {
+          u64 value = 0;
+          if (!resolve_value_argument(module, type_args[i], params[i].name.name,
+                                      node.span, value)) {
+            return false;
+          }
+          args.push_back(builder.const_type(value));
+        } else {
+          args.push_back(resolve_type(module, type_args[i], nullptr));
+        }
+      }
+      self = instantiate_generic(static_cast<u32>(nominal - nominals.data()),
+                                 args, node.span);
+      if (is_error(self)) {
+        return false;
+      }
+    } else if (owner_args) {
+      const u32 index = bag.emit<i18n::Key::AnalyzerUnexpectedTypeArguments>(
+          DiagCode::GenericArguments, node.span, head);
+      (void)index;
+      return false;
+    } else {
+      self = intern_nominal(*nominal);
+    }
+    if (member_args) {
+      // `Name::member::<U>` on a generic associated function
+      // instantiates it the way a method-call turbofish does. The
+      // name is resolved before its call is read, so an unspelled
+      // instantiation has no arguments to infer from here.
+      std::span<const ast::ExprIdx> no_args;
+      const CheckedModule::MethodInfo* method = instantiate_generic_method(
+          module, self, member, type_args, no_args, node.span);
+      if (method != nullptr &&
+          method->receiver == CheckedModule::ReceiverKind::None) {
+        out.kind = PathValue::Kind::AssocFunction;
+        out.method = method;
+        return true;
+      }
+      if (method != nullptr) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerMethodNeedsReceiver>(
+            DiagCode::MethodNeedsReceiver, node.span, head, member);
+        (void)index;
+        return false;
+      }
+    } else if (!call_args.empty()) {
+      // A call's arguments bind an associated function's own
+      // parameters the way they bind a method's: the declaration
+      // pins what its parameter types spell, and an argument fills
+      // what stays open. An attempt that fails reports why, so the
+      // unresolved-name report below would only repeat it.
+      const u32 before = bag.error_count();
+      // The turbofish that reached here named the owner: only one
+      // turbofish is parsed per path, and the branch above takes the
+      // member's own. Passing the owner's arguments on would pin the
+      // member's first generics to them.
+      const CheckedModule::MethodInfo* method = instantiate_generic_method(
+          module, self, member, /*type_args=*/{}, call_args, node.span);
+      if (method != nullptr &&
+          method->receiver == CheckedModule::ReceiverKind::None) {
+        out.kind = PathValue::Kind::AssocFunction;
+        out.method = method;
+        return true;
+      }
+      if (bag.error_count() > before) {
+        return false;
+      }
+      if (method != nullptr) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerMethodNeedsReceiver>(
+            DiagCode::MethodNeedsReceiver, node.span, head, member);
+        (void)index;
+        return false;
+      }
+    }
+    if (const CheckedModule::MethodInfo* method =
+            lookup_method(self, member, module, node.span, false)) {
+      if (method->receiver == CheckedModule::ReceiverKind::None) {
+        out.kind = PathValue::Kind::AssocFunction;
+        out.method = method;
+        return true;
+      }
+      const u32 index = bag.emit<i18n::Key::AnalyzerMethodNeedsReceiver>(
+          DiagCode::MethodNeedsReceiver, node.span, head, member);
+      (void)index;
+      return false;
+    }
+    if (const CheckedModule::AssociatedConstInfo* constant =
+            lookup_associated_const(self, member, module, node.span)) {
+      out.kind = PathValue::Kind::AssociatedConst;
+      out.type = constant->type;
+      out.associated_const = constant;
+      return true;
+    }
+  }
+  // A scalar or a bound type parameter as the prefix: `i64::parse`
+  // and `T::parse` reach an associated function or a spec's
+  // receiverless member. A bound parameter sees the
+  // instantiation's implementation, the way its receiver calls do.
+  // A module prefix passes the type's name, which no scalar spells,
+  // so the reading is theirs alone.
+  const ir::TypeIdx head_type =
+      scalar_prefix ? head_named_type(head) : error_type();
+  if (!is_error(head_type)) {
+    if (const CheckedModule::MethodInfo* method =
+            lookup_method(head_type, member, module, node.span, false)) {
+      if (method->receiver == CheckedModule::ReceiverKind::None) {
+        out.kind = PathValue::Kind::AssocFunction;
+        out.method = method;
+        return true;
+      }
+      const u32 index = bag.emit<i18n::Key::AnalyzerMethodNeedsReceiver>(
+          DiagCode::MethodNeedsReceiver, node.span, head, member);
+      (void)index;
+      return false;
+    }
+    if (const CheckedModule::AssociatedConstInfo* constant =
+            lookup_associated_const(head_type, member, module, node.span)) {
+      out.kind = PathValue::Kind::AssociatedConst;
+      out.type = constant->type;
+      out.associated_const = constant;
+      return true;
+    }
+  }
+  // The hint names the package that carries `member` when one does,
+  // so a path through the wrong staged prefix (`core::Vec`) points at
+  // `collections`; the head answers only when the member is unknown.
+  std::string_view known = member;
+  std::string_view package = std_hint_package(std_hints, member);
+  if (package.empty()) {
+    known = head;
+    package = std_hint_package(std_hints, head);
+  }
+  if (!package.empty()) {
+    const u32 index =
+        bag.emit<i18n::Key::AnalyzerUnresolvedValueInStandardLibrary>(
+            DiagCode::UnknownValue, node.span, head, member, known, package);
+    (void)bag.attach_hint(index, {diag::Hint::Kind::StdDependency, package});
+    return false;
+  }
+  const u32 index = bag.emit<i18n::Key::AnalyzerUnresolvedValue>(
+      DiagCode::UnknownValue, node.span, head, member);
+  (void)index;
+  return false;
+}
+
 // Resolves a pattern/callee path to an enum variant: a bare name
-// in scope, `Enum::Variant`, or `module::Variant`. A generic owner's
-// type is left unresolved here; the scrutinee or the call
-// expectation fixes the instantiation later.
+// in scope, `Enum::Variant`, `module::Variant`, or a variant a module
+// prefix reaches through the type it names (`module::Enum::Variant`).
+// A generic owner's type is left unresolved here; the scrutinee or
+// the call expectation fixes the instantiation later.
 bool Checker::resolve_variant_path(u32 module,
                                    ast::PathIdx path,
                                    PathValue& out) {
@@ -5073,6 +5161,16 @@ bool Checker::resolve_variant_path(u32 module,
       return true;
     }
     return false;
+  }
+  if (node.segments.size() >= 3) {
+    u32 target = NO_MODULE;
+    ast::Ident type_head;
+    if (!walk_module_prefix(module, path, "value", target, &type_head) ||
+        type_head.name.empty()) {
+      return false;
+    }
+    return variant_of_nominal(find_nominal_in_scope(target, type_head.name),
+                              node.segments.back().name, out);
   }
   if (node.segments.size() == 2) {
     const std::string_view head = node.segments[0].name;
@@ -5100,23 +5198,36 @@ bool Checker::resolve_variant_path(u32 module,
       return false;
     }
     if (NominalEntry* nominal = find_nominal_in_scope(module, head)) {
-      const ast::ItemNode& nominal_node = ast.items[nominal->item];
-      if (nominal_node.kind == ast::ItemKind::Enum) {
-        const std::span<const ast::ItemEnumVariant> variants =
-            nominal_node.payload.get<ast::ItemEnum>().variants;
-        const u32 variant = variant_index_of(nominal->item, variants, member);
-        if (variant != base::INVALID_IDX) {
-          out.kind = PathValue::Kind::TupleVariant;
-          out.enom = nominal;
-          out.variant = variant;
-          out.type = nominal_owner_type(nominal);
-          return true;
-        }
+      if (variant_of_nominal(nominal, member, out)) {
+        return true;
       }
     }
     return false;
   }
   return false;
+}
+
+bool Checker::variant_of_nominal(NominalEntry* nominal,
+                                 std::string_view member,
+                                 PathValue& out) {
+  if (nominal == nullptr) {
+    return false;
+  }
+  const ast::ItemNode& nominal_node = ast.items[nominal->item];
+  if (nominal_node.kind != ast::ItemKind::Enum) {
+    return false;
+  }
+  const std::span<const ast::ItemEnumVariant> variants =
+      nominal_node.payload.get<ast::ItemEnum>().variants;
+  const u32 variant = variant_index_of(nominal->item, variants, member);
+  if (variant == base::INVALID_IDX) {
+    return false;
+  }
+  out.kind = PathValue::Kind::TupleVariant;
+  out.enom = nominal;
+  out.variant = variant;
+  out.type = nominal_owner_type(nominal);
+  return true;
 }
 
 // Payload types of a resolved variant against a known enum type.

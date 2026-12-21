@@ -1087,7 +1087,8 @@ bool Checker::comp_checked_in_scope(ast::ExprIdx init) const {
 bool Checker::is_const_item(u32 module, ast::PathIdx path) const {
   const std::span<const ast::Ident> segments = ast.paths[path].segments;
   if (segments.size() != 1) {
-    return false;
+    const CheckedModule::StaticInfo* info = modules[module].static_of(path);
+    return info != nullptr && info->is_const && info->init.is_valid();
   }
   const CheckedModule::StaticInfo* info = analyzer::find_static(
       statics_index(), modules, tree, module, segments[0].name);

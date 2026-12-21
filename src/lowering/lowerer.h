@@ -687,6 +687,11 @@ class Lowerer {
   const analyzer::CheckedModule::StaticInfo* lookup_static(
       u32 mod,
       std::string_view name) const;
+  // A static or const read: the declared type wins, a literal or a
+  // compile-time initializer splices, anything else is a diagnostic.
+  Val lower_static_ref(const analyzer::CheckedModule::StaticInfo& info,
+                       const ir::TypeIdx* expected,
+                       diag::Span span);
   // Whether the function table has room for one more: a package past the
   // budget is a diagnostic the reader can act on rather than an internal
   // failure, and both reservation paths share the one number. `span` is

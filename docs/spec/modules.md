@@ -45,7 +45,9 @@
   prelude. Ambiguity is a compile-time error. An explicit `use`
   shadows the implicit surface's name, so a name the prelude already
   offers is still reachable explicitly; two explicit imports under
-  one name remain an ambiguity.
+  one name remain an ambiguity. A member rides on the type a module
+  prefix names (`module::Type::member`), reading variants, associated
+  functions, and associated constants the way `Type::member` does.
 
 ## Suites
 

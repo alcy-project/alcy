@@ -57,6 +57,34 @@ struct Fixture {
 // The sources one case declares, held in memory. It stands in for a
 // scratch directory and keeps the `dir` name so the cases below read the
 // way they were written.
+// The module the qualified-path cases below reach into: an enum, a
+// struct with an associated function and constant, a plain const.
+constexpr std::string_view QUALIFIED_MODULE =
+    "pub enum Color {\n"
+    "  Red,\n"
+    "  Green,\n"
+    "}\n"
+    "\n"
+    "pub enum Box {\n"
+    "  Some(i32),\n"
+    "  None,\n"
+    "}\n"
+    "\n"
+    "pub struct Wrap {\n"
+    "  pub n: i32,\n"
+    "}\n"
+    "\n"
+    "impl Wrap {\n"
+    "  pub const TWICE: i32 := 2\n"
+    "\n"
+    "  pub fn new(n: i32) -> Wrap {\n"
+    "    ret Wrap { n: n }\n"
+    "  }\n"
+    "}\n"
+    "\n"
+    "pub const LIMIT: i32 := 42\n"
+    "pub const TWO: i32 := 2\n";
+
 using VirtualDir = tests::DeclaredSources;
 
 struct CheckOutcome {
@@ -118,6 +146,149 @@ CheckOutcome check_case(
     return {std::nullopt};
   }
   return {std::move(checked_result).unwrap()};
+}
+
+TEST_CASE(
+    "Check resolves a module-qualified enum variant in a value position") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {
+                                {"main.al",
+                                 "fn pick(c: mods::Color) -> i32 {\n"
+                                 "  ret match c {\n"
+                                 "    mods::Color::Red => 1,\n"
+                                 "    mods::Color::Green => 2,\n"
+                                 "  }\n"
+                                 "}\n"
+                                 "fn main() -> i32 {\n"
+                                 "  ret pick(mods::Color::Green)\n"
+                                 "}\n"},
+                                {"mods.al", QUALIFIED_MODULE},
+                            });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  const CheckOutcome result =
+      check_case(dir, "main.al", {"main.al", "mods.al"}, f);
+  CHECK(result.package.has_value());
+}
+
+TEST_CASE("Check resolves a module-qualified variant in a nested module") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {
+                                {"main.al",
+                                 "fn pick() -> i32 {\n"
+                                 "  ret match a::b::Color::Red {\n"
+                                 "    a::b::Color::Red => 1,\n"
+                                 "    _ => 0,\n"
+                                 "  }\n"
+                                 "}\n"},
+                                {"a/b.al", QUALIFIED_MODULE},
+                            });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  const CheckOutcome result =
+      check_case(dir, "main.al", {"main.al", "a/b.al"}, f);
+  CHECK(result.package.has_value());
+}
+
+TEST_CASE(
+    "Check resolves a module-qualified tuple variant in a call position") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {
+                                {"main.al",
+                                 "fn main() -> i32 {\n"
+                                 "  ret match mods::Box::Some(mods::LIMIT) {\n"
+                                 "    mods::Box::Some(v) => v,\n"
+                                 "    mods::Box::None => 0,\n"
+                                 "  }\n"
+                                 "}\n"},
+                                {"mods.al", QUALIFIED_MODULE},
+                            });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  const CheckOutcome result =
+      check_case(dir, "main.al", {"main.al", "mods.al"}, f);
+  CHECK(result.package.has_value());
+}
+
+TEST_CASE(
+    "Check resolves a module-qualified associated const as an array length") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {
+               {"main.al",
+                "fn main() -> i32 {\n"
+                "  values: [i32; mods::Wrap::TWICE] := [10, 2]\n"
+                "  ret values[0] + values[1] + (mods::Wrap::TWICE * 20i32)\n"
+                "}\n"},
+               {"mods.al", QUALIFIED_MODULE},
+           });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  const CheckOutcome result =
+      check_case(dir, "main.al", {"main.al", "mods.al"}, f);
+  CHECK(result.package.has_value());
+}
+
+TEST_CASE("Check resolves a module-qualified associated function") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {
+                                {"main.al",
+                                 "fn main() -> i32 {\n"
+                                 "  ret mods::Wrap::new(41).n + 1\n"
+                                 "}\n"},
+                                {"mods.al", QUALIFIED_MODULE},
+                            });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  const CheckOutcome result =
+      check_case(dir, "main.al", {"main.al", "mods.al"}, f);
+  CHECK(result.package.has_value());
+}
+
+TEST_CASE("Check resolves a module-qualified const through a module prefix") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {
+               {"main.al",
+                "fn main() -> i32 {\n"
+                "  values: [i32; mods::TWO] := [3, 4]\n"
+                "  ret values[0] + values[1] + (mods::LIMIT - 40i32)\n"
+                "}\n"},
+               {"mods.al", QUALIFIED_MODULE},
+           });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  const CheckOutcome result =
+      check_case(dir, "main.al", {"main.al", "mods.al"}, f);
+  CHECK(result.package.has_value());
 }
 
 // Resolves a root and staged facades, then checks under a package

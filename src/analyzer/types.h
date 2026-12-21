@@ -209,6 +209,28 @@ struct CheckedModule {
     associated_const_use_by_path.emplace(path.idx, declaration);
     associated_const_uses.push_back({path, declaration});
   }
+  // A static or const an expression named through a qualification
+  // (`mod::ITEM`). The 1-segment case lowers through the declaring
+  // module directly; a qualified path can not, so the use keeps the
+  // declaration the check picked, keyed by the path alone - the path
+  // is the same node in the expression and its lowering.
+  struct StaticUse {
+    ast::PathIdx path = ast::PathIdx::invalid();
+    const StaticInfo* declaration = nullptr;
+  };
+  std::vector<StaticUse> static_uses;
+  std::unordered_map<u32, const StaticInfo*> static_use_by_path;
+  [[nodiscard]] const StaticInfo* static_of(ast::PathIdx path) const {
+    const auto found = static_use_by_path.find(path.idx);
+    return found == static_use_by_path.end() ? nullptr : found->second;
+  }
+  void record_static_use(ast::PathIdx path, const StaticInfo* declaration) {
+    if (static_use_by_path.contains(path.idx)) {
+      return;
+    }
+    static_use_by_path.emplace(path.idx, declaration);
+    static_uses.push_back({path, declaration});
+  }
   // Lowering side tables: every checked expression records its type,
   // and every checked call records its callee, so lowering never
   // re-resolves paths or re-derives types. `inst` keys entries

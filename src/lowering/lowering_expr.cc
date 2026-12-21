@@ -979,43 +979,14 @@ Val Lowerer::lower_path(ast::ExprIdx expr, const ir::TypeIdx* expected) {
       }
     }
     if (const auto* info = lookup_static(module, name)) {
-      if (info->is_const && info->init.is_valid()) {
-        // The declared type wins over the context: a `const` read is
-        // always the type it was declared with.
-        const ir::TypeIdx want =
-            info->type.is_valid()
-                ? info->type
-                : (expected != nullptr ? *expected : error_type());
-        // A `-` before a literal is the literal's own sign, so the
-        // initializer folds through the literal path as the digits
-        // themselves do.
-        ast::ExprIdx init = info->init;
-        bool negate = false;
-        if (ast.exprs[init].kind == ast::ExprKind::Unary) {
-          const ast::ExprUnary& unary =
-              ast.exprs[init].payload.get<ast::ExprUnary>();
-          if (unary.op == ast::UnaryOp::Neg &&
-              ast.exprs[unary.inner].kind == ast::ExprKind::Literal) {
-            init = unary.inner;
-            negate = true;
-          }
-        }
-        if (ast.exprs[init].kind == ast::ExprKind::Literal) {
-          return lower_literal(
-              ast.exprs[init].payload.get<ast::ExprLiteral>().value,
-              info->type.is_valid() ? &want : expected, negate);
-        }
-        // Anything else is a compile-time value: evaluate the
-        // initializer and splice it.
-        CompVal value;
-        if (!comp_lowering_.evaluate_item(module, info->init, value)) {
-          return Val{size_one, error_type(), false, false};
-        }
-        return comp_lowering_.materialize(value, node.span);
-      }
-      unsupported(node.span, "static item in lowering");
-      return Val{size_one, error_type(), false, false};
+      return lower_static_ref(*info, expected, node.span);
     }
+  }
+  // A static or const a module prefix reaches: the declaration lives in
+  // another module, and the checker recorded the use because this side
+  // walks no module paths.
+  if (const auto* info = pkg.modules[module].static_of(path)) {
+    return lower_static_ref(*info, expected, node.span);
   }
   // A named function coerced to a closure value packs its code
   // with a null environment, like any closure literal.
