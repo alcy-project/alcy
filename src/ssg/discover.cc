@@ -358,6 +358,25 @@ base::Result<std::vector<SpecAsset>, std::string> discover_spec_assets(
   return base::make_ok(std::move(assets));
 }
 
+base::Result<std::vector<DocSource>, std::string> discover_roadmap(
+    std::string_view path) {
+  const std::string dirname = dirname_posix(path);
+  const std::string name = basename_posix(path);
+  if (name.empty() || name == "." || dirname.empty()) {
+    return base::make_err(std::string(path) +
+                          " is not a readable markdown file");
+  }
+  base::Result<DocSource, std::string> source =
+      make_doc_source(dirname, "roadmap", /*segment=*/"", /*language=*/"", name,
+                      /*order=*/0);
+  if (source.is_err()) {
+    return base::make_err(std::move(source).unwrap_err());
+  }
+  std::vector<DocSource> pages;
+  pages.push_back(std::move(source).unwrap());
+  return base::make_ok(std::move(pages));
+}
+
 base::Result<std::vector<DocSource>, std::string> discover_tools(
     std::string_view tools_dir) {
   static const std::vector<std::string> tools_order = {

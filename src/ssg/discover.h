@@ -49,4 +49,10 @@ Blocks link_sibling_references(Blocks blocks,
 base::Result<std::vector<DocSource>, std::string> discover_tools(
     std::string_view tools_dir);
 
+// The roadmap is a single page at the root of the site, not a tree:
+// `docs/roadmap.md` becomes `roadmap.html`, published unchanged in
+// every language.
+base::Result<std::vector<DocSource>, std::string> discover_roadmap(
+    std::string_view path);
+
 }  // namespace ssg

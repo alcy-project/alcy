@@ -54,6 +54,14 @@ constexpr Tree TOOLS_TREE{.segment = "tools",
                           .summary_key = "meta.tools",
                           .continues_into_segment = "",
                           .continues_into_label_key = ""};
+// The roadmap is a single page at the root rather than a tree, but it
+// still carries the chrome: the header marks it current, and the page
+// reads its labels from these keys.
+constexpr Tree ROADMAP_TREE{.segment = "roadmap",
+                            .label_key = "site.roadmap",
+                            .summary_key = "meta.roadmap",
+                            .continues_into_segment = "",
+                            .continues_into_label_key = ""};
 
 struct GuideSection {
   std::string id;

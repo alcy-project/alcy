@@ -3,7 +3,9 @@
 The published site is one shell over the landing page, the
 [playground](playground/) under `/playground/`, and three page trees: the
 [guide](../docs/guide/) under `/guide/`, the language reference under
-`/reference/`, and the command reference under `/tools/`. `tools/site.py`
+`/reference/`, and the command reference under `/tools/`. The roadmap is a
+single page at `/roadmap.html`, stamped from `../docs/roadmap.md` — the
+fixed 1.0 checklist, not a page tree. `tools/site.py`
 assembles everything into `site/dist/`, and `.github/workflows/site.yaml`
 deploys that directory to GitHub Pages.
 

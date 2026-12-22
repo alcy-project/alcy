@@ -423,6 +423,8 @@ std::string site_header(const Catalog& catalog,
          ">" + t("site.reference") + "</a>\n";
   nav += "        <a href=\"" + home + "tools/\"" + current("tools") + ">" +
          t("site.tools") + "</a>\n";
+  nav += "        <a href=\"" + home + "roadmap.html\"" + current("roadmap") +
+         ">" + t("site.roadmap") + "</a>\n";
   nav += "        <a href=\"" + home + "playground/\"" + current("playground") +
          ">" + t("site.playground") + "</a>\n";
   nav +=

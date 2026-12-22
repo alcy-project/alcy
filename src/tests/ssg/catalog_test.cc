@@ -151,11 +151,11 @@ TEST_CASE("a page stamp escapes its URL before writing the link") {
         std::string::npos);
 }
 
-TEST_CASE("the header names all five destinations") {
+TEST_CASE("the header names all six destinations") {
   const std::string html = ssg::site_header(
       ssg_test::test_catalog(), "index.html", "en", "index.html", "");
-  for (const std::string& href :
-       {"./guide/", "./reference/", "./tools/", "./playground/"}) {
+  for (const std::string& href : {"./guide/", "./reference/", "./tools/",
+                                  "./roadmap.html", "./playground/"}) {
     CHECK(html.find(href) != std::string::npos);
   }
   CHECK(html.find("data-action=\"search\"") != std::string::npos);
@@ -184,6 +184,8 @@ TEST_CASE("the Japanese header stamps Japanese labels") {
         "\xe3\x83\xaa\xe3\x83\x95\xe3\x82\xa1\xe3\x83\xac\xe3\x83\xb3\xe3\x82"
         "\xb9",
         "\xe3\x83\x84\xe3\x83\xbc\xe3\x83\xab",
+        "\xe3\x83\xad\xe3\x83\xbc\xe3\x83\x89\xe3\x83\x9e\xe3\x83\x83\xe3\x83"
+        "\x97",
         "\xe3\x83\x97\xe3\x83\xac\xe3\x82\xa4\xe3\x82\xb0\xe3\x83\xa9\xe3\x82"
         "\xa6\xe3\x83\xb3\xe3\x83\x89",
         "\xe6\xa4\x9c\xe7\xb4\xa2"}) {

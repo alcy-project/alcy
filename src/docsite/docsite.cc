@@ -61,6 +61,8 @@ arg::Command build_command() {
       "spec", "the specification's source directory, under --repo-root"));
   builder.add_arg(path_arg(
       "tools", "the tools pages' source directory, under --repo-root"));
+  builder.add_arg(
+      path_arg("roadmap", "the roadmap page's source file, under --repo-root"));
   builder.add_arg(arg::ArgBuilder("stamp")
                       .help("the build stamp the footer names")
                       .value_name("STAMP")
@@ -88,6 +90,7 @@ struct Options {
   std::string repo_root = ".";
   std::string spec = "docs/spec";
   std::string tools = "docs/tools";
+  std::string roadmap = "docs/roadmap.md";
   std::string stamp = "unknown";
   std::string stamp_url;
   std::string catalog;
@@ -117,6 +120,7 @@ base::Result<std::optional<Options>, std::string> parse_args(i32 argc,
   options.site = get("site");
   options.spec = get("spec");
   options.tools = get("tools");
+  options.roadmap = get("roadmap");
   options.stamp = get("stamp");
   options.stamp_url = get("stamp-url");
   options.catalog = get("catalog");
@@ -400,12 +404,15 @@ struct FenceResult {
   std::vector<std::string> errors;
 };
 
+// A tree with a single page that lives at the root writes no contents
+// index; the roadmap is that page.
 base::Result<void, std::string> write_article_tree(
     Context& context,
     const std::vector<ssg::DocSource>& sources,
     const ssg::Tree& tree,
     std::string_view dist,
-    ssg::LinkAudit* audit);
+    ssg::LinkAudit* audit,
+    bool write_index = true);
 
 }  // namespace
 
@@ -481,14 +488,25 @@ i32 run(i32 argc, char** argv) {
     std::cerr << "alcy-docsite: " << message << "\n";
     return 1;
   }
+  const std::string roadmap_path =
+      ssg::join_posix({context.options.repo_root, context.options.roadmap});
+  base::Result<std::vector<ssg::DocSource>, std::string> roadmap =
+      ssg::discover_roadmap(roadmap_path);
+  if (roadmap.is_err()) {
+    std::cerr << "alcy-docsite: " << std::move(roadmap).unwrap_err() << "\n";
+    return 1;
+  }
   std::vector<ssg::DocSource> guide_pages = std::move(guide).unwrap();
   std::vector<ssg::DocSource> spec_pages = std::move(spec).unwrap();
   std::vector<ssg::DocSource> tools_pages = std::move(tools).unwrap();
+  std::vector<ssg::DocSource> roadmap_pages = std::move(roadmap).unwrap();
 
   std::vector<ssg::DocSource> all_sources;
   all_sources.insert(all_sources.end(), guide_pages.begin(), guide_pages.end());
   all_sources.insert(all_sources.end(), spec_pages.begin(), spec_pages.end());
   all_sources.insert(all_sources.end(), tools_pages.begin(), tools_pages.end());
+  all_sources.insert(all_sources.end(), roadmap_pages.begin(),
+                     roadmap_pages.end());
   const FenceResult fenced = fence_validate_all(all_sources);
 
   const std::string highlights_path =
@@ -513,6 +531,7 @@ i32 run(i32 argc, char** argv) {
     add(guide_pages);
     add(spec_pages);
     add(tools_pages);
+    add(roadmap_pages);
   }
 
   for (const ssg::DocPage& page : all_pages) {
@@ -526,6 +545,7 @@ i32 run(i32 argc, char** argv) {
     context.planned.insert(prefix + "guide/index.html");
     context.planned.insert(prefix + "reference/index.html");
     context.planned.insert(prefix + "tools/index.html");
+    context.planned.insert(prefix + "roadmap.html");
   }
 
   std::vector<std::string> fence_errors = fenced.errors;
@@ -606,6 +626,16 @@ i32 run(i32 argc, char** argv) {
       return 1;
     }
   }
+  // The roadmap is a single page at the root: a fixed checklist, not
+  // a tree with a contents page of one.
+  base::Result<void, std::string> roadmap_written = write_article_tree(
+      context, roadmap_pages, ssg::ROADMAP_TREE, dist, &audit,
+      /*write_index=*/false);
+  if (roadmap_written.is_err()) {
+    std::cerr << "alcy-docsite: " << std::move(roadmap_written).unwrap_err()
+              << "\n";
+    return 1;
+  }
 
   // The files every static site needs at the root, and the ones the
   // reference links to. The 404 carries one runnable block: the page
@@ -658,6 +688,7 @@ i32 run(i32 argc, char** argv) {
     sitemap_routes.push_back(prefix + "guide/index.html");
     sitemap_routes.push_back(prefix + "reference/index.html");
     sitemap_routes.push_back(prefix + "tools/index.html");
+    sitemap_routes.push_back(prefix + "roadmap.html");
     sitemap_routes.push_back(prefix + "playground/index.html");
   }
   for (const std::string& route : sitemap_routes) {
@@ -679,7 +710,7 @@ i32 run(i32 argc, char** argv) {
   search_json += "[\n";
   std::vector<ssg::DocSource> indexed;
   for (const std::vector<ssg::DocSource>* sources :
-       {&guide_pages, &spec_pages, &tools_pages}) {
+       {&guide_pages, &spec_pages, &tools_pages, &roadmap_pages}) {
     indexed.insert(indexed.end(), sources->begin(), sources->end());
   }
   for (usize index = 0; index < indexed.size(); index++) {
@@ -749,8 +780,9 @@ i32 run(i32 argc, char** argv) {
   }
   std::cout << "alcy-docsite: " << guide_count << " guide, "
             << spec_pages.size() << " reference, " << tools_pages.size()
-            << " tools pages x " << context.catalog.languages.size()
-            << " languages, " << fenced.count << " alcy fences compiled\n";
+            << " tools, " << roadmap_pages.size() << " roadmap page x "
+            << context.catalog.languages.size() << " languages, "
+            << fenced.count << " alcy fences compiled\n";
   return 0;
 }
 namespace {
@@ -862,23 +894,28 @@ namespace {
 
 // One pass writes one tree of pages: its contents indexes and its
 // articles, per language. The contents pages are written first, so
-// a build that stops midway has not published half a tree.
+// a build that stops midway has not published half a tree. A caller
+// whose pages live at the root of the site (the roadmap) passes
+// write_index as false and lays down no contents page.
 base::Result<void, std::string> write_article_tree(
     Context& context,
     const std::vector<ssg::DocSource>& sources,
     const ssg::Tree& tree,
     std::string_view dist,
-    ssg::LinkAudit* audit) {
+    ssg::LinkAudit* audit,
+    bool write_index) {
   for (const std::string& language : context.catalog.languages) {
     std::vector<ssg::DocPage> pages =
         ssg::pages_for_language(context.catalog, sources, language);
     const std::string prefix = ssg::prefix_of(context.catalog, language);
-    base::Result<void, std::string> written = write_string_to_file(
-        dist, prefix + std::string(tree.segment) + "/index.html",
-        ssg::render_tree_index(pages, context.catalog, language, context.boot,
-                               context.stamp, tree));
-    if (written.is_err()) {
-      return written;
+    if (write_index) {
+      base::Result<void, std::string> written = write_string_to_file(
+          dist, prefix + std::string(tree.segment) + "/index.html",
+          ssg::render_tree_index(pages, context.catalog, language, context.boot,
+                                 context.stamp, tree));
+      if (written.is_err()) {
+        return written;
+      }
     }
     for (const ssg::DocPage& page : pages) {
       AuditContext audit_ctx{.audit = audit, .page = &page};
@@ -894,10 +931,10 @@ base::Result<void, std::string> write_article_tree(
       };
       page_options.resolve_link = &audit_link;
       page_options.resolve_context = &audit_ctx;
-      written = write_string_to_file(
+      base::Result<void, std::string> article = write_string_to_file(
           dist, page.route, ssg::render_guide_page(page, page_options));
-      if (written.is_err()) {
-        return written;
+      if (article.is_err()) {
+        return article;
       }
     }
   }

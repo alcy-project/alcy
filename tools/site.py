@@ -68,6 +68,7 @@ DEFAULT_DIST_DIR = SITE_DIR / "dist"
 GUIDE_DIR = project_root_dir / "docs" / "guide"
 SPEC_DIR = project_root_dir / "docs" / "spec"
 TOOLS_DIR = project_root_dir / "docs" / "tools"
+ROADMAP_PATH = project_root_dir / "docs" / "roadmap.md"
 # Where the playground page lives inside the assembled site.
 PAGE_SUBDIR = "playground"
 
@@ -731,6 +732,8 @@ def build_guide(dist_dir: Path) -> None:
         str(SPEC_DIR),
         "--tools",
         str(TOOLS_DIR),
+        "--roadmap",
+        str(ROADMAP_PATH),
         "--dist",
         str(dist_dir),
         "--site",
