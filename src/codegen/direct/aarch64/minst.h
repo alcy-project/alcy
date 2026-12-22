@@ -188,6 +188,10 @@ enum class MOp : u8 {
   // [dst, SymbolRef|Label]: the page half of an address. Only the
   // backend's expansion and jump widening spell it.
   Adrp,
+  // A materialized constant, expanded by the allocator into the
+  // movz/movk/movn chain for the destination. The only instruction the
+  // selector uses to say "load this constant".
+  MovImm,
   // The address of a vreg's frame slot, resolved by the allocator.
   Addr,
   // The address of a data symbol, expanded by the backend into an
@@ -213,6 +217,7 @@ constexpr OpTraits op_traits(const MOp op) {
     case MOp::Movn:
     case MOp::MovReg:
     case MOp::Addr:
+    case MOp::MovImm:
     case MOp::LoadAddr:
     case MOp::Adrp:
     case MOp::Ldrb:

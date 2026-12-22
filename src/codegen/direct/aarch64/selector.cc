@@ -259,11 +259,25 @@ class Selector final
       push(make_inst(MOp::LoadAddr, width, dst, Operand{*symbol}));
       return;
     }
-    if (std::holds_alternative<Imm>(src)) {
-      push(make_inst(MOp::Addi, width, dst, Operand{ZERO}, src));
-    } else {
-      push(make_inst(MOp::Addi, width, dst, src, Operand{Imm{0}}));
+    if (const Imm* value = std::get_if<Imm>(&src); value != nullptr) {
+      // A constant rides the MovImm pseudo; a physical-register
+      // destination gets the mov chain inline, a vreg destination is
+      // expanded by the allocator into its own pool register.
+      if (const Reg* dst_reg = std::get_if<Reg>(&dst); dst_reg != nullptr) {
+        std::vector<MInst> seq;
+        emit_materialize(seq, *dst_reg, value->value);
+        for (const MInst& inst : seq) {
+          push(inst);
+        }
+        return;
+      }
+      push(make_inst(MOp::MovImm, width, dst, src));
+      return;
     }
+    // A register move, never an add-immediate: register 31 is the
+    // stack pointer in the immediate encodings, so an add off the
+    // zero register would copy the stack address instead.
+    push(make_inst(MOp::MovReg, width, dst, src));
   }
 
   static MOp load_of(u8 width, ir::TypeTag tag = ir::TypeTag::I64) {
@@ -352,6 +366,15 @@ class Selector final
       base = Operand{*vreg};
     } else if (const Reg* reg = std::get_if<Reg>(&place)) {
       base = Operand{*reg};
+    }
+    if (std::holds_alternative<Reg>(base) && std::get<Reg>(base) == ZERO) {
+      // No base register: the displacement is the address itself.
+      std::vector<MInst> seq;
+      emit_materialize(seq, out, disp);
+      for (const MInst& inst : seq) {
+        push(inst);
+      }
+      return;
     }
     if (fits_add_imm(disp)) {
       push(make_inst(MOp::Addi, 8, Operand{out}, base, Operand{Imm{disp}}));
@@ -844,8 +867,8 @@ bool Selector::emit_float_to_int_cast(const ir::Instruction& instr,
   push(make_inst(MOp::Fcvt, w, Operand{INTEGER}, value, Operand{mode}));
   if (bits < 64) {
     // edge = 1 << (bits-1); max = edge-1 for signed, 2*edge-1 unsigned.
-    push(make_inst(MOp::Addi, 8, Operand{SCRATCH}, Operand{ZERO},
-                   Operand{Imm{1}}));
+    push(make_inst(MOp::Movz, 8, Operand{SCRATCH}, Operand{Imm{1}},
+                   Operand{Imm{0}}));
     push(make_inst(MOp::LslImm, 8, Operand{SCRATCH}, Operand{SCRATCH},
                    Operand{Imm{static_cast<i64>(bits - 1)}}));
     push(make_inst(MOp::Subi, 8, Operand{EDGE}, Operand{SCRATCH},
@@ -1676,8 +1699,8 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       constexpr Reg SCALED = Reg::X19;
       constexpr Reg RESULT = Reg::X20;
       emit_move(Operand{SCALED}, *index);
-      push(make_inst(MOp::Addi, 8, Operand{RESULT}, Operand{ZERO},
-                     Operand{Imm{static_cast<i64>(stride)}}));
+      push(make_inst(MOp::Movz, 8, Operand{RESULT},
+                     Operand{Imm{static_cast<i64>(stride)}}, Operand{Imm{0}}));
       push(make_inst(MOp::Mul, 8, Operand{RESULT}, Operand{SCALED},
                      Operand{RESULT}));
       push(make_inst(MOp::Add, 8, addr, addr, Operand{RESULT}));
@@ -1833,8 +1856,8 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       constexpr Reg IDX = Reg::X19;
       constexpr Reg SCALED = Reg::X20;
       emit_move(Operand{IDX}, *index);
-      push(make_inst(MOp::Addi, 8, Operand{SCALED}, Operand{ZERO},
-                     Operand{Imm{static_cast<i64>(stride)}}));
+      push(make_inst(MOp::Movz, 8, Operand{SCALED},
+                     Operand{Imm{static_cast<i64>(stride)}}, Operand{Imm{0}}));
       push(make_inst(MOp::Mul, 8, Operand{SCALED}, Operand{IDX},
                      Operand{SCALED}));
       push(make_inst(MOp::Add, 8, dst_of(instr), Operand{VReg{base_vreg}},
@@ -2064,10 +2087,10 @@ bool Selector::emit_call(const ir::Instruction& instr, const diag::Span span) {
       instr.dst.is_valid() &&
       passage_of(storage_.registers()[instr.dst].type) == Passage::ByAddress;
   if (aggregate_result) {
-    const u32 vreg = vreg_of(instr.dst, storage_.registers()[instr.dst].type);
-    alloca_storage_.insert(vreg);
     // The indirect-result pointer rides x8, beside the argument
     // registers; the user arguments still start at x0.
+    const u32 vreg = vreg_of(instr.dst, storage_.registers()[instr.dst].type);
+    alloca_storage_.insert(vreg);
     push(make_inst(MOp::Addr, 8, Operand{SRET_REG}, Operand{SlotRef{vreg, 0}}));
   }
   const ir::Operand& callee_op = at(instr, 0);

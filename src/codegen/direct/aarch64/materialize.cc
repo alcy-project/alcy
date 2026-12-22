@@ -15,38 +15,30 @@ namespace codegen::direct::aarch64 {
 void emit_materialize(std::vector<MInst>& insts,
                       const Reg dst,
                       const i64 value) {
-  if (fits_add_imm(value)) {
-    insts.push_back(make_inst(MOp::Addi, 8, Operand{dst}, Operand{ZERO},
-                              Operand{Imm{value}}));
-    return;
-  }
-  if (value != INT64_MIN && fits_add_imm(-value)) {
-    insts.push_back(make_inst(MOp::Subi, 8, Operand{dst}, Operand{ZERO},
-                              Operand{Imm{-value}}));
-    return;
-  }
   const u64 bits = static_cast<u64>(value);
-  if ((bits >> 16) == 0) {
-    insts.push_back(make_inst(MOp::Movz, 8, Operand{dst},
-                              Operand{Imm{static_cast<i64>(bits & 0xffffu)}},
-                              Operand{Imm{0}}));
+  // A negative constant is the bitwise negation of a positive one, so
+  // the lead instruction is a movn over the lowest chunk of the
+  // complement; movn fills everything above it with ones.
+  const u64 lead_bits = value < 0 ? ~bits : bits;
+  i32 lead = -1;
+  for (u32 chunk = 0; chunk < 4; ++chunk) {
+    if (((lead_bits >> (chunk * 16)) & 0xffffu) != 0) {
+      lead = static_cast<i32>(chunk);
+      break;
+    }
+  }
+  if (lead < 0) {
+    // All zero (value == 0) or all ones (value == -1).
+    insts.push_back(make_inst(value < 0 ? MOp::Movn : MOp::Movz, 8,
+                              Operand{dst}, Operand{Imm{0}}, Operand{Imm{0}}));
     return;
   }
-  if ((~bits >> 16) == 0) {
-    insts.push_back(make_inst(MOp::Movn, 8, Operand{dst},
-                              Operand{Imm{static_cast<i64>(~bits & 0xffffu)}},
-                              Operand{Imm{0}}));
-    return;
-  }
-  u32 low = 0;
-  while (((bits >> (low * 16)) & 0xffffu) == 0) {
-    ++low;
-  }
-  insts.push_back(
-      make_inst(MOp::Movz, 8, Operand{dst},
-                Operand{Imm{static_cast<i64>((bits >> (low * 16)) & 0xffffu)}},
-                Operand{Imm{static_cast<i64>(low * 16)}}));
-  for (u32 chunk = low + 1; chunk < 4; ++chunk) {
+  const u32 lead_shift = static_cast<u32>(lead) * 16;
+  const u16 lead_value = static_cast<u16>((lead_bits >> lead_shift) & 0xffffu);
+  insts.push_back(make_inst(value < 0 ? MOp::Movn : MOp::Movz, 8, Operand{dst},
+                            Operand{Imm{lead_value}},
+                            Operand{Imm{lead_shift}}));
+  for (u32 chunk = static_cast<u32>(lead) + 1; chunk < 4; ++chunk) {
     const u64 part = (bits >> (chunk * 16)) & 0xffffu;
     if (part == 0) {
       continue;

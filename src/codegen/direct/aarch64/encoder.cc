@@ -122,10 +122,12 @@ u32 patch_word(const u32 word,
              (((imm >> 2) & 0x7FFFFu) << 5);
     }
     case PatchForm::Adrp: {
-      const i64 page = (delta + static_cast<i64>(at & 0xfffu)) >> 12;
-      const u32 imm = static_cast<u32>(page) & 0x1FFFFFu;
+      const i64 at_signed = static_cast<i64>(at);
+      const i64 target = at_signed + delta;
+      const i64 pages = (target >> 12) - (at_signed >> 12);
+      const u32 imm = static_cast<u32>(pages) & 0x1fffffu;
       return (word & 0x9F00001Fu) | ((imm & 3u) << 29) |
-             (((imm >> 2) & 0x7FFFFu) << 5);
+             (((imm >> 2) & 0x7ffffu) << 5);
     }
   }
   return word;
@@ -199,10 +201,11 @@ Encoded encode(const Body& body) {
           word = 0x91000000u | reg(inst.at(1)) << 5 | reg(inst.at(0));
           break;
         }
+        const i64 raw = imm(inst.at(2));
+        const u32 src = reg(inst.at(1));
         DCHECK(std::holds_alternative<Imm>(inst.at(2)));
         const u32 base = inst.op == MOp::Addi ? 0x91000000u : 0xD1000000u;
-        word = base | addsub_imm_fields(imm(inst.at(2))) |
-               reg(inst.at(1)) << 5 | reg(inst.at(0));
+        word = base | addsub_imm_fields(raw) | src << 5 | reg(inst.at(0));
         break;
       }
       case MOp::Add:
@@ -480,7 +483,10 @@ Encoded encode(const Body& body) {
           symbol_patch(at, *symbol, R_AARCH64_ADR_PREL_PG_HI21);
           word = 0x90000000u | reg(inst.at(0));
         } else {
-          word = 0x90000000u | reg(inst.at(0));
+          const i64 pages = imm(inst.at(1));
+          const u32 v = static_cast<u32>(pages) & 0x1fffffu;
+          word = 0x90000000u | ((v & 3u) << 29) | (((v >> 2) & 0x7ffffu) << 5) |
+                 reg(inst.at(0));
         }
         break;
       }

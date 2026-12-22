@@ -40,10 +40,18 @@ bool needs_register_operands(const MOp op) {
 }
 
 // Whether this instruction encodes the immediate itself, by the forms
-// the encoder carries. Shift amounts are the selector's guarantee and
-// always ride.
+// the encoder carries. Shift amounts and the move-wide family are the
+// selector's guarantee and always ride; Svc's syscall number, Adrp's
+// page delta and FmovImm's imm8 ride the same way.
 bool imm_encodable(const MOp op, const i64 value) {
   switch (op) {
+    case MOp::Movz:
+    case MOp::Movn:
+    case MOp::Movk:
+    case MOp::MovImm:
+    case MOp::Adrp:
+    case MOp::Svc:
+    case MOp::FmovImm: return true;
     case MOp::Addi:
     case MOp::Subi:
     case MOp::Cmp: return fits_add_imm(value);
@@ -166,6 +174,30 @@ void allocate(Body& body, const Frame& frame) {
     const bool write = writes_result(inst.op);
     std::optional<VReg> dest_vreg;
 
+    if (inst.op == MOp::MovImm && inst.count == 2) {
+      const Imm* value = std::get_if<Imm>(&inst.ops[1]);
+      const VReg* dst_vreg = std::get_if<VReg>(&inst.ops[0]);
+      const Reg* dst_reg = std::get_if<Reg>(&inst.ops[0]);
+      std::vector<MInst> seq;
+      if (dst_vreg != nullptr) {
+        const Reg target = pool[next++ % pool_size];
+        emit_materialize(seq, target, value->value);
+        for (MInst& inst : seq) {
+          emit(inst);
+        }
+        const std::pair<MOp, u8> store = store_form(frame, *dst_vreg);
+        emit(make_inst(store.first, store.second, Operand{target},
+                       Operand{slot(*dst_vreg)}));
+      } else {
+        emit_materialize(seq, dst_reg != nullptr ? *dst_reg : ZERO,
+                         value->value);
+        for (MInst& inst : seq) {
+          emit(inst);
+        }
+      }
+      continue;
+    }
+
     // The address of a frame slot is materialized from sp, not loaded.
     if (inst.op == MOp::Addr && inst.count == 2) {
       const SlotRef* ref = std::get_if<SlotRef>(&inst.ops[1]);
@@ -208,8 +240,13 @@ void allocate(Body& body, const Frame& frame) {
     for (u32 at = 0; at < inst.count; ++at) {
       Operand& operand = inst.ops[at];
       if (const Imm* value = std::get_if<Imm>(&operand); value != nullptr) {
-        if (at == 0 || immediates_seen > 0 || all_register ||
-            !imm_encodable(inst.op, value->value)) {
+        // The move-wide pair counts as one self-contained immediate
+        // form: its imm16 and shift are each encodable by definition.
+        const bool move_wide = inst.op == MOp::Movz || inst.op == MOp::Movn ||
+                               inst.op == MOp::Movk;
+        const bool mandatory = at == 0 && inst.op != MOp::Svc;
+        if (!move_wide && (mandatory || immediates_seen > 0 || all_register ||
+                           !imm_encodable(inst.op, value->value))) {
           const Reg into = pool[next++ % pool_size];
           emit_materialized(into, value->value);
           operand = Operand{into};

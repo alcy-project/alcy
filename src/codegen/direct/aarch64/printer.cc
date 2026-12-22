@@ -527,6 +527,7 @@ std::string instruction(const MInst& inst,
     case MOp::Nop:
     case MOp::Addr:
     case MOp::LoadAddr: return "nop";
+    case MOp::MovImm: return "mov <vreg>, #imm";
   }
   return "<unknown>";
 }
@@ -591,7 +592,7 @@ std::string print_assembly(const object::Object& object,
   std::string out;
   out += "\t.text\n";
   out += "\t.section .text,\"ax\",@progbits\n";
-  out += "\t.balign 16\n";
+  out += "\t.balign 4096\n";
 
   for (const object::Symbol& symbol : object.symbols) {
     if (symbol.section != 0) {
