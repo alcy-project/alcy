@@ -8,6 +8,8 @@
 #include <utility>
 #include <vector>
 
+#include "text/markdown_inline.h"
+
 namespace ssg {
 namespace {
 
@@ -463,124 +465,58 @@ base::Result<Blocks, std::string> parse_markdown(std::string_view source) {
 
 namespace {
 
-// The `]` matching the `[` at `start`, skipping nested brackets.
-usize label_end(std::string_view text, usize start) {
-  usize depth = 0;
-  for (usize index = start; index < text.size(); index++) {
-    const char c = text[index];
-    if (c == '\\') {
-      index++;
-    } else if (c == '[') {
-      depth++;
-    } else if (c == ']') {
-      depth--;
-      if (depth == 0) {
-        return index;
-      }
-    }
+std::string resolve_url(ResolveLink resolve,
+                        void* resolve_context,
+                        std::string_view url) {
+  if (resolve == nullptr) {
+    return std::string(url);
   }
-  return std::string_view::npos;
+  return resolve(url, resolve_context);
 }
 
-std::string render_inline_with(std::string_view text,
-                               ResolveLink resolve,
-                               void* resolve_context,
-                               bool allow_links);
-
-std::string render_inline_with(std::string_view text,
-                               ResolveLink resolve,
-                               void* resolve_context,
-                               bool allow_links) {
-  const auto resolve_or_keep = [resolve,
-                                resolve_context](std::string_view url) {
-    if (resolve == nullptr) {
-      return std::string(url);
-    }
-    return resolve(url, resolve_context);
-  };
-  std::string html;
-  usize index = 0;
-  while (index < text.size()) {
-    const char c = text[index];
-    if (c == '\\' && index + 1 < text.size()) {
-      html += escape_html(text.substr(index + 1, 1));
-      index += 2;
-      continue;
-    }
-    if (c == '`') {
-      const usize end = text.find('`', index + 1);
-      if (end != std::string_view::npos) {
-        html += "<code>";
-        html += escape_html(text.substr(index + 1, end - index - 1));
-        html += "</code>";
-        index = end + 1;
-        continue;
-      }
-    }
-    if (allow_links && c == '[') {
-      const usize close = label_end(text, index);
-      if (close != std::string_view::npos && close + 1 < text.size() &&
-          text[close + 1] == '(') {
-        const usize url_end = text.find(')', close + 2);
-        if (url_end != std::string_view::npos) {
-          const std::string_view label =
-              text.substr(index + 1, close - index - 1);
-          const std::string_view url =
-              text.substr(close + 2, url_end - close - 2);
-          html += "<a href=\"";
-          html += escape_attribute(resolve_or_keep(url));
-          html += "\">";
-          html += render_inline_with(label, resolve, resolve_context, false);
-          html += "</a>";
-          index = url_end + 1;
-          continue;
-        }
-      }
-    }
-    if (starts_with(text.substr(index), "**")) {
-      const usize end = text.find("**", index + 2);
-      if (end != std::string_view::npos) {
-        html += "<strong>";
-        html += render_inline_with(text.substr(index + 2, end - index - 2),
-                                   resolve, resolve_context, false);
-        html += "</strong>";
-        index = end + 2;
-        continue;
-      }
-    }
-    if (c == '*') {
-      const usize end = text.find('*', index + 1);
-      if (end != std::string_view::npos) {
-        html += "<em>";
-        html += render_inline_with(text.substr(index + 1, end - index - 1),
-                                   resolve, resolve_context, false);
-        html += "</em>";
-        index = end + 1;
-        continue;
-      }
-    }
-    // A run of characters with no markup: escaped in one append per
-    // run rather than one substring allocation per character.
-    usize run = index + 1;
-    while (run < text.size()) {
-      const char next = text[run];
-      if (next == '\\' || next == '`' || next == '*' ||
-          (allow_links && next == '[')) {
+void append_inline_html(std::string& out,
+                        const std::vector<text::InlineNode>& nodes,
+                        ResolveLink resolve,
+                        void* resolve_context) {
+  for (const text::InlineNode& node : nodes) {
+    switch (node.kind) {
+      case text::InlineKind::Text: out += escape_html(node.text); break;
+      case text::InlineKind::Code:
+        out += "<code>";
+        out += escape_html(node.text);
+        out += "</code>";
         break;
-      }
-      run++;
+      case text::InlineKind::Strong:
+        out += "<strong>";
+        append_inline_html(out, node.children, resolve, resolve_context);
+        out += "</strong>";
+        break;
+      case text::InlineKind::Em:
+        out += "<em>";
+        append_inline_html(out, node.children, resolve, resolve_context);
+        out += "</em>";
+        break;
+      case text::InlineKind::Link:
+        out += "<a href=\"";
+        out +=
+            escape_attribute(resolve_url(resolve, resolve_context, node.url));
+        out += "\">";
+        append_inline_html(out, node.children, resolve, resolve_context);
+        out += "</a>";
+        break;
     }
-    html += escape_html(text.substr(index, run - index));
-    index = run;
   }
-  return html;
 }
 
 }  // namespace
 
-std::string render_inline(std::string_view text,
+std::string render_inline(std::string_view source,
                           ResolveLink resolve,
                           void* resolve_context) {
-  return render_inline_with(text, resolve, resolve_context, true);
+  const std::vector<text::InlineNode> nodes = ::text::parse_inline(source);
+  std::string out;
+  out.reserve(source.size() + 32);
+  append_inline_html(out, nodes, resolve, resolve_context);
+  return out;
 }
 }  // namespace ssg

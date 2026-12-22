@@ -79,7 +79,7 @@ using ResolveLink = std::string (*)(std::string_view url, void* context);
 
 base::Result<Blocks, std::string> parse_markdown(std::string_view source);
 
-std::string render_inline(std::string_view text,
+std::string render_inline(std::string_view source,
                           ResolveLink resolve = nullptr,
                           void* resolve_context = nullptr);
 

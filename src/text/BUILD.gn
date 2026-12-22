@@ -5,6 +5,8 @@ source_set("text") {
   sources = [
     "json.cc",
     "json.h",
+    "markdown_inline.cc",
+    "markdown_inline.h",
     "suggest.cc",
     "suggest.h",
     "unescape.cc",

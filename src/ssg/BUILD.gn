@@ -37,6 +37,7 @@ source_set("ssg") {
 
   deps = [
     "//src:base_modules",
+    "//src/text",
     "//third_party/fpag",
     "//third_party/tree-sitter",
     "//treesitter:grammar",
