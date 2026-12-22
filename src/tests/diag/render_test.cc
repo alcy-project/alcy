@@ -486,6 +486,55 @@ TEST_CASE("Render resolves configuration and process origins") {
   CHECK(rendered.find("89 bytes of output omitted") != std::string::npos);
 }
 
+TEST_CASE("Same-line labels share one marker row") {
+  BagFixture f;
+  const u32 i = f.bag.emit_untranslated(
+      Severity::Error, Stage::Lexer, 1,
+      Span{.file = 3, .offset = 5, .length = 3}, "bad call");
+  CHECK(f.bag.label(i, {{{.file = 3, .offset = 12, .length = 1}, "used"}})
+            .is_ok());
+  CHECK(render_str(*f.bag.at(i)) ==
+        "error[EA001]: bad call\n"
+        " --> main.al:1:6\n"
+        "  |\n"
+        "1 | x := foo(1, 2)\n"
+        "  |      ^^^    - used\n");
+}
+
+TEST_CASE("An overlapping same-line label goes on its own row") {
+  BagFixture f;
+  const u32 i = f.bag.emit_untranslated(
+      Severity::Error, Stage::Lexer, 1,
+      Span{.file = 3, .offset = 5, .length = 4}, "bad call");
+  CHECK(f.bag.label(i, {{{.file = 3, .offset = 7, .length = 2}, "inside"}})
+            .is_ok());
+  CHECK(render_str(*f.bag.at(i)) ==
+        "error[EA001]: bad call\n"
+        " --> main.al:1:6\n"
+        "  |\n"
+        "1 | x := foo(1, 2)\n"
+        "  |      ^^^^\n"
+        "  |        -- inside\n");
+}
+
+TEST_CASE("Labels sort by source position, not by role") {
+  BagFixture f;
+  const u32 i = f.bag.emit_untranslated(
+      Severity::Error, Stage::Lexer, 1,
+      Span{.file = 3, .offset = 12, .length = 1}, "bad call");
+  CHECK(f.bag.label(i, {{{.file = 3, .offset = 5, .length = 3}, "earlier"}})
+            .is_ok());
+  const std::string rendered = render_str(*f.bag.at(i));
+  const usize secondary = rendered.find("earlier");
+  CHECK(secondary != std::string::npos);
+  CHECK(rendered ==
+        "error[EA001]: bad call\n"
+        " --> main.al:1:13\n"
+        "  |\n"
+        "1 | x := foo(1, 2)\n"
+        "  |      ---    ^ earlier\n");
+}
+
 TEST_CASE("Inline markup is consumed without color") {
   const Diagnostic diagnostic{.severity = Severity::Error,
                               .code = std::nullopt,

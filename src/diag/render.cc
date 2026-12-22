@@ -346,6 +346,52 @@ struct FileGroup {
   std::vector<Entry> entries;
 };
 
+// A marker run for one span, in display columns, after the snippet
+// window's shift is applied and clipped to the window like the source
+// text itself.
+struct MarkerSeg {
+  const Entry* entry = nullptr;
+  u32 start = 0;
+  u32 length = 0;
+};
+
+// Packs marker segments into rows so overlapping markers never share a
+// line: segments are placed left to right, each on the first row where
+// it starts at or after that row's last marker plus a cell of space.
+std::vector<std::vector<const MarkerSeg*>> pack_marker_rows(
+    const std::vector<MarkerSeg>& segments) {
+  std::vector<const MarkerSeg*> sorted;
+  sorted.reserve(segments.size());
+  for (const MarkerSeg& seg : segments) {
+    sorted.push_back(&seg);
+  }
+  std::stable_sort(sorted.begin(), sorted.end(),
+                   [](const MarkerSeg* a, const MarkerSeg* b) {
+                     if (a->start != b->start) {
+                       return a->start < b->start;
+                     }
+                     return a->length > b->length;
+                   });
+  std::vector<std::vector<const MarkerSeg*>> rows;
+  std::vector<u32> row_end;
+  for (const MarkerSeg* seg : sorted) {
+    bool placed = false;
+    for (usize i = 0; i < rows.size(); ++i) {
+      if (seg->start > row_end[i]) {
+        rows[i].push_back(seg);
+        row_end[i] = seg->start + seg->length;
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      rows.push_back({seg});
+      row_end.push_back(seg->start + seg->length);
+    }
+  }
+  return rows;
+}
+
 class Renderer {
  public:
   Renderer(fmt::memory_buffer& out,
@@ -516,11 +562,10 @@ class Renderer {
     }
   }
 
-  void append_marker_line(const SourceText& text,
-                          const SourceLine& info,
-                          const SnippetWindow& window,
-                          const Entry& entry,
-                          std::string_view message) {
+  MarkerSeg marker_segment(const SourceText& text,
+                           const SourceLine& info,
+                           const SnippetWindow& window,
+                           const Entry& entry) const {
     const usize base_offset = info.start + window.begin;
     const usize snippet_end = info.start + window.end;
     const usize begin = std::max<usize>(entry.span.offset, base_offset);
@@ -538,11 +583,10 @@ class Renderer {
       carets = 1;
     }
     carets = std::min(carets, MAX_CARET_RUN);
-    write_gutter(out_, decimal_width(info.number));
-    out_.push_back(' ');
-    for (u32 i = 1; i < start_col; ++i) {
-      out_.push_back(' ');
-    }
+    return MarkerSeg{&entry, start_col, carets};
+  }
+
+  void write_marker_run(const Entry& entry, u32 carets) {
     begin_style(out_, options_.color,
                 entry.primary ? severity_color(diag_.severity) : term::FG_CYAN);
     const char marker = entry.primary ? '^' : '-';
@@ -550,20 +594,75 @@ class Renderer {
       out_.push_back(marker);
     }
     end_style(out_, options_.color);
-    if (!message.empty()) {
-      out_.push_back(' ');
-      append_markup(out_, options_.color, message);
+  }
+
+  // A marker line for one row: every span in the row at its column.
+  // One message rides along on the row itself -- the primary's, or the
+  // leftmost labeled span when the row carries no primary -- and every
+  // other labeled span prints a follow-up line beneath the row.
+  void write_marker_row(u32 gutter, const std::vector<const MarkerSeg*>& row) {
+    const MarkerSeg* inline_message = nullptr;
+    for (const MarkerSeg* seg : row) {
+      if (seg->entry->primary && !seg->entry->annotation->message.empty()) {
+        inline_message = seg;
+        break;
+      }
     }
+    if (inline_message == nullptr) {
+      for (const MarkerSeg* seg : row) {
+        if (!seg->entry->annotation->message.empty()) {
+          inline_message = seg;
+          break;
+        }
+      }
+    }
+    write_gutter(out_, gutter);
+    out_.push_back(' ');
+    u32 col = 1;
+    for (const MarkerSeg* seg : row) {
+      for (; col < seg->start; ++col) {
+        out_.push_back(' ');
+      }
+      write_marker_run(*seg->entry, seg->length);
+      col += seg->length;
+    }
+    if (inline_message != nullptr) {
+      out_.push_back(' ');
+      append_markup(out_, options_.color,
+                    inline_message->entry->annotation->message);
+    }
+    out_.push_back('\n');
+    for (const MarkerSeg* seg : row) {
+      if (seg == inline_message || seg->entry->annotation->message.empty()) {
+        continue;
+      }
+      write_marker_follow_up(gutter, *seg);
+    }
+  }
+
+  // A follow-up line for a label whose message did not fit on its row:
+  // the marker redrawn at its column, then the message.
+  void write_marker_follow_up(u32 gutter, const MarkerSeg& seg) {
+    const Entry& entry = *seg.entry;
+    write_gutter(out_, gutter);
+    out_.push_back(' ');
+    for (u32 col = 1; col < seg.start; ++col) {
+      out_.push_back(' ');
+    }
+    write_marker_run(entry, seg.length);
+    out_.push_back(' ');
+    append_markup(out_, options_.color, entry.annotation->message);
     out_.push_back('\n');
   }
 
   void append_single_line(const SourceText& text,
                           const SourceLine& info,
-                          const std::vector<Entry>& entries) {
+                          const std::vector<Entry>& entries,
+                          u32 gutter) {
     if (entries.size() > 1 &&
         snippet_cells_capped(info.text) - 1 > SNIPPET_MAX_CELLS) {
       for (const Entry& entry : entries) {
-        append_single_line(text, info, {entry});
+        append_single_line(text, info, {entry}, gutter);
       }
       return;
     }
@@ -574,7 +673,7 @@ class Renderer {
     const usize caret =
         first_offset > info.start ? first_offset - info.start : 0;
     const SnippetWindow window = snippet_window(info.text, caret);
-    write_gutter(out_, decimal_width(info.number));
+    write_gutter(out_, gutter);
     out_.push_back('\n');
     begin_style(out_, options_.color, term::FG_BLUE);
     append_number(out_, info.number);
@@ -588,13 +687,20 @@ class Renderer {
       append_text(out_, "...");
     }
     out_.push_back('\n');
+    std::vector<MarkerSeg> segments;
+    segments.reserve(entries.size());
     for (const Entry& entry : entries) {
-      append_marker_line(text, info, window, entry, entry.annotation->message);
+      segments.push_back(marker_segment(text, info, window, entry));
+    }
+    const std::vector<std::vector<const MarkerSeg*>> rows =
+        pack_marker_rows(segments);
+    for (const std::vector<const MarkerSeg*>& row : rows) {
+      write_marker_row(gutter, row);
     }
   }
 
-  void append_omitted(u32 count) {
-    write_gutter(out_, 1);
+  void append_omitted(u32 gutter, u32 count) {
+    write_gutter(out_, gutter);
     append_text(out_, " ... ");
     if (count == 1) {
       i18n::format_to<i18n::Key::RenderLinesOmittedSingular>(
@@ -609,7 +715,8 @@ class Renderer {
   void append_multiline(const SourceText& text,
                         const Entry& entry,
                         u32 first_line,
-                        u32 last_line) {
+                        u32 last_line,
+                        u32 gutter) {
     const u32 count = last_line - first_line + 1;
     std::vector<u32> numbers;
     if (count <= MAX_MULTILINE_LINES) {
@@ -628,7 +735,7 @@ class Renderer {
     for (u32 i = 0; i < numbers.size(); ++i) {
       const u32 number = numbers[i];
       if (i != 0 && number > previous + 1) {
-        append_omitted(number - previous - 1);
+        append_omitted(gutter, number - previous - 1);
       }
       const SourceLine info =
           lines_.line_at_number(entry.span.file, text.bytes, number);
@@ -636,7 +743,7 @@ class Renderer {
       if (i + 1 != numbers.size()) {
         line_entry.annotation = &empty_annotation_;
       }
-      append_single_line(text, info, {line_entry});
+      append_single_line(text, info, {line_entry}, gutter);
       previous = number;
     }
   }
@@ -644,18 +751,38 @@ class Renderer {
   void append_file_group(FileGroup& group) {
     std::stable_sort(group.entries.begin(), group.entries.end(),
                      [](const Entry& a, const Entry& b) {
-                       if (a.primary != b.primary) {
-                         return a.primary;
+                       if (a.span.offset != b.span.offset) {
+                         return a.span.offset < b.span.offset;
                        }
-                       return a.span.offset < b.span.offset;
+                       return a.primary > b.primary;
                      });
-    const Entry& first = group.entries.front();
+    // The header points at the primary annotation even when a related
+    // label sits earlier in the file.
+    const Entry* primary_entry = nullptr;
+    for (const Entry& entry : group.entries) {
+      if (entry.primary) {
+        primary_entry = &entry;
+        break;
+      }
+    }
+    const Entry& first =
+        primary_entry != nullptr ? *primary_entry : group.entries.front();
     append_text(out_, " --> ");
     append_file_location(group.file, first.span.offset);
     const SourceText text = source(group.file);
     if (text.bytes.empty() || first.span.offset > text.bytes.size()) {
       return;
     }
+    u32 max_line = 1;
+    for (const Entry& entry : group.entries) {
+      const SourceLine last = lines_.line_at(
+          group.file, text.bytes,
+          static_cast<u32>(std::min<u64>(
+              static_cast<u64>(entry.span.offset) + entry.span.length,
+              text.bytes.size())));
+      max_line = std::max(max_line, last.number);
+    }
+    const u32 gutter = decimal_width(max_line);
 
     usize at = 0;
     while (at < group.entries.size()) {
@@ -669,7 +796,8 @@ class Renderer {
       const SourceLine last_line =
           lines_.line_at(group.file, text.bytes, end_offset);
       if (first_line.number != last_line.number) {
-        append_multiline(text, entry, first_line.number, last_line.number);
+        append_multiline(text, entry, first_line.number, last_line.number,
+                         gutter);
         ++at;
         continue;
       }
@@ -692,7 +820,7 @@ class Renderer {
         same_line.push_back(next);
         ++at;
       }
-      append_single_line(text, first_line, same_line);
+      append_single_line(text, first_line, same_line, gutter);
     }
   }
 
