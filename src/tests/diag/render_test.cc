@@ -535,6 +535,79 @@ TEST_CASE("Labels sort by source position, not by role") {
         "  |      ---    ^ earlier\n");
 }
 
+TEST_CASE("A suggestion with edits on one line previews them together") {
+  BagFixture f;
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Warning, Stage::Lint, 1,
+      Span{.file = 3, .offset = 5, .length = 3}, "bad call");
+  builder.suggestion(
+      Suggestion{.message = "use bar and three",
+                 .kind = FixKind::QuickFix,
+                 .applicability = Applicability::MachineApplicable},
+      {TextEdit{Span{.file = 3, .offset = 12, .length = 1}, "3"},
+       TextEdit{Span{.file = 3, .offset = 5, .length = 3}, "bar"}});
+  const u32 i = builder.emit();
+  const std::string rendered = render_str(*f.bag.at(i));
+  CHECK(rendered.find("1 | x := bar(1, 3)") != std::string::npos);
+  CHECK(rendered.find(" = edit:") == std::string::npos);
+}
+
+TEST_CASE("A suggestion with edits on two lines previews each line") {
+  BagFixture f;
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Warning, Stage::Lint, 1,
+      Span{.file = 3, .offset = 5, .length = 3}, "bad call");
+  builder.suggestion(
+      Suggestion{.message = "rename both",
+                 .kind = FixKind::QuickFix,
+                 .applicability = Applicability::MachineApplicable},
+      {TextEdit{Span{.file = 3, .offset = 5, .length = 3}, "bar"},
+       TextEdit{Span{.file = 3, .offset = 15, .length = 1}, "w"}});
+  const u32 i = builder.emit();
+  const std::string rendered = render_str(*f.bag.at(i));
+  CHECK(rendered.find(" --> main.al:1:6") != std::string::npos);
+  CHECK(rendered.find("1 | x := bar(1, 2)") != std::string::npos);
+  CHECK(rendered.find(" --> main.al:2:1") != std::string::npos);
+  CHECK(rendered.find("2 | w := 2") != std::string::npos);
+  CHECK(rendered.find(" = edit:") == std::string::npos);
+}
+
+TEST_CASE(
+    "A suggestion with a multi-line replacement falls back to locations") {
+  BagFixture f;
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Warning, Stage::Lint, 1,
+      Span{.file = 3, .offset = 5, .length = 3}, "bad call");
+  builder.suggestion(
+      Suggestion{.message = "split the call",
+                 .kind = FixKind::QuickFix,
+                 .applicability = Applicability::MachineApplicable},
+      {TextEdit{Span{.file = 3, .offset = 5, .length = 3}, "bar(\n  1\n)"}});
+  const u32 i = builder.emit();
+  const std::string rendered = render_str(*f.bag.at(i));
+  CHECK(rendered.find(" = edit: main.al:5+3") != std::string::npos);
+  CHECK(rendered.find("1 | x := bar(") == std::string::npos);
+}
+
+TEST_CASE("A suggestion with two oversized edits falls back to locations") {
+  BagFixture f;
+  const std::string long_replacement(300, 'x');
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Warning, Stage::Lint, 1,
+      Span{.file = 3, .offset = 5, .length = 3}, "bad call");
+  builder.suggestion(
+      Suggestion{.message = "rewrite",
+                 .kind = FixKind::QuickFix,
+                 .applicability = Applicability::MachineApplicable},
+      {TextEdit{Span{.file = 3, .offset = 5, .length = 3}, long_replacement},
+       TextEdit{Span{.file = 3, .offset = 15, .length = 1}, "q"}});
+  const u32 i = builder.emit();
+  const std::string rendered = render_str(*f.bag.at(i));
+  CHECK(rendered.find(" = edit: main.al:5+3") != std::string::npos);
+  CHECK(rendered.find(" = edit: main.al:15+1") != std::string::npos);
+  CHECK(rendered.find(long_replacement) == std::string::npos);
+}
+
 TEST_CASE("Inline markup is consumed without color") {
   const Diagnostic diagnostic{.severity = Severity::Error,
                               .code = std::nullopt,

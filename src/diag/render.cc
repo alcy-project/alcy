@@ -1069,52 +1069,140 @@ class Renderer {
     out_.push_back('\n');
   }
 
+  // A preview of one line with every edit in one group applied.
+  // nullopt when the line cannot be rewritten within the limits.
+  std::optional<std::string> line_preview(const SourceLine& info,
+                                          std::vector<const TextEdit*> edits) {
+    std::sort(edits.begin(), edits.end(),
+              [](const TextEdit* a, const TextEdit* b) {
+                return a->span.offset > b->span.offset;
+              });
+    std::string preview(info.text);
+    for (const TextEdit* edit : edits) {
+      const u32 relative = edit->span.offset - info.start;
+      if (relative > preview.size() ||
+          edit->span.length > preview.size() - relative) {
+        return std::nullopt;
+      }
+      preview.replace(relative, edit->span.length, edit->replacement);
+    }
+    if (preview.size() > 240 ||
+        text::display_column(preview, 0, preview.size()) - 1 >
+            SNIPPET_MAX_CELLS) {
+      return std::nullopt;
+    }
+    return preview;
+  }
+
   void append_suggestions(const Diagnostic& diag) {
+    struct EditGroup {
+      source::FileId file = source::UNKNOWN_FILE;
+      u32 line = 0;
+      u32 first_offset = 0;
+      std::vector<const TextEdit*> edits;
+    };
     for (u32 i = 0; i < diag.suggestion_count; ++i) {
       const Suggestion& suggestion = diag.suggestions[i];
       append_text(out_, " = help: ");
       append_markup(out_, options_.color, suggestion.message);
       out_.push_back('\n');
-      if (suggestion.edit_count != 1) {
-        for (u32 j = 0; j < suggestion.edit_count; ++j) {
-          append_edit_location(suggestion.edits[j]);
+
+      // An edit preview reads as one line with the edits applied. Group
+      // the edits per file and line so a multi-part suggestion prints as
+      // the lines it rewrites rather than a list of byte offsets. An
+      // edit that a preview cannot carry (multi-line span or replacement,
+      // unknown or oversized source) sinks the whole suggestion to the
+      // location list instead of half-rendering it.
+      std::vector<EditGroup> groups;
+      bool previewable = suggestion.edit_count > 0;
+      for (u32 j = 0; j < suggestion.edit_count && previewable; ++j) {
+        const TextEdit& edit = suggestion.edits[j];
+        if (edit.replacement.find('\n') != std::string_view::npos) {
+          previewable = false;
+          break;
         }
-        continue;
+        const SourceText text = source(edit.span.file);
+        if (text.bytes.empty() || edit.span.offset > text.bytes.size()) {
+          previewable = false;
+          break;
+        }
+        const u64 end = static_cast<u64>(edit.span.offset) + edit.span.length;
+        if (end > text.bytes.size()) {
+          previewable = false;
+          break;
+        }
+        const SourceLine start_line =
+            lines_.line_at(edit.span.file, text.bytes, edit.span.offset);
+        const SourceLine end_line = lines_.line_at(
+            edit.span.file, text.bytes,
+            static_cast<u32>(std::min<u64>(end, text.bytes.size())));
+        const u64 line_end =
+            static_cast<u64>(start_line.start) + start_line.text.size();
+        if (start_line.number != end_line.number ||
+            static_cast<u64>(edit.span.offset) + edit.span.length > line_end) {
+          previewable = false;
+          break;
+        }
+        EditGroup* group = nullptr;
+        for (EditGroup& candidate : groups) {
+          if (candidate.file == edit.span.file &&
+              candidate.line == start_line.number) {
+            group = &candidate;
+            break;
+          }
+        }
+        if (group == nullptr) {
+          groups.push_back(EditGroup{.file = edit.span.file,
+                                     .line = start_line.number,
+                                     .first_offset = edit.span.offset,
+                                     .edits = {}});
+          group = &groups.back();
+        } else {
+          group->first_offset = std::min(group->first_offset, edit.span.offset);
+        }
+        group->edits.push_back(&edit);
       }
-      const TextEdit& edit = suggestion.edits[0];
-      const SourceText text = source(edit.span.file);
-      if (text.bytes.empty() || edit.span.offset > text.bytes.size() ||
-          edit.replacement.find('\n') != std::string_view::npos) {
-        append_edit_location(edit);
-        continue;
+      if (previewable) {
+        struct RenderedGroup {
+          source::FileId file;
+          u32 line;
+          u32 first_offset;
+          std::string preview;
+        };
+        std::vector<RenderedGroup> rendered;
+        rendered.reserve(groups.size());
+        for (EditGroup& group : groups) {
+          const SourceText text = source(group.file);
+          const SourceLine info =
+              lines_.line_at(group.file, text.bytes, group.first_offset);
+          std::optional<std::string> preview =
+              line_preview(info, std::move(group.edits));
+          if (!preview.has_value()) {
+            previewable = false;
+            break;
+          }
+          rendered.push_back(RenderedGroup{.file = group.file,
+                                           .line = group.line,
+                                           .first_offset = group.first_offset,
+                                           .preview = std::move(*preview)});
+        }
+        if (previewable) {
+          for (const RenderedGroup& group : rendered) {
+            append_text(out_, " --> ");
+            append_file_location(group.file, group.first_offset);
+            begin_style(out_, options_.color, term::FG_BLUE);
+            append_number(out_, group.line);
+            end_style(out_, options_.color);
+            append_text(out_, " | ");
+            append_expanded(group.preview);
+            out_.push_back('\n');
+          }
+          continue;
+        }
       }
-      const SourceLine info =
-          lines_.line_at(edit.span.file, text.bytes, edit.span.offset);
-      const u32 relative = edit.span.offset - info.start;
-      if (relative > info.text.size() ||
-          edit.span.length > info.text.size() - relative) {
-        append_edit_location(edit);
-        continue;
+      for (u32 j = 0; j < suggestion.edit_count; ++j) {
+        append_edit_location(suggestion.edits[j]);
       }
-      std::string preview;
-      preview.reserve(info.text.size() + edit.replacement.size());
-      preview += info.text.substr(0, relative);
-      preview += edit.replacement;
-      preview += info.text.substr(relative + edit.span.length);
-      if (preview.size() > 240 ||
-          text::display_column(preview, 0, preview.size()) - 1 >
-              SNIPPET_MAX_CELLS) {
-        append_edit_location(edit);
-        continue;
-      }
-      append_text(out_, " --> ");
-      append_file_location(edit.span.file, edit.span.offset);
-      begin_style(out_, options_.color, term::FG_BLUE);
-      append_number(out_, info.number);
-      end_style(out_, options_.color);
-      append_text(out_, " | ");
-      append_expanded(preview);
-      out_.push_back('\n');
     }
   }
 
