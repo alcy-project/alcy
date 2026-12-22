@@ -1035,24 +1035,24 @@ class Renderer {
     }
   }
 
+  void append_note_line(std::string_view marker, std::string_view message) {
+    append_text(out_, " = ");
+    begin_style(out_, options_.color, term::FG_CYAN, true);
+    append_text(out_, marker);
+    end_style(out_, options_.color);
+    append_text(out_, ": ");
+    append_markup(out_, options_.color, message);
+    out_.push_back('\n');
+  }
+
   void append_notes(const Diagnostic& diag) {
     for (u32 i = 0; i < diag.note_count; ++i) {
       const Note& note = diag.notes[i];
-      append_text(out_, " = ");
-      if (note.kind == NoteKind::Help) {
-        begin_style(out_, options_.color, term::FG_CYAN, true);
-        append_text(
-            out_, i18n::text<i18n::Key::RenderSeverityHelp>(options_.language));
-        end_style(out_, options_.color);
-      } else {
-        begin_style(out_, options_.color, term::FG_CYAN, true);
-        append_text(
-            out_, i18n::text<i18n::Key::RenderSeverityNote>(options_.language));
-        end_style(out_, options_.color);
-      }
-      append_text(out_, ": ");
-      append_markup(out_, options_.color, note.message);
-      out_.push_back('\n');
+      const std::string_view marker =
+          note.kind == NoteKind::Help
+              ? i18n::text<i18n::Key::RenderSeverityHelp>(options_.language)
+              : i18n::text<i18n::Key::RenderSeverityNote>(options_.language);
+      append_note_line(marker, note.message);
     }
   }
 
@@ -1197,11 +1197,20 @@ class Renderer {
             append_expanded(group.preview);
             out_.push_back('\n');
           }
-          continue;
         }
       }
-      for (u32 j = 0; j < suggestion.edit_count; ++j) {
-        append_edit_location(suggestion.edits[j]);
+      if (!previewable) {
+        for (u32 j = 0; j < suggestion.edit_count; ++j) {
+          append_edit_location(suggestion.edits[j]);
+        }
+      }
+      // An applicable single-edit suggestion is what `alcy lint --fix`
+      // collects, so say so; a multi-part or advisory fix is not.
+      if (suggestion.applicability == Applicability::MachineApplicable &&
+          suggestion.edit_count == 1) {
+        append_note_line(
+            i18n::text<i18n::Key::RenderSeverityNote>(options_.language),
+            i18n::text<i18n::Key::RenderFixHint>(options_.language));
       }
     }
   }

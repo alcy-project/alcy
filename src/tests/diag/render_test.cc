@@ -608,6 +608,53 @@ TEST_CASE("A suggestion with two oversized edits falls back to locations") {
   CHECK(rendered.find(long_replacement) == std::string::npos);
 }
 
+TEST_CASE("A machine-applicable single-edit fix advertises the fixer") {
+  BagFixture f;
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Warning, Stage::Lint, 1,
+      Span{.file = 3, .offset = 5, .length = 3}, "bad call");
+  builder.suggestion(
+      Suggestion{.message = "use bar",
+                 .kind = FixKind::QuickFix,
+                 .applicability = Applicability::MachineApplicable},
+      {TextEdit{Span{.file = 3, .offset = 5, .length = 3}, "bar"}});
+  const u32 i = builder.emit();
+  const std::string rendered = render_str(*f.bag.at(i));
+  CHECK(rendered.find(" = note: apply with alcy lint --fix\n") !=
+        std::string::npos);
+}
+
+TEST_CASE("A maybe-incorrect fix does not advertise the fixer") {
+  BagFixture f;
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Warning, Stage::Lint, 1,
+      Span{.file = 3, .offset = 5, .length = 3}, "bad call");
+  builder.suggestion(
+      Suggestion{.message = "use bar",
+                 .kind = FixKind::QuickFix,
+                 .applicability = Applicability::MaybeIncorrect},
+      {TextEdit{Span{.file = 3, .offset = 5, .length = 3}, "bar"}});
+  const u32 i = builder.emit();
+  const std::string rendered = render_str(*f.bag.at(i));
+  CHECK(rendered.find("alcy lint --fix") == std::string::npos);
+}
+
+TEST_CASE("A machine-applicable multi-edit fix does not advertise the fixer") {
+  BagFixture f;
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Warning, Stage::Lint, 1,
+      Span{.file = 3, .offset = 5, .length = 3}, "bad call");
+  builder.suggestion(
+      Suggestion{.message = "use bar and three",
+                 .kind = FixKind::QuickFix,
+                 .applicability = Applicability::MachineApplicable},
+      {TextEdit{Span{.file = 3, .offset = 5, .length = 3}, "bar"},
+       TextEdit{Span{.file = 3, .offset = 12, .length = 1}, "3"}});
+  const u32 i = builder.emit();
+  const std::string rendered = render_str(*f.bag.at(i));
+  CHECK(rendered.find("alcy lint --fix") == std::string::npos);
+}
+
 TEST_CASE("Inline markup is consumed without color") {
   const Diagnostic diagnostic{.severity = Severity::Error,
                               .code = std::nullopt,

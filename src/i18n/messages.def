@@ -775,6 +775,7 @@
   /* diagnostic renderer */ \
   F(RenderDiagnosticsDroppedPlural, Note, Pipeline, "{} diagnostics were dropped: the compiler ran out of memory for them") \
   F(RenderDiagnosticsDroppedSingular, Note, Pipeline, "{} diagnostic was dropped: the compiler ran out of memory for it") \
+  F(RenderFixHint, Note, Pipeline, "apply with `alcy lint --fix`") \
   F(RenderSeverityError, Note, Pipeline, "error") \
   F(RenderSeverityNote, Note, Pipeline, "note") \
   F(RenderSeverityWarning, Note, Pipeline, "warning") \
