@@ -69,6 +69,29 @@ bool imm_encodable(const MOp op, const i64 value) {
   }
 }
 
+// The bytes one load/store form moves, for the displacement
+// encodability check below. Mirrors the encoder's form table.
+u32 access_size(const MOp op, const u8 width) {
+  switch (op) {
+    case MOp::Ldrb:
+    case MOp::Ldrsb:
+    case MOp::Strb: return 1;
+    case MOp::Ldrh:
+    case MOp::Ldrsh:
+    case MOp::Strh: return 2;
+    case MOp::Ldrsw: return 4;
+    default: return width;
+  }
+}
+
+bool mem_encodable(const i64 disp, const u32 access) {
+  if (disp >= -256 && disp <= 255) {
+    return true;
+  }
+  return disp >= 0 && disp % static_cast<i64>(access) == 0 &&
+         disp / static_cast<i64>(access) < 4096;
+}
+
 std::pair<MOp, u8> load_form(const Frame& frame, const VReg vreg) {
   switch (frame.vreg_size[vreg.index]) {
     case 1:
@@ -117,33 +140,60 @@ void allocate(Body& body, const Frame& frame) {
       push(seq[i]);
     }
   };
-  // Places a constant with no label to carry (prologue and epilogue).
-  const auto push_materialized = [&](const Reg dst, const i64 value) {
-    emit_materialize(out, dst, value);
-  };
   // A displacement the encoder cannot spell from sp needs its address
   // materialized into a scratch before the access. IP0 is the
   // platform's own intra-frame scratch, live for exactly one access.
   constexpr Reg ADDR = IP0;
-  const auto address = [&](const i64 disp) -> Mem {
-    const bool scaled = disp >= 0 && disp % 8 == 0 && disp < 32768;
-    if (scaled || (disp >= -256 && disp <= 255)) {
-      return make_mem(RegRef{SP}, static_cast<i32>(disp));
+  // sp + disp spelled as one or two immediate adds: register 31 is the
+  // stack pointer only in the immediate encodings, so a register-form
+  // add off sp would read the zero register instead. The first word
+  // carries any pending label when `labeled`.
+  const auto emit_sp_add = [&](const Reg dst, const i64 disp,
+                               const bool labeled) {
+    auto put = [&](MInst inst) {
+      if (labeled) {
+        emit(inst);
+      } else {
+        push(inst);
+      }
+    };
+    const bool subtract = disp < 0;
+    const u64 mag =
+        subtract ? static_cast<u64>(-(disp + 1)) + 1 : static_cast<u64>(disp);
+    const u64 hi = mag & ~0xfffull;
+    const u64 lo = mag & 0xfffu;
+    Reg at = SP;
+    if (hi != 0) {
+      put(make_inst(subtract ? MOp::Subi : MOp::Addi, 8, Operand{dst},
+                    Operand{at}, Operand{Imm{static_cast<i64>(hi)}}));
+      at = dst;
     }
-    emit_materialized(ADDR, disp);
-    push(make_inst(MOp::Add, 8, Operand{ADDR}, Operand{SP}, Operand{ADDR}));
-    return make_mem(RegRef{ADDR}, 0);
+    if (lo != 0 || hi == 0) {
+      put(make_inst(subtract ? MOp::Subi : MOp::Addi, 8, Operand{dst},
+                    Operand{at}, Operand{Imm{static_cast<i64>(lo)}}));
+    }
   };
-  const auto slot = [&](const VReg vreg) {
-    return address(frame.vreg_disp[vreg.index]);
+  const auto emit_sp_adjust = [&](const i64 delta) {
+    emit_sp_add(SP, delta, false);
   };
 
+  // The form the encoder spells from sp for this access size, or a
+  // materialized address when neither form reaches.
+  const auto address = [&](const i64 disp, const u32 access) -> Mem {
+    if (mem_encodable(disp, access)) {
+      return make_mem(RegRef{SP}, static_cast<i32>(disp));
+    }
+    emit_sp_add(ADDR, disp, true);
+    return make_mem(RegRef{ADDR}, 0);
+  };
+  const auto slot = [&](const VReg vreg, const u32 access) {
+    return address(frame.vreg_disp[vreg.index], access);
+  };
   // A frame the size immediate cannot spell materializes it into a
   // caller-saved scratch first.
   const bool big_frame = !fits_add_imm(frame.size);
   if (big_frame) {
-    push_materialized(Reg::X9, frame.size);
-    push(make_inst(MOp::Sub, 8, Operand{SP}, Operand{SP}, Operand{Reg::X9}));
+    emit_sp_adjust(-static_cast<i64>(frame.size));
   } else {
     push(make_inst(MOp::Subi, 8, Operand{SP}, Operand{SP},
                    Operand{Imm{frame.size}}));
@@ -153,16 +203,10 @@ void allocate(Body& body, const Frame& frame) {
       continue;
     }
     push(make_inst(MOp::Str, 8, Operand{SAVED_REGS[i]},
-                   Operand{address(save_disp(frame.size, i))}));
+                   Operand{address(save_disp(frame.size, i), 8)}));
   }
   const i64 fp_disp = save_disp(frame.size, 1);
-  if (fits_add_imm(fp_disp)) {
-    push(make_inst(MOp::Addi, 8, Operand{FP}, Operand{SP},
-                   Operand{Imm{fp_disp}}));
-  } else {
-    push_materialized(Reg::X9, fp_disp);
-    push(make_inst(MOp::Add, 8, Operand{FP}, Operand{SP}, Operand{Reg::X9}));
-  }
+  emit_sp_add(FP, fp_disp, false);
 
   for (MInst inst : body.insts) {
     pending_label = inst.label;
@@ -186,8 +230,9 @@ void allocate(Body& body, const Frame& frame) {
           emit(inst);
         }
         const std::pair<MOp, u8> store = store_form(frame, *dst_vreg);
-        emit(make_inst(store.first, store.second, Operand{target},
-                       Operand{slot(*dst_vreg)}));
+        emit(make_inst(
+            store.first, store.second, Operand{target},
+            Operand{slot(*dst_vreg, access_size(store.first, store.second))}));
       } else {
         emit_materialize(seq, dst_reg != nullptr ? *dst_reg : ZERO,
                          value->value);
@@ -216,18 +261,14 @@ void allocate(Body& body, const Frame& frame) {
         addr.label = label;
         push(addr);
       } else {
-        std::vector<MInst> seq;
-        emit_materialize(seq, into, disp);
-        seq.front().label = label;
-        push(seq.front());
-        for (u32 i = 1; i < seq.size(); ++i) {
-          push(seq[i]);
-        }
-        push(make_inst(MOp::Add, 8, Operand{into}, Operand{SP}, Operand{into}));
+        // The chunked form carries the pending label on its first word
+        // through emit().
+        pending_label = label;
+        emit_sp_add(into, disp, true);
       }
       if (std::holds_alternative<VReg>(inst.ops[0])) {
         const VReg& dst = std::get<VReg>(inst.ops[0]);
-        push(make_inst(MOp::Str, 8, Operand{into}, Operand{slot(dst)}));
+        push(make_inst(MOp::Str, 8, Operand{into}, Operand{slot(dst, 8)}));
       }
       continue;
     }
@@ -267,7 +308,8 @@ void allocate(Body& body, const Frame& frame) {
       }
       if (const SlotRef* slot_ref = std::get_if<SlotRef>(&operand);
           slot_ref != nullptr) {
-        operand = address(frame.vreg_disp[slot_ref->vreg] + slot_ref->offset);
+        operand = address(frame.vreg_disp[slot_ref->vreg] + slot_ref->offset,
+                          access_size(inst.op, inst.width));
         continue;
       }
       if (const VReg* vreg = std::get_if<VReg>(&operand); vreg != nullptr) {
@@ -281,21 +323,36 @@ void allocate(Body& body, const Frame& frame) {
                      ? std::pair{MOp::LdrF, u8{4}}
                      : std::pair{MOp::LdrF, u8{8}};
         }
-        emit(make_inst(load.first, load.second, Operand{reg},
-                       Operand{slot(*vreg)}));
+        emit(make_inst(
+            load.first, load.second, Operand{reg},
+            Operand{slot(*vreg, access_size(load.first, load.second))}));
         operand = Operand{reg};
       } else if (Mem* mem = std::get_if<Mem>(&operand); mem != nullptr) {
         if (mem->base.has_value()) {
-          const VReg* vreg = std::get_if<VReg>(&*mem->base);
-          if (vreg == nullptr) {
-            continue;
+          if (const VReg* vreg = std::get_if<VReg>(&*mem->base);
+              vreg != nullptr) {
+            // A memory base is an integer address even in a float op; a
+            // float scratch register cannot hold it.
+            constexpr u32 INTEGER_COUNT = std::size(INTEGER_SCRATCH);
+            const Reg reg = INTEGER_SCRATCH[next++ % INTEGER_COUNT];
+            emit(make_inst(MOp::Ldr, 8, Operand{reg}, Operand{slot(*vreg, 8)}));
+            mem->base = RegRef{reg};
           }
-          // A memory base is an integer address even in a float op; a
-          // float scratch register cannot hold it.
-          constexpr u32 INTEGER_COUNT = std::size(INTEGER_SCRATCH);
-          const Reg reg = INTEGER_SCRATCH[next++ % INTEGER_COUNT];
-          emit(make_inst(MOp::Ldr, 8, Operand{reg}, Operand{slot(*vreg)}));
-          mem->base = RegRef{reg};
+        }
+        // A displacement the access size cannot spell (a projection
+        // past the unscaled window) folds into the base first.
+        if (mem->base.has_value() && std::holds_alternative<Reg>(*mem->base) &&
+            !mem_encodable(mem->disp, access_size(inst.op, inst.width))) {
+          const Reg base_reg = std::get<Reg>(*mem->base);
+          if (base_reg == SP) {
+            emit_sp_add(ADDR, mem->disp, true);
+          } else {
+            emit_materialized(ADDR, mem->disp);
+            emit(make_inst(MOp::Add, 8, Operand{ADDR}, Operand{base_reg},
+                           Operand{ADDR}));
+          }
+          mem->base = RegRef{ADDR};
+          mem->disp = 0;
         }
       }
     }
@@ -313,10 +370,12 @@ void allocate(Body& body, const Frame& frame) {
       // narrow store so stale high bytes do not leak into a later wide
       // materialization (e.g. a byte-sized condition read by a branch).
       if (!floats && frame.vreg_size[dest_vreg->index] < 8) {
-        emit(make_inst(MOp::Str, 8, Operand{ZERO}, Operand{slot(*dest_vreg)}));
+        emit(make_inst(MOp::Str, 8, Operand{ZERO},
+                       Operand{slot(*dest_vreg, 8)}));
       }
-      emit(make_inst(store.first, store.second, Operand{inst.ops[0]},
-                     Operand{slot(*dest_vreg)}));
+      emit(make_inst(
+          store.first, store.second, Operand{inst.ops[0]},
+          Operand{slot(*dest_vreg, access_size(store.first, store.second))}));
     }
   }
 
@@ -328,18 +387,17 @@ void allocate(Body& body, const Frame& frame) {
       }
     }
     push(make_inst(MOp::Ldr, 8, Operand{SRET_HOLD},
-                   Operand{address(save_disp(frame.size, sret_slot))}));
+                   Operand{address(save_disp(frame.size, sret_slot), 8)}));
   }
   for (u32 i = 0; i < std::size(SAVED_REGS); ++i) {
     if (!frame.save_reg[i]) {
       continue;
     }
     push(make_inst(MOp::Ldr, 8, Operand{SAVED_REGS[i]},
-                   Operand{address(save_disp(frame.size, i))}));
+                   Operand{address(save_disp(frame.size, i), 8)}));
   }
   if (big_frame) {
-    push_materialized(Reg::X9, frame.size);
-    push(make_inst(MOp::Add, 8, Operand{SP}, Operand{SP}, Operand{Reg::X9}));
+    emit_sp_adjust(static_cast<i64>(frame.size));
   } else {
     push(make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP},
                    Operand{Imm{frame.size}}));

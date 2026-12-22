@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "codegen/direct/aarch64/isa.h"
-#include "codegen/direct/aarch64/materialize.h"
 #include "codegen/direct/aarch64/minst.h"
 #include "codegen/direct/aarch64/rodata.h"
 #include "ir/common.h"
@@ -66,14 +65,24 @@ EntryBody build_entry(const ir::Function& function,
       wrapper.push_back(make_inst(MOp::Subi, 8, Operand{SP}, Operand{SP},
                                   Operand{Imm{entry.sret_bytes}}));
     } else {
-      std::vector<MInst> seq;
-      emit_materialize(seq, Reg::X9, entry.sret_bytes);
-      wrapper.insert(wrapper.end(), seq.begin(), seq.end());
-      wrapper.push_back(
-          make_inst(MOp::Sub, 8, Operand{SP}, Operand{SP}, Operand{Reg::X9}));
+      // sp moves by immediate chunks: register 31 is the zero
+      // register in the register form, not the stack pointer.
+      const u64 hi = static_cast<u64>(entry.sret_bytes) & ~0xfffull;
+      const u64 lo = static_cast<u64>(entry.sret_bytes) & 0xfffu;
+      if (hi != 0) {
+        wrapper.push_back(make_inst(MOp::Subi, 8, Operand{SP}, Operand{SP},
+                                    Operand{Imm{static_cast<i64>(hi)}}));
+      }
+      if (lo != 0) {
+        wrapper.push_back(make_inst(MOp::Subi, 8, Operand{SP}, Operand{SP},
+                                    Operand{Imm{static_cast<i64>(lo)}}));
+      }
     }
-    // The indirect-result slot is the callee's x8.
-    mov(SRET_REG, SP);
+    // The indirect-result slot is the callee's x8. The copy rides the
+    // immediate form: register 31 is the stack pointer there, while a
+    // register-form move would read the zero register instead.
+    wrapper.push_back(make_inst(MOp::Addi, 8, Operand{SRET_REG}, Operand{SP},
+                                Operand{Imm{0}}));
   }
   entry.call_at = static_cast<u32>(wrapper.size());
   // A zero placeholder the backend rewrites to the entry's offset.
@@ -124,11 +133,16 @@ EntryBody build_entry(const ir::Function& function,
         wrapper.push_back(make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP},
                                     Operand{Imm{entry.sret_bytes}}));
       } else {
-        std::vector<MInst> seq;
-        emit_materialize(seq, Reg::X9, entry.sret_bytes);
-        wrapper.insert(wrapper.end(), seq.begin(), seq.end());
-        wrapper.push_back(
-            make_inst(MOp::Add, 8, Operand{SP}, Operand{SP}, Operand{Reg::X9}));
+        const u64 hi = static_cast<u64>(entry.sret_bytes) & ~0xfffull;
+        const u64 lo = static_cast<u64>(entry.sret_bytes) & 0xfffu;
+        if (hi != 0) {
+          wrapper.push_back(make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP},
+                                      Operand{Imm{static_cast<i64>(hi)}}));
+        }
+        if (lo != 0) {
+          wrapper.push_back(make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP},
+                                      Operand{Imm{static_cast<i64>(lo)}}));
+        }
       }
     }
     wrapper.push_back(make_inst(MOp::Ldr, 8, Operand{Reg::X21},
