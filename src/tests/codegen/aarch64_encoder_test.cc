@@ -362,6 +362,17 @@ TEST_CASE("symbol patches carry their relocation type") {
   }
 }
 
+TEST_CASE("aarch64 unscaled byte accesses use the 9-bit signed offset form") {
+  // LDRB/STRB (immediate, unscaled): 0x38400000/0x38000000 | imm9<<12 | rn<<5 |
+  // rt
+  CHECK(word_of(make_inst(MOp::Ldrb, 1, Operand{Reg::X0},
+                          Operand{make_mem(RegRef{Reg::X1}, -256)})) ==
+        0x38500020u);  // imm9 = -256 => 0x100, rn=x1 rt=x0
+  CHECK(word_of(make_inst(MOp::Strb, 1, Operand{Reg::X2},
+                          Operand{make_mem(RegRef{Reg::X3}, -1)})) ==
+        0x381ff062u);  // imm9 = -1   => 0x1ff, rn=x3 rt=x2
+}
+
 }  // namespace
 
 }  // namespace codegen::direct::aarch64

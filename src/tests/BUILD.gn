@@ -158,6 +158,7 @@ executable("tests") {
   if (alcy_has_direct_riscv64) {
     sources += [
       "codegen/riscv64_encoder_test.cc",
+      "codegen/riscv64_entry_test.cc",
       "codegen/riscv64_frame_test.cc",
       "codegen/riscv64_object_test.cc",
       "codegen/riscv64_printer_test.cc",
