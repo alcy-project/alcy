@@ -60,13 +60,13 @@ TEST_CASE("an empty storage opts out of every fact") {
   ir::StorageBuilder builder;
   const ir::VerifiedStorage storage = std::move(builder).build().unwrap();
   const OptimizationTable table = analyze(*storage, opt::default_options(true));
-  (void)table;
+  CHECK(table.inline_decision(ir::FunctionIdx(0)) == nullptr);
 }
 
 TEST_CASE("analyze decides the release facts from the storage") {
   const ir::VerifiedStorage storage = one_function();
   const OptimizationTable table = analyze(*storage, opt::default_options(true));
-  (void)table;
+  CHECK(table.inline_decision(ir::FunctionIdx(0)) == nullptr);
 }
 
 }  // namespace
