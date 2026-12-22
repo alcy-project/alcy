@@ -26,6 +26,16 @@
 namespace lowering {
 
 Val Lowerer::Comp::materialize(const CompVal& value, diag::Span span) {
+  struct SpanGuard {
+    Lowerer& owner;
+    diag::Span saved;
+    SpanGuard(Lowerer& owner, diag::Span span)
+        : owner(owner), saved(owner.cur_span_) {
+      owner.cur_span_ = span;
+    }
+    ~SpanGuard() { owner.cur_span_ = saved; }
+  };
+  SpanGuard guard(owner_, span);
   const ir::TypeTag tag = owner_.tag_of(value.type);
   switch (value.value.tag) {
     case CompValue::Tag::Int:
