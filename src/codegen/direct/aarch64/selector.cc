@@ -1217,7 +1217,9 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       switch (instr.op) {
         case O::Lt: set_cond = Cond::Mi; break;
         case O::Le:
-          set_cond = Cond::Mi;
+          // a <= b ordered is b >= a ordered; the reversed GE reads
+          // false on unordered operands, unlike the LE condition.
+          set_cond = Cond::Ge;
           swap = true;
           break;
         case O::Gt: set_cond = Cond::Gt; break;
