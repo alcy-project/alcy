@@ -213,17 +213,19 @@ i32 main(i32 argc, char** argv) {
     total.overflow += census.overflow;
     total.external += census.external;
     total.params += census.params;
+    total.source_errors += census.source_errors;
     for (const auto& [what, count] : census.declined) {
       total.declined[what] += count;
     }
   }
   std::printf(
       "comp_census: %d package(s), %zu functions, %zu evaluated, %zu budget, "
-      "%zu overflow, %zu external, %zu params, %zu declined\n",
+      "%zu overflow, %zu external, %zu params, %zu source errors, "
+      "%zu declined\n",
       argc - 1, total.functions, total.evaluated, total.budget, total.overflow,
-      total.external, total.params,
+      total.external, total.params, total.source_errors,
       total.functions - total.evaluated - total.budget - total.overflow -
-          total.external - total.params);
+          total.external - total.params - total.source_errors);
   for (const auto& [what, count] : total.declined) {
     std::printf("    %zu %.*s\n", count, static_cast<i32>(what.size()),
                 what.data());
