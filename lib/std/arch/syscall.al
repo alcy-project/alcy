@@ -1,7 +1,7 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// Raw Linux system calls for the two architectures with a code
+// Raw Linux system calls for the architectures with a code
 // generator today: the numbers are the kernel's own, the register
 // assignment and the clobbers are the target's. Everything here is the
 // thinnest possible exposure of the kernel's calling convention; the
@@ -175,6 +175,90 @@
         in ("a3") d,
         in ("a4") e,
         in ("a5") f,
+        clobber("memory"),
+      )
+    }
+  }
+
+  #[when(testing)] {
+    fn assert(ok: bool, what: str) {
+      if !ok {
+        panic(what)
+      }
+    }
+
+    #[test]
+    fn getpid_is_positive() {
+      assert(unsafe { syscall0(SYS_GETPID) } > 0, "the kernel names a process")
+    }
+
+    #[test]
+    fn write_to_a_bad_descriptor_reports_ebadf() {
+      bytes := "x"
+      raw := str_bytes(bytes)
+      buf := unsafe { slice_at(raw, 0) } as *u8
+      n := unsafe { syscall3(SYS_WRITE, -1, buf as i64, 1) }
+      assert(n == -9i64, "EBADF, negated by the kernel")
+    }
+  }
+}
+
+#[when(target.os == "linux" && target.arch == "aarch64")] {
+  pub const SYS_READ: i64 := 63
+
+  pub const SYS_WRITE: i64 := 64
+
+  pub const SYS_CLOSE: i64 := 57
+
+  pub const SYS_GETPID: i64 := 172
+
+  pub const SYS_OPENAT: i64 := 56
+
+  // The number rides in x8 and the result comes back in x0; the kernel
+  // keeps every other register, so only memory is clobbered.
+  pub unsafe fn syscall0(nr: i64) -> i64 {
+    ret unsafe { asm ("svc", in ("x8") nr, out("x0"), clobber("memory")) }
+  }
+
+  pub unsafe fn syscall1(nr: i64, a: i64) -> i64 {
+    ret unsafe { asm ("svc", in ("x8") nr, inout("x0") a, clobber("memory")) }
+  }
+
+  pub unsafe fn syscall2(nr: i64, a: i64, b: i64) -> i64 {
+    ret unsafe { asm ("svc", in ("x8") nr, inout("x0") a, in ("x1") b, clobber("memory")) }
+  }
+
+  pub unsafe fn syscall3(nr: i64, a: i64, b: i64, c: i64) -> i64 {
+    ret unsafe {
+      asm ("svc", in ("x8") nr, inout("x0") a, in ("x1") b, in ("x2") c, clobber("memory"))
+    }
+  }
+
+  pub unsafe fn syscall4(nr: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
+    ret unsafe {
+      asm (
+        "svc",
+        in ("x8") nr,
+        inout("x0") a,
+        in ("x1") b,
+        in ("x2") c,
+        in ("x3") d,
+        clobber("memory"),
+      )
+    }
+  }
+
+  pub unsafe fn syscall6(nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
+    ret unsafe {
+      asm (
+        "svc",
+        in ("x8") nr,
+        inout("x0") a,
+        in ("x1") b,
+        in ("x2") c,
+        in ("x3") d,
+        in ("x4") e,
+        in ("x5") f,
         clobber("memory"),
       )
     }

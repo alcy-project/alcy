@@ -4,7 +4,7 @@
 // `alcy/std/io`: reading and writing whole files. The path is the
 // platform's own spelling, and the path is not interpreted.
 //
-// Linux on x86_64 and riscv64 reads and writes through the `arch`
+// Linux on x86_64, riscv64 and aarch64 reads and writes through the `arch`
 // package's syscall wrappers, hosted or not, and reports the
 // kernel's negated errno through `OsError`. Every other target gets
 // the same API with bodies that report the gap and stop; the extern
@@ -13,43 +13,134 @@
 use path::prelude::Path
 use sys::error::from_errno
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::AT_FDCWD
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::O_CREAT
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::O_RDONLY
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::O_TRUNC
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::O_WRONLY
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::SYS_CLOSE
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::SYS_OPENAT
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::SYS_READ
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::SYS_WRITE
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::syscall1
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::syscall3
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))]
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use arch::syscall::syscall4
 
-#[when(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64"))] {
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+] {
   const READ_CHUNK: usize := 4096
 
   // A path at or past the kernel's own limit gets skipped out early.
@@ -178,7 +269,16 @@ use arch::syscall::syscall4
   }
 }
 
-#[when(!(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64")))] {
+#[
+  when(
+    !(
+      target
+        .os ==
+        "linux" &&
+        (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+    )
+  )
+] {
   pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
     _ := path
     panic("file io is not implemented for this target yet")

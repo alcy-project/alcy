@@ -6286,8 +6286,9 @@ Val Lowerer::lower_asm(ast::ExprIdx expr) {
   std::vector<ir::InlineAsmOperand> rows;
   std::vector<ir::OperandIdx> values;
   for (const ast::AsmOperand& operand : a.operands) {
-    const ir::AsmRegister* known = ir::find_asm_register(operand.reg);
-    if (known == nullptr || (known->arch & arch_bit) == 0) {
+    const ir::AsmRegister* known =
+        ir::find_asm_register_for(operand.reg, arch_bit);
+    if (known == nullptr) {
       const u32 index = bag.emit<i18n::Key::LowerAsmRegisterOnTarget>(
           DiagCode::Unsupported, operand.span, operand.reg, arch);
       (void)index;
@@ -6322,8 +6323,8 @@ Val Lowerer::lower_asm(ast::ExprIdx expr) {
   for (const ast::Ident& clobber : a.clobbers) {
     const std::string_view name = clobber.name;
     if (name != "memory") {
-      const ir::AsmRegister* known = ir::find_asm_register(name);
-      if (known == nullptr || (known->arch & arch_bit) == 0) {
+      const ir::AsmRegister* known = ir::find_asm_register_for(name, arch_bit);
+      if (known == nullptr) {
         const u32 index = bag.emit<i18n::Key::LowerAsmRegisterOnTarget>(
             DiagCode::Unsupported, clobber.span, name, arch);
         (void)index;

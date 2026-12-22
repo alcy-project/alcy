@@ -174,6 +174,19 @@ inline const AsmRegister* find_asm_register(std::string_view name) {
   return nullptr;
 }
 
+// The row for `name` on one architecture, or null when that target has
+// no register by the name. Names repeat across architectures (x8 is
+// s0 on riscv64 and x8 on aarch64), so the lowering asks with the bit.
+inline const AsmRegister* find_asm_register_for(std::string_view name,
+                                                const u8 arch_bit) {
+  for (const AsmRegister& register_name : ASM_REGISTERS) {
+    if (register_name.name == name && (register_name.arch & arch_bit) != 0) {
+      return &register_name;
+    }
+  }
+  return nullptr;
+}
+
 // One clobber row: the shared "memory" token or a register name.
 struct InlineAsmClobber {
   str::StringPoolId name = str::INVALID_STRING_POOL_ID;
