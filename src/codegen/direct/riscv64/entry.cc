@@ -20,7 +20,8 @@ namespace codegen::direct::riscv64 {
 EntryBody build_entry(const ir::Function& function,
                       const ir::Storage& storage,
                       const ir::PointerWidth width,
-                      RoData& rodata) {
+                      RoData& rodata,
+                      const bool freestanding) {
   EntryBody entry;
   const ir::TypeIdx result_type = function.meta.return_type;
   const ir::TypeTag result_tag = storage.types()[result_type.idx].tag;
@@ -35,11 +36,30 @@ EntryBody build_entry(const ir::Function& function,
   }
 
   std::vector<MInst>& wrapper = entry.insts;
-  // Read the entry stack before any reservation moves sp.
-  wrapper.push_back(make_inst(MOp::Ld, 8, Operand{Reg::X21},
-                              Operand{make_mem(RegRef{SP}, 0)}));
-  wrapper.push_back(
-      make_inst(MOp::Addi, 8, Operand{Reg::X4}, Operand{SP}, Operand{Imm{8}}));
+  if (freestanding) {
+    // At the ELF entry the initial stack holds argc and then the argv
+    // pointers. Pin both for the runtime's argument intrinsics, and
+    // terminate the backtrace frame chain at the process entry.
+    wrapper.push_back(make_inst(MOp::Ld, 8, Operand{Reg::X21},
+                                Operand{make_mem(RegRef{SP}, 0)}));
+    wrapper.push_back(make_inst(MOp::Addi, 8, Operand{Reg::X22}, Operand{SP},
+                                Operand{Imm{8}}));
+    wrapper.push_back(
+        make_inst(MOp::Addi, 8, Operand{S1}, Operand{ZERO}, Operand{Imm{0}}));
+  } else {
+    // The C startup calls main(argc, argv, envp) in a0-a2. x21 and x22
+    // are callee-saved, so the runtime's pinned copies survive the call.
+    wrapper.push_back(
+        make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP}, Operand{Imm{-16}}));
+    wrapper.push_back(make_inst(MOp::Sd, 8, Operand{Reg::X21},
+                                Operand{make_mem(RegRef{SP}, 0)}));
+    wrapper.push_back(make_inst(MOp::Sd, 8, Operand{Reg::X22},
+                                Operand{make_mem(RegRef{SP}, 8)}));
+    wrapper.push_back(make_inst(MOp::Addi, 8, Operand{Reg::X21},
+                                Operand{Reg::X10}, Operand{Imm{0}}));
+    wrapper.push_back(make_inst(MOp::Addi, 8, Operand{Reg::X22},
+                                Operand{Reg::X11}, Operand{Imm{0}}));
+  }
   if (entry.sret_bytes > 0) {
     if (fits_i12(entry.sret_bytes)) {
       wrapper.push_back(make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP},
@@ -52,9 +72,6 @@ EntryBody build_entry(const ir::Function& function,
     wrapper.push_back(
         make_inst(MOp::Addi, 8, Operand{A0}, Operand{SP}, Operand{Imm{0}}));
   }
-  // Terminate the backtrace frame chain at the process entry.
-  wrapper.push_back(
-      make_inst(MOp::Addi, 8, Operand{S1}, Operand{ZERO}, Operand{Imm{0}}));
   entry.call_at = static_cast<u32>(wrapper.size());
   wrapper.push_back(make_inst(MOp::Jal, 8, Operand{RA}, Operand{Imm{0}}));
   if (entry.returns_enum) {
@@ -96,9 +113,31 @@ EntryBody build_entry(const ir::Function& function,
     at_exit.label = exit_label;
     wrapper.push_back(at_exit);
   }
-  wrapper.push_back(
-      make_inst(MOp::Addi, 8, Operand{A7}, Operand{ZERO}, Operand{Imm{93}}));
-  wrapper.push_back(make_inst(MOp::Ecall, 8));
+  if (freestanding) {
+    // `_start` owns the process: the answer becomes the exit status.
+    wrapper.push_back(
+        make_inst(MOp::Addi, 8, Operand{A7}, Operand{ZERO}, Operand{Imm{93}}));
+    wrapper.push_back(make_inst(MOp::Ecall, 8));
+  } else {
+    if (entry.sret_bytes > 0) {
+      if (fits_i12(entry.sret_bytes)) {
+        wrapper.push_back(make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP},
+                                    Operand{Imm{entry.sret_bytes}}));
+      } else {
+        emit_materialize(wrapper, T0, entry.sret_bytes);
+        wrapper.push_back(
+            make_inst(MOp::Add, 8, Operand{SP}, Operand{SP}, Operand{T0}));
+      }
+    }
+    wrapper.push_back(make_inst(MOp::Ld, 8, Operand{Reg::X21},
+                                Operand{make_mem(RegRef{SP}, 0)}));
+    wrapper.push_back(make_inst(MOp::Ld, 8, Operand{Reg::X22},
+                                Operand{make_mem(RegRef{SP}, 8)}));
+    wrapper.push_back(
+        make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP}, Operand{Imm{16}}));
+    wrapper.push_back(
+        make_inst(MOp::Jalr, 8, Operand{ZERO}, Operand{RA}, Operand{Imm{0}}));
+  }
   return entry;
 }
 

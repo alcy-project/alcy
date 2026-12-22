@@ -29,9 +29,13 @@ struct EntryBody {
   bool returns_enum = false;
 };
 
+// `freestanding` picks the shape: `_start` reads argc and argv off the
+// initial stack and owns the exit syscall; `main` receives the trio in
+// a0-a2 from the C startup and returns the status to it.
 [[nodiscard]] EntryBody build_entry(const ir::Function& function,
                                     const ir::Storage& storage,
                                     ir::PointerWidth width,
-                                    RoData& rodata);
+                                    RoData& rodata,
+                                    bool freestanding);
 
 }  // namespace codegen::direct::riscv64

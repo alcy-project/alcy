@@ -318,8 +318,9 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
   const i64 start_at = at;
   EntryBody entry;
   if (request.emit_entry) {
-    entry = build_entry(storage.functions()[*entry_index], storage,
-                        request.target.width, rodata);
+    entry =
+        build_entry(storage.functions()[*entry_index], storage,
+                    request.target.width, rodata, request.options.freestanding);
   }
 
   for (u32 f = 0, b = 0; f < functions.size(); ++f) {
@@ -537,17 +538,8 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
     text.bytes.insert(text.bytes.end(), bytes.begin(), bytes.end());
   }
   if (request.emit_entry) {
-    const u64 main_at = static_cast<u64>(offsets.at("main"));
     object.symbols.push_back(object::Symbol{
-        .name = "main",
-        .section = 0,
-        .offset = main_at,
-        .size = static_cast<u64>(start_at) - main_at,
-        .bind = object::SymbolBind::Global,
-        .type = object::SymbolType::Func,
-    });
-    object.symbols.push_back(object::Symbol{
-        .name = "_start",
+        .name = request.options.freestanding ? "_start" : "main",
         .section = 0,
         .offset = static_cast<u64>(start_at),
         .size = static_cast<u64>(entry.insts.size() * 4),

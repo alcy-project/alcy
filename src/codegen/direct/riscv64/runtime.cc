@@ -434,8 +434,8 @@ Body build_memcpy() {
 }
 
 // alcy_arg_ptr(index: i64) -> *u8 - the `index`th argument's bytes,
-// or null past the end. _start pinned argc in s6 and argv in tp; 0 past
-// the end.
+// or null past the end. The entry wrapper pins argc in x21 and argv in
+// x22; 0 past the end.
 Body build_arg_ptr() {
   Body body;
   const u32 bad = body.label_count++;
@@ -451,7 +451,7 @@ Body build_arg_ptr() {
   body.insts.push_back(
       make_inst(MOp::Slli, 8, Operand{T0}, Operand{A0}, Operand{Imm{3}}));
   body.insts.push_back(
-      make_inst(MOp::Add, 8, Operand{T0}, Operand{Reg::X4}, Operand{T0}));
+      make_inst(MOp::Add, 8, Operand{T0}, Operand{Reg::X22}, Operand{T0}));
   body.insts.push_back(
       make_inst(MOp::Ld, 8, Operand{A0}, Operand{make_mem(RegRef{T0}, 0)}));
   body.insts.push_back(
@@ -469,9 +469,8 @@ Body build_arg_ptr() {
 
 // alcy_environ_entry(index: i64) -> *u8 - the `index`th environment
 // entry ("NAME=VALUE", NUL-terminated), or null past the end of the
-// table. The table the entry wrapper pinned (argc in s5, argv in tp)
-// is followed by NULL and then the environment pointers, so envp is
-// argv + argc + 1; nothing in the runtime pins it separately.
+// table. The entry wrapper pins argc in x21 and argv in x22; envp is
+// argv + argc + 1.
 Body build_environ_entry() {
   Body body;
   const u32 walk = body.label_count++;
@@ -486,7 +485,7 @@ Body build_environ_entry() {
   body.insts.push_back(
       make_inst(MOp::Slli, 8, Operand{T0}, Operand{Reg::X21}, Operand{Imm{3}}));
   body.insts.push_back(
-      make_inst(MOp::Add, 8, Operand{T0}, Operand{T0}, Operand{Reg::X4}));
+      make_inst(MOp::Add, 8, Operand{T0}, Operand{T0}, Operand{Reg::X22}));
   body.insts.push_back(
       make_inst(MOp::Addi, 8, Operand{T0}, Operand{T0}, Operand{Imm{8}}));
   body.insts.push_back(

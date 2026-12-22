@@ -98,12 +98,12 @@ const MInst* find_imm_addi(const std::vector<MInst>& insts,
 
 }  // namespace
 
-TEST_CASE("riscv64 entry: main reads argc/argv and exits by ecall") {
+TEST_CASE("riscv64 entry: freestanding main reads argc/argv and exits") {
   auto built = build_main(ir::primitive_idx(ir::TypeTag::I32));
   const ir::Function& fn = built.storage.functions()[built.fn];
   RoData rodata;
   const EntryBody entry =
-      build_entry(fn, built.storage, ir::PointerWidth::W64, rodata);
+      build_entry(fn, built.storage, ir::PointerWidth::W64, rodata, true);
 
   CHECK_FALSE(entry.returns_enum);
   // Reads argc from [sp], argv from sp+8, and terminates the frame chain.
@@ -111,7 +111,7 @@ TEST_CASE("riscv64 entry: main reads argc/argv and exits by ecall") {
   CHECK(entry.insts[0].op == MOp::Ld);
   CHECK(std::get<Reg>(entry.insts[0].at(0)) == Reg::X21);
   CHECK(entry.insts[1].op == MOp::Addi);
-  CHECK(std::get<Reg>(entry.insts[1].at(0)) == Reg::X4);
+  CHECK(std::get<Reg>(entry.insts[1].at(0)) == Reg::X22);
   CHECK(std::get<Reg>(entry.insts[1].at(1)) == SP);
 
   // Call placeholder is jal ra.
@@ -123,12 +123,34 @@ TEST_CASE("riscv64 entry: main reads argc/argv and exits by ecall") {
   CHECK(entry.insts.back().op == MOp::Ecall);
 }
 
+TEST_CASE("riscv64 entry: hosted main receives C args and returns") {
+  auto built = build_main(ir::primitive_idx(ir::TypeTag::I32));
+  const ir::Function& fn = built.storage.functions()[built.fn];
+  RoData rodata;
+  const EntryBody entry =
+      build_entry(fn, built.storage, ir::PointerWidth::W64, rodata, false);
+
+  CHECK_FALSE(entry.returns_enum);
+  CHECK(entry.insts[0].op == MOp::Addi);
+  CHECK(entry.insts[1].op == MOp::Sd);
+  CHECK(entry.insts[2].op == MOp::Sd);
+  CHECK(std::get<Reg>(entry.insts[1].at(0)) == Reg::X21);
+  CHECK(std::get<Reg>(entry.insts[2].at(0)) == Reg::X22);
+  CHECK(find_imm_addi(entry.insts, Reg::X21, A0, 0) != nullptr);
+  CHECK(find_imm_addi(entry.insts, Reg::X22, A1, 0) != nullptr);
+
+  // Hosted returns to the C caller.
+  CHECK(entry.insts.back().op == MOp::Jalr);
+  CHECK(std::get<Reg>(entry.insts.back().at(0)) == ZERO);
+  CHECK(std::get<Reg>(entry.insts.back().at(1)) == RA);
+}
+
 TEST_CASE("riscv64 entry: Result-returning main reports Err then exits") {
   auto built = build_enum_main();
   const ir::Function& fn = built.storage.functions()[built.fn];
   RoData rodata;
   const EntryBody entry =
-      build_entry(fn, built.storage, ir::PointerWidth::W64, rodata);
+      build_entry(fn, built.storage, ir::PointerWidth::W64, rodata, true);
 
   CHECK(entry.returns_enum);
   CHECK(entry.sret_bytes > 0);
