@@ -715,6 +715,7 @@ base::Result<void, diag::Reported> link_executable(
     std::span<const std::string> object_paths,
     const std::string& exe_path) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "link", "backend");
+  ctx.link_sdk_path.clear();
   // A configured linker replaces the embedded one; the embedded one runs
   // in-process where the build has it and the platform's link inputs are
   // found. The probe is one-time and reads the install's files, so it
@@ -1438,6 +1439,7 @@ base::Result<BuildResult, diag::Reported> build_suite(
       return base::make_err(diag::Reported{});
     }
     ManifestProbe member = std::move(probe).unwrap();
+    ctx.link_sdk_path.clear();
     const auto started = std::chrono::steady_clock::now();
     base::Result<BuildResult, diag::Reported> built =
         build_package(ctx, member.root, member.manifest, member.manifest_name,

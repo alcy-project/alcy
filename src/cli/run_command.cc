@@ -154,6 +154,7 @@ i32 run_run(const CliConfig& config,
     // Reset per member: a toolchain choice from one suite member must
     // not change how the next one links.
     ctx.freestanding = config.freestanding || tool.freestanding;
+    ctx.link_sdk_path.clear();
     const pipeline::LinkOptions link =
         resolve_link_options(config, tool, ctx.target.triple);
     base::Result<pkg::Profiles, diag::Reported> profiles =
