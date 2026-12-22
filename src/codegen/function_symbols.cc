@@ -33,7 +33,9 @@ std::string linkable_name(const ir::Function& function,
     case ir::SymbolKind::Method:
       signature.kind = symbol::Signature::Kind::Method;
       break;
-    default: break;
+    case ir::SymbolKind::Foreign:
+      signature.kind = symbol::Signature::Kind::Foreign;
+      break;
   }
   const ir::TypeIdxRange generics = function.meta.generics;
   signature.generics.reserve(generics.size());
