@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["The '**' operator is not defined for this type"]
+contains = ["The ** operator is not defined for this type"]

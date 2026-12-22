@@ -284,7 +284,7 @@
   F(AnalyzerOwnFunctionUnsupported, Error, Analyzer, "Owning function types are not supported here yet") \
   F(AnalyzerOwnFunctionWitness, Error, Analyzer, "Argument for owning function parameter '{}' does not match its `fn(...)` signature") \
   F(AnalyzerPathHeadNotSupported, Error, Analyzer, "`{}` is not a path head; the package root is `package::`") \
-  F(AnalyzerPowerTypeUnsupported, Error, Analyzer, "The '**' operator is not defined for this type") \
+  F(AnalyzerPowerTypeUnsupported, Error, Analyzer, "The `**` operator is not defined for this type") \
   F(AnalyzerPrintArity, Error, Analyzer, "'{}' expects a format string, found {} arguments") \
   F(AnalyzerPrintInCompEvaluation, Error, Analyzer, "'{}' is not allowed in comp evaluation") \
   F(AnalyzerPrivateField, Error, Analyzer, "Field '{}' of '{}' is private; the module that declares the struct can open it with `pub`") \
@@ -512,7 +512,7 @@
   F(PipelineDependencyNeedsFetcher, Error, Pipeline, "Dependency '{}' needs a fetcher the resolver does not have yet") \
   F(PipelineDependencyNotAStdMember, Error, Pipeline, "Dependency '{}' is not a member of alcy/std") \
   F(PipelineDependencyNotASuiteMember, Error, Pipeline, "Dependency '{}' is not a member of suite '{}/{}'") \
-  F(PipelineDependencyOverlaps, Error, Pipeline, "Dependency '{}' overlaps '{}'; the default suite globs 'alcy/std/*', so name a package or a member, not both") \
+  F(PipelineDependencyOverlaps, Error, Pipeline, "Dependency `{}` overlaps `{}`; the default suite globs `alcy/std/*`, so name a package or a member, not both") \
   F(PipelineDependencySuiteAmbiguous, Error, Pipeline, "Dependency '{}' answers to the suite '{}' and to the suite '{}'") \
   F(PipelineDependencySuiteMismatch, Error, Pipeline, "Dependency '{}' names suite '{}/{}', but '{}' holds suite '{}/{}'") \
   F(PipelineDeclaredHere, Note, Pipeline, "declared here") \
@@ -551,7 +551,7 @@
   F(PipelineSpanArenaExhausted, Error, Pipeline, "Parsing this input needs more than the {} bytes of arena the compiler reserves for syntax") \
   F(PipelineSourceDirectoryInaccessible, Error, Pipeline, "Source directory '{}' is not accessible") \
   F(PipelineSourceNotRegular, Error, Pipeline, "Source '{}' is not a regular file; a pipe reaches the compiler through `compile --stdin`") \
-  F(PipelineStdIsASuite, Error, Pipeline, "The 'alcy/std' path is a suite, not a package; write \"alcy/std/*\" for every member or \"alcy/std/<package>\" for one") \
+  F(PipelineStdIsASuite, Error, Pipeline, "The `alcy/std` path is a suite, not a package; write `alcy/std/*` for every member or `alcy/std/<package>` for one") \
   F(PipelineStdPackageRequiresSuite, Error, Pipeline, "Package 'alcy/std/{}' requires alcy/std/{}; add it to [dependencies]") \
   F(PipelineSuiteEmpty, Error, Pipeline, "Suite '{}' lists no members") \
   F(PipelineSuiteNoDefaultRun, Error, Pipeline, "Suite '{}' has no default run targets; add [suite] default_run or run one member") \

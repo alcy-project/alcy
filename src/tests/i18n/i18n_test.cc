@@ -35,6 +35,51 @@ TEST_CASE("the tag list names every language") {
   CHECK(tag_list() == "en-us");
 }
 
+TEST_CASE("every catalog message carries balanced inline markup") {
+  // The messages are rendered with the inline markup layer the renderer
+  // ships (code spans, strong, emphasis), so a marker left open in a
+  // message would swallow the rest of the line. The catalog is the one
+  // place this can be enforced for every language in one place.
+  const std::array<detail::Entry, KEY_COUNT> entries = detail::EnUs::entries();
+  for (const detail::Entry& entry : entries) {
+    bool in_code = false;
+    bool in_strong = false;
+    bool in_em = false;
+    const std::string_view text = entry.text;
+    for (usize i = 0; i < text.size();) {
+      const char c = text[i];
+      if (c == '\\' && i + 1 < text.size()) {
+        i += 2;
+        continue;
+      }
+      if (c == '`') {
+        in_code = !in_code;
+        ++i;
+        continue;
+      }
+      if (in_code) {
+        ++i;
+        continue;
+      }
+      if (c == '*') {
+        if (i + 1 < text.size() && text[i + 1] == '*') {
+          in_strong = !in_strong;
+          i += 2;
+          continue;
+        }
+        in_em = !in_em;
+        ++i;
+        continue;
+      }
+      ++i;
+    }
+    INFO("message ", static_cast<u32>(entry.key), ": ", text);
+    CHECK(!in_code);
+    CHECK(!in_strong);
+    CHECK(!in_em);
+  }
+}
+
 TEST_CASE("every catalog has one entry per key, in key order") {
   static_assert(detail::is_canonical(detail::EnUs::entries()));
   const std::array<detail::Entry, KEY_COUNT> entries = detail::EnUs::entries();
