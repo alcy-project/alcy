@@ -898,6 +898,13 @@ const Checker::ValueParam* Checker::value_param(std::string_view name) const {
   return nullptr;
 }
 
+u32 Checker::facade_of(u32 module) const {
+  const u32 facade = tree.modules[module]->facade_module;
+  return facade != analyzer::NO_MODULE && facade != module
+             ? facade
+             : analyzer::NO_MODULE;
+}
+
 bool Checker::walk_module_prefix(u32 module,
                                  ast::PathIdx path,
                                  std::string_view what,
@@ -970,14 +977,28 @@ bool Checker::walk_module_prefix(u32 module,
     if (current == NO_MODULE) {
       // A member can ride on a type a module prefix reached:
       // `mod::Type::member` stops the walk at the type and leaves the
-      // member to the caller, the way `Type::member` reads.
-      if (type_head != nullptr && i + 2 == segments.size() &&
-          find_nominal_in_scope(parent, segments[i].name) != nullptr) {
-        *type_head = segments[i];
-        module_out = parent;
-        current = parent;
-        module_span = i;
-        break;
+      // member to the caller, the way `Type::member` reads. A type the
+      // package's facade offers resolves through the facade the same
+      // way, and the walk hands the facade over so the caller's lookup
+      // finds it.
+      if (type_head != nullptr && i + 2 == segments.size()) {
+        u32 type_site = parent;
+        NominalEntry* entry =
+            find_nominal_in_scope(type_site, segments[i].name);
+        if (entry == nullptr) {
+          const u32 facade = facade_of(parent);
+          if (facade != analyzer::NO_MODULE) {
+            entry = find_nominal_in_scope(facade, segments[i].name);
+            type_site = facade;
+          }
+        }
+        if (entry != nullptr) {
+          *type_head = segments[i];
+          module_out = type_site;
+          current = type_site;
+          module_span = i;
+          break;
+        }
       }
       unresolved_segment(
           segments[i].name, segments[i].span,
@@ -1096,17 +1117,27 @@ bool Checker::resolve_value_argument(u32 module,
     return const_int_value<i18n::Key::AnalyzerValueArgumentNotInteger>(
         ConstDefinition(*constant), span, out);
   }
-  if (const CheckedModule::StaticInfo* info = lookup_static(target, member)) {
-    if (!check_item_access(module, info->module, info->is_pub, span, member)) {
+  const CheckedModule::StaticInfo* static_info = lookup_static(target, member);
+  if (static_info == nullptr) {
+    // A const the package's facade offers: the name resolves on the
+    // facade, which chases its own imports to the declaring module.
+    const u32 facade = facade_of(target);
+    if (facade != analyzer::NO_MODULE) {
+      static_info = lookup_static(facade, member);
+    }
+  }
+  if (static_info != nullptr) {
+    if (!check_item_access(module, static_info->module, static_info->is_pub,
+                           span, member)) {
       return false;
     }
-    if (!info->is_const || !info->init.is_valid()) {
+    if (!static_info->is_const || !static_info->init.is_valid()) {
       const u32 index = bag.emit<i18n::Key::AnalyzerValueArgumentNotInteger>(
           DiagCode::InvalidOperation, span);
       (void)index;
       return false;
     }
-    const CheckedModule::StaticInfo definition = *info;
+    const CheckedModule::StaticInfo definition = *static_info;
     return const_int_value<i18n::Key::AnalyzerValueArgumentNotInteger>(
         ConstDefinition(definition), span, out);
   }
@@ -1510,6 +1541,14 @@ ir::TypeIdx Checker::resolve_type(u32 module,
       }
       // Single-segment names resolve through imports as well.
       NominalEntry* entry = find_nominal(target_module, target_name);
+      if (entry == nullptr) {
+        // A type the package's facade offers: the name resolves on the
+        // facade, which chases its own imports to the declaring module.
+        const u32 facade = facade_of(target_module);
+        if (facade != analyzer::NO_MODULE) {
+          entry = find_nominal_in_scope(facade, target_name);
+        }
+      }
       if (entry == nullptr && path.segments.size() == 1) {
         for (const Import& import : tree.modules[module]->imports) {
           if (import.ns != Namespace::Type || import.name != target_name) {
@@ -2779,6 +2818,14 @@ bool Checker::const_array_length(u32 module,
         ConstDefinition(*constant), span, out);
   }
   const CheckedModule::StaticInfo* info = lookup_static(target, name);
+  if (info == nullptr) {
+    // A const the package's facade offers: the name resolves on the
+    // facade, which chases its own imports to the declaring module.
+    const u32 facade = facade_of(target);
+    if (facade != analyzer::NO_MODULE) {
+      info = lookup_static(facade, name);
+    }
+  }
   if (info != nullptr &&
       !check_item_access(module, info->module, info->is_pub, span, name)) {
     return false;
@@ -3532,7 +3579,16 @@ NominalEntry* Checker::find_impl_target(u32 module,
     *resolved = true;
   }
   name = target_name;
-  return find_nominal(target_module, target_name);
+  if (NominalEntry* entry = find_nominal(target_module, target_name);
+      entry != nullptr) {
+    return entry;
+  }
+  // A type the package's facade offers: the name resolves on the
+  // facade, which chases its own imports to the declaring module.
+  const u32 facade = facade_of(target_module);
+  return facade != analyzer::NO_MODULE
+             ? find_nominal_in_scope(facade, target_name)
+             : nullptr;
 }
 
 bool Checker::check_item_access(u32 from,
@@ -4749,92 +4805,118 @@ bool Checker::resolve_value_path_impl(u32 module,
     const std::string_view member = node.segments[1].name;
     const u32 child =
         module_walk_head(head) ? NO_MODULE : find_child_module(module, head);
-    if (child != NO_MODULE || module_walk_head(head)) {
+    // A head that spells a package root opens it when no module of the
+    // same name does: `core::all` reaches the standard library's
+    // facade, not an unresolved name.
+    const bool opens_root =
+        child == NO_MODULE && !module_walk_head(head) &&
+        root_by_identity_.find(head) != root_by_identity_.end();
+    if (child != NO_MODULE || module_walk_head(head) || opens_root) {
       u32 target = NO_MODULE;
       if (!walk_module_prefix(module, path, "value", target)) {
         return false;
       }
-      if (const CheckedModule::StaticInfo* info =
-              lookup_static(target, member)) {
-        if (!check_item_access(module, info->module, info->is_pub, node.span,
-                               member)) {
-          return false;
-        }
-        out.kind = PathValue::Kind::Static;
-        out.type = info->type;
-        out.object = info;
-        modules[module].record_static_use(path, info);
-        return true;
-      }
-      if (const CheckedModule::FnSig* fn = lookup_function(target, member)) {
-        const bool is_pub = !fn->item.is_valid() || ast.items[fn->item].is_pub;
-        if (!check_item_access(module, target, is_pub, node.span, member)) {
-          return false;
-        }
-        out.kind = PathValue::Kind::Function;
-        out.function = fn;
-        return true;
-      }
-      // A qualified name reaches a generic function the way a bare one
-      // does; its turbofish rides the call.
-      if (ast::ItemIdx generic = lookup_generic_fn(target, member);
-          generic.is_valid()) {
-        if (!check_item_access(module, target, ast.items[generic].is_pub,
-                               node.span, member)) {
-          return false;
-        }
-        out.kind = PathValue::Kind::GenericFn;
-        out.generic_item = generic;
-        return true;
-      }
-      // `Enum::<T>::Variant` names the variant of one instance, the way
-      // `Enum::assoc::<T>` names the member of one. Only a unit variant
-      // needs it: a tuple variant takes the instance from its payload.
-      const u32 variant_turbofish_at =
-          ast.exprs[expr].kind == ast::ExprKind::Path
-              ? ast.exprs[expr].payload.get<ast::ExprPath>().type_args_segment
-              : base::INVALID_IDX;
-      const bool variant_owner_args =
-          !type_args.empty() && variant_turbofish_at == 0;
-      const auto variant_owner_type = [&](NominalEntry* entry) -> ir::TypeIdx {
-        if (!variant_owner_args || nominal_params(*entry).empty()) {
-          return nominal_owner_type(entry);
-        }
-        const std::span<const ast::GenericParam> params =
-            nominal_params(*entry);
-        std::vector<ir::TypeIdx> args;
-        args.reserve(type_args.size());
-        for (usize k = 0; k < type_args.size(); ++k) {
-          if (k < params.size() && is_value_param(ast, params[k])) {
-            u64 value = 0;
-            if (!resolve_value_argument(module, type_args[k],
-                                        params[k].name.name, node.span,
-                                        value)) {
-              return error_type();
-            }
-            args.push_back(builder.const_type(value));
-          } else {
-            args.push_back(resolve_type(module, type_args[k], nullptr));
+      // Reads the member in the module a walk reached: statics and
+      // functions first, then the variants its scope's enums declare.
+      // The walk's module can be a fileless package root, so a failure
+      // is not the last word - the facade the root remembers answers
+      // for the names its package offers.
+      const auto read_member = [&](u32 site) -> bool {
+        if (const CheckedModule::StaticInfo* info =
+                lookup_static(site, member)) {
+          if (!check_item_access(module, info->module, info->is_pub, node.span,
+                                 member)) {
+            return true;
           }
+          out.kind = PathValue::Kind::Static;
+          out.type = info->type;
+          out.object = info;
+          modules[module].record_static_use(path, info);
+          return true;
         }
-        return instantiate_generic(static_cast<u32>(entry - nominals.data()),
-                                   args, node.span);
+        if (const CheckedModule::FnSig* fn = lookup_function(site, member)) {
+          const bool is_pub =
+              !fn->item.is_valid() || ast.items[fn->item].is_pub;
+          if (!check_item_access(module, site, is_pub, node.span, member)) {
+            return true;
+          }
+          out.kind = PathValue::Kind::Function;
+          out.function = fn;
+          return true;
+        }
+        // A qualified name reaches a generic function the way a bare one
+        // does; its turbofish rides the call.
+        if (ast::ItemIdx generic = lookup_generic_fn(site, member);
+            generic.is_valid()) {
+          if (!check_item_access(module, site, ast.items[generic].is_pub,
+                                 node.span, member)) {
+            return true;
+          }
+          out.kind = PathValue::Kind::GenericFn;
+          out.generic_item = generic;
+          return true;
+        }
+        // `Enum::<T>::Variant` names the variant of one instance, the
+        // way `Enum::assoc::<T>` names the member of one. Only a unit
+        // variant needs it: a tuple variant takes the instance from its
+        // payload.
+        const u32 variant_turbofish_at =
+            ast.exprs[expr].kind == ast::ExprKind::Path
+                ? ast.exprs[expr].payload.get<ast::ExprPath>().type_args_segment
+                : base::INVALID_IDX;
+        const bool variant_owner_args =
+            !type_args.empty() && variant_turbofish_at == 0;
+        const auto variant_owner_type =
+            [&](NominalEntry* entry) -> ir::TypeIdx {
+          if (!variant_owner_args || nominal_params(*entry).empty()) {
+            return nominal_owner_type(entry);
+          }
+          const std::span<const ast::GenericParam> params =
+              nominal_params(*entry);
+          std::vector<ir::TypeIdx> args;
+          args.reserve(type_args.size());
+          for (usize k = 0; k < type_args.size(); ++k) {
+            if (k < params.size() && is_value_param(ast, params[k])) {
+              u64 value = 0;
+              if (!resolve_value_argument(module, type_args[k],
+                                          params[k].name.name, node.span,
+                                          value)) {
+                return error_type();
+              }
+              args.push_back(builder.const_type(value));
+            } else {
+              args.push_back(resolve_type(module, type_args[k], nullptr));
+            }
+          }
+          return instantiate_generic(static_cast<u32>(entry - nominals.data()),
+                                     args, node.span);
+        };
+        std::vector<VariantMatch> matches;
+        if (find_variant_in(site, member, matches) && matches.size() == 1) {
+          const ast::ItemNode& decl = ast.items[matches[0].enom->item];
+          if (!check_item_access(module, matches[0].enom->module, decl.is_pub,
+                                 node.span, member)) {
+            return true;
+          }
+          out.enom = matches[0].enom;
+          out.variant = matches[0].variant;
+          out.type = variant_owner_type(matches[0].enom);
+          out.kind = decl.payload.get<ast::ItemEnum>()
+                             .variants[matches[0].variant]
+                             .fields.empty()
+                         ? PathValue::Kind::UnitVariant
+                         : PathValue::Kind::TupleVariant;
+          return true;
+        }
+        return false;
       };
-      std::vector<VariantMatch> matches;
-      if (find_variant_in(target, member, matches) && matches.size() == 1) {
-        const ast::ItemNode& decl = ast.items[matches[0].enom->item];
-        if (!check_item_access(module, matches[0].enom->module, decl.is_pub,
-                               node.span, member)) {
-          return false;
-        }
-        out.enom = matches[0].enom;
-        out.variant = matches[0].variant;
-        out.type = variant_owner_type(matches[0].enom);
-        out.kind = decl.payload.get<ast::ItemEnum>()
-                           .variants[matches[0].variant]
-                           .fields.empty()
-                       ? PathValue::Kind::UnitVariant
-                       : PathValue::Kind::TupleVariant;
+      if (read_member(target)) {
+        return true;
+      }
+      // A name the prelude offers resolves through the facade the root
+      // remembers, the way a use does.
+      if (const u32 facade = facade_of(target);
+          facade != analyzer::NO_MODULE && read_member(facade)) {
         return true;
       }
       emit_unresolved(bag, DiagCode::UnknownValue, node.span, std_hints,
@@ -5274,6 +5356,14 @@ NominalEntry* Checker::resolve_struct_path(u32 module, ast::PathIdx path) {
     return nullptr;
   }
   NominalEntry* nominal = find_nominal(target, node.segments.back().name);
+  if (nominal == nullptr) {
+    // A struct the package's facade offers: the name resolves on the
+    // facade, which chases its own imports to the declaring module.
+    const u32 facade = facade_of(target);
+    if (facade != analyzer::NO_MODULE) {
+      nominal = find_nominal_in_scope(facade, node.segments.back().name);
+    }
+  }
   if (nominal != nullptr &&
       ast.items[nominal->item].kind == ast::ItemKind::Struct) {
     if (!check_item_access(module, nominal->module,

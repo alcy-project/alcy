@@ -1042,6 +1042,10 @@ class Checker {
                           std::string_view what,
                           u32& module_out,
                           ast::Ident* type_head = nullptr);
+  // The package's facade when a module prefix opened one: a name the
+  // implicit surface offers resolves there rather than on the fileless
+  // root the path spells. NO_MODULE when there is none to try.
+  u32 facade_of(u32 module) const;
   bool resolve_type_path(u32 module,
                          ast::PathIdx path,
                          u32& module_out,

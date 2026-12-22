@@ -47,7 +47,9 @@
   offers is still reachable explicitly; two explicit imports under
   one name remain an ambiguity. A member rides on the type a module
   prefix names (`module::Type::member`), reading variants, associated
-  functions, and associated constants the way `Type::member` does.
+  functions, and associated constants the way `Type::member` does, and
+  a name the prelude offers resolves through the package root
+  (`core::Option`).
 
 ## Suites
 

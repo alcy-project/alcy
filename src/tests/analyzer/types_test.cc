@@ -291,6 +291,32 @@ TEST_CASE("Check resolves a module-qualified const through a module prefix") {
   CHECK(result.package.has_value());
 }
 
+// The facade the facade-qualified cases below reach through: the
+// re-exports a staged prelude offers, and the module that declares
+// what they name.
+constexpr std::string_view FACADE_PRELUDE =
+    "pub use package::mem::Wrap;\n"
+    "pub use package::mem::make;\n"
+    "pub use package::mem::Box;\n";
+
+constexpr std::string_view FACADE_MEMBER =
+    "pub struct Wrap {\n"
+    "  pub n: i32,\n"
+    "}\n"
+    "\n"
+    "pub enum Box {\n"
+    "  Some(i32),\n"
+    "  None,\n"
+    "}\n"
+    "\n"
+    "impl Wrap {\n"
+    "  pub const TWICE: i32 := 2\n"
+    "}\n"
+    "\n"
+    "pub fn make(n: i32) -> Wrap {\n"
+    "  ret Wrap { n: n }\n"
+    "}\n";
+
 // Resolves a root and staged facades, then checks under a package
 // policy table the caller supplies: the seal cases need rows
 // resolve_inputs does not build.
@@ -321,7 +347,7 @@ CheckOutcome check_with_policies(
   }
   base::Result<ModuleTree, diag::Reported> tree_result =
       pipeline::resolve_inputs(f.ctx, root, {&root_input, 1}, "testpkg",
-                               prelude_inputs);
+                               prelude_inputs, {}, {}, policies);
   if (tree_result.is_err() || f.bag.has_errors()) {
     return {std::nullopt};
   }
@@ -333,6 +359,112 @@ CheckOutcome check_with_policies(
     return {std::nullopt};
   }
   return {std::move(checked_result).unwrap()};
+}
+
+TEST_CASE("Check resolves a facade-qualified type annotation") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {
+                                {"main.al",
+                                 "fn read(w: dep::Wrap) -> i32 {\n"
+                                 "  ret w.n\n"
+                                 "}\n"
+                                 "fn main() -> i32 {\n"
+                                 "  ret read(dep::Wrap { n: 3 })\n"
+                                 "}\n"},
+                                {"dep/prelude.al", FACADE_PRELUDE},
+                                {"dep/mem.al", FACADE_MEMBER},
+                            });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}}};
+  Fixture f;
+  const CheckOutcome result = check_with_policies(
+      dir, "main.al",
+      {{"dep/prelude.al", "dep/prelude.al"}, {"dep/mem.al", "dep/mem.al"}},
+      policies, f);
+  CHECK(result.package.has_value());
+}
+
+TEST_CASE("Check calls a facade-qualified function") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {
+                                {"main.al",
+                                 "fn main() -> i32 {\n"
+                                 "  ret dep::make(4).n - 4\n"
+                                 "}\n"},
+                                {"dep/prelude.al", FACADE_PRELUDE},
+                                {"dep/mem.al", FACADE_MEMBER},
+                            });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}}};
+  Fixture f;
+  const CheckOutcome result = check_with_policies(
+      dir, "main.al",
+      {{"dep/prelude.al", "dep/prelude.al"}, {"dep/mem.al", "dep/mem.al"}},
+      policies, f);
+  CHECK(result.package.has_value());
+}
+
+TEST_CASE("Check resolves a facade-qualified variant in a pattern") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {
+                                {"main.al",
+                                 "fn pick(b: dep::Box) -> i32 {\n"
+                                 "  ret match b {\n"
+                                 "    dep::Box::Some(v) => v,\n"
+                                 "    dep::Box::None => 0,\n"
+                                 "  }\n"
+                                 "}\n"
+                                 "fn main() -> i32 {\n"
+                                 "  ret pick(dep::Box::Some(6))\n"
+                                 "}\n"},
+                                {"dep/prelude.al", FACADE_PRELUDE},
+                                {"dep/mem.al", FACADE_MEMBER},
+                            });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}}};
+  Fixture f;
+  const CheckOutcome result = check_with_policies(
+      dir, "main.al",
+      {{"dep/prelude.al", "dep/prelude.al"}, {"dep/mem.al", "dep/mem.al"}},
+      policies, f);
+  CHECK(result.package.has_value());
+}
+
+TEST_CASE("Check reads a facade-qualified associated const") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {
+               {"main.al",
+                "fn main() -> i32 {\n"
+                "  values: [i32; dep::Wrap::TWICE] := [5, 5]\n"
+                "  ret values[0] + values[1] + dep::Wrap::TWICE\n"
+                "}\n"},
+               {"dep/prelude.al", FACADE_PRELUDE},
+               {"dep/mem.al", FACADE_MEMBER},
+           });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}}};
+  Fixture f;
+  const CheckOutcome result = check_with_policies(
+      dir, "main.al",
+      {{"dep/prelude.al", "dep/prelude.al"}, {"dep/mem.al", "dep/mem.al"}},
+      policies, f);
+  CHECK(result.package.has_value());
 }
 
 const CheckedModule* find_checked(const CheckedPackage& package,
