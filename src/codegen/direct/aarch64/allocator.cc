@@ -213,6 +213,28 @@ void allocate(Body& body, const Frame& frame) {
   for (MInst inst : body.insts) {
     pending_label = inst.label;
     inst.label = MInst::NO_LABEL;
+    // A register copy between floating-point operands rides the
+    // FP register move: the integer form would read the file by
+    // number instead of by value. A float vreg or an FPR operand
+    // marks the copy; its width follows the float operand.
+    if (inst.op == MOp::MovReg && inst.count == 2) {
+      bool float_copy = false;
+      for (u32 at = 0; at < inst.count; ++at) {
+        if (const Reg* reg = std::get_if<Reg>(&inst.ops[at]);
+            reg != nullptr && is_fpr(*reg)) {
+          float_copy = true;
+        }
+        if (const VReg* vreg = std::get_if<VReg>(&inst.ops[at]);
+            vreg != nullptr && vreg->index < frame.vreg_float.size() &&
+            frame.vreg_float[vreg->index]) {
+          float_copy = true;
+          inst.width = frame.vreg_size[vreg->index] == 4 ? u8{4} : u8{8};
+        }
+      }
+      if (float_copy) {
+        inst.op = MOp::FmovReg;
+      }
+    }
     const bool floats = is_float_op(inst.op);
     const Reg* pool = floats ? FLOAT_SCRATCH : INTEGER_SCRATCH;
     const u32 pool_size = floats ? 8 : 7;

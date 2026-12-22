@@ -62,6 +62,7 @@ Frame layout_frame(const Body& body) {
   frame.vreg_size = body.vreg_sizes;
   frame.vreg_disp.resize(frame.vreg_size.size(), 0);
   frame.vreg_signed = body.vreg_signed;
+  frame.vreg_float = body.vreg_float;
   frame.outgoing = body.outgoing;
   // Arguments past the registers are written at sp+0..outgoing by the
   // caller, so the bottom of this frame must stay free for them.

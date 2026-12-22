@@ -137,6 +137,7 @@ class Selector final
                        tag == ir::TypeTag::Usize || tag == ir::TypeTag::Char ||
                        tag == ir::TypeTag::Ptr;
     body_.vreg_signed.push_back(!unsig);
+    body_.vreg_float.push_back(is_float_tag(tag));
     if (alloca_regs_.contains(reg.idx)) {
       alloca_storage_.insert(index);
     }
@@ -150,6 +151,7 @@ class Selector final
     body_.uses_sret = true;
     body_.vreg_sizes.push_back(8);
     body_.vreg_signed.push_back(false);
+    body_.vreg_float.push_back(false);
   }
 
   void after_labels() { return_label_ = body_.label_count++; }

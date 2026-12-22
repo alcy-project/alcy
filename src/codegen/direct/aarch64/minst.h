@@ -363,6 +363,7 @@ struct Body {
   std::vector<u32> vreg_types;
   std::vector<u32> vreg_sizes;
   std::vector<bool> vreg_signed;
+  std::vector<bool> vreg_float;
   std::vector<std::string> symbols;
   std::unordered_map<u32, u32> block_labels;
   u32 label_count = 0;
