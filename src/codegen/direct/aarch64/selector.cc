@@ -202,10 +202,11 @@ class Selector final
                                 encoding)
                 : fmov_imm8_f64(std::bit_cast<f64>(bits), encoding);
         // Alternate the register pairs so two literals in one
-        // instruction do not overwrite each other.
-        const Reg value_reg =
-            float_literal_count_ % 2 == 0 ? Reg::V16 : Reg::V17;
-        ++float_literal_count_;
+        // instruction do not overwrite each other. The value registers
+        // sit outside the allocator's float pool: its destination load
+        // into pool[0] would otherwise overwrite the first literal.
+        const u32 pair = float_literal_count_++;
+        const Reg value_reg = pair % 2 == 0 ? Reg::V24 : Reg::V25;
         if (short_form) {
           push(make_inst(MOp::FmovImm, static_cast<u8>(bytes),
                          Operand{value_reg}, Operand{Imm{encoding}}));
@@ -215,8 +216,7 @@ class Selector final
         const SymbolRef symbol = string_ref(rodata_.name(rodata_.intern(data)));
         // Materialize the literal through fixed scratch registers so the
         // allocator does not mistake the address temp for a slot.
-        const Reg addr = float_literal_count_ % 2 == 0 ? T3 : Reg::X13;
-        ++float_literal_count_;
+        const Reg addr = pair % 2 == 0 ? IP0 : IP1;
         push(make_inst(MOp::LoadAddr, 8, Operand{addr}, Operand{symbol}));
         push(make_inst(MOp::LdrF, static_cast<u8>(bytes), Operand{value_reg},
                        Operand{make_mem(RegRef{addr}, 0)}));
