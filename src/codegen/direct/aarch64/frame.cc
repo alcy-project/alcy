@@ -36,9 +36,13 @@ Frame layout_frame(const Body& body) {
   frame.save_reg.assign(std::size(SAVED_REGS), false);
   // The frame pointer is the root of the walk, so its slot is always
   // written, and so is the indirect-result holder's: the entry writes
-  // it before any instruction the scan could see names it.
+  // it before any instruction the scan could see names it. The link
+  // register's slot is always written too: the panic walk reads the
+  // return address at the innermost frame, and the panic body itself
+  // holds no call for the scan to see.
   for (u32 i = 0; i < frame.save_reg.size(); ++i) {
-    frame.save_reg[i] = SAVED_REGS[i] == FP || SAVED_REGS[i] == SRET_HOLD;
+    frame.save_reg[i] = SAVED_REGS[i] == FP || SAVED_REGS[i] == LR ||
+                        SAVED_REGS[i] == SRET_HOLD;
   }
   for (const MInst& inst : body.insts) {
     if (inst.op == MOp::Bl || inst.op == MOp::Blr) {
