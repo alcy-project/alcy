@@ -562,6 +562,77 @@ TEST_CASE("A silent success writes nothing to the error stream") {
   CHECK(text.out.find("Summary") == 0);
 }
 
+TEST_CASE(
+    "A bag past the print limit says how many diagnostics were not shown") {
+  mem::Arena arena;
+  arena.reserve(8u << 20);
+  diag::DiagBag bag{arena, i18n::Language::EnUs};
+  for (u32 i = 0; i < 105; ++i) {
+    bag.emit_untranslated(diag::Severity::Error, diag::Stage::Lexer, 1,
+                          "problem {}", i);
+  }
+  source::SourceManager sources;
+  Envelope envelope;
+  envelope.command = "check";
+  envelope.status = Status::Error;
+  envelope.bag = &bag;
+  envelope.sources = &sources;
+
+  const std::string reported = complaints(envelope);
+  // Exactly the cap is printed, and the tail says what was left out.
+  CHECK(reported.find("the first 100 diagnostics are shown") !=
+        std::string::npos);
+  CHECK(reported.find("problem 99") != std::string::npos);
+  CHECK(reported.find("problem 100") == std::string::npos);
+  CHECK(reported.find("problem 104") == std::string::npos);
+}
+
+TEST_CASE("The check summary counts warnings across configurations") {
+  mem::Arena arena;
+  arena.reserve(1u << 20);
+  diag::DiagBag first{arena, i18n::Language::EnUs};
+  first.emit_untranslated(diag::Severity::Warning, diag::Stage::Lexer, 3,
+                          "first warning");
+  diag::DiagBag second{arena, i18n::Language::EnUs};
+  second.emit_untranslated(diag::Severity::Warning, diag::Stage::Lexer, 4,
+                           "second warning");
+  second.emit_untranslated(diag::Severity::Warning, diag::Stage::Lexer, 5,
+                           "third warning");
+  source::SourceManager sources;
+  Envelope envelope;
+  envelope.command = "check";
+  envelope.status = Status::Ok;
+  envelope.outcome = Outcome::Checked;
+  envelope.receipt_kind = ReceiptKind::Check;
+  envelope.file_count = 2;
+  ConfigReport one;
+  one.target = "x86_64-unknown-linux-gnu";
+  one.status = Status::Ok;
+  one.bag = &first;
+  one.sources = &sources;
+  ConfigReport two;
+  two.target = "aarch64-unknown-linux-gnu";
+  two.status = Status::Ok;
+  two.bag = &second;
+  two.sources = &sources;
+  envelope.configs = {one, two};
+
+  const std::string line = text(envelope);
+  CHECK(line.find("3 warnings") != std::string::npos);
+
+  // No findings, no annotation: a quiet check stays quiet.
+  Envelope clean;
+  clean.command = "check";
+  clean.status = Status::Ok;
+  clean.outcome = Outcome::Checked;
+  clean.receipt_kind = ReceiptKind::Check;
+  clean.file_count = 2;
+  one.bag = nullptr;
+  two.bag = nullptr;
+  clean.configs = {one, two};
+  CHECK(text(clean).find("warning") == std::string::npos);
+}
+
 TEST_CASE("Colour reaches the verb, the subject, and nothing else") {
   const std::string plain = text(built("out/demo", 2048, 2000000), false);
   const std::string colored = text(built("out/demo", 2048, 2000000), true);

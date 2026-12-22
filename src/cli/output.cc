@@ -495,10 +495,27 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
   return {};
 }
 
+// The warnings a check recorded, across the single bag or every
+// per-configuration bag: the summary counts them so a run that passed
+// with findings does not read as a silent success.
+u64 warning_count(const Envelope& envelope) {
+  u64 warnings = 0;
+  if (envelope.bag != nullptr) {
+    warnings += envelope.bag->warning_count();
+  }
+  for (const ConfigReport& config : envelope.configs) {
+    if (config.bag != nullptr) {
+      warnings += config.bag->warning_count();
+    }
+  }
+  return warnings;
+}
+
 // The receipt's note, in its fixed order: a single-configuration
-// check's counts, the profile, freestanding, a build's size, the time,
-// the peak, the cache, and a test run's early stop. One parenthesis,
-// so the parts can be scanned left to right on every command.
+// check's counts, the warnings, the profile, freestanding, a build's
+// size, the time, the peak, the cache, and a test run's early stop. One
+// parenthesis, so the parts can be scanned left to right on every
+// command.
 std::string receipt_note(const Envelope& envelope, i18n::Language language) {
   using i18n::Key;
   std::vector<std::string> parts;
@@ -506,6 +523,16 @@ std::string receipt_note(const Envelope& envelope, i18n::Language language) {
     std::string counts = check_counts(envelope, language);
     if (!counts.empty()) {
       parts.push_back(std::move(counts));
+    }
+  }
+  if (envelope.receipt_kind == ReceiptKind::Check) {
+    const u64 warnings = warning_count(envelope);
+    if (warnings > 0) {
+      std::string part;
+      append_count(part, warnings,
+                   i18n::text<Key::CliWarningSingular>(language),
+                   i18n::text<Key::CliWarningPlural>(language));
+      parts.push_back(std::move(part));
     }
   }
   if (!envelope.profile_name.empty()) {
@@ -910,6 +937,12 @@ void record_output(const std::string& output, Envelope& envelope) {
   }
 }
 
+// The most diagnostics one bag prints to a terminal. Past this the
+// text stops being readable; the JSON document still carries every
+// diagnostic, so the note points there rather than pretending the run
+// was quiet.
+constexpr u32 MAX_RENDERED_DIAGNOSTICS = 100;
+
 // Composes the note that follows a bag whose arena was spent. It is
 // written here rather than emitted into the bag, which has no room left
 // by definition; the caller keeps the text alive while it renders.
@@ -920,9 +953,23 @@ std::string render_bag_diagnostics(const diag::DiagBag& bag,
   // One index for the whole bag: a file that reports several diagnostics
   // counts its lines once rather than once per diagnostic.
   diag::LineIndex lines;
+  u32 shown = 0;
+  u32 hidden = 0;
   bag.for_each([&](const diag::Diagnostic& diagnostic) {
-    append_diagnostic_text(out, diagnostic, sources, lines, options);
+    if (shown < MAX_RENDERED_DIAGNOSTICS) {
+      append_diagnostic_text(out, diagnostic, sources, lines, options);
+      ++shown;
+    } else {
+      ++hidden;
+    }
   });
+  if (hidden > 0) {
+    const std::string note =
+        i18n::format<i18n::Key::RenderDiagnosticsTruncated>(options.language,
+                                                            shown);
+    append_diagnostic_text(out, diag::message(diag::Severity::Note, note),
+                           options);
+  }
   const u32 dropped = bag.dropped_count();
   if (dropped > 0) {
     const std::string note =

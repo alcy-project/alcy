@@ -687,6 +687,8 @@
   F(CliUnitsBuilt, Note, Pipeline, "{} {} built") \
   F(CliUnitsFailed, Note, Pipeline, "{} of {} {} failed: {}") \
   F(CliUnitsFailedBare, Note, Pipeline, "{} of {} {} failed") \
+  F(CliWarningSingular, Note, Pipeline, "warning") \
+  F(CliWarningPlural, Note, Pipeline, "warnings") \
   F(CliUnitsFormatted, Note, Pipeline, "{} {} formatted") \
   F(CliUnitsLinted, Note, Pipeline, "{} {} linted") \
   F(CliUnitsPassed, Note, Pipeline, "{} {} passed") \
@@ -774,6 +776,7 @@
   F(LintWhileTrueHelp, Warning, Lint, "use a loop expression instead") \
   /* diagnostic renderer */ \
   F(RenderDiagnosticsDroppedPlural, Note, Pipeline, "{} diagnostics were dropped: the compiler ran out of memory for them") \
+  F(RenderDiagnosticsTruncated, Note, Pipeline, "the first {} diagnostics are shown; rerun with `--json` to see them all") \
   F(RenderDiagnosticsDroppedSingular, Note, Pipeline, "{} diagnostic was dropped: the compiler ran out of memory for it") \
   F(RenderFixHint, Note, Pipeline, "apply with `alcy lint --fix`") \
   F(RenderSeverityError, Note, Pipeline, "error") \
