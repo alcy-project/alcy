@@ -132,7 +132,7 @@ TEST_CASE("Spawn reports missing programs") {
 
 #if !BUILD_FLAG(IS_OS_ASMJS)
 #if BUILD_FLAG(IS_OS_WIN)
-TEST_CASE("Spawn forwards exit codes") {
+TEST_CASE("Spawn forwards exit codes (Windows)") {
   base::Result<SpawnOutcome, SpawnError> result =
       run_command({"cmd", "/c", "exit", "3"});
   CHECK(result.is_ok());
@@ -141,7 +141,7 @@ TEST_CASE("Spawn forwards exit codes") {
   }
 }
 #else
-TEST_CASE("Spawn forwards exit codes") {
+TEST_CASE("Spawn forwards exit codes (POSIX)") {
   base::Result<SpawnOutcome, SpawnError> result =
       run_command({"sh", "-c", "exit 3"});
   CHECK(result.is_ok());
@@ -154,7 +154,7 @@ TEST_CASE("Spawn forwards exit codes") {
 
 #if !BUILD_FLAG(IS_OS_ASMJS)
 #if BUILD_FLAG(IS_OS_WIN)
-TEST_CASE("Capture counts the child's standard output") {
+TEST_CASE("Capture counts the child's standard output (Windows)") {
   base::Result<CapturedSpawn, SpawnError> result =
       run_command_capture({"cmd", "/c", "echo hello"});
   CHECK(result.is_ok());
@@ -165,7 +165,7 @@ TEST_CASE("Capture counts the child's standard output") {
   }
 }
 #else
-TEST_CASE("Capture counts the child's standard output") {
+TEST_CASE("Capture counts the child's standard output (POSIX)") {
   base::Result<CapturedSpawn, SpawnError> result =
       run_command_capture({"sh", "-c", "printf hello"});
   CHECK(result.is_ok());
