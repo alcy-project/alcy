@@ -32,6 +32,7 @@
 #include "i18n/language.h"
 #include "i18n/messages.h"
 #include "opt/options.h"
+#include "path/path.h"
 #include "pipeline/emit_mode.h"
 #include "pipeline/vcs.h"
 #include "pkg/profile.h"
@@ -353,8 +354,7 @@ ParseOutcome to_outcome(arg::Parser& parser,
           config.subcommand == Subcommand::Check ||
           config.subcommand == Subcommand::Fmt ||
           config.subcommand == Subcommand::Lint) {
-        if (!config.input.empty() && config.input.size() > 3 &&
-            config.input.substr(config.input.size() - 3) == ".al") {
+        if (path::has_source_extension(config.input)) {
           ParseFailure failure;
           arg::ParseError error(
               arg::ErrorCode::InvalidValue, "positional",
