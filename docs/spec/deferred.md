@@ -197,13 +197,15 @@ Tracked here so decisions stay compatible with one another. Items marked
   git fetchers that every other owner and suite needs — a specifier
   naming a source the compiler cannot fetch is an explicit error, not a
   silent skip.
-- Summary-carrying package artifacts and cross-package compilation: a
-  `[lib]` target builds to a plain object until then.
+- Cross-package compilation past the summary: the summary half landed
+  (a `[lib]` target's artifact carries its public surface, a dependent
+  resolves against it in place of the source, and a generic item crosses
+  as its declaration and its checked body); what remains is
+  multi-object linking for the runtime's external linkage, and carrying
+  spec implementations across the boundary.
 - Custom linker, incremental compilation and linking.
 - Parallel compilation engine with demand-driven summaries.
 - Refinement types over a decidable predicate fragment.
-- Language server, formatter, linter, and other surrounding tools
-  (see the bootstrap vision in `../../src/docs/architecture.md`).
 
 ## Backend limits
 
