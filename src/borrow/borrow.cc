@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -295,9 +296,27 @@ class Checker {
       return;
     }
     failed_ = true;
+    std::string detail(what);
+    if (cur_pos_ != ~0u) {
+      detail += " (instruction ";
+      detail += std::to_string(cur_pos_);
+      detail += ')';
+    }
     const u32 index = bag.emit<i18n::Key::BorrowInternalError>(
-        DiagCode::Internal, diag::Span{}, what);
-    (void)index;
+        DiagCode::Internal, diag::Span{}, detail);
+    if (cur_pos_ < lowered.instr_traces.size()) {
+      const u32 row = lowered.instr_traces[cur_pos_];
+      if (row != lowering::LoweredPackage::NO_SPECIALIZATION_TRACE &&
+          row < lowered.specialization_traces.size()) {
+        const std::string_view text =
+            i18n::text<i18n::Key::BorrowInstantiatedHere>(bag.language());
+        (void)bag.relate(index, [&](diag::DiagnosticBuilder& builder) {
+          for (const diag::Span span : lowered.specialization_traces[row]) {
+            builder.related(span, text, diag::AnnotationRole::Evaluation);
+          }
+        });
+      }
+    }
   }
 
   const lowering::LoweredPackage& lowered;
