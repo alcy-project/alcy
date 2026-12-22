@@ -1224,12 +1224,19 @@ void StorageBuilder::index_interned() {
   never_ = TypeIdx::invalid();
   error_ = TypeIdx::invalid();
   state_.names_param_memo.clear();
+  intern_log_.clear();
   for (TypeIdx idx(PRE_INTERNED_COUNT); idx.idx < state_.types.size(); ++idx) {
     const TypeNode& node = state_.types[idx];
     switch (node.tag) {
-      case TypeTag::Param:
-        param_by_index_.emplace(node.as_param().value, idx);
+      case TypeTag::Param: {
+        const auto [it, inserted] =
+            param_by_index_.emplace(node.as_param().value, idx);
+        if (inserted) {
+          record_intern(InternKind::Param, node.as_param().value, idx);
+        }
+        (void)it;
         break;
+      }
       case TypeTag::Ref:
       case TypeTag::MutRef:
       case TypeTag::RawPtr:
@@ -1238,45 +1245,72 @@ void StorageBuilder::index_interned() {
             pointer_table(node.tag);
         const RefTypeIdx ridx = node.data.get<RefTypeIdx>();
         if (ridx.idx < state_.ref_types.size()) {
-          interned->emplace(state_.ref_types[ridx].pointee.idx, idx);
+          const u32 pointee = state_.ref_types[ridx].pointee.idx;
+          const auto [it, inserted] = interned->emplace(pointee, idx);
+          if (inserted) {
+            InternKind kind = InternKind::Ref;
+            if (node.tag == TypeTag::MutRef) {
+              kind = InternKind::MutRef;
+            } else if (node.tag == TypeTag::RawPtr) {
+              kind = InternKind::RawPtr;
+            } else if (node.tag == TypeTag::RawMutPtr) {
+              kind = InternKind::RawMutPtr;
+            }
+            record_intern(kind, pointee, idx);
+          }
+          (void)it;
         }
         break;
       }
       case TypeTag::Slice: {
         const SliceTypeIdx sidx = node.data.get<SliceTypeIdx>();
         if (sidx.idx < state_.slice_types.size()) {
-          slice_by_element_.emplace(state_.slice_types[sidx].element.idx, idx);
+          const u32 element = state_.slice_types[sidx].element.idx;
+          const auto [it, inserted] = slice_by_element_.emplace(element, idx);
+          if (inserted) {
+            record_intern(InternKind::Slice, element, idx);
+          }
+          (void)it;
         }
         break;
       }
       case TypeTag::Tuple: {
         const TupleTypeIdx tidx = node.data.get<TupleTypeIdx>();
         if (tidx.idx < state_.tuple_types.size()) {
-          tuple_by_key_[elements_key(state_.tuple_types[tidx].elements)]
-              .push_back(idx);
+          const u64 key = elements_key(state_.tuple_types[tidx].elements);
+          tuple_by_key_[key].push_back(idx);
+          record_intern(InternKind::Tuple, key, idx);
         }
         break;
       }
       case TypeTag::Const: {
         const ConstTypeIdx cidx = node.data.get<ConstTypeIdx>();
         if (cidx.idx < state_.const_types.size()) {
-          const_by_value_.emplace(state_.const_types[cidx].value, idx);
+          const u64 value = state_.const_types[cidx].value;
+          const auto [it, inserted] = const_by_value_.emplace(value, idx);
+          if (inserted) {
+            record_intern(InternKind::Const, value, idx);
+          }
+          (void)it;
         }
         break;
       }
       case TypeTag::Never:
         if (!never_.is_valid()) {
           never_ = idx;
+          record_intern(InternKind::Never, 0, idx);
         }
         break;
       case TypeTag::Error:
         if (!error_.is_valid()) {
           error_ = idx;
+          record_intern(InternKind::Error, 0, idx);
         }
         break;
       default: break;
     }
   }
+  ++intern_generation_;
 }
 
 }  // namespace ir

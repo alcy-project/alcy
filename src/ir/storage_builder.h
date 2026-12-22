@@ -263,6 +263,7 @@ class StorageBuilder {
     usize inline_asm_clobbers = 0;
     usize inline_asms = 0;
     usize intern_log = 0;
+    u32 intern_generation = 0;
   };
   Checkpoint checkpoint() const {
     return {state_.immutables.size(),
@@ -286,7 +287,8 @@ class StorageBuilder {
             state_.inline_asm_operands.size(),
             state_.inline_asm_clobbers.size(),
             state_.inline_asms.size(),
-            intern_log_.size()};
+            intern_log_.size(),
+            intern_generation_};
   }
   void rollback(Checkpoint cp) {
     auto pop_to = [](auto& vec, usize size) {
@@ -318,10 +320,18 @@ class StorageBuilder {
     // Derived indexes are keyed by shape, not by insertion order. Drop
     // only the entries that name a type the rollback removed; a full
     // rebuild would make one comp expression scan the whole package.
+    // A bulk index rebuild (append_reachable/parameter_types) does not
+    // keep per-type intern log entries consistent across the rebuild, so
+    // crossing that boundary falls back to rebuilding from the rolled-back
+    // type table.
     // Layout hints are left alone: a struct reserved before the
     // checkpoint can gain hints after it, and its live type still names
     // those rows.
-    undo_interned(cp);
+    if (cp.intern_generation == intern_generation_) {
+      undo_interned(cp);
+    } else {
+      index_interned();
+    }
     state_.names_param_memo.resize(cp.types);
   }
   // Sizes the tables a caller knows the population of before it fills
@@ -569,6 +579,7 @@ class StorageBuilder {
   std::unordered_map<u64, std::vector<TypeIdx>> tuple_by_key_;
   std::unordered_map<u64, TypeIdx> const_by_value_;
   std::vector<InternEntry> intern_log_;
+  u32 intern_generation_ = 0;
   // Parameter shapes by the index their node carries. A parameter type is
   // asked for once per type argument of an item, and it used to be found by
   // scanning every type in the package.

@@ -3,6 +3,8 @@
 
 #include "ir/storage_builder.h"
 
+#include <optional>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -11,6 +13,7 @@
 #include "ir/function.h"
 #include "ir/opcode.h"
 #include "ir/seq_builder.h"
+#include "ir/storage.h"
 #include "ir/type.h"
 
 namespace ir {
@@ -103,6 +106,42 @@ TEST_CASE("Rollback rebuilds every index derived from the type table") {
   CHECK(builder.never_type().is_valid());
   CHECK(builder.error_type() == live_error);
   CHECK(builder.slice_type(i32) == live_slice);
+  CHECK(std::move(builder).build().is_ok());
+}
+
+TEST_CASE("Rollback across index rebuild keeps interning consistent") {
+  StorageBuilder builder;
+  const TypeIdx i32 = builder.primitive(TypeTag::I32);
+  const TypeIdx i64 = builder.primitive(TypeTag::I64);
+  const TypeIdx live = builder.slice_type(i32);
+  const auto cp = builder.checkpoint();
+
+  const TypeIdx speculative = builder.slice_type(i64);
+  CHECK(speculative.is_valid());
+
+  StorageBuilder donor;
+  (void)donor.primitive(TypeTag::I1);
+  auto donor_built = std::move(donor).build();
+  CHECK(donor_built.is_ok());
+  if (donor_built.is_ok()) {
+    const Storage donor_storage = std::move(donor_built).unwrap().unwrap();
+    builder.append_reachable(
+        donor_storage, [](str::StringPoolId id) { return id; },
+        [](FunctionIdx) -> std::optional<str::StringPoolId> {
+          return std::nullopt;
+        },
+        std::span<const FunctionIdx>{});
+  }
+
+  builder.rollback(cp);
+  CHECK(builder.slice_type(i32) == live);
+
+  const TypeIdx rebuilt = builder.slice_type(i64);
+  CHECK(rebuilt.is_valid());
+  CHECK(builder.types()[rebuilt].tag == TypeTag::Slice);
+  CHECK(builder.state()
+            .slice_types[builder.types()[rebuilt].as_slice()]
+            .element == i64);
   CHECK(std::move(builder).build().is_ok());
 }
 
