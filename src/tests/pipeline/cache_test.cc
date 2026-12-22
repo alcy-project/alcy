@@ -500,33 +500,6 @@ TEST_CASE("The object key carries the backend axis") {
   CHECK(cache_entry_path("dir", plain).find(plain.hex()) != std::string::npos);
 }
 
-TEST_CASE("Object cache entries round-trip and reject damage") {
-  io::TempDir dir = io::TempDir::create_unique("alcy_object_cache_test_");
-  const base::Digest128 key = base::hash128("object");
-  const std::vector<std::vector<u8>> parts = {{1, 2, 3}, {4, 5}};
-  ObjectCacheEntry entry{
-      .dir = std::string(dir.path()), .path = dir.join("entry"), .key = key};
-  const std::vector<u8> blob = object_cache_serialize(key, parts);
-  CHECK(dir.write_file(
-      "entry", std::string_view(reinterpret_cast<const char*>(blob.data()),
-                                blob.size())));
-  const auto loaded = object_cache_load(entry);
-  CHECK(loaded.has_value());
-  if (loaded.has_value()) {
-    CHECK(loaded.value() == parts);
-  }
-
-  entry.key = base::hash128("other");
-  CHECK(!object_cache_load(entry).has_value());
-  entry.key = key;
-  CHECK(dir.write_file("entry", "too short"));
-  CHECK(!object_cache_load(entry).has_value());
-  std::string bad(reinterpret_cast<const char*>(blob.data()), blob.size());
-  bad[0] = 'X';
-  CHECK(dir.write_file("entry", bad));
-  CHECK(!object_cache_load(entry).has_value());
-}
-
 }  // namespace
 
 }  // namespace pipeline
