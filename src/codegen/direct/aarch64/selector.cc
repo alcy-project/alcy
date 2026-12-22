@@ -292,13 +292,16 @@ class Selector final
     }
   }
   // The access width an instruction carries: the sign-extending forms
-  // answer a 64-bit register, the rest the bytes they move.
+  // answer a 64-bit register, the rest the bytes they move. A width
+  // between the word forms (5-7 bytes) rides the 64-bit form: the
+  // slot is word-sized and cleared on narrow stores, so the extra
+  // bytes read as zero, exactly as the riscv64 load does.
   static u8 load_width(const MOp op, const u8 narrow) {
     switch (op) {
       case MOp::Ldrsb:
       case MOp::Ldrsh:
       case MOp::Ldrsw: return 8;
-      default: return narrow;
+      default: return narrow > 4 && narrow < 8 ? 8 : narrow;
     }
   }
   static MOp store_of(u8 width) {
@@ -1365,7 +1368,10 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     if (!value.has_value()) {
       return false;
     }
-    const u8 w = store_width(value_op);
+    u8 w = store_width(value_op);
+    if (w > 4 && w < 8) {
+      w = 8;
+    }
     const ir::TypeTag value_tag = storage_.types()[value_op.type.idx].tag;
     if (is_float_tag(value_tag)) {
       push(make_inst(MOp::StrF, w, *value, place_of(at(instr, 1))));
