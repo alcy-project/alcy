@@ -126,6 +126,9 @@ executable("tests") {
     "util/virtual_source.h",
   ]
 
+  # Shared direct-backend helpers.
+  sources += [ "codegen/direct_backtrace_tables_test.cc" ]
+
   # Each emitter's own suite needs that implementation in the graph; the
   # shared seam tests run regardless of which pairs this build carries.
   if (alcy_has_direct_wasm32) {
@@ -142,7 +145,10 @@ executable("tests") {
   }
   if (alcy_has_direct_aarch64) {
     sources += [
+      "codegen/aarch64_allocator_test.cc",
       "codegen/aarch64_encoder_test.cc",
+      "codegen/aarch64_frame_test.cc",
+      "codegen/aarch64_object_test.cc",
       "codegen/aarch64_printer_test.cc",
     ]
   }
@@ -204,6 +210,7 @@ executable("tests") {
     "//src/benchmarks:bench",
     "//src/benchmarks:bench_cases",
     "//src/cli",
+    "//src/codegen/direct:direct_common",
     "//src/fmt:alcy_fmt",
     "//src/linter",
     "//src/lsp",
