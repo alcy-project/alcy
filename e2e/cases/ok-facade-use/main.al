@@ -18,8 +18,7 @@ fn main() -> i32 {
   }
   wrapped: core::Option<i32> := core::Option::None
   match wrapped {
-    core::Option::None => {
-    }
+    core::Option::None => {}
     core::Option::Some(_) => {
       ret 3
     }

@@ -765,6 +765,8 @@
   F(LintUnusedMut, Warning, Lint, "variable does not need to be mutable: {}") \
   F(LintUnusedParameter, Warning, Lint, "unused parameter: {}") \
   F(LintUnusedImport, Warning, Lint, "unused import: {}") \
+  F(LintRedundantImport, Warning, Lint, "redundant import: {} is already in scope from the prelude") \
+  F(LintRedundantImportHelp, Warning, Lint, "the prelude puts this name in scope, so the import adds nothing") \
   F(LintUnusedVariable, Warning, Lint, "unused variable: {}") \
   F(LintUnusedVariableHelp, Warning, Lint, "if this is intentional, prefix the name with an underscore") \
   F(LintWhileTrue, Warning, Lint, "while true is a loop that never ends") \

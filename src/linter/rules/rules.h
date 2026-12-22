@@ -219,6 +219,19 @@ struct UnusedImport {
   static void run(LintContext& ctx);
 };
 
+// A module rule: an import that names exactly what the prelude put in
+// scope is the same import twice, and removing it changes nothing. An
+// import no path names is unused-import's finding, not this one's.
+struct RedundantImport {
+  static constexpr std::string_view ID = "redundant-import";
+  static constexpr LintLevel DEFAULT_LEVEL = LintLevel::Warn;
+  static constexpr LintCode CODE = LintCode::RedundantImport;
+  static constexpr std::string_view SUMMARY =
+      "an import the prelude already provides";
+  static constexpr bool READS_USAGE = true;
+  static void run(LintContext& ctx);
+};
+
 // A module rule: field reads recorded during the walk. A struct field
 // no expression reads - the constructor's own initializer does not
 // count - is reported.

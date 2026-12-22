@@ -39,6 +39,7 @@ rule.
 | `missing-docs` | allow | a `pub` item without a doc comment |
 | `too-many-arguments` | warn | a function above `max-args` parameters |
 | `unused-import` | warn | an import no path in the module names |
+| `redundant-import` | warn | an import the prelude already provides |
 | `unused-allow` | warn | an `#[allow]` entry that silences nothing |
 
 ## Why some rules are off by default
@@ -108,6 +109,13 @@ type path, a pattern path, or a struct literal; a `pub use` is a
 re-export and an underscore alias imports for resolution's sake, so
 neither is reported. The rule removes the import and its line with a
 repair.
+
+`redundant-import` reads what resolution recorded: an import that names
+exactly what the prelude put in scope is the same import twice, and
+removing it changes nothing, because the name stays in scope. A used
+import is the redundant one; an import no path names is `unused-import`'s
+finding, and an aliased use introduces a new name, so neither is
+reported. The rule removes the import and its line with a repair.
 
 `misordered-members` reads a scope as two sections, the pub surface
 above and the private storage below, in the three places members live:

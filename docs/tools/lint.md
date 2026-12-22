@@ -42,11 +42,10 @@ missing-docs = "allow"
 too-many-arguments = { level = "warn", max-args = 5 }
 ```
 
-An unknown rule name or level is an error. Unknown keys are ignored,
-like the other `.alcy/` files. `ignore` lists names a rule must not
-report; the binding rules and `unused-import` read it. A `deny`
-finding makes `lint` exit non-zero; `warn` does not change the exit
-code.
+An unknown rule name or level is an error. Unknown keys are ignored, like the
+other `.alcy/` files. `ignore` lists names a rule must not report; the binding
+rules, `unused-import`, and `redundant-import` read it. A `deny` finding makes
+`lint` exit non-zero; `warn` does not change the exit code.
 
 ## Command-line overrides
 
@@ -146,6 +145,7 @@ failure, or a `--deny-warnings` promotion.
 | `missing-docs` | allow | a `pub` item without a doc comment |
 | `too-many-arguments` | warn | a function above `max-args` parameters |
 | `unused-import` | warn | an import no path in the module names |
+| `redundant-import` | warn | an import the prelude already provides |
 
 See [the Linter README](../../src/linter/README.md) for the in-depth
 explanations of what each rule reads; `.alcy/lint.toml` entries are

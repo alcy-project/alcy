@@ -97,6 +97,15 @@ constexpr std::string_view IMPORT_MANIFEST =
     "[modules]\ninclude = [\"main\", \"util\"]\n\n"
     "[[bin]]\nname = \"demo\"\npath = \"main.al\"\n";
 
+// A package that selects the standard library's core: the facade's
+// names are in scope without a use, so an explicit import of one is
+// the same import twice.
+constexpr std::string_view STD_MANIFEST =
+    "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nlicense = \"\"\n\n"
+    "[modules]\ninclude = [\"main\"]\n\n"
+    "[dependencies]\n\"alcy/std/core\" = {}\n\n"
+    "[[bin]]\nname = \"demo\"\npath = \"main.al\"\n";
+
 std::optional<u32> unused_imports(io::TempDir& dir,
                                   std::string_view util,
                                   std::string_view main,
@@ -190,6 +199,93 @@ TEST_CASE("unused-import leaves a type only a generic bound names") {
   if (unused.has_value()) {
     CHECK(*unused == 0);
   }
+}
+
+TEST_CASE("redundant-import reports an import the prelude already provides") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_linter_redundant_");
+  if (!dir.write_file("proj/alcy.toml", STD_MANIFEST) ||
+      !dir.write_file(
+          "proj/main.al",
+          "use core::all\n\nfn main() -> i32 {\n  ret if all(\n"
+          "      [2i32].iter(), [](x: &i32) -> *x > 1i32) { 1 } else { 0 }\n"
+          "}\n")) {
+    return;
+  }
+  pipeline::PipelineContext ctx{i18n::Language::EnUs};
+  base::Result<path::Path, path::PathError> root =
+      path::Path::from_native(dir.join("proj"));
+  CHECK(root.is_ok());
+  if (root.is_err()) {
+    return;
+  }
+  const path::Path root_path = std::move(root).unwrap();
+  base::Result<source::FileId, source::SourceError> manifest =
+      ctx.sources.load(root_path.join("alcy.toml").as_view());
+  CHECK(manifest.is_ok());
+  if (manifest.is_err()) {
+    return;
+  }
+  base::Result<LintConfig, diag::Reported> config =
+      parse_lint_config({}, "<test>", source::UNKNOWN_FILE, ctx.bag, ctx.arena);
+  CHECK(config.is_ok());
+  if (config.is_err()) {
+    return;
+  }
+  base::Result<LintOutcome, diag::Reported> result =
+      lint_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
+                   std::move(config).unwrap());
+  CHECK(result.is_ok());
+  if (result.is_err()) {
+    return;
+  }
+  CHECK(findings_for(ctx.bag, "redundant-import") == 1);
+  CHECK(finding_text(ctx, "redundant-import") == "all");
+  const diag::TextEdit* fix = fix_for(ctx.bag, "redundant-import");
+  CHECK(fix != nullptr);
+  if (fix != nullptr) {
+    CHECK(fix->replacement.empty());
+    CHECK(ctx.sources.bytes(fix->span.file).has_value());
+  }
+}
+
+TEST_CASE("redundant-import leaves an aliased use alone") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_linter_redundant_alias_");
+  if (!dir.write_file("proj/alcy.toml", STD_MANIFEST) ||
+      !dir.write_file(
+          "proj/main.al",
+          "use core::all as every\n\nfn main() -> i32 {\n  ret if every(\n"
+          "      [2i32].iter(), [](x: &i32) -> *x > 1i32) { 1 } else { 0 }\n"
+          "}\n")) {
+    return;
+  }
+  pipeline::PipelineContext ctx{i18n::Language::EnUs};
+  base::Result<path::Path, path::PathError> root =
+      path::Path::from_native(dir.join("proj"));
+  CHECK(root.is_ok());
+  if (root.is_err()) {
+    return;
+  }
+  const path::Path root_path = std::move(root).unwrap();
+  base::Result<source::FileId, source::SourceError> manifest =
+      ctx.sources.load(root_path.join("alcy.toml").as_view());
+  CHECK(manifest.is_ok());
+  if (manifest.is_err()) {
+    return;
+  }
+  base::Result<LintConfig, diag::Reported> config =
+      parse_lint_config({}, "<test>", source::UNKNOWN_FILE, ctx.bag, ctx.arena);
+  CHECK(config.is_ok());
+  if (config.is_err()) {
+    return;
+  }
+  base::Result<LintOutcome, diag::Reported> result =
+      lint_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
+                   std::move(config).unwrap());
+  CHECK(result.is_ok());
+  if (result.is_err()) {
+    return;
+  }
+  CHECK(findings_for(ctx.bag, "redundant-import") == 0);
 }
 
 TEST_CASE("unused-variable names the binding") {

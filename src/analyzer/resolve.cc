@@ -760,6 +760,9 @@ class Resolver {
                   u32 target,
                   std::string_view member) {
     const ast::ItemNode& use_node = ast.items[use];
+    // Whether the use names what a facade already put in scope: set
+    // when the import below replaces the facade's.
+    bool redundant = false;
     if (has_name(names_in(module, ns), name)) {
       const u32 index = bag.emit<i18n::Key::AnalyzerConflictsWithLocalItem>(
           DiagCode::AmbiguousImport, use_node.span, name);
@@ -789,6 +792,12 @@ class Resolver {
         (void)builder.emit();
         return;
       }
+      // An explicit import that names exactly what the facade put in
+      // scope is the same import twice: the linter reads the mark off
+      // the import that replaces it. An aliased use lands here under
+      // its alias's name, which no facade import matches, so it never
+      // reads as redundant.
+      redundant = prior.target_module == target && prior.member == member;
       module_imports[module].erase(module_imports[module].begin() +
                                    static_cast<isize>(i));
       break;
@@ -796,7 +805,7 @@ class Resolver {
     use_spans_by_module_[module].insert_or_assign(NameKey{name, ns},
                                                   use_node.span);
     module_imports[module].push_back(
-        Import{name, ns, target, member, use_node.is_pub});
+        Import{name, ns, target, member, use_node.is_pub, false, redundant});
   }
 
   bool lookup_local(u32 module, std::string_view member, Namespace ns) const {

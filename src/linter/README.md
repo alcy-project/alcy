@@ -35,11 +35,11 @@ missing-docs = "allow"
 too-many-arguments = { level = "warn", max-args = 5 }
 ```
 
-An unknown rule name or level is an error: both are typos. Unknown keys
-are ignored, like the other `.alcy/` files. `ignore` lists
-names the rule must not report; the binding rules and `unused-import`
-read it. A `deny` finding is an error, so `alcy lint` exits non-zero;
-a `warn` finding does not change the exit code.
+An unknown rule name or level is an error: both are typos. Unknown keys are
+ignored, like the other `.alcy/` files. `ignore` lists names the rule must not
+report; the binding rules, `unused-import`, and `redundant-import` read it. A
+`deny` finding is an error, so `alcy lint` exits non-zero; a `warn` finding does
+not change the exit code.
 
 The command line can override a level too: `--allow`, `--warn`, and
 `--deny` each take a rule id or `all` and may be repeated. A flag

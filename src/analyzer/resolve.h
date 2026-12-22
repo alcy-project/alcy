@@ -46,6 +46,11 @@ struct Import {
   // `use`: an explicit import shadows the facade, and two explicit
   // imports under one name stay an error.
   bool injected = false;
+  // Whether the module's own use names exactly what the facade put in
+  // scope: the same item twice, which the linter reports as a
+  // redundant import. An aliased use introduces a new name and is
+  // never this.
+  bool redundant_prelude = false;
 };
 
 // The module index that names no module. Zero is the entry module, so the

@@ -48,6 +48,7 @@ enum class LintCode : u8 {
   NegativeToUnsigned = 32,
   MisorderedMembers = 33,
   UnusedAllow = 34,
+  RedundantImport = 35,
 };
 
 }  // namespace linter

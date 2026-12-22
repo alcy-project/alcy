@@ -57,6 +57,64 @@ std::string_view referenced_head(const LintContext& ctx,
 
 }  // namespace
 
+void RedundantImport::run(LintContext& ctx) {
+  // The resolver marked the imports that name exactly what the prelude
+  // put in scope; the module's own uses are what the reader wrote, and
+  // the match between the two is by the name the use introduces. A name
+  // no path spells is unused-import's finding, so only a used import
+  // reads as redundant here.
+  if (ctx.usage_index == nullptr) {
+    return;
+  }
+  const std::span<const std::string_view> used = ctx.usage_index->names;
+  const std::span<const std::string_view> ignore = ctx.setting().ignore;
+  const analyzer::ModuleNode& module = ctx.module_node();
+  for (const ast::ItemIdx item : module.items) {
+    const ast::ItemNode& node = ctx.ast.items[item];
+    if (node.kind != ast::ItemKind::Use || node.is_pub) {
+      continue;
+    }
+    const ast::ItemUse& use = node.payload.get<ast::ItemUse>();
+    diag::Span name_span{};
+    const std::string_view name = local_name(ctx, use, &name_span);
+    if (name.empty() || name == "_") {
+      continue;
+    }
+    if (std::find(ignore.begin(), ignore.end(), name) != ignore.end()) {
+      continue;
+    }
+    if (!std::binary_search(used.begin(), used.end(), name)) {
+      continue;
+    }
+    bool redundant = false;
+    for (const analyzer::Import& import : module.imports) {
+      if (import.redundant_prelude && import.name == name) {
+        redundant = true;
+        break;
+      }
+    }
+    if (!redundant) {
+      continue;
+    }
+    const LintContext::AllowScope scope = ctx.allow_scope_for_item(item);
+    const u32 finding =
+        ctx.report<i18n::Key::LintRedundantImport>(name_span, name);
+    ctx.label<i18n::Key::LintRedundantImportHelp>(finding, name_span);
+    // The repair removes the whole item and the newline that ends it
+    // when it is alone on its line, so the fix leaves no blank line.
+    diag::Span removal = node.span;
+    const std::optional<std::string_view> bytes =
+        ctx.sources.bytes(node.span.file);
+    if (bytes.has_value()) {
+      const usize end = node.span.offset + node.span.length;
+      if (end < bytes->size() && (*bytes)[end] == '\n') {
+        removal.length += 1;
+      }
+    }
+    ctx.fix(finding, removal, "");
+  }
+}
+
 void UnusedImport::run(LintContext& ctx) {
   if (ctx.usage_index == nullptr) {
     return;
