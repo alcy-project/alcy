@@ -362,10 +362,10 @@ class Selector final
   }
 
   void emit_copy(const Operand& dst, const Operand& src, u64 size) {
-    constexpr Reg SRC_CURSOR = Reg::X9;
-    constexpr Reg DST_CURSOR = Reg::X10;
-    constexpr Reg WORD = Reg::X12;
-    constexpr Reg TEMP = Reg::X13;
+    constexpr Reg SRC_CURSOR = Reg::X19;
+    constexpr Reg DST_CURSOR = Reg::X20;
+    constexpr Reg WORD = Reg::X23;
+    constexpr Reg TEMP = Reg::X24;
     emit_address(SRC_CURSOR, src, TEMP);
     emit_address(DST_CURSOR, dst, TEMP);
     u64 off = 0;
@@ -700,9 +700,9 @@ bool Selector::emit_check_prelude(const ir::Instruction& instr,
     const ir::TypeTag tag = storage_.types()[at(instr, 0).type.idx].tag;
     const i64 bits = int_bits_of(tag);
     const u32 ok = body_.label_count++;
-    emit_move(Operand{Reg::X9}, *raw);
-    emit_move(Operand{Reg::X10}, Operand{Imm{bits}});
-    emit_cmp_branch(Operand{Reg::X9}, Operand{Reg::X10}, Cond::Cc, ok);
+    emit_move(Operand{Reg::X19}, *raw);
+    emit_move(Operand{Reg::X20}, Operand{Imm{bits}});
+    emit_cmp_branch(Operand{Reg::X19}, Operand{Reg::X20}, Cond::Cc, ok);
     emit_panic_call("shift out of range", check.site);
     MInst at_ok = make_inst(MOp::Nop, 8);
     at_ok.label = ok;
@@ -722,12 +722,12 @@ bool Selector::emit_check_prelude(const ir::Instruction& instr,
                         : tag == ir::TypeTag::I32 ? INT32_MIN
                                                   : INT64_MIN;
     const u32 ok = body_.label_count++;
-    emit_move(Operand{Reg::X9}, *dividend);
-    emit_move(Operand{Reg::X10}, Operand{Imm{minimum}});
-    emit_cmp_branch(Operand{Reg::X9}, Operand{Reg::X10}, Cond::Ne, ok);
-    emit_move(Operand{Reg::X9}, *divisor);
-    emit_move(Operand{Reg::X10}, Operand{Imm{-1}});
-    emit_cmp_branch(Operand{Reg::X9}, Operand{Reg::X10}, Cond::Ne, ok);
+    emit_move(Operand{Reg::X19}, *dividend);
+    emit_move(Operand{Reg::X20}, Operand{Imm{minimum}});
+    emit_cmp_branch(Operand{Reg::X19}, Operand{Reg::X20}, Cond::Ne, ok);
+    emit_move(Operand{Reg::X19}, *divisor);
+    emit_move(Operand{Reg::X20}, Operand{Imm{-1}});
+    emit_cmp_branch(Operand{Reg::X19}, Operand{Reg::X20}, Cond::Ne, ok);
     emit_panic_call("integer overflow", check.site);
     MInst at_ok = make_inst(MOp::Nop, 8);
     at_ok.label = ok;
@@ -744,10 +744,10 @@ bool Selector::emit_overflow_check(const ir::Instruction& instr,
   const bool uns = ir::is_unsigned_integer_type(tag);
   const i64 bits = int_bits_of(tag);
   const u32 ok = body_.label_count++;
-  constexpr Reg RESULT = Reg::X9;
-  constexpr Reg LEFT = Reg::X10;
-  constexpr Reg RIGHT = Reg::X12;
-  constexpr Reg TEMP = Reg::X13;
+  constexpr Reg RESULT = Reg::X19;
+  constexpr Reg LEFT = Reg::X20;
+  constexpr Reg RIGHT = Reg::X23;
+  constexpr Reg TEMP = Reg::X24;
   // Recompute the full-width result here: a narrow result read back from
   // its slot is zero-extended and would fail a sign-extension check.
   bool immediate = false;
@@ -830,9 +830,9 @@ bool Selector::emit_float_to_int_cast(const ir::Instruction& instr,
                 storage_.layout_of(storage_.registers()[instr.dst].type, width_)
                     .size) *
                 8;
-  constexpr Reg INTEGER = Reg::X12;  // outside the allocator pool
-  constexpr Reg SCRATCH = Reg::X13;
-  constexpr Reg EDGE = Reg::X14;
+  constexpr Reg INTEGER = Reg::X19;  // outside the allocator pool
+  constexpr Reg SCRATCH = Reg::X20;
+  constexpr Reg EDGE = Reg::X23;
   const u32 not_nan = body_.label_count++;
   const u32 done = body_.label_count++;
   // A self-compare raises the overflow flag exactly when the value
@@ -1140,7 +1140,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     const ir::TypeTag lhs_tag = storage_.types()[at(instr, 0).type.idx].tag;
     if (is_float_tag(lhs_tag)) {
       const u8 w = lhs_tag == ir::TypeTag::F32 ? 4 : 8;
-      constexpr Reg TMP = Reg::X12;  // outside the allocator scratch pool
+      constexpr Reg TMP = Reg::X19;  // outside the allocator scratch pool
       if (instr.op == O::Eq || instr.op == O::Ne) {
         // The unordered case sets Z like equality does, so equality
         // needs the overflow flag to separate it; the riscv64 backend's
@@ -1313,7 +1313,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       const Operand dst = place_of(at(instr, 1));
       // The allocator cannot materialize a SymbolRef as a store value;
       // materialize the literal's address into a scratch register first.
-      constexpr Reg SCRATCH = Reg::X12;
+      constexpr Reg SCRATCH = Reg::X19;
       push(make_inst(MOp::LoadAddr, 8, Operand{SCRATCH}, Operand{symbol}));
       emit_store_addr(dst, 0, Operand{SCRATCH});
       emit_store_addr(dst, 8, Operand{Imm{static_cast<i64>(text.size())}});
@@ -1325,7 +1325,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     if (value_op.is<ir::FunctionIdx>()) {
       const SymbolRef sym =
           string_ref("alcy.fn." + std::to_string(value_op.as_function().idx));
-      constexpr Reg SCRATCH = Reg::X12;
+      constexpr Reg SCRATCH = Reg::X19;
       push(make_inst(MOp::LoadAddr, 8, Operand{SCRATCH}, Operand{sym}));
       push(make_inst(MOp::Str, 8, Operand{SCRATCH}, place_of(at(instr, 1))));
       return true;
@@ -1612,7 +1612,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
               : (uns ? (wide ? FcvtMode::U64ToF64 : FcvtMode::U32ToF64)
                      : (wide ? FcvtMode::I64ToF64 : FcvtMode::I32ToF64));
       const u8 w = dst_tag == ir::TypeTag::F32 ? 4 : 8;
-      constexpr Reg INTEGER = Reg::X12;
+      constexpr Reg INTEGER = Reg::X19;
       emit_move(Operand{INTEGER}, *value);
       push(make_inst(MOp::Fcvt, w, dst_of(instr), Operand{INTEGER},
                      Operand{mode}));
@@ -1673,8 +1673,8 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       if (!index.has_value()) {
         return false;
       }
-      constexpr Reg SCALED = Reg::X13;
-      constexpr Reg RESULT = Reg::X14;
+      constexpr Reg SCALED = Reg::X19;
+      constexpr Reg RESULT = Reg::X20;
       emit_move(Operand{SCALED}, *index);
       push(make_inst(MOp::Addi, 8, Operand{RESULT}, Operand{ZERO},
                      Operand{Imm{static_cast<i64>(stride)}}));
@@ -1723,9 +1723,9 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     }
     // The loop counters live across instructions, so they must avoid
     // the allocator's per-instruction scratch pool.
-    constexpr Reg DST_REG = Reg::X12;
-    constexpr Reg SRC_REG = Reg::X13;
-    constexpr Reg LEN_REG = Reg::X14;
+    constexpr Reg DST_REG = Reg::X19;
+    constexpr Reg SRC_REG = Reg::X20;
+    constexpr Reg LEN_REG = Reg::X23;
     emit_move(Operand{DST_REG}, *dst);
     emit_move(Operand{SRC_REG}, *src);
     emit_move(Operand{LEN_REG}, *len);
@@ -1764,9 +1764,9 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     // Loop state lives across instructions, so keep it outside the
     // allocator's scratch pool; a large length immediate is materialized
     // into pool[0] and would clobber the cursor otherwise.
-    constexpr Reg CURSOR = Reg::X12;
-    constexpr Reg REMAINING = Reg::X13;
-    constexpr Reg BYTE_VALUE = Reg::X14;
+    constexpr Reg CURSOR = Reg::X19;
+    constexpr Reg REMAINING = Reg::X20;
+    constexpr Reg BYTE_VALUE = Reg::X23;
     emit_move(Operand{CURSOR}, *dst);
     emit_move(Operand{REMAINING}, *len);
     emit_move(Operand{BYTE_VALUE}, *value);
@@ -1830,8 +1830,8 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       // Use scratch registers outside the allocator pool: the final
       // Add's destination vreg is materialized into pool[0], which
       // would clobber the scaled index held there.
-      constexpr Reg IDX = Reg::X12;
-      constexpr Reg SCALED = Reg::X13;
+      constexpr Reg IDX = Reg::X19;
+      constexpr Reg SCALED = Reg::X19;
       emit_move(Operand{IDX}, *index);
       push(make_inst(MOp::Addi, 8, Operand{SCALED}, Operand{ZERO},
                      Operand{Imm{static_cast<i64>(stride)}}));
@@ -1870,7 +1870,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
                 .convention == ir::CallingConvention::C;
     const u32 vreg = vreg_of(instr.dst, dst_type);
     const SymbolRef symbol_id = string_ref(symbol);
-    constexpr Reg SCRATCH = Reg::X12;
+    constexpr Reg SCRATCH = Reg::X19;
     push(make_inst(MOp::LoadAddr, 8, Operand{SCRATCH}, Operand{symbol_id}));
     push(make_inst(MOp::Str, 8, Operand{SCRATCH}, Operand{SlotRef{vreg, 0}}));
     if (storage_.types()[dst_type.idx].tag == ir::TypeTag::Func &&
@@ -2066,7 +2066,9 @@ bool Selector::emit_call(const ir::Instruction& instr, const diag::Span span) {
   if (aggregate_result) {
     const u32 vreg = vreg_of(instr.dst, storage_.registers()[instr.dst].type);
     alloca_storage_.insert(vreg);
-    push(make_inst(MOp::Addr, 8, Operand{ARG_REGS[next_arg++]},
+    // The indirect-result pointer rides x8, beside the argument
+    // registers; the user arguments still start at x0.
+    push(make_inst(MOp::Addr, 8, Operand{SRET_REG},
                    Operand{SlotRef{vreg, 0}}));
   }
   const ir::Operand& callee_op = at(instr, 0);
@@ -2203,7 +2205,7 @@ bool Selector::emit_call(const ir::Instruction& instr, const diag::Span span) {
   const u32 call_label = sited ? body_.label_count++ : MInst::NO_LABEL;
   const u32 symbol_id = indirect ? MInst::NO_LABEL : string_ref(symbol).id;
   if (indirect) {
-    constexpr Reg TARGET = Reg::X12;
+    constexpr Reg TARGET = Reg::X19;
     push(make_inst(MOp::Ldr, 8, Operand{TARGET},
                    Operand{SlotRef{closure_vreg, 0}}));
     MInst call = make_inst(MOp::Blr, 8, Operand{TARGET});
