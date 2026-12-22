@@ -25,17 +25,15 @@ constexpr const char* GPR[] = {
     "s6",   "s7", "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6",
 };
 
+constexpr const char* FPR[] = {
+    "f0",  "f1",  "f2",  "f3",  "f4",  "f5",  "f6",  "f7",  "f8",  "f9",  "f10",
+    "f11", "f12", "f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20", "f21",
+    "f22", "f23", "f24", "f25", "f26", "f27", "f28", "f29", "f30", "f31",
+};
+
 const char* reg_name(const Reg reg) {
   if (is_fpr(reg)) {
-    static std::string names[32];
-    static bool initialized = false;
-    if (!initialized) {
-      for (u32 i = 0; i < 32; ++i) {
-        names[i] = "f" + std::to_string(i);
-      }
-      initialized = true;
-    }
-    return names[reg_code(reg)].c_str();
+    return FPR[reg_code(reg)];
   }
   return GPR[reg_code(reg)];
 }
