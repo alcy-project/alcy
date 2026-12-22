@@ -128,6 +128,9 @@ TEST_CASE("Spawn reports missing programs") {
   base::Result<SpawnOutcome, SpawnError> result =
       run_command({"alcy-no-such-program-xyz"});
   CHECK(result.is_err());
+  if (result.is_err()) {
+    CHECK(std::move(result).unwrap_err() == SpawnError::SpawnFailed);
+  }
 }
 
 #if !BUILD_FLAG(IS_OS_ASMJS)
