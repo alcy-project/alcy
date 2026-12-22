@@ -291,7 +291,7 @@ params_head u32, params_size u32 }`.
 **TUPLES**: `{ elements_head u32, elements_size u32 }`.
 
 **FUNCS**: `{ ret u32, params_head u32, params_size u32, convention u8 }`.
-`convention` is `0` for the alcy convention (a code word and an
+`convention` is `0` for the Alcy convention (a code word and an
 environment word) and `1` for the C convention (the code word alone).
 Records are not padded.
 

@@ -370,7 +370,7 @@ void LlvmIrEmitter::emit_compute(const ir::Instruction& instr) {
     }
     case Op::FunctionPointer: {
       // The address of a function as a value. A C convention value is
-      // the pointer itself; an alcy one is the pointer paired with a
+      // the pointer itself; an Alcy one is the pointer paired with a
       // null environment, the shape a closure call expects.
       DCHECK_EQ(ops.size(), 1u);
       const ir::Operand& callee = storage_->operands()[ops.head()];

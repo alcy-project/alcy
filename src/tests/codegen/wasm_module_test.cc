@@ -532,7 +532,7 @@ TEST_CASE("A wasip1 module imports an unknown extern from preview1") {
 
 TEST_CASE("A wasip1 module declines an extern a preview1 import cannot carry") {
   ir::SymbolTable strings;
-  // An aggregate result rides as an address word on the alcy side, but
+  // An aggregate result rides as an address word on the Alcy side, but
   // preview1 imports carry scalars only, so the module is refused rather
   // than written with a mismatched signature.
   const auto emitted = emit_test_module(

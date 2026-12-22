@@ -42,7 +42,7 @@ static bool operator_dispatch_tag(ir::TypeTag tag) {
 }
 
 // Whether the item is an `extern "C" fn` definition, whose values and
-// declarations use the C convention rather than the alcy one.
+// declarations use the C convention rather than the Alcy one.
 static bool fn_item_is_extern_c(const ast::AstArena& ast, ast::ItemIdx item) {
   if (!item.is_valid()) {
     return false;
