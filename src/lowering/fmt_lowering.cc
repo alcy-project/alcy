@@ -83,6 +83,7 @@ bool Lowerer::Fmt::emit_primitive_helper(diag::Span span,
   const ir::TypeIdx u8_ty = owner_.builder.primitive(ir::TypeTag::U8);
   ir::OperandIdx ptr_op = ir::OperandIdx::invalid();
   ir::OperandIdx cap_op = usize_imm(0);
+  ir::RegisterIdx remaining_reg = ir::RegisterIdx::invalid();
   if (state.measure_only) {
     const ir::RegisterIdx scratch =
         owner_.emit(ir::Opcode::Alloca, u8_ty, {owner_.size_one});
@@ -92,7 +93,7 @@ bool Lowerer::Fmt::emit_primitive_helper(diag::Span span,
     const ir::RegisterIdx off =
         owner_.emit(ir::Opcode::Load, usize_ty,
                     {owner_.to_operand(state.off_addr, usize_ty)});
-    const ir::RegisterIdx remaining =
+    remaining_reg =
         owner_.emit(ir::Opcode::IntSub, usize_ty,
                     {state.capacity, owner_.to_operand(off, usize_ty)});
     const ir::OperandIdx dst = owner_.advance_ptr(
@@ -101,7 +102,7 @@ bool Lowerer::Fmt::emit_primitive_helper(diag::Span span,
       return false;
     }
     ptr_op = dst;
-    cap_op = owner_.to_operand(remaining, usize_ty);
+    cap_op = owner_.to_operand(remaining_reg, usize_ty);
   }
   if (owner_.failed) {
     return false;
@@ -124,20 +125,13 @@ bool Lowerer::Fmt::emit_primitive_helper(diag::Span span,
     return false;
   }
   if (!state.measure_only) {
-    const ir::RegisterIdx off =
-        owner_.emit(ir::Opcode::Load, usize_ty,
-                    {owner_.to_operand(state.off_addr, usize_ty)});
-    const ir::RegisterIdx remaining =
-        owner_.emit(ir::Opcode::IntSub, usize_ty,
-                    {state.capacity, owner_.to_operand(off, usize_ty)});
-    const ir::RegisterIdx fits =
-        owner_.emit(ir::Opcode::Lt, boolean,
-                    {owner_.to_operand(dst, sig->ret),
-                     owner_.to_operand(remaining, usize_ty)});
-    const ir::RegisterIdx chunk = owner_.emit(
-        ir::Opcode::Select, usize_ty,
-        {owner_.to_operand(fits, boolean), owner_.to_operand(dst, sig->ret),
-         owner_.to_operand(remaining, usize_ty)});
+    const ir::OperandIdx remaining = owner_.to_operand(remaining_reg, usize_ty);
+    const ir::RegisterIdx fits = owner_.emit(
+        ir::Opcode::Lt, boolean, {owner_.to_operand(dst, sig->ret), remaining});
+    const ir::RegisterIdx chunk =
+        owner_.emit(ir::Opcode::Select, usize_ty,
+                    {owner_.to_operand(fits, boolean),
+                     owner_.to_operand(dst, sig->ret), remaining});
     advance(owner_.to_operand(chunk, usize_ty), state);
   }
   accumulate(owner_.to_operand(dst, sig->ret), state);
