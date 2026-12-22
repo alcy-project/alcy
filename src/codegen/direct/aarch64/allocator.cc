@@ -69,6 +69,23 @@ bool imm_encodable(const MOp op, const i64 value) {
   }
 }
 
+// The immediate-encoding ALU forms carry their immediate in the
+// last operand; an immediate in an earlier (value) operand must
+// materialize into a register instead of riding in that slot.
+bool immediate_is_last(const MOp op) {
+  switch (op) {
+    case MOp::Addi:
+    case MOp::Subi:
+    case MOp::Andi:
+    case MOp::Ori:
+    case MOp::Eori:
+    case MOp::LslImm:
+    case MOp::LsrImm:
+    case MOp::AsrImm: return true;
+    default: return false;
+  }
+}
+
 // The bytes one load/store form moves, for the displacement
 // encodability check below. Mirrors the encoder's form table.
 u32 access_size(const MOp op, const u8 width) {
@@ -310,8 +327,11 @@ void allocate(Body& body, const Frame& frame) {
         const bool move_wide = inst.op == MOp::Movz || inst.op == MOp::Movn ||
                                inst.op == MOp::Movk;
         const bool mandatory = at == 0 && inst.op != MOp::Svc;
-        if (!move_wide && (mandatory || immediates_seen > 0 || all_register ||
-                           !imm_encodable(inst.op, value->value))) {
+        const bool misplaced =
+            immediate_is_last(inst.op) && at + 1 < inst.count;
+        if (!move_wide &&
+            (mandatory || misplaced || immediates_seen > 0 || all_register ||
+             !imm_encodable(inst.op, value->value))) {
           const Reg into = pool[next++ % pool_size];
           emit_materialized(into, value->value);
           operand = Operand{into};
