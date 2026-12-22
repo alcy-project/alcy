@@ -109,6 +109,10 @@ EntryBody build_entry(const ir::Function& function,
     wrapper.push_back(make_inst(MOp::Movz, 8, Operand{A2},
                                 Operand{Imm{static_cast<i64>(ERR.size())}},
                                 Operand{Imm{0}}));
+    // The write number rides x8; the callee may have left anything
+    // there, including the indirect-result pointer it was handed.
+    wrapper.push_back(make_inst(MOp::Movz, 8, Operand{Reg::X8},
+                                Operand{Imm{64}}, Operand{Imm{0}}));
     wrapper.push_back(make_inst(MOp::Svc, 8, Operand{Imm{0}}));
     wrapper.push_back(
         make_inst(MOp::Movz, 8, Operand{A0}, Operand{Imm{1}}, Operand{Imm{0}}));
