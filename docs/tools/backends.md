@@ -15,6 +15,7 @@ emitter per architecture and picks it from the target.
 | --- | --- |
 | Native x86_64 Linux, unoptimized (the default debug build) | `direct` |
 | Native riscv64 Linux, unoptimized (the default debug build) | `direct` |
+| Native aarch64 Linux, unoptimized (the default debug build) | `direct` |
 | A wasm target | `direct` |
 | Any other native target, and optimized builds | `llvm` |
 
@@ -52,8 +53,9 @@ stops before linking. `-j` does not split an assembly output, the same
 as `--emit=llvm-ir`.
 
 The direct x86_64 emitter writes AT&T syntax by default;
-`--asm-syntax=intel` selects Intel syntax. RISC-V has one assembly
-spelling, and LLVM prints its own assembly; both ignore the flag.
+`--asm-syntax=intel` selects Intel syntax. RISC-V and AArch64 have
+one assembly spelling, and LLVM prints its own assembly; all ignore
+the flag.
 
 ## Which implementations a binary carries
 
@@ -62,7 +64,7 @@ GN selects implementations at backend-architecture granularity:
 ```gn
 alcy_backends = [ "all" ]         # all, llvm, direct, or a subset
 alcy_llvm_targets = [ "all" ]     # x86_64, riscv64, wasm32, aarch64
-alcy_direct_targets = [ "all" ]   # x86_64, riscv64, wasm32
+alcy_direct_targets = [ "all" ]   # x86_64, riscv64, aarch64, wasm32
 ```
 
 `all` expands to every implementation the source tree has, so a full
@@ -88,9 +90,10 @@ a refusal can say whether to use another backend or rebuild with one.
   bytes. LLVM's own printer includes directives such as `.file` and
   `.prefalign`; those need LLVM's integrated assembler, which `clang -c`
   provides. The direct backend's output targets GNU `as`.
-- **The riscv64 emitter links freestanding executables through the system
-  linker.** Its program cases are linked without a C runtime and run
-  under qemu-user with `--mode=qemu` in the case harness.
+- **The riscv64 and aarch64 emitters link freestanding executables
+  through the system linker.** Their program cases are linked without
+  a C runtime and run under qemu-user, with `--mode=qemu-riscv64` or
+  `--mode=qemu-aarch64` in the case harness.
 - **wasm has no assembly form.** `--emit=asm` with a wasm target is
   refused with a diagnostic. Use `--emit=executable` for a WASI module.
 

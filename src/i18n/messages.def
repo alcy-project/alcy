@@ -662,7 +662,7 @@
   F(CliFmtStdinTakesNoFiles, Note, Pipeline, "The `--stdin` flag takes no files") \
   F(CliSuiteHelp, Note, Pipeline, "Create a suite instead of a package. The value is <name> or <owner>/<name>.") \
   F(CliCheckTargetHelp, Note, Pipeline, "Target to check against; repeatable. With --all-targets, the named targets are checked in addition to the set it selects") \
-  F(CliTargetHelp, Note, Pipeline, "The machine to build for: host (the default), riscv64-unknown-linux-gnu, or wasm32-unknown-emscripten.") \
+  F(CliTargetHelp, Note, Pipeline, "The machine to build for: host (the default), riscv64-unknown-linux-gnu, aarch64-unknown-linux-gnu, or wasm32-unknown-emscripten.") \
   F(CliTestAbout, Note, Pipeline, "Build a package or suite with its tests and run them") \
   F(CliTestCaseExitStatus, Note, Pipeline, "(exit status {})") \
   F(CliTestCaseSignal, Note, Pipeline, "(aborted by signal {})") \

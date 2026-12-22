@@ -62,8 +62,9 @@ principles:
 
 Alcy is a statically-typed programming language with ownership-based memory
 management. The reference compiler is written in C++20. It lowers Alcy source
-code to LLVM IR for optimized builds, and to its own x86_64 and riscv64
-objects for native debug builds on Linux, with no LLVM in the path.
+code to LLVM IR for optimized builds, and to its own x86_64, riscv64
+and aarch64 objects for native debug builds on Linux, with no LLVM in
+the path.
 
 The scope is a single-threaded batch compiler: given source files, it
 produces an executable.
@@ -75,8 +76,8 @@ In scope:
 - IR construction.
 - Name resolution, type checking, and ownership checking.
 - A linear single-pass compilation pipeline.
-- LLVM IR emission and object-file generation, plus direct x86_64 and
-  riscv64 object emitters for native debug builds on Linux.
+- LLVM IR emission and object-file generation, plus direct x86_64,
+  riscv64 and aarch64 object emitters for native debug builds on Linux.
 
 Deliberately out of scope:
 
@@ -208,6 +209,7 @@ state between stages beyond the data explicitly passed along.
 | `codegen/direct/wasm32`   | Alcy's own wasm emitter: verified IR in, a final WASI module out, no LLVM or linker behind it. Reached with `--backend=direct` on a wasm target.      | The module is built in memory, one pass.                                        |
 | `codegen/direct/x86_64`   | Alcy's own x86_64 emitter: verified IR in, an ELF64 object out, no LLVM behind it. The native debug default on Linux.                                | One object in memory, emitted in one pass.                                      |
 | `codegen/direct/riscv64`  | Alcy's own riscv64 emitter: verified IR in, an ELF64 object or assembly out, no LLVM behind it. The riscv64 debug default on Linux.                  | One object in memory, emitted in one pass.                                      |
+| `codegen/direct/aarch64`  | Alcy's own aarch64 emitter: verified IR in, an ELF64 object or assembly out, no LLVM behind it. The aarch64 debug default on Linux.                  | One object in memory, emitted in one pass.                                      |
 | `diag`                    | Stands for `diagnostic`. Source spans and richer origins, structured diagnostics and builders, arena-backed bags, and text/JSON renderers.            | Zero heap allocation on hot paths; diagnostic payloads use an injected arena, with cold builder staging. |
 | `i18n`                    | Stands for `internationalization`. The languages the compiler reports in, and the catalog that holds every message it can print.                      | Catalog strings are static; the cli owns the composed copies.                   |
 | `text`                    | Text primitives shared across stages: escape decoding for string literals, and JSON reading and writing.                                              | Owned strings; cold paths only.                                                 |
@@ -256,6 +258,7 @@ flowchart TD
         codegen --> codegen_wasm[codegen/direct/wasm32]
         codegen --> codegen_x86[codegen/direct/x86_64]
         codegen --> codegen_riscv64[codegen/direct/riscv64]
+        codegen --> codegen_aarch64[codegen/direct/aarch64]
         codegen/llvm --> llvm
     end
 
@@ -467,7 +470,8 @@ Source bytes
    ├─▶ [ codegen/llvm ]         -> LLVM IR / object code
    ├─▶ [ codegen/direct/wasm32 ]  -> a final WASI module
    ├─▶ [ codegen/direct/x86_64 ]  -> an ELF64 object, no LLVM
-   └─▶ [ codegen/direct/riscv64 ] -> an ELF64 object or assembly, no LLVM
+   ├─▶ [ codegen/direct/riscv64 ] -> an ELF64 object or assembly, no LLVM
+   └─▶ [ codegen/direct/aarch64 ] -> an ELF64 object or assembly, no LLVM
 ```
 
 A stage never calls the one that follows it: `pipeline` calls each in turn,
@@ -527,8 +531,9 @@ that happens to read them.
    `alcy_dealloc`, `alcy_panic`, and `alcy_sys_write`, over libc — is
    defined in that same module, so a build
    spawns no compiler for it and it is optimized with the program. The
-   direct x86_64 and riscv64 backends write the object themselves for
-   native debug builds, with their own runtimes and the shared ELF writer.
+   direct x86_64, riscv64 and aarch64 backends write the object
+   themselves for native debug builds, with their own runtimes and the
+   shared ELF writer.
 
 A test run walks the same stages over a different tree, and it is the only mode
 in which the items a stage reads are not the ones the package's files declare.
