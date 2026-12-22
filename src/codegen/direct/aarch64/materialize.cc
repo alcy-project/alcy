@@ -18,7 +18,11 @@ void emit_materialize(std::vector<MInst>& insts,
   const u64 bits = static_cast<u64>(value);
   // A negative constant is the bitwise negation of a positive one, so
   // the lead instruction is a movn over the lowest chunk of the
-  // complement; movn fills everything above it with ones.
+  // complement; movn fills everything else with ones, and movk then
+  // patches every chunk that is not already that fill (zero chunks
+  // included). A positive constant mirrors this with movz: its fill
+  // is zero.
+  const u64 fill = value < 0 ? 0xffffu : 0u;
   const u64 lead_bits = value < 0 ? ~bits : bits;
   i32 lead = -1;
   for (u32 chunk = 0; chunk < 4; ++chunk) {
@@ -40,7 +44,7 @@ void emit_materialize(std::vector<MInst>& insts,
                             Operand{Imm{lead_shift}}));
   for (u32 chunk = static_cast<u32>(lead) + 1; chunk < 4; ++chunk) {
     const u64 part = (bits >> (chunk * 16)) & 0xffffu;
-    if (part == 0) {
+    if (part == fill) {
       continue;
     }
     insts.push_back(make_inst(MOp::Movk, 8, Operand{dst},

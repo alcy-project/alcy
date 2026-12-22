@@ -304,7 +304,7 @@ TEST_CASE("materialize breaks wide constants into mov wide chunks") {
 
   insts.clear();
   emit_materialize(insts, Reg::X3, INT64_MIN);
-  CHECK(insts.size() == 2);
+  CHECK(insts.size() == 4);
   if (insts.size() != 2) {
     return;
   }
@@ -312,8 +312,14 @@ TEST_CASE("materialize breaks wide constants into mov wide chunks") {
   CHECK(std::get<Imm>(insts[0].at(1)).value == 0xffff);
   CHECK(std::get<Imm>(insts[0].at(2)).value == 0);
   CHECK(insts[1].op == MOp::Movk);
-  CHECK(std::get<Imm>(insts[1].at(1)).value == 0x8000);
-  CHECK(std::get<Imm>(insts[1].at(2)).value == 48);
+  CHECK(std::get<Imm>(insts[1].at(1)).value == 0);
+  CHECK(std::get<Imm>(insts[1].at(2)).value == 16);
+  CHECK(insts[2].op == MOp::Movk);
+  CHECK(std::get<Imm>(insts[2].at(1)).value == 0);
+  CHECK(std::get<Imm>(insts[2].at(2)).value == 32);
+  CHECK(insts[3].op == MOp::Movk);
+  CHECK(std::get<Imm>(insts[3].at(1)).value == 0x8000);
+  CHECK(std::get<Imm>(insts[3].at(2)).value == 48);
 }
 
 TEST_CASE("label branches patch against their offsets") {
