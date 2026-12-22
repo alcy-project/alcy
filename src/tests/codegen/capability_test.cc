@@ -30,6 +30,7 @@ TEST_CASE("Direct capability is keyed by architecture and operating system") {
   const Target windows{"x86_64-pc-windows-msvc", ir::PointerWidth::W64};
   const Target mac{"x86_64-apple-darwin", ir::PointerWidth::W64};
   const Target riscv{"riscv64-unknown-linux-gnu", ir::PointerWidth::W64};
+  const Target aarch64{"aarch64-unknown-linux-gnu", ir::PointerWidth::W64};
   const Target wasm{"wasm32-unknown-emscripten", ir::PointerWidth::W32};
 
   // The emitter is compiled on every host, but its object format is ELF:
@@ -42,6 +43,11 @@ TEST_CASE("Direct capability is keyed by architecture and operating system") {
   CHECK(!supports(Backend::Direct, OutputKind::Object, mac));
   CHECK(supports(Backend::Direct, OutputKind::Object, x86));
   CHECK(supports(Backend::Direct, OutputKind::Assembly, riscv));
+  CHECK(is_available(Backend::Direct, aarch64));
+  CHECK(supports(Backend::Direct, OutputKind::Object, aarch64));
+  CHECK(supports(Backend::Direct, OutputKind::Assembly, aarch64));
+  CHECK(!supports(Backend::Direct, OutputKind::Object,
+                  Target{"aarch64-apple-darwin", ir::PointerWidth::W64}));
   CHECK(supports(Backend::Direct, OutputKind::Module, wasm));
   CHECK(!supports(Backend::Direct, OutputKind::Assembly, wasm));
   CHECK(!supports(Backend::Direct, OutputKind::Module, x86));
@@ -82,6 +88,20 @@ TEST_CASE("Selection falls back through the same table") {
 #endif
 }
 
+TEST_CASE("Unoptimized aarch64 Linux selects the direct emitter") {
+  const Target aarch64{"aarch64-unknown-linux-gnu", ir::PointerWidth::W64};
+#if ALCY_CODEGEN_HAS_DIRECT_AARCH64
+  CHECK(select_backend(aarch64, OutputKind::Object, false) == Backend::Direct);
+  CHECK(select_backend(aarch64, OutputKind::Assembly, false) ==
+        Backend::Direct);
+#if ALCY_BACKEND_LLVM
+  // No optimizer lives behind the direct emitter, so a release
+  // request reaches LLVM.
+  CHECK(select_backend(aarch64, OutputKind::Object, true) == Backend::Llvm);
+#endif
+#endif
+}
+
 TEST_CASE("Suggestions distinguish an OS mismatch from a missing emitter") {
   const Target windows{"x86_64-pc-windows-msvc", ir::PointerWidth::W64};
   const Target mac{"x86_64-apple-darwin", ir::PointerWidth::W64};
@@ -97,9 +117,11 @@ TEST_CASE("Suggestions distinguish an OS mismatch from a missing emitter") {
 #endif
   }
 
-  const Target aarch64{"aarch64-unknown-linux-gnu", ir::PointerWidth::W64};
+  // A Linux machine no emitter answers: the OS is fine, so only the
+  // missing-emitter half of the advice applies.
+  const Target powerpc{"powerpc64le-unknown-linux-gnu", ir::PointerWidth::W64};
   const CapabilityAdvice other =
-      suggestions(UnsupportedReason::Incapable, aarch64, OutputKind::Object);
+      suggestions(UnsupportedReason::Incapable, powerpc, OutputKind::Object);
   CHECK(!other.os_mismatch);
 #if ALCY_BACKEND_LLVM
   CHECK(!other.candidates.empty());
