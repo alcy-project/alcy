@@ -36,6 +36,8 @@ compiles today may need an edit tomorrow.
 
 - [docs/spec/](docs/spec/) - the specification of the language as it is
   meant to be. `deferred.md` lists what is not implemented yet.
+- [docs/roadmap.md](docs/roadmap.md) - the 1.0 boundary, as a fixed
+  checklist.
 - [src/docs/architecture.md](src/docs/architecture.md) - how the
   compiler is put together.
 - [lib/std/README.md](lib/std/README.md) - the standard library suite

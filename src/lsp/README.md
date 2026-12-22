@@ -176,4 +176,5 @@ another module would answer for it.
 
 ## Plan
 
-The features below are shipped. New work is tracked in `docs/roadmap.md`.
+The features below are shipped. `docs/roadmap.md` is the fixed 1.0
+checklist; it is not a work list.
