@@ -33,7 +33,7 @@ EXPECT_KEYS = frozenset(
         "walk_stderr_contains",
     }
 )
-SWEEP_KEYS = frozenset({"sanitize", "wasm", "qemu"})
+SWEEP_KEYS = frozenset({"sanitize", "wasm", "qemu-riscv64", "qemu-aarch64"})
 
 
 class CaseError(Exception):
@@ -77,7 +77,8 @@ class ProgramStep:
     expect: Expect | None = None
     skip_sanitize: str = ""
     skip_wasm: str = ""
-    skip_qemu: str = ""
+    skip_qemu_riscv64: str = ""
+    skip_qemu_aarch64: str = ""
 
 
 @dataclass(frozen=True)
@@ -199,7 +200,8 @@ def read_case(path: Path) -> Case:
             expect=_expect(f"{config}: [program]", step.get("expect")),
             skip_sanitize=skip.get("sanitize", ""),
             skip_wasm=skip.get("wasm", ""),
-            skip_qemu=skip.get("qemu", ""),
+            skip_qemu_riscv64=skip.get("qemu-riscv64", ""),
+            skip_qemu_aarch64=skip.get("qemu-aarch64", ""),
         )
 
     if cli is None and program is None:

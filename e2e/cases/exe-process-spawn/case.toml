@@ -4,5 +4,8 @@ exit = 0
 [program.sweep.wasm]
 skip = "no processes on wasm"
 
-[program.sweep.qemu]
+[program.sweep.qemu-riscv64]
+skip = "no processes under the freestanding qemu build"
+
+[program.sweep.qemu-aarch64]
 skip = "no processes under the freestanding qemu build"

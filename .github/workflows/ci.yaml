@@ -436,7 +436,11 @@ jobs:
             wasmtime: true
             qemu: false
           - name: Riscv64 Programs
-            command: uv run ./tools/check_cases.py --steps=program --mode=qemu --build-subdir=build
+            command: uv run ./tools/check_cases.py --steps=program --mode=qemu-riscv64 --build-subdir=build
+            wasmtime: false
+            qemu: true
+          - name: Aarch64 Programs
+            command: uv run ./tools/check_cases.py --steps=program --mode=qemu-aarch64 --build-subdir=build
             wasmtime: false
             qemu: true
     uses: ./.github/workflows/harness.yaml

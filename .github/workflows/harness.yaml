@@ -25,7 +25,7 @@ on:
         required: false
         default: false
       qemu:
-        description: "Whether the check runs riscv64 programs under qemu-user"
+        description: "Whether the check runs programs under qemu-user"
         type: boolean
         required: false
         default: false

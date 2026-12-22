@@ -32,12 +32,18 @@ WASM_TARGET = "wasm32-unknown-emscripten"
 WASM_BACKEND = "direct"
 WASM_MODULE = "main.wasm"
 
-# A riscv64 freestanding program is emitted as an object, linked with the
-# system clang/lld, and run under qemu-user. The backend is young, so a
-# case that names a skip in case.toml is reported as a note, not a failure.
-RISCV_TARGET = "riscv64-unknown-linux-gnu"
-RISCV_BACKEND = "direct"
-QEMU = shutil.which("qemu-riscv64")
+# A freestanding program for a direct native backend is emitted as an
+# object, linked with the system clang/lld, and run under qemu-user.
+# The backends are young, so a case that names a skip in case.toml is
+# reported as a note, not a failure.
+QEMU_TARGETS = {
+    "qemu-riscv64": "riscv64-unknown-linux-gnu",
+    "qemu-aarch64": "aarch64-unknown-linux-gnu",
+}
+QEMU_BINARIES = {
+    "riscv64": shutil.which("qemu-riscv64"),
+    "aarch64": shutil.which("qemu-aarch64"),
+}
 
 # wasmtime runs the module against WASI, whether the artifact is a
 # preview1 module or a component. Without it the run cannot happen,
@@ -356,11 +362,16 @@ def run(
             return None, step.skip_wasm
         if WASM_RUNTIME is None:
             return False, "wasmtime is not on PATH, so the module cannot be run"
-    if mode == "qemu":
-        if step.skip_qemu:
-            return None, step.skip_qemu
-        if QEMU is None or SYSTEM_CLANG is None:
-            return False, "qemu-riscv64 and clang are needed for a qemu run"
+    if mode in QEMU_TARGETS:
+        qemu_skip = (
+            step.skip_qemu_riscv64 if mode == "qemu-riscv64" else step.skip_qemu_aarch64
+        )
+        if qemu_skip:
+            return None, qemu_skip
+        if QEMU_BINARIES[mode.removeprefix("qemu-")] is None or SYSTEM_CLANG is None:
+            return False, (
+                f"qemu-{mode.removeprefix('qemu-')} and clang are needed for a qemu run"
+            )
     sanitize = mode == "sanitized"
     if sanitize:
         if step.skip_sanitize:
@@ -378,7 +389,7 @@ def run(
     if (
         expect is not None
         and mode != "wasm"
-        and (mode == "qemu" or host_walks_frames())
+        and (mode in QEMU_TARGETS or host_walks_frames())
     ):
         stderr_contains += list(expect.walk_stderr_contains)
 
@@ -452,13 +463,15 @@ def run(
             )
         except OSError as e:
             return False, f"cannot run '{WASM_MODULE}': {e}"
-    elif mode == "qemu":
+    elif mode in QEMU_TARGETS:
         # The backend owns the freestanding entry; the CLI's linker driver
         # supplies the system linker, so this exercises the same emission
         # path an executable build uses.
-        exe = work / "main_rv"
+        qemu_arch = mode.removeprefix("qemu-")
+        qemu_target = QEMU_TARGETS[mode]
+        exe = work / f"main_{qemu_arch}"
         link_args = [
-            f"--target={RISCV_TARGET}",
+            f"--target={qemu_target}",
             "-fuse-ld=lld",
             "-nostdlib",
             "-static",
@@ -469,8 +482,8 @@ def run(
             command,
             target,
             *extra_args,
-            f"--target={RISCV_TARGET}",
-            f"--backend={RISCV_BACKEND}",
+            f"--target={qemu_target}",
+            "--backend=direct",
             "--freestanding",
             "--emit=executable",
             f"--linker={SYSTEM_CLANG}",
@@ -489,13 +502,14 @@ def run(
         )
         if proc.returncode != 0:
             return False, (
-                f"alcy {command} for riscv64 failed: exit={proc.returncode}\n"
+                f"alcy {command} for {qemu_arch} failed:"
+                f" exit={proc.returncode}\n"
                 f"--- build stdout ---\n{proc.stdout}"
                 f"--- build stderr ---\n{proc.stderr}"
             )
         try:
             proc = subprocess.run(
-                [QEMU, str(exe)],
+                [QEMU_BINARIES[qemu_arch], str(exe)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -506,7 +520,7 @@ def run(
                 timeout=30,
             )
         except subprocess.TimeoutExpired:
-            return False, "qemu-riscv64 timed out"
+            return False, f"qemu-{qemu_arch} timed out"
     else:
         if sanitize:
             proc, why = build_sanitized(

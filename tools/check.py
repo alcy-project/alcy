@@ -60,9 +60,14 @@ def main() -> int:
         "roughly doubles their runtime)",
     )
     parser.add_argument(
-        "--no-qemu",
+        "--no-qemu-riscv64",
         action="store_true",
         help="skip the riscv64 program cases (needs clang and qemu-user)",
+    )
+    parser.add_argument(
+        "--no-qemu-aarch64",
+        action="store_true",
+        help="skip the aarch64 program cases (needs clang and qemu-user)",
     )
     parser.add_argument(
         "--no-coverage",
@@ -308,18 +313,27 @@ def main() -> int:
             "--mode=sanitized",
         )
 
-    if not args.no_qemu:
-        # The riscv64 direct backend is a fourth lowering of the same exe
-        # cases: freestanding objects linked by clang and run under qemu.
+    for arch, skip_flag in (
+        ("riscv64", args.no_qemu_riscv64),
+        ("aarch64", args.no_qemu_aarch64),
+    ):
+        if skip_flag:
+            continue
+        # Each freestanding direct backend is another lowering of the
+        # same exe cases: freestanding objects linked by clang and run
+        # under qemu-user.
         if shutil.which("clang") is None:
-            refuse("clang", "pass --no-qemu to skip")
-        if shutil.which("qemu-riscv64") is None:
-            refuse("qemu-riscv64", "install qemu-user or pass --no-qemu")
+            refuse("clang", f"pass --no-qemu-{arch} to skip")
+        if shutil.which(f"qemu-{arch}") is None:
+            refuse(
+                f"qemu-{arch}",
+                f"install qemu-user or pass --no-qemu-{arch}",
+            )
         tool(
             "check_cases.py",
             f"--build-subdir={debug_subdir}",
             "--steps=program",
-            "--mode=qemu",
+            f"--mode=qemu-{arch}",
         )
 
     if not args.no_wasm:

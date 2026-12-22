@@ -4,5 +4,8 @@ expect = { exit = 0, stdout = "hello from asm\n" }
 [program.sweep.wasm]
 skip = "inline asm is not supported on wasm"
 
-[program.sweep.qemu]
+[program.sweep.qemu-riscv64]
+skip = "the program spells an x86_64 syscall"
+
+[program.sweep.qemu-aarch64]
 skip = "the program spells an x86_64 syscall"
