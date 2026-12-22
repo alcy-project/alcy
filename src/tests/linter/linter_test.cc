@@ -106,6 +106,14 @@ constexpr std::string_view STD_MANIFEST =
     "[dependencies]\n\"alcy/std/core\" = {}\n\n"
     "[[bin]]\nname = \"demo\"\npath = \"main.al\"\n";
 
+// The core selection plus a local module whose function shadows a name
+// the prelude offers: the use names the module's own function.
+constexpr std::string_view SHADOW_MANIFEST =
+    "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nlicense = \"\"\n\n"
+    "[modules]\ninclude = [\"main\", \"util\"]\n\n"
+    "[dependencies]\n\"alcy/std/core\" = {}\n\n"
+    "[[bin]]\nname = \"demo\"\npath = \"main.al\"\n";
+
 std::optional<u32> unused_imports(io::TempDir& dir,
                                   std::string_view util,
                                   std::string_view main,
@@ -286,6 +294,50 @@ TEST_CASE("redundant-import leaves an aliased use alone") {
     return;
   }
   CHECK(findings_for(ctx.bag, "redundant-import") == 0);
+}
+
+TEST_CASE("redundant-import leaves a shadow with another target alone") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_linter_redundant_shadow_");
+  if (!dir.write_file("proj/alcy.toml", SHADOW_MANIFEST) ||
+      !dir.write_file("proj/util.al",
+                      "pub fn all() -> bool {\n  ret true\n}\n") ||
+      !dir.write_file(
+          "proj/main.al",
+          "use self::util::all\n\nfn main() -> i32 {\n  ret if all() {\n"
+          "    0\n  } else {\n    1\n  }\n}\n")) {
+    return;
+  }
+  pipeline::PipelineContext ctx{i18n::Language::EnUs};
+  base::Result<path::Path, path::PathError> root =
+      path::Path::from_native(dir.join("proj"));
+  CHECK(root.is_ok());
+  if (root.is_err()) {
+    return;
+  }
+  const path::Path root_path = std::move(root).unwrap();
+  base::Result<source::FileId, source::SourceError> manifest =
+      ctx.sources.load(root_path.join("alcy.toml").as_view());
+  CHECK(manifest.is_ok());
+  if (manifest.is_err()) {
+    return;
+  }
+  base::Result<LintConfig, diag::Reported> config =
+      parse_lint_config({}, "<test>", source::UNKNOWN_FILE, ctx.bag, ctx.arena);
+  CHECK(config.is_ok());
+  if (config.is_err()) {
+    return;
+  }
+  base::Result<LintOutcome, diag::Reported> result =
+      lint_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
+                   std::move(config).unwrap());
+  CHECK(result.is_ok());
+  if (result.is_err()) {
+    return;
+  }
+  // The use names the module's own function, not the prelude's: the
+  // shadow is a decision, not a duplicate, so neither rule reports it.
+  CHECK(findings_for(ctx.bag, "redundant-import") == 0);
+  CHECK(findings_for(ctx.bag, "unused-import") == 0);
 }
 
 TEST_CASE("unused-variable names the binding") {
