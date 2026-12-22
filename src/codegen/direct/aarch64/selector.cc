@@ -1831,7 +1831,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       // Add's destination vreg is materialized into pool[0], which
       // would clobber the scaled index held there.
       constexpr Reg IDX = Reg::X19;
-      constexpr Reg SCALED = Reg::X19;
+      constexpr Reg SCALED = Reg::X20;
       emit_move(Operand{IDX}, *index);
       push(make_inst(MOp::Addi, 8, Operand{SCALED}, Operand{ZERO},
                      Operand{Imm{static_cast<i64>(stride)}}));
@@ -2068,8 +2068,7 @@ bool Selector::emit_call(const ir::Instruction& instr, const diag::Span span) {
     alloca_storage_.insert(vreg);
     // The indirect-result pointer rides x8, beside the argument
     // registers; the user arguments still start at x0.
-    push(make_inst(MOp::Addr, 8, Operand{SRET_REG},
-                   Operand{SlotRef{vreg, 0}}));
+    push(make_inst(MOp::Addr, 8, Operand{SRET_REG}, Operand{SlotRef{vreg, 0}}));
   }
   const ir::Operand& callee_op = at(instr, 0);
   const bool indirect = callee_op.is<ir::RegisterIdx>();
