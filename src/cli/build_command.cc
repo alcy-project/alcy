@@ -58,6 +58,8 @@ ResultCode run_build(const CliConfig& config,
     }
     pipeline::StdSelection selection = std::move(selected).unwrap();
     ctx.freestanding = config.freestanding;
+    ctx.no_cache = config.no_cache;
+    ctx.allow_unsupported_targets = config.allow_unsupported_targets;
     const pipeline::LinkOptions link =
         resolve_link_options(config, pkg::Toolchain{}, ctx.target.triple);
     base::Result<pipeline::BuildProfile, diag::Reported> resolved =
