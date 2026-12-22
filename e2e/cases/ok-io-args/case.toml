@@ -9,4 +9,4 @@ not_contains = ["error"]
 exit = 0
 
 [program.sweep.wasm]
-skip = "`alcy_arg_count`, which the backend declines"
+skip = "alcy_arg_count, which the backend declines"

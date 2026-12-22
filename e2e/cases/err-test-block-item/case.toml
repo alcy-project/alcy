@@ -3,4 +3,4 @@ subcommand = "test"
 
 [cli.expect]
 exit = 4
-contains = ["put it on `fn`"]
+contains = ["put it on fn"]

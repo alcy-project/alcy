@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["The size of this type does not fit in `isize`, so it has no layout"]
+contains = ["The size of this type does not fit in isize, so it has no layout"]

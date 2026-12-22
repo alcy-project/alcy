@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["Call to unsafe function 'poke' requires an `unsafe { ... }` block"]
+contains = ["Call to unsafe function 'poke' requires an unsafe { ... } block"]

@@ -4,5 +4,5 @@ args = ["--color=always"]
 
 [cli.expect]
 exit = 4
-contains = ["Argument for `comp` parameter must be comp-known", "\u001b[31m"]
+contains = ["Argument for \u001b[36mcomp\u001b[0m parameter must be comp-known", "\u001b[31m"]
 not_contains = []

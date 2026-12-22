@@ -41,6 +41,21 @@ message and says `additional context could not be stored`. A suggestion is
 always retained or dropped as a whole. Diagnostics that cannot be stored at
 all are counted in the existing dropped-diagnostic note.
 
+## Inline markup in messages
+
+Diagnostic messages may carry a small inline markup layer, shared with the
+site generator: `` `code` ``, `**strong**`, and `*emphasis*`. A code span
+prints verbatim apart from the markers; a backslash escapes one byte. There
+is no block markup inside a message. Unmatched markers read as literal
+text.
+
+The renderer consumes the markup in every mode. In a terminal with color,
+`code` is drawn in cyan, `**strong**` in bold, and `*emphasis*` in italic.
+With color off, the markers simply disappear; the text is otherwise the same
+as colored output with its escape sequences removed. Editors consume the
+JSON envelope, whose `message` keeps the raw markup so a reader can decide
+what to do with it; the LSP path sends the same text.
+
 ## Origins
 
 Not every diagnostic has a source span. An origin is explicit and has one of

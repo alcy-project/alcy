@@ -486,4 +486,59 @@ TEST_CASE("Render resolves configuration and process origins") {
   CHECK(rendered.find("89 bytes of output omitted") != std::string::npos);
 }
 
+TEST_CASE("Inline markup is consumed without color") {
+  const Diagnostic diagnostic{.severity = Severity::Error,
+                              .code = std::nullopt,
+                              .check_name = {},
+                              .message = "write `x` with **care** and *mercy*",
+                              .has_primary = false};
+  CHECK(render_str(diagnostic) == "error: write x with care and mercy\n");
+}
+
+TEST_CASE("Inline markup styles spans with color") {
+  const Diagnostic diagnostic{.severity = Severity::Error,
+                              .code = std::nullopt,
+                              .check_name = {},
+                              .message = "write `x` with **care** and *mercy*",
+                              .has_primary = false};
+  const std::string colored = render_str(diagnostic, {.color = true});
+  CHECK(colored.find(std::string(term::FG_CYAN) + "x" + term::RESET) !=
+        std::string::npos);
+  CHECK(colored.find(std::string(term::BOLD) + "care" + term::RESET) !=
+        std::string::npos);
+  CHECK(colored.find(std::string(term::ITALIC) + "mercy" + term::RESET) !=
+        std::string::npos);
+  CHECK(colored.find('`') == std::string::npos);
+}
+
+TEST_CASE("Inline markup leaves unmatched markers as literal text") {
+  const Diagnostic diagnostic{.severity = Severity::Error,
+                              .code = std::nullopt,
+                              .check_name = {},
+                              .message = "stray ` backtick * asterisk",
+                              .has_primary = false};
+  CHECK(render_str(diagnostic) == "error: stray ` backtick * asterisk\n");
+}
+
+TEST_CASE("Inline markup inside a code span stays literal") {
+  const Diagnostic diagnostic{.severity = Severity::Error,
+                              .code = std::nullopt,
+                              .check_name = {},
+                              .message = "write `**not strong**` out",
+                              .has_primary = false};
+  CHECK(render_str(diagnostic) == "error: write **not strong** out\n");
+}
+
+TEST_CASE("Inline markup applies to notes and suggestions") {
+  BagFixture f;
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Warning, Stage::Lint, 1, "call the `check` path");
+  builder.note("prefer **always** passing `--fix`");
+  const u32 i = builder.emit();
+  const std::string rendered = render_str(*f.bag.at(i));
+  CHECK(rendered.find("error") == std::string::npos);
+  CHECK(rendered.find("call the check path\n") != std::string::npos);
+  CHECK(rendered.find("prefer always passing --fix\n") != std::string::npos);
+}
+
 }  // namespace diag

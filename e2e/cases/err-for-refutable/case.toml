@@ -3,5 +3,5 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["Refutable pattern in `for`; use `loop`"]
+contains = ["Refutable pattern in for; use loop"]
 not_contains = ["lowering slice"]

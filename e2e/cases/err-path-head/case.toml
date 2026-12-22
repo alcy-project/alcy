@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["`super` is not a path head; the package root is `package::`"]
+contains = ["super is not a path head; the package root is package::"]

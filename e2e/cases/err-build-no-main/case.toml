@@ -3,4 +3,4 @@ subcommand = "build"
 
 [cli.expect]
 exit = 3
-contains = ["declares no free `main`"]
+contains = ["declares no free main"]

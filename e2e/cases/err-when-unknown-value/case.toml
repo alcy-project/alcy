@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = "non-zero"
-stderr_contains = ["Unknown value `amigaos` for `target.os`"]
+stderr_contains = ["Unknown value amigaos for target.os"]

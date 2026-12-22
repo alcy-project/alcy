@@ -24,6 +24,7 @@
 #include "i18n/messages.h"
 #include "path/path.h"
 #include "source/source.h"
+#include "text/markdown_inline.h"
 #include "text/utf8.h"
 
 namespace diag {
@@ -161,6 +162,55 @@ void write_gutter(fmt::memory_buffer& out, u32 width) {
   append_text(out, " |");
 }
 
+// Catalog messages may carry the inline markup layer the renderer
+// understands (`code`, **strong**, *em*); the same grammar ssg uses,
+// parsed once by text::parse_inline. Unmatched markers read as
+// literal text. A link renders its label and drops the destination:
+// a terminal has no reliable place to put a URL. With color disabled
+// the markup is consumed without styling, so plain output carries no
+// marker characters.
+void append_markup_nodes(fmt::memory_buffer& out,
+                         bool color,
+                         const std::vector<text::InlineNode>& nodes) {
+  for (const text::InlineNode& node : nodes) {
+    switch (node.kind) {
+      case text::InlineKind::Text: append_text(out, node.text); break;
+      case text::InlineKind::Code:
+        begin_style(out, color, term::FG_CYAN);
+        append_text(out, node.text);
+        end_style(out, color);
+        break;
+      case text::InlineKind::Strong:
+        if (color) {
+          append_text(out, term::BOLD);
+        }
+        append_markup_nodes(out, color, node.children);
+        if (color) {
+          append_text(out, term::RESET);
+        }
+        break;
+      case text::InlineKind::Em:
+        if (color) {
+          append_text(out, term::ITALIC);
+        }
+        append_markup_nodes(out, color, node.children);
+        if (color) {
+          append_text(out, term::RESET);
+        }
+        break;
+      case text::InlineKind::Link:
+        append_markup_nodes(out, color, node.children);
+        break;
+    }
+  }
+}
+
+void append_markup(fmt::memory_buffer& out,
+                   bool color,
+                   std::string_view message) {
+  append_markup_nodes(out, color, text::parse_inline(message));
+}
+
 void append_marker(fmt::memory_buffer& out,
                    const Diagnostic& diag,
                    const RenderOptions& options) {
@@ -186,7 +236,7 @@ void append_marker(fmt::memory_buffer& out,
   }
   end_style(out, options.color);
   append_text(out, ": ");
-  append_text(out, diag.message);
+  append_markup(out, options.color, diag.message);
   out.push_back('\n');
 }
 
@@ -347,7 +397,7 @@ class Renderer {
       const TextOrigin& text = annotation.origin.storage.text;
       if (!text.has_range) {
         append_text(out_, " = ");
-        append_text(out_, annotation.message);
+        append_markup(out_, options_.color, annotation.message);
         append_file_location(text.file, std::nullopt);
         continue;
       }
@@ -380,12 +430,12 @@ class Renderer {
     }
     for (const Annotation* annotation : other_origins) {
       append_text(out_, " = ");
-      append_text(out_, annotation->message);
+      append_markup(out_, options_.color, annotation->message);
       append_origin(annotation->origin, " --> ");
     }
     for (const Annotation* annotation : evaluations) {
       append_text(out_, " = ");
-      append_text(out_, annotation->message);
+      append_markup(out_, options_.color, annotation->message);
       if (annotation->origin.kind == OriginKind::Text &&
           annotation->origin.storage.text.has_range) {
         const TextOrigin& text = annotation->origin.storage.text;
@@ -401,8 +451,9 @@ class Renderer {
     append_suggestions(diag);
     if (diag.incomplete) {
       append_text(out_, " = note: ");
-      append_text(out_, i18n::text<i18n::Key::RenderContextIncomplete>(
-                            options_.language));
+      append_markup(
+          out_, options_.color,
+          i18n::text<i18n::Key::RenderContextIncomplete>(options_.language));
       out_.push_back('\n');
     }
   }
@@ -501,7 +552,7 @@ class Renderer {
     end_style(out_, options_.color);
     if (!message.empty()) {
       out_.push_back(' ');
-      append_text(out_, message);
+      append_markup(out_, options_.color, message);
     }
     out_.push_back('\n');
   }
@@ -872,7 +923,7 @@ class Renderer {
         end_style(out_, options_.color);
       }
       append_text(out_, ": ");
-      append_text(out_, note.message);
+      append_markup(out_, options_.color, note.message);
       out_.push_back('\n');
     }
   }
@@ -894,7 +945,7 @@ class Renderer {
     for (u32 i = 0; i < diag.suggestion_count; ++i) {
       const Suggestion& suggestion = diag.suggestions[i];
       append_text(out_, " = help: ");
-      append_text(out_, suggestion.message);
+      append_markup(out_, options_.color, suggestion.message);
       out_.push_back('\n');
       if (suggestion.edit_count != 1) {
         for (u32 j = 0; j < suggestion.edit_count; ++j) {

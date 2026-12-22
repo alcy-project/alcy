@@ -543,7 +543,7 @@ TEST_CASE("A failure reaches only one stream, and it is the error one") {
 
   const Streams text = report_to(envelope);
   CHECK(text.out.empty());
-  CHECK(text.err == "error: `--json` only means anything here\n");
+  CHECK(text.err == "error: --json only means anything here\n");
 
   // The same failure, asked for as a document: one document, carrying the
   // error, on the stream the tool is reading.
@@ -551,6 +551,9 @@ TEST_CASE("A failure reaches only one stream, and it is the error one") {
   CHECK(json.err.empty());
   CHECK(json.out.find("\"status\":\"error\"") != std::string::npos);
   CHECK(json.out.find("\"code\":null") != std::string::npos);
+  // The markup is consumed for the terminal only; the JSON keeps the
+  // catalog text verbatim.
+  CHECK(json.out.find("`--json`") != std::string::npos);
 }
 
 TEST_CASE("A silent success writes nothing to the error stream") {

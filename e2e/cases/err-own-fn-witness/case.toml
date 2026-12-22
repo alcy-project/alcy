@@ -3,5 +3,5 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["does not match its `fn(...)` signature"]
+contains = ["does not match its fn(...) signature"]
 not_contains = []
