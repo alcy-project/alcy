@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -52,6 +53,8 @@ struct Artifact {
   // The objects a link needs beside this package's own: the
   // dependencies a summary answered for.
   std::vector<std::string> linked_objects;
+  // Source files that belong to this artifact's closure.
+  std::vector<source::FileId> closure_ids;
 };
 
 // The loaded sources with their content digests, in file-id order: what
@@ -63,7 +66,8 @@ struct SourceFiles {
   std::vector<base::Digest128> hashes;
 };
 
-SourceFiles source_file_table(PipelineContext& ctx);
+SourceFiles source_file_table(PipelineContext& ctx,
+                              std::span<const source::FileId> ids);
 
 // Emits the missing-entry-point diagnostic when a binary artifact
 // declares no free `main`, and answers whether the artifact can go on.

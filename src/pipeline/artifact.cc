@@ -55,13 +55,26 @@
 
 namespace pipeline {
 
-SourceFiles source_file_table(PipelineContext& ctx) {
+SourceFiles source_file_table(PipelineContext& ctx,
+                              std::span<const source::FileId> ids) {
   SourceFiles files;
-  files.names.resize(ctx.sources.file_count());
-  files.hashes.resize(files.names.size());
-  for (u32 id = 0; id < files.names.size(); ++id) {
+  u32 max_id = 0;
+  for (const source::FileId id : ids) {
+    if (id != source::UNKNOWN_FILE && id + 1 > max_id) {
+      max_id = id + 1;
+    }
+  }
+  files.names.resize(max_id);
+  files.hashes.resize(max_id);
+  for (const source::FileId id : ids) {
+    if (id == source::UNKNOWN_FILE || id >= files.names.size()) {
+      continue;
+    }
     if (std::find(ctx.plan_files.begin(), ctx.plan_files.end(), id) !=
         ctx.plan_files.end()) {
+      continue;
+    }
+    if (!files.names[id].empty() || files.hashes[id] != base::Digest128{}) {
       continue;
     }
     files.names[id] = ctx.sources.name(id).value_or(std::string_view{});
@@ -364,6 +377,8 @@ struct PackageSources {
   // the rows while it is checked.
   std::vector<analyzer::PackagePolicy> policies;
   usize file_count = 0;
+  // Source files that belong to this package build.
+  std::vector<source::FileId> closure_ids;
 };
 
 // The package's declared targets are a contract on its dependency
@@ -568,6 +583,24 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
                                              "frontend");
     return std_prelude(ctx, selection);
   }();
+  // Every file the closure checks is counted once: the package's
+  // own and each dependency's, and the source manager hands one id
+  // to a file two of them share.
+  std::vector<source::FileId> closure_ids;
+  closure_ids.reserve(found.files.size());
+  closure_ids.insert(closure_ids.end(), found.files.begin(), found.files.end());
+  for (const LoadedDependency& dependency : dependencies) {
+    closure_ids.insert(closure_ids.end(), dependency.files.begin(),
+                       dependency.files.end());
+  }
+  std::sort(closure_ids.begin(), closure_ids.end());
+  closure_ids.erase(std::unique(closure_ids.begin(), closure_ids.end()),
+                    closure_ids.end());
+  std::vector<source::FileId> parse_ids = closure_ids;
+  parse_ids.reserve(parse_ids.size() + prelude.size());
+  for (const analyzer::ModuleInput& input : prelude) {
+    parse_ids.push_back(input.id);
+  }
   // The run cache can answer here for a package with the one binary
   // target: the file table this point computes is the one the entry
   // keys on - discovery has loaded the package's files, the staged
@@ -576,7 +609,7 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   // resolution below are work a cache hit discards.
   if (cached_out != nullptr && !ctx.no_cache && manifest.bin_count == 1 &&
       manifest.lib == nullptr) {
-    const SourceFiles discovered = source_file_table(ctx);
+    const SourceFiles discovered = source_file_table(ctx, parse_ids);
     const ir::FileTable files{.names = discovered.names,
                               .hashes = discovered.hashes};
     const base::Digest128 identity =
@@ -613,25 +646,14 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
       front.front = FrontCache{std::string(cache_dir.as_view()), key, identity};
       *cached_out = std::move(front);
       PackageSources cached_sources;
-      cached_sources.file_count = ctx.sources.file_count();
+      cached_sources.file_count = closure_ids.size();
+      cached_sources.closure_ids =
+          parse_ids;  // NOLINT(performance-use-std-move)
       return base::make_ok(std::move(cached_sources));
     }
     ctx.cache_outcome =
         combine_cache_outcome(ctx.cache_outcome, CacheOutcome::Miss);
   }
-  // Every file the closure checks is counted once: the package's
-  // own and each dependency's, and the source manager hands one id
-  // to a file two of them share.
-  std::vector<source::FileId> closure_ids;
-  closure_ids.reserve(found.files.size());
-  closure_ids.insert(closure_ids.end(), found.files.begin(), found.files.end());
-  for (const LoadedDependency& dependency : dependencies) {
-    closure_ids.insert(closure_ids.end(), dependency.files.begin(),
-                       dependency.files.end());
-  }
-  std::sort(closure_ids.begin(), closure_ids.end());
-  closure_ids.erase(std::unique(closure_ids.begin(), closure_ids.end()),
-                    closure_ids.end());
   // The module-input naming is artifact-relative; the only work `resolve`
   // does not repeat between a binary and a library is this, so its own
   // scope shows what repeating it costs.
@@ -640,11 +662,6 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   // Parsing admits the closure's files and the staged prelude, and
   // the prelude's ids follow the loaded files', so the order is the
   // one discovery loaded in.
-  std::vector<source::FileId> parse_ids = closure_ids;
-  parse_ids.reserve(parse_ids.size() + prelude.size());
-  for (const analyzer::ModuleInput& input : prelude) {
-    parse_ids.push_back(input.id);
-  }
   base::Result<ParsedFiles, diag::Reported> parse_result =
       parse_files(ctx, parse_ids);
   if (parse_result.is_err() || (ctx.bag.has_errors() && !tolerate_errors)) {
@@ -653,6 +670,7 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   PackageSources sources;
   sources.parsed = std::move(parse_result).unwrap();
   sources.file_count = closure_ids.size();
+  sources.closure_ids = parse_ids;
   sources.prelude.reserve(prelude.size());
   for (const analyzer::ModuleInput& input : prelude) {
     sources.prelude.push_back(parsed_module(sources.parsed, input));
@@ -945,6 +963,7 @@ base::Result<Artifact, diag::Reported> resolve_target(
   Artifact target;
   target.tree = std::move(tree).unwrap();
   target.file_count = sources.file_count;
+  target.closure_ids = sources.closure_ids;
   // A dependency a summary answered for contributes its own object to
   // the link.
   for (const analyzer::DependencyPackage& dependency : sources.dependencies) {
@@ -1143,6 +1162,7 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
     std::vector<Artifact> targets;
     Artifact target;
     target.file_count = collected.file_count;
+    target.closure_ids = collected.closure_ids;
     for (const analyzer::DependencyPackage& dependency :
          collected.dependencies) {
       if (!dependency.object.empty()) {
@@ -1181,6 +1201,7 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
       Artifact partial;
       partial.tree = recovered_tree;
       partial.file_count = collected.file_count;
+      partial.closure_ids = collected.closure_ids;
       partial.name = name.empty() ? package.manifest.name : name;
       partial.kind = kind;
       recovered_out->push_back(std::move(partial));

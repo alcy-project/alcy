@@ -587,8 +587,9 @@ struct IrWriteInput {
 
   IrWriteInput(PipelineContext& ctx,
                lowering::LoweredPackage& package,
-               std::span<const ir::SummaryEntry> summary)
-      : files(source_file_table(ctx)) {
+               std::span<const ir::SummaryEntry> summary,
+               std::span<const source::FileId> closure_ids)
+      : files(source_file_table(ctx, closure_ids)) {
     addr_names.reserve(package.addr_names.size());
     for (const lowering::LoweredPackage::AddrInfo& entry : package.addr_names) {
       addr_names.push_back(ir::AddrName{entry.addr, entry.name, entry.is_param,
@@ -643,9 +644,11 @@ std::string linkable_symbol(PipelineContext& ctx,
 
 // The binary form of a lowered package, for the cache to store and for
 // `--emit=ir-bc` to write: one serialization serves both.
-std::vector<u8> serialize_package_ir(PipelineContext& ctx,
-                                     lowering::LoweredPackage& package,
-                                     bool is_lib) {
+std::vector<u8> serialize_package_ir(
+    PipelineContext& ctx,
+    lowering::LoweredPackage& package,
+    bool is_lib,
+    std::span<const source::FileId> closure_ids) {
   // A dependent resolves against a library's summary; a bin's artifact
   // carries none.
   const std::span<const ir::SummaryEntry> summary =
@@ -674,7 +677,7 @@ std::vector<u8> serialize_package_ir(PipelineContext& ctx,
       row.symbol = *id;
     }
   }
-  IrWriteInput write_input(ctx, package, rows);
+  IrWriteInput write_input(ctx, package, rows, closure_ids);
   return ir::serialize(write_input.input);
 }
 
@@ -685,10 +688,11 @@ base::Result<void, diag::Reported> emit_package_ir_text(
     PipelineContext& ctx,
     lowering::LoweredPackage& package,
     BuildProfile profile,
-    const std::string& output_path) {
+    const std::string& output_path,
+    std::span<const source::FileId> closure_ids) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "dump-ir", "backend");
   (void)profile;
-  IrWriteInput write_input(ctx, package, /*summary=*/{});
+  IrWriteInput write_input(ctx, package, /*summary=*/{}, closure_ids);
   const std::string text = ir::write_text(write_input.input);
   const std::span<const u8> bytes(reinterpret_cast<const u8*>(text.data()),
                                   text.size());
@@ -701,11 +705,13 @@ base::Result<void, diag::Reported> emit_package_ir_binary(
     lowering::LoweredPackage& package,
     BuildProfile profile,
     const std::string& output_path,
-    bool is_lib) {
+    bool is_lib,
+    std::span<const source::FileId> closure_ids) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "emit-ir-bc",
                                            "backend");
   (void)profile;
-  const std::vector<u8> bytes = serialize_package_ir(ctx, package, is_lib);
+  const std::vector<u8> bytes =
+      serialize_package_ir(ctx, package, is_lib, closure_ids);
   return write_output(ctx, "ir binary", output_path, bytes);
 }
 
@@ -836,6 +842,7 @@ base::Result<std::string, diag::Reported> emit_output(
     const std::string& output_path,
     bool is_lib,
     std::span<const std::string> linked_objects,
+    std::span<const source::FileId> closure_ids,
     const std::optional<ObjectCacheEntry>& object_entry = std::nullopt) {
   // One path, so its parent is made once and every mode agrees about it.
   // The linker creates no directories of its own, which left
@@ -875,11 +882,12 @@ base::Result<std::string, diag::Reported> emit_output(
                                  "bitcode");
     }
     if (mode == EmitMode::Ir) {
-      return emit_package_ir_text(ctx, lowered, plan.profile, output_path);
+      return emit_package_ir_text(ctx, lowered, plan.profile, output_path,
+                                  closure_ids);
     }
     if (mode == EmitMode::IrBinary) {
       return emit_package_ir_binary(ctx, lowered, plan.profile, output_path,
-                                    is_lib);
+                                    is_lib, closure_ids);
     }
     // Executable: a backend that writes objects hands them to the linker;
     // one whose output is a final module writes that module and stops.
@@ -1010,7 +1018,13 @@ base::Result<std::string, diag::Reported> build_one_root(
     return base::make_err(diag::Reported{});
   }
   lowering::LoweredPackage lowered = std::move(package).unwrap();
-  return emit_output(ctx, lowered, plan, mode, std::string(output), false, {});
+  std::vector<source::FileId> closure_ids;
+  closure_ids.reserve(ctx.sources.file_count());
+  for (u32 id = 0; id < ctx.sources.file_count(); ++id) {
+    closure_ids.push_back(id);
+  }
+  return emit_output(ctx, lowered, plan, mode, std::string(output), false, {},
+                     closure_ids);
 }
 
 }  // namespace
@@ -1046,7 +1060,7 @@ std::optional<FrontCache> front_cache_location(PipelineContext& ctx,
   const path::Path out_dir = target.output_dir.has_value()
                                  ? *target.output_dir
                                  : root.join(path::DEFAULT_OUT_DIR);
-  const SourceFiles sources = source_file_table(ctx);
+  const SourceFiles sources = source_file_table(ctx, target.closure_ids);
   const ir::FileTable files{.names = sources.names, .hashes = sources.hashes};
   const base::Digest128 identity =
       ir::identity_digest(files, ctx.target.width, ctx.version);
@@ -1129,7 +1143,8 @@ base::Result<lowering::LoweredPackage, diag::Reported> lower_target(
     // are theirs to earn.
     if (!ctx.no_cache && ctx.bag.size() == diagnostics_before) {
       lowering::LoweredPackage fresh = std::move(package).unwrap();
-      cache_store(cache_dir, entry, serialize_package_ir(ctx, fresh, is_lib));
+      cache_store(cache_dir, entry,
+                  serialize_package_ir(ctx, fresh, is_lib, target.closure_ids));
       cached = std::move(fresh);
     } else {
       cached = std::move(package).unwrap();
@@ -1149,7 +1164,8 @@ base::Result<lowering::LoweredPackage, diag::Reported> lower_target(
                                    .unwrap()
                                    .parent()
                                    .join(std::string(target.name) + ".summary");
-    const std::vector<u8> bytes = serialize_package_ir(ctx, lowered, true);
+    const std::vector<u8> bytes =
+        serialize_package_ir(ctx, lowered, true, target.closure_ids);
     const std::span<const u8> view(bytes.data(), bytes.size());
     if (write_output(ctx, "summary", std::string(sidecar.as_view()), view)
             .is_err()) {
@@ -1228,7 +1244,7 @@ base::Result<std::string, diag::Reported> emit_target(
   }
   return emit_output(ctx, lowered, plan, planned.mode, planned.path,
                      target.kind == ArtifactKind::Lib, target.linked_objects,
-                     object_entry);
+                     target.closure_ids, object_entry);
 }
 
 base::Result<BuildResult, diag::Reported> build_package(
