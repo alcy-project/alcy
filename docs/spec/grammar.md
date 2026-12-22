@@ -8,10 +8,24 @@ stands; reserved forms are rejected with guidance diagnostics.
 
 ## Lexical notes
 
-- A source file may open with a UTF-8 byte order mark (`EF BB BF`). It
+- A source file is UTF-8 and the bytes must be well-formed: a sequence that is
+  not a Unicode scalar value is an error, the file does not compile, and
+  the compiler reports the first offending sequences. A UTF-8 byte order
+  mark (`EF BB BF`) at the start of the file
   is an encoding signature rather than text, so it is ignored: the file
   is the same program with or without it. The same code point anywhere
   else is an invalid character.
+- The Unicode version is 18.0.0. The identifier rule is stated in
+  terms of its derived properties.
+- An identifier is `XID_Start | "_"` followed by `XID_Continue`, per
+  UAX #31, where the properties are the ones of Unicode 18.0.0.
+  `XID_Continue` includes U+005F, and a leading `_` is allowed in its
+  place. U+200C and U+200D are not identifier characters.
+- Identifiers compare after Normalization Form C: identifiers that
+  are canonically equivalent name the same entity, whether they are in
+  NFC in the source or not. A lone `_` is the wildcard token, never an
+  identifier. Identifiers that differ only by normalization form are
+  the same identifier; the compiler does not normalize string literals.
 - `..`, `..=`, `..<` are single tokens and open a range; either
   endpoint may be absent, and an absent one is unbounded (`1..`,
   `..<3`, `..`). A range that names an end says how it is bound:

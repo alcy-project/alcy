@@ -8,7 +8,9 @@
   `export` names the public surface (see "Paths and imports"). Module to
   file mapping is 1-to-1. Source paths use `/`; a module path never names
   a build directory. Modules are files; there is no inline module
-  syntax.
+  syntax. A module's name is the file stem, and a file name that does
+  not decode as UTF-8 names no module: the file is rejected with the
+  same diagnostic a source file that is not UTF-8 gets.
 - Name resolution runs after shadowing desugar (see `values.md`),
   which constrains pipeline ordering (desugar precedes resolution).
 - Files not reachable from declared modules in `alcy.toml`

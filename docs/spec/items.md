@@ -366,6 +366,12 @@ changes no semantics: the program behaves the same with or without it.
 - The encoding is deterministic: the same signature yields the same
   symbol in any lowering order, so a debugger and
   a backtrace all read the same name.
+- Identifiers are normalized to Normalization Form C before encoding;
+  the identifier segment is then the UTF-8 bytes of the normalized
+  name. The symbol table carries those bytes verbatim: the format
+  length-prefixes every segment, so any byte an identifier can hold is
+  unambiguous, and nothing about the encoding restricts identifiers to
+  ASCII.
 - A C entry point is not encoded. It keeps the name it was declared
   with, because it is not ours to rewrite. A non-generic
   `extern "C" fn` definition is such an entry point and exports its

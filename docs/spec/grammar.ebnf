@@ -312,8 +312,12 @@ path = ( "package" | "self" | DEP | IDENT ) , { "::" , IDENT } ;
 
 (* Lexical appendix (sketch only) *)
 
-IDENT     = ( ALPHA | "_" ) , { ALPHA | DIGIT | "_" } ;
-              (* A lone `_` is the wildcard token, never an identifier. *)
+IDENT     = ( XID_Start | "_" ) , { XID_Continue } ;
+              (* Unicode 18.0.0 derived properties (UAX #31): XID_Start
+               * and XID_Continue. U+200C and U+200D are not identifier
+               * characters. Identifiers are compared after NFC
+               * normalization. A lone `_` is the wildcard token, never
+               * an identifier. *)
 INTEGER   = DIGIT , { DIGIT | "_" } , [ TYPE_SUFFIX ]
           | ( "0b" | "0o" | "0x" ) , DIGIT , { DIGIT | "_" } ,
             [ TYPE_SUFFIX ] ;
