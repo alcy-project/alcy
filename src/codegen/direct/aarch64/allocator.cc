@@ -100,7 +100,9 @@ std::pair<MOp, u8> load_form(const Frame& frame, const VReg vreg) {
     case 2:
       return frame.vreg_signed[vreg.index] ? std::pair{MOp::Ldrsh, u8{8}}
                                            : std::pair{MOp::Ldrh, u8{2}};
-    case 4: return {MOp::Ldr, 4};
+    case 4:
+      return frame.vreg_signed[vreg.index] ? std::pair{MOp::Ldrsw, u8{8}}
+                                           : std::pair{MOp::Ldr, u8{4}};
     default: return {MOp::Ldr, 8};
   }
 }
