@@ -5,8 +5,12 @@ source_set("aarch64") {
   sources = [
     "allocator.cc",
     "allocator.h",
+    "backend.cc",
+    "backend.h",
     "encoder.cc",
     "encoder.h",
+    "entry.cc",
+    "entry.h",
     "frame.cc",
     "frame.h",
     "isa.cc",
@@ -18,6 +22,8 @@ source_set("aarch64") {
     "printer.cc",
     "printer.h",
     "rodata.h",
+    "runtime.cc",
+    "runtime.h",
     "selector.cc",
     "selector.h",
   ]

@@ -210,6 +210,9 @@ source_set("pipeline") {
   if (alcy_has_direct_riscv64) {
     deps += [ "//src/codegen/direct/riscv64" ]
   }
+  if (alcy_has_direct_aarch64) {
+    deps += [ "//src/codegen/direct/aarch64" ]
+  }
   if (alcy_use_llvm) {
     deps += [ "//src/codegen/llvm" ]
   }

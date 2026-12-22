@@ -24,6 +24,9 @@
 #if ALCY_CODEGEN_HAS_DIRECT_RISCV64
 #include "codegen/direct/riscv64/backend.h"
 #endif
+#if ALCY_CODEGEN_HAS_DIRECT_AARCH64
+#include "codegen/direct/aarch64/backend.h"
+#endif
 #if ALCY_BACKEND_LLVM
 #include "codegen/llvm/emit.h"
 #endif
@@ -108,6 +111,12 @@ emit_artifacts_with_backend(codegen::Backend backend,
           return base::make_err(codegen::EmitError::Unsupported);
 #endif
         case codegen::TargetArch::Aarch64:
+#if ALCY_CODEGEN_HAS_DIRECT_AARCH64
+          return codegen::emit_artifacts_with<
+              codegen::direct::aarch64::Aarch64>(std::move(request));
+#else
+          return base::make_err(codegen::EmitError::Unsupported);
+#endif
         case codegen::TargetArch::Unknown:
           return base::make_err(codegen::EmitError::Unsupported);
       }

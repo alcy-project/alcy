@@ -72,6 +72,11 @@ bool has_direct_pair(TargetArch arch) {
       return false;
 #endif
     case TargetArch::Aarch64:
+#if ALCY_CODEGEN_HAS_DIRECT_AARCH64
+      return true;
+#else
+      return false;
+#endif
     case TargetArch::Unknown: return false;
   }
   return false;
@@ -108,7 +113,8 @@ bool is_available(Backend backend) {
     case Backend::Direct:
       return has_direct_pair(TargetArch::Wasm32) ||
              has_direct_pair(TargetArch::X86_64) ||
-             has_direct_pair(TargetArch::Riscv64);
+             has_direct_pair(TargetArch::Riscv64) ||
+             has_direct_pair(TargetArch::Aarch64);
   }
   return false;
 }
@@ -142,9 +148,9 @@ bool supports(Backend backend, OutputKind kind, const Target& target) {
           return kind == OutputKind::Module && target.is_wasm();
         case TargetArch::X86_64:
         case TargetArch::Riscv64:
+        case TargetArch::Aarch64:
           return (kind == OutputKind::Object || kind == OutputKind::Assembly) &&
                  target.is_linux();
-        case TargetArch::Aarch64:
         case TargetArch::Unknown: return false;
       }
       return false;
@@ -201,8 +207,9 @@ CapabilityAdvice suggestions(UnsupportedReason reason,
   }
   const TargetArch arch = target_arch(target);
   const bool compiled_arch = is_available(Backend::Direct, target);
-  const bool elf_arch =
-      arch == TargetArch::X86_64 || arch == TargetArch::Riscv64;
+  const bool elf_arch = arch == TargetArch::X86_64 ||
+                        arch == TargetArch::Riscv64 ||
+                        arch == TargetArch::Aarch64;
   answer.os_mismatch = compiled_arch && elf_arch && !target.is_linux() &&
                        !supports(Backend::Direct, kind, target);
   answer.candidates = capable_backends(target, kind, optimize);
