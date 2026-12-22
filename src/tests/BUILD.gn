@@ -140,6 +140,7 @@ executable("tests") {
   if (alcy_has_direct_x86_64) {
     sources += [
       "codegen/x86_64_encoder_test.cc",
+      "codegen/x86_64_object_test.cc",
       "codegen/x86_64_printer_test.cc",
     ]
   }
@@ -147,9 +148,11 @@ executable("tests") {
     sources += [
       "codegen/aarch64_allocator_test.cc",
       "codegen/aarch64_encoder_test.cc",
+      "codegen/aarch64_entry_test.cc",
       "codegen/aarch64_frame_test.cc",
       "codegen/aarch64_object_test.cc",
       "codegen/aarch64_printer_test.cc",
+      "codegen/aarch64_runtime_test.cc",
     ]
   }
   if (alcy_has_direct_riscv64) {
