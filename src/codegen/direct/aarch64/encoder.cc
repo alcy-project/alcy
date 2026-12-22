@@ -49,7 +49,8 @@ u32 addsub_imm_fields(const i64 value) {
 
 u32 logical_imm_fields(const u64 value) {
   u32 encoding = 0;
-  DCHECK(encode_logical_imm(value, encoding));
+  const bool ok = encode_logical_imm(value, encoding);
+  DCHECK(ok);
   return encoding;
 }
 
