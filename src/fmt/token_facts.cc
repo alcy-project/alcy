@@ -219,6 +219,12 @@ bool allows_prefix_after(lexer::TokenKind kind) {
 // Whether a line may break after this operator. The grammar continues an
 // expression at a newline only when the line it leaves cannot end a
 // statement, so a break belongs after an operator rather than before one.
+// Greater and GreaterGreater are the exception: the chunker reads a
+// newline after either as a statement boundary, so a break the printer
+// emitted there would re-parse as two statements, print the second at
+// the top of the next line, and the pass over that output would lay it
+// out differently again. The source's own newlines still split chunks;
+// the layout just never creates one.
 bool is_break_after(lexer::TokenKind kind) {
   switch (kind) {
     case lexer::TokenKind::Plus:
@@ -231,7 +237,6 @@ bool is_break_after(lexer::TokenKind kind) {
     case lexer::TokenKind::Pipe:
     case lexer::TokenKind::Caret:
     case lexer::TokenKind::LessLess:
-    case lexer::TokenKind::GreaterGreater:
     case lexer::TokenKind::PlusEq:
     case lexer::TokenKind::MinusEq:
     case lexer::TokenKind::StarEq:
@@ -249,7 +254,6 @@ bool is_break_after(lexer::TokenKind kind) {
     case lexer::TokenKind::AmpAmp:
     case lexer::TokenKind::PipePipe:
     case lexer::TokenKind::BangEq:
-    case lexer::TokenKind::Greater:
     case lexer::TokenKind::Less:
     case lexer::TokenKind::GreaterEq:
     case lexer::TokenKind::LessEq:
