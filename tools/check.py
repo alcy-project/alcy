@@ -222,6 +222,15 @@ def main() -> int:
     # rather than a corpus it reads.
     tool("check_stdlib_tests.py", f"--build-subdir={debug_subdir}")
 
+    # The generated Unicode tables are tracked in-tree; --check proves
+    # they still match the generator and the vendored UCD files.
+    tool("gen_unicode_tables.py", "--check")
+
+    # The Unicode support in std is held to the vendored UCD suites:
+    # NormalizationTest and GraphemeBreakTest run against the real
+    # files, not against spot cases.
+    tool("check_unicode.py", f"--build-subdir={debug_subdir}")
+
     # The standard library must check clean under every configuration
     # the toolchain defaults to, on the host that runs this: a target
     # that only fails on another machine is how a broken arm ends up
