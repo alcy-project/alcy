@@ -100,6 +100,7 @@ group("modules") {
     "target",
     "testgen",
     "text",
+    "unicode",
   ]
   if (alcy_has_direct_wasm32) {
     public_deps += [ "codegen/direct/wasm32" ]
