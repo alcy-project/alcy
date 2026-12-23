@@ -3,22 +3,62 @@
 # Copyright 2026 The Alcy Project Authors
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Check the standard library for lint findings.
+"""Gate lint findings on the std suite, the samples, and the e2e cases.
 
-`alcy lint --deny-warnings` runs over the whole `lib/std` suite, so a
-finding in the standard library fails here rather than shipping to
-every program that imports it. The suite is clean today; the gate
-exists for the rules added later: a new rule firing on std has to be
-answered by fixing the source (or, where the finding is intended,
-silencing that line), not by landing over the top of it.
+`alcy lint --deny-warnings` runs over a source the same way the compiler
+reads it, so a lint finding fails here rather than shipping to every
+program that imports it. The gate exists for the rules added later: a
+new rule that fires has to be answered by fixing the source or, where
+the finding is the case's point, silencing that item with a reasoned
+`#[allow]`.
+
+The e2e half selects cases by verdict, not by name: a case with a
+`[program]`, or a `[cli]` that expects exit 0 and is not itself a lint
+case. A handful of cases exist to produce a specific compiler warning
+or a frontend error; those are named below with a reason, and every
+other case must lint clean under --deny-warnings.
 """
 
+from __future__ import annotations
+
 import argparse
+import json
+import os
+import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from cases.config import Case, read_case
+from cases.runner import case_environment
+from utils import log
 from utils.paths import project_root_dir
+
+# Cases whose point is a compiler warning or a frontend error, so
+# --deny-warnings would fail them for the reason the case exists.
+# Each entry is the case name mapped to that reason; every other
+# selected e2e case must lint clean.
+LINT_EXCEPTIONS: dict[str, str] = {
+    "ok-run-lib-unselected": (
+        "intentional frontend error: a lib artifact is not in [modules]"
+    ),
+    "warn-build-reports": ("case expects a compiler must-use warning (analyzer:21)"),
+    "warn-dead-file": "case expects a dead-file warning (pipeline:11)",
+    "warn-fmt-conversion": "case expects a fmt conversion warning (analyzer:45)",
+    "warn-format-conversion": (
+        "case expects a format conversion warning (analyzer:45)"
+    ),
+    "warn-must-use": "case expects a must-use warning (analyzer:21)",
+    "warn-unreachable": "case expects an unreachable warning (lowering:3)",
+    "exe-discard-end": (
+        "case exercises bare discard and intentionally triggers must-use (analyzer:21)"
+    ),
+    "exe-fmt-float": (
+        "case exercises `{:.2}` sugar and intentionally triggers WC045 (analyzer:45)"
+    ),
+    "ok-closure-ret": ("case expects an unreachable-expression warning (lowering:3)"),
+}
 
 
 def alcy_binary(build_subdir: str) -> Path:
@@ -28,12 +68,161 @@ def alcy_binary(build_subdir: str) -> Path:
     return binary
 
 
+def is_success_case(case: Case) -> bool:
+    if case.program is not None:
+        return True
+    if case.cli is None or case.cli.expect is None:
+        return False
+    return case.cli.expect.exit == 0 and case.cli.subcommand != "lint"
+
+
+def discover_success_cases(root: Path) -> list[Case]:
+    found: list[Case] = []
+    for path in sorted(root.iterdir()):
+        if not path.is_dir() or not (path / "case.toml").is_file():
+            continue
+        case = read_case(path)
+        if is_success_case(case):
+            found.append(case)
+    return found
+
+
+def stage(case: Case, label: str) -> Path:
+    target = project_root_dir / "out" / label / case.name / "case"
+    if target.exists():
+        shutil.rmtree(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(case.path, target)
+    return target
+
+
+def lint_argv(alcy: Path, work: Path) -> list[str] | None:
+    if (work / "alcy.toml").is_file():
+        return [str(alcy), "lint", "--deny-warnings", "--json", "."]
+    main = work / "main.al"
+    if main.is_file():
+        return [str(alcy), "lint", "--deny-warnings", "--json", "--file", "main.al"]
+    al_files = sorted(work.glob("*.al"))
+    if al_files:
+        return [
+            str(alcy),
+            "lint",
+            "--deny-warnings",
+            "--json",
+            "--file",
+            al_files[0].name,
+        ]
+    return None
+
+
+def run_lint_json(
+    alcy: Path, argv: list[str], cwd: Path, env: dict[str, str]
+) -> tuple[int, dict | None, str]:
+    proc = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, env=env)
+    try:
+        doc = json.loads(proc.stdout)
+    except Exception:
+        tail = (proc.stdout + "\n" + proc.stderr)[-1200:]
+        return proc.returncode, None, tail
+    return proc.returncode, doc, ""
+
+
+def format_diagnostics(doc: dict) -> str:
+    lines: list[str] = []
+    for d in doc.get("diagnostics", []):
+        code = d.get("code")
+        if isinstance(code, dict):
+            code_s = f"{code.get('stage')}:{code.get('local_id')}"
+        else:
+            code_s = str(code)
+        check = d.get("check_name")
+        head = f"[{d.get('severity')}] {code_s}"
+        if check:
+            head += f" ({check})"
+        msg = d.get("message", "")
+        span = d.get("span")
+        loc = ""
+        if isinstance(span, dict):
+            loc = f" {span.get('file')}+{span.get('offset')}"
+        lines.append(f"{head}{loc}: {msg}")
+    return "\n".join(lines)
+
+
+def lint_one_case(
+    alcy: Path, case: Case, env: dict[str, str], label: str
+) -> tuple[str, bool, str]:
+    if case.name in LINT_EXCEPTIONS:
+        return case.name, True, ""
+    work = stage(case, label)
+    argv = lint_argv(alcy, work)
+    if argv is None:
+        return case.name, False, "no alcy.toml or .al file to lint"
+    rc, doc, err = run_lint_json(alcy, argv, work, env)
+    if doc is None:
+        return case.name, False, f"lint did not emit JSON (rc={rc}):\n{err}"
+    diags = doc.get("diagnostics", [])
+    if rc == 0 and not diags and doc.get("status") == "ok":
+        return case.name, True, ""
+    detail = format_diagnostics(doc)
+    if not detail:
+        detail = f"rc={rc} status={doc.get('status')} outcome={doc.get('outcome')}"
+    return case.name, False, detail
+
+
+def lint_std(alcy: Path) -> tuple[bool, str]:
+    proc = subprocess.run(
+        [str(alcy), "lint", "--deny-warnings"],
+        cwd=project_root_dir / "lib" / "std",
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode == 0:
+        return True, ""
+    out = (proc.stdout + proc.stderr).strip()
+    return False, out[-2000:] if out else f"exit {proc.returncode}"
+
+
+def lint_sample(alcy: Path, sample_dir: Path, env: dict[str, str]) -> tuple[bool, str]:
+    if (sample_dir / "alcy.toml").is_file():
+        argv = [str(alcy), "lint", "--deny-warnings", "--json", "."]
+        cwd = sample_dir
+    else:
+        main = sample_dir / "main.al"
+        if not main.is_file():
+            return True, ""  # not a lint target (e.g. README-only)
+        argv = [str(alcy), "lint", "--deny-warnings", "--json", "--file", "main.al"]
+        cwd = sample_dir
+    rc, doc, err = run_lint_json(alcy, argv, cwd, env)
+    if doc is None:
+        return False, f"lint did not emit JSON (rc={rc}):\n{err}"
+    diags = doc.get("diagnostics", [])
+    if rc == 0 and not diags and doc.get("status") == "ok":
+        return True, ""
+    detail = format_diagnostics(doc) or f"rc={rc} status={doc.get('status')}"
+    return False, detail
+
+
+def discover_samples() -> list[Path]:
+    out: list[Path] = []
+    samples_root = project_root_dir / "samples"
+    for path in sorted(samples_root.iterdir()):
+        if not path.is_dir():
+            continue
+        if (path / "alcy.toml").is_file() or (path / "main.al").is_file():
+            out.append(path)
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--build-subdir",
         default="build",
         help="Subdirectory inside out/ holding the alcy binary",
+    )
+    parser.add_argument("--jobs", type=int, default=0, help="parallel e2e lint jobs")
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="report every case"
     )
     args = parser.parse_args()
 
@@ -43,11 +232,41 @@ def main() -> int:
             f"error: alcy binary not found in out/{args.build_subdir}/", file=sys.stderr
         )
         return 1
-    result = subprocess.run(
-        [str(alcy), "lint", "--deny-warnings"],
-        cwd=project_root_dir / "lib" / "std",
-    )
-    return result.returncode
+
+    env = case_environment()
+    result = log.CheckResult("lint")
+
+    # std (suite gate, same as before)
+    ok, detail = lint_std(alcy)
+    result.record("std", ok, detail)
+
+    # samples
+    for sample in discover_samples():
+        name = f"samples/{sample.name}"
+        ok, detail = lint_sample(alcy, sample, env)
+        result.record(name, ok, detail)
+
+    # e2e success cases
+    cases_root = project_root_dir / "e2e" / "cases"
+    selected = discover_success_cases(cases_root)
+    jobs = args.jobs or min(os.cpu_count() or 2, 8)
+    label = "lint-e2e"
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        rows = list(pool.map(lambda c: lint_one_case(alcy, c, env, label), selected))
+    for name, ok, detail in rows:
+        result.record(name, ok, detail)
+
+    # summary
+    for name in sorted(LINT_EXCEPTIONS):
+        result.note(f"exempt: {name} ({LINT_EXCEPTIONS[name]})")
+    for note in result.notes:
+        print(note)
+    logger = log.Logger(args.verbose)
+    for name, ok, detail in result.cases:
+        logger.case(name, ok, detail)
+    # total includes std + samples + selected e2e cases
+    total = len(result.cases)
+    return logger.summary("lint", total)
 
 
 if __name__ == "__main__":

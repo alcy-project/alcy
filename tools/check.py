@@ -230,9 +230,9 @@ def main() -> int:
 
     tool("check_borrow_rules.py", f"--build-subdir={debug_subdir}")
 
-    # The standard library is linted as a suite, with every finding a
-    # failure: a rule added later that fires on std is answered by
-    # fixing the source, not by landing over the top of it.
+    # Lint gate: std (suite), samples, and e2e success cases must be
+    # clean under --deny-warnings. A rule that fires is answered by
+    # fixing the source or a reasoned #[allow] on the item that owns it.
     tool("check_stdlib_lint.py", f"--build-subdir={debug_subdir}")
 
     # The language server is a process an editor talks to over a pipe, so
