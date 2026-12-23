@@ -657,3 +657,19 @@ TEST_CASE("An inline attribute is refused where it cannot apply") {
     CHECK(tests::has_message(f.bag, c.message));
   }
 }
+
+TEST_CASE("Every spelling of a host triple resolves its gate facts") {
+  // The arm64 macOS host triple is spelled `arm64-apple-darwin` where
+  // the table knows `aarch64-apple-darwin`; both must answer darwin/aarch64
+  // or every `when(target.os == "darwin")` item on that host drops.
+  const std::string_view spellings[] = {
+      "aarch64-apple-darwin", "arm64-apple-darwin", "x86_64-apple-darwin"};
+  for (const std::string_view triple : spellings) {
+    const parser::BuildFacts facts =
+        parser::build_facts(triple, 64, false, false);
+    CHECK(facts.os == "darwin");
+    const std::string_view arch =
+        triple.starts_with("x86_64") ? "x86_64" : "aarch64";
+    CHECK(facts.arch == arch);
+  }
+}

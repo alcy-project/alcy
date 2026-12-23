@@ -19,6 +19,7 @@ constexpr Descriptor KNOWN_TARGET_TABLE[] = {
     {"x86_64-unknown-linux-musl", "linux", "x86_64", "musl", 64},
     {"x86_64-apple-darwin", "darwin", "x86_64", "none", 64},
     {"aarch64-apple-darwin", "darwin", "aarch64", "none", 64},
+    {"arm64-apple-darwin", "darwin", "aarch64", "none", 64},
     {"x86_64-pc-windows-msvc", "windows", "x86_64", "msvc", 64},
     {"i686-pc-windows-msvc", "windows", "x86", "msvc", 32},
     {"aarch64-pc-windows-msvc", "windows", "aarch64", "msvc", 64},
