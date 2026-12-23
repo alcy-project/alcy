@@ -650,6 +650,16 @@ body.site {
   line-height: 1.65;
 }
 
+/* A task list item swaps its marker for the disabled checkbox the
+   markup carries. */
+.task-item {
+  list-style: none;
+}
+
+.task-item input[type="checkbox"] {
+  margin-right: 0.45em;
+}
+
 .guide-article a {
   color: var(--accent);
 }

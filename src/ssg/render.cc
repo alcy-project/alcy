@@ -169,9 +169,22 @@ std::string block_html(
     case BlockType::List: {
       const char* tag = block.ordered ? "ol" : "ul";
       std::string out = std::string("<") + tag + ">\n";
-      for (const std::string& item : block.items) {
-        out += "        <li>" +
-               render_inline(item, link, options.resolve_context) + "</li>\n";
+      for (usize i = 0; i < block.items.size(); i++) {
+        const std::string& item = block.items[i];
+        const TaskState task =
+            i < block.item_tasks.size() ? block.item_tasks[i] : TaskState::None;
+        if (task == TaskState::None) {
+          out += "        <li>" +
+                 render_inline(item, link, options.resolve_context) + "</li>\n";
+          continue;
+        }
+        out +=
+            "        <li class=\"task-item\"><input type=\"checkbox\" disabled";
+        if (task == TaskState::Done) {
+          out += " checked";
+        }
+        out += "> " + render_inline(item, link, options.resolve_context) +
+               "</li>\n";
       }
       out += std::string("      </") + tag + ">";
       return out;

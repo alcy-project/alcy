@@ -287,11 +287,51 @@ Block make_blockquote(usize line, std::string text) {
   return block;
 }
 
+// A task list item starts with `[ ]`, `[x]`, or `[X]`, followed by a space
+// or the end of the text. Returns the text after the marker.
+bool match_task_marker(std::string_view item,
+                       TaskState* state,
+                       std::string* rest) {
+  if (item.size() < 3) {
+    return false;
+  }
+  if (item[0] != '[' || item[2] != ']') {
+    return false;
+  }
+  const char mark = item[1];
+  if (mark == ' ') {
+    *state = TaskState::Todo;
+  } else if (mark == 'x' || mark == 'X') {
+    *state = TaskState::Done;
+  } else {
+    return false;
+  }
+  if (item.size() > 3 && item[3] != ' ') {
+    return false;
+  }
+  *rest = std::string(trim(item.substr(3)));
+  return true;
+}
+
 Block make_list(usize line, bool ordered, std::vector<std::string> items) {
   Block block;
   block.type = BlockType::List;
   block.line = line;
   block.ordered = ordered;
+  std::vector<TaskState> tasks(items.size(), TaskState::None);
+  bool any_task = false;
+  for (usize i = 0; i < items.size(); i++) {
+    TaskState state = TaskState::None;
+    std::string rest;
+    if (match_task_marker(items[i], &state, &rest)) {
+      items[i] = std::move(rest);
+      tasks[i] = state;
+      any_task = true;
+    }
+  }
+  if (any_task) {
+    block.item_tasks = std::move(tasks);
+  }
   block.items = std::move(items);
   return block;
 }

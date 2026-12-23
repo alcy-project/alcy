@@ -23,6 +23,9 @@ namespace ssg {
 //     programs that must not compile
 //   - unordered and ordered lists, one level; an indented continuation
 //     line belongs to the item above it
+//   - task lists: a list item whose text starts with `[ ]`, `[x]`, or
+//     `[X]` renders a disabled checkbox; a list mixes those and plain
+//     items freely
 //   - blockquotes, one paragraph per quote
 //   - tables: a header row, a `---` separator, a row per line; cells may
 //     hold inline markup; pipes in code spans are not delimiters
@@ -53,6 +56,13 @@ enum class CellAlign : u8 {
   Right,
 };
 
+// A list item's task state; only meaningful for BlockType::List.
+enum class TaskState : u8 {
+  None,
+  Todo,
+  Done,
+};
+
 struct Block {
   BlockType type = BlockType::Paragraph;
   // The one-based line the block starts on.
@@ -63,8 +73,11 @@ struct Block {
   std::string language;
   // The heading, paragraph, blockquote, or code body text.
   std::string text;
-  // The list's items.
+  // The list's items, with any task-list marker stripped.
   std::vector<std::string> items;
+  // Per item, in the same order; empty for non-list blocks and for
+  // lists with no task item.
+  std::vector<TaskState> item_tasks;
   bool ordered = false;
   // Table: row zero is the header; every row has the same width.
   std::vector<std::vector<std::string>> rows;

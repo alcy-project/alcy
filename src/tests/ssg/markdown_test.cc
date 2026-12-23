@@ -66,6 +66,62 @@ TEST_CASE("lists of both kinds, with indented continuations") {
   CHECK(blocks[1].items == std::vector<std::string>{"first", "second"});
 }
 
+TEST_CASE("task lists parse the marker and keep the text") {
+  auto blocks =
+      parse_markdown("- [ ] todo\n- [x] done\n- [X] Done too\n- plain\n")
+          .unwrap();
+  CHECK(blocks.size() == 1);
+  CHECK(blocks[0].items.size() == 4);
+  CHECK(blocks[0].items[0] == "todo");
+  CHECK(blocks[0].items[1] == "done");
+  CHECK(blocks[0].items[2] == "Done too");
+  CHECK(blocks[0].items[3] == "plain");
+  CHECK(blocks[0].item_tasks.size() == 4);
+  CHECK(blocks[0].item_tasks[0] == ssg::TaskState::Todo);
+  CHECK(blocks[0].item_tasks[1] == ssg::TaskState::Done);
+  CHECK(blocks[0].item_tasks[2] == ssg::TaskState::Done);
+  CHECK(blocks[0].item_tasks[3] == ssg::TaskState::None);
+}
+
+TEST_CASE("a task marker alone is a task with no text") {
+  auto blocks = parse_markdown("- [ ]\n- [x]\n").unwrap();
+  CHECK(blocks.size() == 1);
+  CHECK(blocks[0].items == std::vector<std::string>{"", ""});
+  CHECK(blocks[0].item_tasks[0] == ssg::TaskState::Todo);
+  CHECK(blocks[0].item_tasks[1] == ssg::TaskState::Done);
+}
+
+TEST_CASE("a marker without the exact shape stays text") {
+  auto blocks = parse_markdown("- [] nope\n- [ ]nope\n- [v] nope\n").unwrap();
+  CHECK(blocks.size() == 1);
+  CHECK(blocks[0].item_tasks.empty());
+  CHECK(blocks[0].items[0] == "[] nope");
+  CHECK(blocks[0].items[1] == "[ ]nope");
+  CHECK(blocks[0].items[2] == "[v] nope");
+}
+
+TEST_CASE("ordered task lists parse") {
+  auto blocks = parse_markdown("1. [x] a\n2. [ ] b\n").unwrap();
+  CHECK(blocks.size() == 1);
+  CHECK(blocks[0].ordered);
+  CHECK(blocks[0].items == std::vector<std::string>{"a", "b"});
+  CHECK(blocks[0].item_tasks[0] == ssg::TaskState::Done);
+  CHECK(blocks[0].item_tasks[1] == ssg::TaskState::Todo);
+}
+
+TEST_CASE("task list items render disabled checkboxes") {
+  const std::vector<Block> blocks =
+      parse_markdown("- [ ] open\n- [x] done\n- plain\n").unwrap();
+  const std::string html = ssg_test::render_article(
+      {ssg_test::test_page("Title", "guide/x.html", "en")}, ssg::GUIDE_TREE,
+      "en", blocks);
+  CHECK(html.find("<li class=\"task-item\"><input type=\"checkbox\" disabled>"
+                  " open</li>") != std::string::npos);
+  CHECK(html.find("<li class=\"task-item\"><input type=\"checkbox\" disabled "
+                  "checked> done</li>") != std::string::npos);
+  CHECK(html.find("<li>plain</li>") != std::string::npos);
+}
+
 TEST_CASE("a blockquote joins its lines") {
   auto blocks = parse_markdown("> one\n> two\n").unwrap();
   CHECK(blocks.size() == 1);
