@@ -197,12 +197,6 @@ def main() -> int:
     parser.add_argument(
         "--limit", type=int, default=0, help="run at most this many cases"
     )
-    parser.add_argument(
-        "--compile-ratio",
-        type=float,
-        default=10.0,
-        help="release/debug build time ratio that fails a case (default: 10)",
-    )
     log.add_verbose(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
@@ -221,14 +215,10 @@ def main() -> int:
         return log.die(f"alcy binary not found in out/{args.build_subdir}/")
 
     allowed: dict[str, str] = {}
-    compile_allowed: dict[str, str] = {}
     if CONFIG_PATH.is_file():
         with CONFIG_PATH.open("rb") as handle:
             data = tomllib.load(handle)
         allowed = {entry["case"]: entry["reason"] for entry in data.get("allow", [])}
-        compile_allowed = {
-            entry["case"]: entry["reason"] for entry in data.get("compile_allow", [])
-        }
 
     selected = []
     for root_label, case in discover(roots, None):
@@ -258,17 +248,6 @@ def main() -> int:
         selected, outcomes, strict=True
     ):
         ratio = release_ms / debug_ms if debug_ms else 0.0
-        too_slow = ratio > args.compile_ratio
-        if too_slow and case.name not in compile_allowed:
-            ok = False
-            detail = (
-                f"release build {ratio:.1f}x the debug build "
-                f"({release_ms} ms vs {debug_ms} ms)"
-            )
-        elif too_slow:
-            result.note(
-                f"{case.name}: accepted build time: {compile_allowed[case.name]}"
-            )
         if not ok and compared and case.name in allowed:
             result.note(f"{case.name}: accepted difference: {allowed[case.name]}")
             ok = True

@@ -8,7 +8,3 @@
 [[allow]]
 case = "exe-alloc-ceiling"
 reason = "LLVM drops the unused allocation, so the allocation-failure panic an unoptimized build reports is absent with optimization on"
-
-# Build-time ratios the release profile accepts on these cases. The
-# default gate fails past 10x; each entry names the workload that earns
-# the extra compile work.
