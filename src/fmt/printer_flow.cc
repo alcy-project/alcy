@@ -301,6 +301,17 @@ Doc Printer::print_flow(const std::vector<const cst::Node*>& nodes,
                                          is_generic(i))) {
       sep = Sep::Space;
     }
+    // A break the layout writes straight after a closing greater-than
+    // reads back as a statement boundary: the chunker splits there, and
+    // the pass over that output lays the remainder out as its own
+    // top-level item. Whatever rule wanted the break, the line the
+    // greater-than ends stays whole.
+    if ((sep == Sep::Line || sep == Sep::SoftLine) && prev != nullptr &&
+        prev->kind == cst::NodeKind::Token &&
+        (prev->token == lexer::TokenKind::Greater ||
+         prev->token == lexer::TokenKind::GreaterGreater)) {
+      sep = Sep::Space;
+    }
     // Nothing between two tokens can read back as one token, whatever
     // the spacing rules wanted: the merge is checked after them, over
     // the seam the layout actually wrote.
