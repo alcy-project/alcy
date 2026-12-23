@@ -1,0 +1,70 @@
+================================================================================
+Identifiers in scripts beyond Latin
+================================================================================
+
+fn 計算(x: i32) -> i32 {
+  сумма := x + 1
+  ret сумма
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (identifier)
+    (parameters
+      (parameter
+        (identifier_pattern
+          (identifier))
+        (primitive_type)))
+    (return_type
+      (primitive_type))
+    (block
+      (declaration_statement
+        (identifier_pattern
+          (identifier))
+        (binary_expression
+          (path_expression
+            (path
+              (identifier)))
+          (integer)))
+      (return_expression
+        (path_expression
+          (path
+            (identifier)))))))
+
+================================================================================
+Latin identifiers with a leading underscore and a combining mark
+================================================================================
+
+fn f() -> i32 {
+  _café := 1
+  café := 2
+  ret _café + café
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (identifier)
+    (parameters)
+    (return_type
+      (primitive_type))
+    (block
+      (declaration_statement
+        (identifier_pattern
+          (identifier))
+        (integer))
+      (declaration_statement
+        (identifier_pattern
+          (identifier))
+        (integer))
+      (return_expression
+        (binary_expression
+          (path_expression
+            (path
+              (identifier)))
+          (path_expression
+            (path
+              (identifier))))))))

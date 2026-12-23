@@ -6268,7 +6268,7 @@
     },
     "identifier": {
       "type": "PATTERN",
-      "value": "[A-Za-z][A-Za-z0-9_]*|_[A-Za-z0-9_]+"
+      "value": "\\p{XID_Start}[\\p{XID_Continue}]*|_[\\p{XID_Continue}]+"
     },
     "_literal": {
       "type": "CHOICE",

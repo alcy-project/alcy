@@ -1316,8 +1316,14 @@ module.exports = grammar({
 
     // `_` alone is the wildcard token and `_foo` is an identifier, which
     // is the same split the lexer makes: a leading underscore starts an
-    // identifier unless nothing follows it.
-    identifier: _ => /[A-Za-z][A-Za-z0-9_]*|_[A-Za-z0-9_]+/,
+    // identifier unless nothing follows it. Alcy identifiers are XID
+    // (UAX #31, Unicode 18.0.0) with the zero-width joiners excluded;
+    // XID_Continue covers the underscore and ASCII digits, so the rule
+    // below is the lexer's rule, with one known divergence: the lexer
+    // rejects U+200C and U+200D outright, and the grammar does not
+    // (tree-sitter's regex engine has no set subtraction). A stray
+    // joiner parses as one identifier here and errors in the compiler.
+    identifier: _ => /\p{XID_Start}[\p{XID_Continue}]*|_[\p{XID_Continue}]+/,
 
     _literal: $ => choice(
       $.integer,
