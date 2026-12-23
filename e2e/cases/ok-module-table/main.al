@@ -26,12 +26,12 @@ fn lookup(modules: &Vec<Module>, module_name: str, name: str) -> Option<i32> {
 }
 
 fn main() -> i32 {
-  mut root := Module { name: String::from("root"), symbols: HashMap::< String, i32 > ::new() }
+  mut root := Module { name: String::from("root"), symbols: HashMap::< String, i32 >::new() }
   _ := root.symbols.insert(String::from("x"), 1)
   _ := root.symbols.insert(String::from("y"), 2)
   mut modules := Vec::<Module>::new()
   modules.push(root)
-  modules.push(Module { name: String::from("lib"), symbols: HashMap::< String, i32 > ::new() })
+  modules.push(Module { name: String::from("lib"), symbols: HashMap::< String, i32 >::new() })
   match lookup(&modules, "root", "x") {
     Option::Some(v) => {
       if v != 1 {

@@ -7,11 +7,11 @@ struct Scopes {
 
 impl Scopes {
   fn new() -> Scopes {
-    ret Scopes { frames: Vec::< HashMap < String, i32 >> ::new() }
+    ret Scopes { frames: Vec::< HashMap < String, i32 >>::new() }
   }
 
   fn push(mut self: &mut Self) {
-    self.frames.push(HashMap::< String, i32 > ::new())
+    self.frames.push(HashMap::< String, i32 >::new())
   }
 
   fn pop(mut self: &mut Self) -> bool {
