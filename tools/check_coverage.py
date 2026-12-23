@@ -13,11 +13,12 @@ coverage the tree has reached, a run that lands below it fails, and the
 report names the least covered modules so the next test goes where the
 gap is.
 
-All three suites contribute, because measuring the unit tests alone
+All four suites contribute, because measuring the unit tests alone
 understates the tree badly: the lowering pass and the emitter are
 exercised end to end by the exe cases rather than by unit tests, and a
 report that called them untested would send the next test to the wrong
-place.
+place. The aarch64 emitter is the same question one more time: its end
+to end exercise lives in the qemu sweep, which no unit suite reaches.
 
     ./tools/check_coverage.py            build, run, check
     ./tools/check_coverage.py --build-only
@@ -77,6 +78,17 @@ SUITES = (
             "run",
             str(TOOLS / "check_cases.py"),
             "--steps=program",
+            f"--build-subdir={BUILD_SUBDIR}",
+        ],
+    ),
+    (
+        "aarch64 cases",
+        [
+            "uv",
+            "run",
+            str(TOOLS / "check_cases.py"),
+            "--steps=program",
+            "--mode=qemu-aarch64",
             f"--build-subdir={BUILD_SUBDIR}",
         ],
     ),

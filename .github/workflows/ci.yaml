@@ -250,6 +250,15 @@ jobs:
           nix: "false"
           os: Linux
 
+      # The aarch64 emitter's end-to-end exercise is the qemu sweep, and
+      # a suite that silently refused to run would report a number that
+      # omits it, so the emulator is installed rather than hoped for.
+      - name: Setup qemu-user
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user
+
       # Nothing is cached here on purpose. A stale instrumented tree
       # yields profile data that describes a compiler that no longer
       # exists, and the ratchet then fails on a number nobody can
