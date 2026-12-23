@@ -43,6 +43,37 @@ text of every message it can print.
 Changing a text is step 1 alone. Renaming a key invalidates every
 translation of it, so a name is not changed to tidy up.
 
+## Inline markup in message texts
+
+A message may carry the small inline markup layer the diagnostics
+renderer and the site generator share: `` `code` `` around code, and
+`**strong**` / `*emphasis*` for the rare emphasis that needs it. Code
+spans hold their text verbatim -- no nested markup -- and a backslash
+escapes one byte. There is no block markup: a diagnostic message is one
+line by construction.
+
+The rules the renderer and the site agree on:
+
+- Code is quoted with backticks, never with single quotes; an
+  apostrophe in prose (`a message's own words`) is not markup.
+- Raw terminal escapes (SGR, OSC) never appear in a message. Color is
+  the renderer's decision; the catalog states meaning only.
+- Interpolated arguments are data, not markup: the renderer parses the
+  composed text, so a value that happens to carry a backtick is printed
+  as it came. The balanced-markup test below keeps authored messages
+  from starting a span they never close.
+- The JSON envelope and the LSP carry the message as written, markup
+  included; only terminal output consumes it.
+- A translation must keep the markup of its source and keep it
+  balanced; the same check runs over every catalog.
+
+The balance of the markers is enforced, not trusted:
+`every catalog message carries balanced inline markup` in the i18n
+tests walks each generated table. The result line's own texts (scaffold
+receipts and count words) are the one exception: the result line is
+laid out by the cli, not rendered as a diagnostic, so those messages
+carry no markup.
+
 ## Adding a language
 
 1. Add `Xx` to `Language` and its tag to `LANGUAGE_TAGS`.

@@ -18,6 +18,11 @@
 // placeholders and reword around them, and may not add, drop, or
 // retype one: every catalog is parsed against the call site's
 // arguments at compile time.
+//
+// Message texts may carry the inline markup the diagnostics renderer
+// consumes (code spans, strong, emphasis); see "Inline markup in
+// message texts" in this directory's README. The markers must stay
+// balanced, which a test over the generated tables enforces.
 
 #define ALCY_I18N_FOREACH_KEY_EN_US(F) \
   /* lexer */ \
