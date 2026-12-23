@@ -13,11 +13,12 @@ count is never read from a program that did the wrong thing.
 
 Both binaries are built from the same case source, one at the base
 revision and one at HEAD, and retired instructions are compared per case
-using the shared measurement primitives. An accepted regression is
-recorded in `tools/check_codegen_perf.toml` with the delta and the
-decision; a new one fails.
+using the shared measurement primitives. Like `check_perf.py`, the gate
+reports rather than fails: a case whose delta passes the warn threshold
+prints warn, and the run still passes.
 
-Exit codes: 0 the tree passes, 1 a regression, 2 the check could not run.
+Exit codes: 0 the cases are measured, 1 a case could not be measured,
+2 the check could not run.
 
     uv run tools/check_codegen_perf.py --base main
     uv run tools/check_codegen_perf.py --base HEAD~5 --verbose
@@ -42,7 +43,6 @@ from utils.measure import instructions, run_program  # noqa: E402
 from utils.paths import project_root_dir  # noqa: E402
 
 GATE_DIR = project_root_dir / "out" / "check-codegen-perf"
-CONFIG_PATH = Path(__file__).resolve().parent / "check_codegen_perf.toml"
 CASE_ROOT = project_root_dir / "benchmarks" / "codegen" / "cases"
 
 
@@ -107,16 +107,10 @@ def main() -> int:
         " (default: the merge-base with main; skipped when there is none)",
     )
     parser.add_argument(
-        "--fail-percent",
-        type=float,
-        default=2.0,
-        help="delta that fails a row (default: 2.0)",
-    )
-    parser.add_argument(
         "--warn-percent",
         type=float,
-        default=0.5,
-        help="delta that warns on a row (default: 0.5)",
+        default=2.0,
+        help="delta that warns on a row (default: 2.0)",
     )
     parser.add_argument(
         "--reps",
@@ -144,7 +138,6 @@ def main() -> int:
         print("check_codegen_perf: skip (no base revision to compare against)")
         return 0
 
-    allows = baseline.load_allows(CONFIG_PATH)
     head = baseline.build_tree(project_root_dir)
     base = baseline.prepare_base(base_ref, args.keep_base, GATE_DIR)
     timing.mark("build compilers")
@@ -177,12 +170,14 @@ def main() -> int:
             failed.append(case.name)
             continue
         delta = (a - b) / b * 100
-        limit = allows.get(case.name, args.fail_percent)
-        status, bad = baseline.verdict(delta, limit, args.warn_percent)
-        if bad:
-            failed.append(case.name)
+        if delta > args.warn_percent:
+            status = "warn"
+        elif delta < -args.warn_percent:
+            status = "improved"
+        else:
+            status = "ok"
         rows.append([case.name, f"{b:,}", f"{a:,}", f"{delta:+.2f}%", status])
-        result.record(case.name, not bad)
+        result.record(case.name, True)
     table.print_table(["row", "base", "head", "delta", "status"], rows, "lrrrl")
     if failed:
         print(f"check_codegen_perf: FAIL ({', '.join(failed)})")

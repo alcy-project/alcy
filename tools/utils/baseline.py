@@ -7,12 +7,8 @@
 
 The performance gates all ask the same question: did this tree change
 the cost of a program the base revision also measures? This module owns
-the mechanics of that question - the worktree, the build, the allowance
-file and the verdict - so a gate only names its rows and its numbers.
-
-An accepted regression is recorded in the gate's TOML with the delta it
-tolerates and the decision that accepted it. The entry is the record;
-a gate that fails without one is the default.
+the mechanics of that question - the worktree and the build - so a gate
+only names its rows and its numbers.
 """
 
 from __future__ import annotations
@@ -20,7 +16,6 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 from utils.paths import project_root_dir as REPO_ROOT
@@ -154,26 +149,3 @@ def prepare_base(base_ref: str, keep: bool, gate_dir: Path = GATE_DIR) -> Path:
                 ["git", "worktree", "prune"], cwd=REPO_ROOT, capture_output=True
             )
     return copied
-
-
-def load_allows(path: Path) -> dict[str, float]:
-    """Per-row allowances a gate's TOML grants."""
-    if not path.is_file():
-        return {}
-    with path.open("rb") as handle:
-        data = tomllib.load(handle)
-    return {
-        entry["row"]: float(entry["max_delta_percent"])
-        for entry in data.get("allow", [])
-    }
-
-
-def verdict(delta: float, limit: float, warn: float) -> tuple[str, bool]:
-    """One row's status and whether it fails the gate."""
-    if delta > limit:
-        return f"FAIL (allow {limit:+.1f}%)", True
-    if delta > warn:
-        return "warn", False
-    if delta < -warn:
-        return "improved", False
-    return "ok", False

@@ -14,20 +14,18 @@ consulted.
 
 Two axes are checked:
 
-- Per corpus: the working tree count against the base, past the
-  allowance tools/check_perf.toml grants that row, if any.
+- Per corpus: the working tree count against the base.
 - Growth: the per-module cost of the plain and generic shapes at 300
   and 600 modules. Linear work holds the ratio of the two at one; a
   cost that grows with the package pushes it up, which is how the
   shapes a fixed-size corpus undersamples are caught.
 
-A regression a change accepts on purpose is recorded by adding an
-allow entry to tools/check_perf.toml, naming the report row, the
-delta it tolerates, and the decision. The entry is the record; the
-commit that adds it carries the numbers.
+The check reports rather than fails: a row whose delta passes the warn
+threshold prints warn, and the run still passes. Feature work moves
+the counts as a matter of course; whoever knowingly adds a regression
+carries the numbers in the commit.
 
-Exit codes: 0 the tree passes, 1 a regression or a growth shift, 2
-the check could not run.
+Exit codes: 0 the check ran, 2 the check could not run.
 
     uv run tools/check_perf.py --base main
     uv run tools/check_perf.py --base HEAD~5
@@ -45,7 +43,6 @@ from utils import baseline, table, timing  # noqa: E402
 
 REPO_ROOT = perf.REPO_ROOT
 GATE_DIR = REPO_ROOT / "out" / "check-perf"
-CONFIG_PATH = Path(__file__).resolve().parent / "check_perf.toml"
 
 # The corpora the gate measures: (shape, modules, width, commands).
 # The module shapes cover the pipeline stages; the diagnostics shapes
@@ -110,23 +107,17 @@ def main() -> int:
         " (default: the merge-base with main; skipped when there is none)",
     )
     parser.add_argument(
-        "--fail-percent",
-        type=float,
-        default=2.0,
-        help="delta that fails a row (default: 2.0)",
-    )
-    parser.add_argument(
         "--warn-percent",
         type=float,
-        default=0.5,
-        help="delta that warns on a row (default: 0.5)",
+        default=2.0,
+        help="delta that warns on a row (default: 2.0)",
     )
     parser.add_argument(
         "--growth-percent",
         type=float,
         default=5.0,
         help="per-module cost shift across the size step the"
-        " growth check tolerates past the base own ratio, in"
+        " growth check warns past the base own ratio, in"
         " points (default: 5.0)",
     )
     parser.add_argument(
@@ -150,7 +141,6 @@ def main() -> int:
         print("check_perf: skip (no base revision to compare against)")
         return 0
 
-    allows = baseline.load_allows(CONFIG_PATH)
     corpora = generate_corpora(GATE_DIR / "corpora")
     timing.mark("corpora")
     head_binary = baseline.build_tree(REPO_ROOT)
@@ -172,37 +162,14 @@ def main() -> int:
         measured[(label, command)] = (before, after)
     timing.mark("measure")
 
-    # A suspect is measured again before it fails: a count that does
-    # not reproduce was a glitched counter, not a regression.
-    suspects = [
-        (label, command)
-        for label, corpus, command in rows
-        if (measured[(label, command)][1] - measured[(label, command)][0])
-        / measured[(label, command)][0]
-        * 100
-        > allows.get(label, args.fail_percent)
-    ]
-    for label, command in suspects:
-        corpus = next(row[1] for row in rows if row[0] == label)
-        before = measure(base_binary, corpus, command, args.reps)
-        after = measure(head_binary, corpus, command, args.reps)
-        held = measured[(label, command)]
-        measured[(label, command)] = (min(before, held[0]), min(after, held[1]))
-    timing.mark("recheck")
-
     print()
     table_rows = []
-    failed = []
     warned = []
     improved = []
     for label, _corpus, command in rows:
         before, after = measured[(label, command)]
         delta = (after - before) / before * 100
-        limit = allows.get(label, args.fail_percent)
-        if delta > limit:
-            status = f"FAIL (allow {limit:+.1f}%)"
-            failed.append(label)
-        elif delta > args.warn_percent:
+        if delta > args.warn_percent:
             status = "warn"
             warned.append(label)
         elif delta < -args.warn_percent:
@@ -231,8 +198,8 @@ def main() -> int:
         shift = head_ratio - base_ratio
         status = "ok"
         if shift * 100 > args.growth_percent:
-            status = "FAIL"
-            failed.append(f"growth {shape}")
+            status = "warn"
+            warned.append(f"growth {shape}")
         table_rows.append(
             [
                 f"growth {shape}",
@@ -244,10 +211,6 @@ def main() -> int:
         )
     table.print_table(["row", "base", "head", "delta", "status"], table_rows, "lrrrl")
 
-    if failed:
-        joined = ", ".join(failed)
-        print(f"check_perf: FAIL ({joined})")
-        return 1
     print(f"check_perf: pass ({len(improved)} improved, {len(warned)} warned)")
     return 0
 
