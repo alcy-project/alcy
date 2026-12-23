@@ -65,6 +65,7 @@ class SymbolTable {
   SymbolTable& operator=(SymbolTable&&) = default;
 
   // The id for `name`, whose bytes have to outlive the table.
+  // The byte-exact interning the string-literal and diagnostic paths use.
   std::optional<Id> try_intern(std::string_view name);
 
   // The id for `name`, copying it into the table's own storage when it is new.
@@ -74,6 +75,14 @@ class SymbolTable {
   // table, and a table with room for one more. A name that cannot be interned
   // is a bug, as it was when the table was a pool.
   Id intern(std::string_view name);
+
+  // The name variants, for source identifiers: the bytes are normalized
+  // to NFC before interning, so two spellings of the same identifier are
+  // one name. Literals and diagnostics keep the byte-exact entries above:
+  // a string's bytes are not a name and are never rewritten.
+  std::optional<Id> try_intern_name(std::string_view name);
+  std::optional<Id> intern_name_copied(std::string_view name);
+  Id intern_name(std::string_view name);
 
   // The name an id stands for, or the empty name for an id this table did not
   // mint.

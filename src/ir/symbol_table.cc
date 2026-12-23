@@ -13,6 +13,7 @@
 #include "debug/check.h"
 #include "debug/dcheck.h"
 #include "fpag/hash/xxh3_hasher.h"
+#include "unicode/unicode.h"
 
 namespace ir {
 
@@ -188,6 +189,39 @@ std::optional<SymbolTable::Id> SymbolTable::try_intern(std::string_view name) {
   return intern_hashed(name, hash::Xxh3Hasher64{}(name), false);
 }
 
+namespace {
+
+bool is_ascii(std::string_view bytes) {
+  for (const char byte : bytes) {
+    if (static_cast<u8>(byte) >= 0x80) {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
+std::optional<SymbolTable::Id> SymbolTable::try_intern_name(
+    std::string_view name) {
+  if (is_ascii(name)) {
+    return try_intern(name);
+  }
+  std::string normalized = unicode::nfc(name);
+  if (normalized == name) {
+    return try_intern(name);
+  }
+  return intern_copied(normalized);
+}
+
+std::optional<SymbolTable::Id> SymbolTable::intern_name_copied(
+    std::string_view name) {
+  if (is_ascii(name)) {
+    return intern_copied(name);
+  }
+  return intern_copied(unicode::nfc(name));
+}
+
 std::optional<SymbolTable::Id> SymbolTable::intern_copied(
     std::string_view name) {
   return intern_hashed(name, hash::Xxh3Hasher64{}(name), true);
@@ -229,6 +263,13 @@ std::string_view SymbolTable::get(Id id) const {
 
 SymbolTable::Id SymbolTable::intern(std::string_view name) {
   const std::optional<Id> id = try_intern(name);
+  CHECK_MSG(id.has_value(),
+            "the name table is full; size it for the names a run interns");
+  return id.value_or(str::INVALID_STRING_POOL_ID);
+}
+
+SymbolTable::Id SymbolTable::intern_name(std::string_view name) {
+  const std::optional<Id> id = try_intern_name(name);
   CHECK_MSG(id.has_value(),
             "the name table is full; size it for the names a run interns");
   return id.value_or(str::INVALID_STRING_POOL_ID);

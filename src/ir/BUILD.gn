@@ -59,6 +59,7 @@ source_set("ir") {
   deps = [
     "//src:base_modules",
     "//src/diag",
+    "//src/unicode",
     "//third_party/fmt",
   ]
   configs += [ "//src:alcy_config" ]

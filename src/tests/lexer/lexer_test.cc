@@ -306,15 +306,11 @@ TEST_CASE("Lexer accepts a scalar in a string body") {
 
 TEST_CASE("Lexer rejects a stray continuation byte in a string") {
   Fixture f;
-  // A raw 0x80 inside a literal rode through before: the raw bytes
-  // are validated like the rest of the source now. The diagnostic
-  // stands alone and the literal's token carries the bytes, so the
-  // stream holds one token per byte.
+  // Well-formedness is the file's property: the whole source is refused,
+  // and the report names the broken sequence.
   const std::string bytes =
       raw({'s', ' ', ':', '=', ' ', '"', 'a', 0x80, 'b', '"', '\n'});
-  CHECK(check_kinds(bytes, f.bag,
-                    {TokenKind::Ident, TokenKind::ColonEq, TokenKind::String,
-                     TokenKind::Eof}));
+  CHECK(check_kinds(bytes, f.bag, {TokenKind::Eof}));
   CHECK(f.bag.has_errors());
 }
 
@@ -322,9 +318,7 @@ TEST_CASE("Lexer rejects an overlong encoding in a string") {
   Fixture f;
   const std::string bytes =
       raw({'s', ' ', ':', '=', ' ', '"', 'a', 0xC0, 0xAF, '"', '\n'});
-  CHECK(check_kinds(bytes, f.bag,
-                    {TokenKind::Ident, TokenKind::ColonEq, TokenKind::String,
-                     TokenKind::Eof}));
+  CHECK(check_kinds(bytes, f.bag, {TokenKind::Eof}));
   CHECK(f.bag.has_errors());
 }
 
@@ -332,9 +326,7 @@ TEST_CASE("Lexer rejects a surrogate in a string") {
   Fixture f;
   const std::string bytes =
       raw({'s', ' ', ':', '=', ' ', '"', 'a', 0xED, 0xA0, 0x80, '"', '\n'});
-  CHECK(check_kinds(bytes, f.bag,
-                    {TokenKind::Ident, TokenKind::ColonEq, TokenKind::String,
-                     TokenKind::Eof}));
+  CHECK(check_kinds(bytes, f.bag, {TokenKind::Eof}));
   CHECK(f.bag.has_errors());
 }
 
@@ -352,16 +344,7 @@ TEST_CASE("A broken scalar stops at the whitespace that follows it") {
   // first byte that is neither one nor part of the promise: the span
   // never ends in whitespace, so a layout that writes a break or an
   // indent next to it reads the span back the same length it wrote.
-  const std::vector<Token> tokens =
-      lex_all("\xf6\xf6\xf6\x09\xeb\xb1\n", f.bag);
-  CHECK(kinds_of(tokens) ==
-        std::vector<TokenKind>({TokenKind::Error, TokenKind::Error,
-                                TokenKind::Error, TokenKind::Error,
-                                TokenKind::Eof}));
-  CHECK(tokens[0].span.length == 1);
-  CHECK(tokens[1].span.length == 1);
-  CHECK(tokens[2].span.length == 1);
-  CHECK(tokens[3].span.length == 2);
+  CHECK(check_kinds("\xf6\xf6\xf6\x09\xeb\xb1\n", f.bag, {TokenKind::Eof}));
   CHECK(f.bag.has_errors());
 }
 

@@ -221,7 +221,7 @@ std::optional<lowering::LoweredPackage> cache_load(
   addr_names.reserve(entry.addr_names.size());
   for (const ir::LoadedIr::AddrNameEntry& name : entry.addr_names) {
     const std::optional<ir::SymbolTable::Id> id =
-        ctx.strings.intern_copied(name.name);
+        ctx.strings.intern_name_copied(name.name);
     if (!id.has_value()) {
       return std::nullopt;
     }

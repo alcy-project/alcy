@@ -300,7 +300,7 @@ void remember_name(
     std::string_view path,
     std::string_view name,
     ir::SymbolTable& strings) {
-  const std::optional<str::StringPoolId> id = strings.intern_copied(name);
+  const std::optional<str::StringPoolId> id = strings.intern_name_copied(name);
   if (id.has_value()) {
     names[std::string(path)].push_back(strings.get(*id));
   }
@@ -344,7 +344,7 @@ bool spell_declared_params(const SpellContext& ctx,
 std::optional<ast::Ident> spell_segment(const SpellContext& ctx,
                                         std::string_view name) {
   const std::optional<str::StringPoolId> copied =
-      ctx.strings.intern_copied(name);
+      ctx.strings.intern_name_copied(name);
   if (!copied.has_value()) {
     return std::nullopt;
   }
@@ -811,7 +811,7 @@ bool spell_const(const SpellContext& ctx,
       : negative ? std::to_string(u64{0} - bits)
                  : std::to_string(bits);
   const std::optional<str::StringPoolId> interned =
-      ctx.strings.intern_copied(spelling);
+      ctx.strings.intern_name_copied(spelling);
   if (!interned.has_value()) {
     return false;
   }
@@ -870,7 +870,7 @@ SummarySurface spell_summary_surface(const ir::LoadedIr& summary,
                          std::string_view fallback) -> std::string_view {
     const std::string_view bytes = summary.strings->get(id);
     const std::optional<str::StringPoolId> copied =
-        strings.intern_copied(bytes.empty() ? fallback : bytes);
+        strings.intern_name_copied(bytes.empty() ? fallback : bytes);
     if (!copied.has_value()) {
       return std::string_view{};
     }
@@ -925,7 +925,8 @@ SummarySurface spell_summary_surface(const ir::LoadedIr& summary,
     if (row.needs_body) {
       const std::string_view name = named(row.name, "");
       const std::string_view path = named(row.path, "");
-      const std::optional<str::StringPoolId> id = strings.intern_copied(name);
+      const std::optional<str::StringPoolId> id =
+          strings.intern_name_copied(name);
       if (id.has_value()) {
         generic_names_by_module[std::string(path)].push_back(strings.get(*id));
       }
@@ -970,7 +971,7 @@ SummarySurface spell_summary_surface(const ir::LoadedIr& summary,
     const str::StringPoolId symbol_id =
         is_carried_body(context.storage, row.function)
             ? str::INVALID_STRING_POOL_ID
-            : strings.intern(symbol);
+            : strings.intern_name(symbol);
     ast::ItemIdx item = ast::ItemIdx::invalid();
     if (row.kind == ir::SummaryKind::Free) {
       if (!spell_function(context, name, row.function, item)) {
@@ -998,8 +999,8 @@ SummarySurface spell_summary_surface(const ir::LoadedIr& summary,
         impl_order.push_back(row.owner.idx);
       }
       group.methods.push_back(item);
-      group.symbols.push_back(
-          SummarySymbol{strings.intern(name), symbol_id, item, row.function});
+      group.symbols.push_back(SummarySymbol{strings.intern_name(name),
+                                            symbol_id, item, row.function});
       if (ast.exhausted()) {
         return surface;
       }
@@ -1010,8 +1011,8 @@ SummarySurface spell_summary_surface(const ir::LoadedIr& summary,
       order.emplace_back(path);
     }
     items.push_back(item);
-    symbols_by_module[std::string(path)].push_back(
-        SummarySymbol{strings.intern(name), symbol_id, item, row.function});
+    symbols_by_module[std::string(path)].push_back(SummarySymbol{
+        strings.intern_name(name), symbol_id, item, row.function});
     if (ast.exhausted()) {
       return surface;
     }

@@ -258,7 +258,7 @@ bool load_summary_dependency(PipelineContext& ctx,
     // The name outlives the tree: it is copied into the interner the
     // module inputs borrow.
     const std::optional<str::StringPoolId> name_id =
-        ctx.strings.intern_copied(slash);
+        ctx.strings.intern_name_copied(slash);
     if (!name_id.has_value()) {
       return false;
     }

@@ -940,12 +940,18 @@ class Lowerer {
   }
   ir::TypeIdx storage_copy(ir::TypeIdx type);
   ir::TypeTag literal_tag(ast::LiteralIdx value, const ir::TypeIdx* expected);
-  // Interns a name whose bytes outlive the call, or one whose bytes may not
-  // and so are copied into the table when it is new. Either reports the shared
-  // table as spent once and marks the run failed; a caller that gets an
-  // invalid id stops.
+  // Interns a name: the bytes are NFC-normalized, so canonically equivalent
+  // spellings are one name. Source names and anything derived from them go
+  // through these; literal bytes and diagnostics keep the raw paths.
+  // `intern_copied` copies the (normalized) bytes into the table when they
+  // do not outlive the call. Either reports the shared table as spent once
+  // and marks the run failed; a caller that gets an invalid id stops.
   str::StringPoolId intern_name(std::string_view name);
-  str::StringPoolId intern_copied(std::string_view name);
+  str::StringPoolId intern_name_copied(std::string_view name);
+  // The byte-exact intern for string literal contents and other bytes
+  // that are not names; the bytes are never normalized.
+  str::StringPoolId intern(std::string_view bytes);
+  str::StringPoolId intern_copied(std::string_view bytes);
   // The report and the failure both paths share.
   str::StringPoolId intern_result(const std::optional<str::StringPoolId>& id);
   // The one report a spent name table gets, which the gather path reaches

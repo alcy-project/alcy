@@ -222,3 +222,27 @@ TEST_CASE("A name recorded as unstable is copied by the gather") {
 }
 
 }  // namespace
+
+TEST_CASE("Canonically equivalent names intern to one handle") {
+  SymbolTable table;
+  // e + U+0301 (NFD) and U+00E9 (NFC) name the same entity.
+  const std::string nfd = "e\xCC\x81";
+  const std::string nfc = "\xC3\xA9";
+  const auto nfd_id = table.intern_name(nfd);
+  const auto nfc_id = table.intern_name(nfc);
+  CHECK(nfd_id == nfc_id);
+  CHECK(table.get(nfd_id) == nfc);
+  // The byte-exact intern keeps the two spellings apart.
+  const auto raw_nfd = table.intern_copied(nfd);
+  const auto raw_nfc = table.intern_copied(nfc);
+  CHECK(raw_nfd != raw_nfc);
+}
+
+TEST_CASE("A name stored through the normalizing path is normalized") {
+  SymbolTable table;
+  // Hangul: LV syllable spelled decomposed, then precomposed.
+  const auto decomposed = table.intern_name("\xE1\x84\x80\xE1\x85\xA1");
+  const auto composed = table.intern_name("\xEA\xB0\x80");
+  CHECK(decomposed == composed);
+  CHECK(table.get(decomposed) == std::string_view("\xEA\xB0\x80"));
+}

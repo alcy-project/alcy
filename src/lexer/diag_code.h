@@ -29,6 +29,8 @@ enum class DiagCode : u8 {
   InvalidNumber = 4,
   UnterminatedBlockComment = 5,
   InvalidEscape = 6,
+  InvalidUtf8 = 7,
+  ZeroWidthInIdentifier = 8,
 };
 
 }  // namespace lexer

@@ -734,7 +734,8 @@ ir::TypeIdx Checker::uninit_payload(ir::TypeIdx type) const {
 // covers the run; the sweep that saw it stops rather than interning more
 // names into a table it knows is full.
 str::StringPoolId Checker::intern_name(std::string_view name) {
-  if (const std::optional<str::StringPoolId> id = interner.try_intern(name);
+  if (const std::optional<str::StringPoolId> id =
+          interner.try_intern_name(name);
       id.has_value()) {
     return *id;
   }

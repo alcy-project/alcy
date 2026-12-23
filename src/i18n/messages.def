@@ -35,6 +35,8 @@
   F(LexerUnterminatedBlockComment, Error, Lexer, "Unterminated block comment") \
   F(LexerUnterminatedCharacter, Error, Lexer, "Unterminated character literal") \
   F(LexerUnterminatedString, Error, Lexer, "Unterminated string literal") \
+  F(LexerInvalidUtf8, Error, Lexer, "Source is not valid UTF-8") \
+  F(LexerZeroWidthInIdentifier, Error, Lexer, "Zero-width joiners are not allowed in an identifier") \
   /* parser */ \
   F(ArgCommand, Note, Pipeline, "Command") \
   F(ArgCommands, Note, Pipeline, "Commands") \

@@ -22,6 +22,7 @@
 #include "lexer/diag_code.h"
 #include "lexer/token.h"
 #include "source/source.h"
+#include "unicode/unicode.h"
 
 namespace lexer {
 
@@ -289,6 +290,9 @@ constexpr std::array<TokenOpen, 256> TOKEN_OPEN = [] {
     table[c] = TokenOpen::Ident;
   }
   for (u32 c = 'A'; c <= 'Z'; ++c) {
+    table[c] = TokenOpen::Ident;
+  }
+  for (u32 c = 0x80; c < 256; ++c) {
     table[c] = TokenOpen::Ident;
   }
   table[static_cast<u32>('_')] = TokenOpen::Ident;
@@ -710,19 +714,63 @@ TokenKind Lexer::kind_at(usize index) const {
 
 void Lexer::lex_identifier(std::vector<Token>& out) {
   const usize start = pos_;
-  const char* const data = bytes_.data();
   const usize size = bytes_.size();
   usize end = start;
-  while (end < size && is_alnum_or_underscore(data[end])) {
-    ++end;
+  bool ascii = true;
+  if (static_cast<u8>(bytes_[start]) >= 0x80) {
+    // The identifier opens with a non-ASCII scalar: it starts the name
+    // only if Unicode says it may. A zero-width joiner gets its own
+    // diagnostic, since the author almost certainly meant a joined word.
+    unicode::Scalar first;
+    const bool decoded = unicode::decode_scalar(bytes_, start, &first);
+    if (!decoded || !unicode::is_xid_start(first.value)) {
+      const usize length = decoded ? first.length : 1;
+      const bool zero_width =
+          decoded && (first.value == 0x200C || first.value == 0x200D);
+      const diag::Span span = span_at(start, length);
+      if (zero_width) {
+        (void)bag_.emit<i18n::Key::LexerZeroWidthInIdentifier>(
+            DiagCode::ZeroWidthInIdentifier, span);
+      } else {
+        (void)bag_.emit<i18n::Key::LexerInvalidCharacter>(DiagCode::InvalidChar,
+                                                          span);
+      }
+      out.push_back(Token{.kind = TokenKind::Error, .span = span});
+      pos_ = start + length;
+      return;
+    }
+    end = start + first.length;
+    ascii = false;
+  }
+  for (;;) {
+    if (end < size && is_alnum_or_underscore(bytes_[end])) {
+      ++end;
+      continue;
+    }
+    if (end < size && static_cast<u8>(bytes_[end]) >= 0x80) {
+      unicode::Scalar cont;
+      if (!unicode::decode_scalar(bytes_, end, &cont)) {
+        break;  // unreachable: the source was validated up front
+      }
+      if (!unicode::is_xid_continue(cont.value)) {
+        break;  // U+200C/U+200D and other non-identifier scalars stop here
+      }
+      end += cont.length;
+      ascii = false;
+      continue;
+    }
+    break;
   }
   pos_ = end;
   const usize length = pos_ - start;
-  const TokenKind kind =
-      length == 1 && data[start] == '_'
-          ? TokenKind::Underscore
-          : lookup_keyword(length,
-                           spelling_key(data + start, length, size - start));
+  TokenKind kind = TokenKind::Ident;
+  if (ascii) {
+    const char* const data = bytes_.data();
+    kind = length == 1 && data[start] == '_'
+               ? TokenKind::Underscore
+               : lookup_keyword(
+                     length, spelling_key(data + start, length, size - start));
+  }
   last_significant_ = kind;
   out.push_back(Token{.kind = kind, .span = span_at(start, length)});
 }
@@ -1235,6 +1283,21 @@ void Lexer::lex_symbol(std::vector<Token>& out) {
 }
 
 void Lexer::tokenize(std::vector<Token>& out) {
+  // A source is UTF-8 and the bytes must be well-formed; anything
+  // else is refused before a single token is produced. The diagnostics
+  // point at the broken scalars, one entry per sequence, capped.
+  if (const unicode::Utf8Report report = unicode::validate_utf8(bytes_);
+      report.total != 0) {
+    for (usize i = 0; i < report.reported(); ++i) {
+      const unicode::InvalidUtf8& spot = report.spots[i];
+      (void)bag_.emit<i18n::Key::LexerInvalidUtf8>(
+          DiagCode::InvalidUtf8, span_at(spot.offset, spot.length));
+    }
+    last_significant_ = TokenKind::Eof;
+    out.push_back(
+        Token{.kind = TokenKind::Eof, .span = span_at(bytes_.size(), 0)});
+    return;
+  }
   const usize size = bytes_.size();
   while (true) {
     // The byte that ends trivia is the byte that opens the next token, so the

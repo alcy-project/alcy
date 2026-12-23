@@ -923,7 +923,7 @@ void Lowerer::merge_summary_module(u32 module) {
       *storage,
       [&](str::StringPoolId id) {
         const std::optional<str::StringPoolId> copied =
-            strings.intern_copied(source_strings.get(id));
+            strings.intern_name_copied(source_strings.get(id));
         return copied.value_or(str::INVALID_STRING_POOL_ID);
       },
       [&](ir::FunctionIdx function) -> std::optional<str::StringPoolId> {
@@ -1059,11 +1059,19 @@ str::StringPoolId Lowerer::intern_result(
 }
 
 str::StringPoolId Lowerer::intern_name(std::string_view name) {
-  return intern_result(strings.try_intern(name));
+  return intern_result(strings.try_intern_name(name));
+}
+
+str::StringPoolId Lowerer::intern_name_copied(std::string_view name) {
+  return intern_result(strings.intern_name_copied(name));
 }
 
 str::StringPoolId Lowerer::intern_copied(std::string_view name) {
   return intern_result(strings.intern_copied(name));
+}
+
+str::StringPoolId Lowerer::intern(std::string_view bytes) {
+  return intern_result(strings.try_intern(bytes));
 }
 
 const Lowerer::LocalIndex& Lowerer::local_index() const {
@@ -2186,7 +2194,7 @@ ir::FunctionIdx Lowerer::display_fn_for(ir::TypeIdx type) {
   const ir::FunctionIdx fn =
       reserve_body_function({.return_type = usize_ty,
                              .param_types = params.finish(),
-                             .name = intern_copied(name),
+                             .name = intern_name_copied(name),
                              .path = str::EMPTY_STRING_ID,
                              .kind = ir::SymbolKind::Free,
                              .generics = generics.finish()});
@@ -2826,7 +2834,7 @@ ir::FunctionIdx Lowerer::drop_fn_for(ir::TypeIdx type) {
   const ir::FunctionIdx fn =
       reserve_body_function({.return_type = void_ty,
                              .param_types = params.finish(),
-                             .name = intern_copied(name),
+                             .name = intern_name_copied(name),
                              .path = str::EMPTY_STRING_ID,
                              .kind = ir::SymbolKind::Free,
                              .generics = generics.finish()});
@@ -3595,7 +3603,7 @@ ir::TypeIdx impl_owner_of(const analyzer::CheckedPackage& pkg,
     return ir::TypeIdx(base::INVALID_IDX);
   }
   const std::string_view name = segments.back().name;
-  const str::StringPoolId type_name = strings.intern(name);
+  const str::StringPoolId type_name = strings.intern_name(name);
   // A generic impl's declaration-shaped instance first.
   ir::TypeIdx generic = generic_declaration_type(state, true, type_name);
   if (!generic.is_valid()) {
@@ -3683,7 +3691,7 @@ std::vector<ir::SummaryEntry> collect_summary(
     summary.push_back(ir::SummaryEntry{
         .function = entry.idx,
         .name = entry.name_id,
-        .path = strings.intern(pkg.tree.modules[entry.mod]->path),
+        .path = strings.intern_name(pkg.tree.modules[entry.mod]->path),
         .owner =
             entry.kind == ir::SymbolKind::Free
                 ? ir::TypeIdx(base::INVALID_IDX)
@@ -3694,7 +3702,8 @@ std::vector<ir::SummaryEntry> collect_summary(
     if (!is_own_module(pkg.tree, mod)) {
       continue;
     }
-    const str::StringPoolId path = strings.intern(pkg.tree.modules[mod]->path);
+    const str::StringPoolId path =
+        strings.intern_name(pkg.tree.modules[mod]->path);
     for (ast::ItemIdx item : pkg.tree.modules[mod]->items) {
       const ast::ItemNode& node = ast.items[item];
       // An impl carries no visibility of its own: its methods say what
@@ -3715,7 +3724,7 @@ std::vector<ir::SummaryEntry> collect_summary(
         // A generic declaration's shape exists only per instantiation;
         // the instance the parametric bodies were built with is the
         // declaration-shaped one.
-        const str::StringPoolId type_name = strings.intern(name);
+        const str::StringPoolId type_name = strings.intern_name(name);
         const ir::TypeIdx type =
             generic ? generic_declaration_type(state, is_struct, type_name)
                     : nominal_type_of(pkg, decls, mod, item, is_struct);
@@ -3727,8 +3736,8 @@ std::vector<ir::SummaryEntry> collect_summary(
           std::vector<ir::SummaryField> names;
           names.reserve(strukt.fields.size());
           for (const ast::ItemStructField& field : strukt.fields) {
-            names.push_back(ir::SummaryField{strings.intern(field.name.name),
-                                             field.is_pub});
+            names.push_back(ir::SummaryField{
+                strings.intern_name(field.name.name), field.is_pub});
           }
           summary_fields.emplace_back(std::move(names));
           field_names =
@@ -3736,7 +3745,7 @@ std::vector<ir::SummaryEntry> collect_summary(
         }
         summary.push_back(ir::SummaryEntry{
             .type = type,
-            .name = strings.intern(name),
+            .name = strings.intern_name(name),
             .path = path,
             .fields = field_names,
             .kind = is_struct ? ir::SummaryKind::Struct : ir::SummaryKind::Enum,
@@ -3749,11 +3758,12 @@ std::vector<ir::SummaryEntry> collect_summary(
           continue;
         }
         const ir::FunctionIdx body = parametric_body(item);
-        summary.push_back(ir::SummaryEntry{.function = body,
-                                           .name = strings.intern(fn.name.name),
-                                           .path = path,
-                                           .kind = ir::SummaryKind::Free,
-                                           .needs_body = !body.is_valid()});
+        summary.push_back(
+            ir::SummaryEntry{.function = body,
+                             .name = strings.intern_name(fn.name.name),
+                             .path = path,
+                             .kind = ir::SummaryKind::Free,
+                             .needs_body = !body.is_valid()});
         continue;
       }
       if (node.kind != ast::ItemKind::Impl) {
@@ -3772,7 +3782,7 @@ std::vector<ir::SummaryEntry> collect_summary(
         const ir::FunctionIdx body = parametric_body(method);
         summary.push_back(ir::SummaryEntry{
             .function = body,
-            .name = strings.intern(fn.name.name),
+            .name = strings.intern_name(fn.name.name),
             .path = path,
             .owner = impl_owner_of(pkg, decls, ast, state, strings, mod, item),
             .kind = takes_receiver(ast, fn) ? ir::SummaryKind::Method
@@ -3867,8 +3877,8 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
       const ir::ImmutableIdx index = lowerer.builder.immutable(imm);
       summary.push_back(ir::SummaryEntry{
           .function = ir::FunctionIdx(index.idx),
-          .name = strings.intern(info.name),
-          .path = strings.intern(lowerer.pkg.tree.modules[mod]->path),
+          .name = strings.intern_name(info.name),
+          .path = strings.intern_name(lowerer.pkg.tree.modules[mod]->path),
           .owner = info.owner,
           .kind = ir::SummaryKind::Const,
       });

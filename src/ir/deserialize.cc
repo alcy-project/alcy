@@ -220,7 +220,7 @@ bool read_strings(Parsed& parsed, std::span<const u8> payload) {
     // The bytes belong to the buffer this reader was handed, so the table
     // keeps a copy of each name rather than a view of it.
     const std::optional<str::StringPoolId> id =
-        parsed.strings->intern_copied(text);
+        parsed.strings->intern_name_copied(text);
     CHECK_MSG(id.has_value(),
               "the name table is full; a read interns the names a package has");
     parsed.string_ids.push_back(id.value_or(str::INVALID_STRING_POOL_ID));

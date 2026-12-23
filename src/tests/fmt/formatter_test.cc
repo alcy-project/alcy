@@ -540,7 +540,7 @@ TEST_CASE("A statement an unterminated comment follows keeps its layout") {
   // expression's line reads the same on the pass over its own output.
   // The stray scalar and the reserved hash ride along because the
   // smallest reproducer carried them.
-  const std::string source = std::string("+#\xdbvv;/*#");
+  const std::string source = std::string("+#\xC2\x83vv;/*#");
   FormatConfig narrow;
   narrow.line_length = 24;
   narrow.indent_width = 1;
@@ -549,13 +549,15 @@ TEST_CASE("A statement an unterminated comment follows keeps its layout") {
 }
 
 TEST_CASE("A hungry scalar that swallowed a tab keeps the line count") {
-  // A UTF-8 lead takes the continuation bytes that follow it and stops
-  // at the first byte that is neither one nor part of the promise, so
-  // the span never ends in a byte the layout rewrites: the pass over
-  // the layout reads the same span the pass over the source did.
+  // The error scalar sits next to a tab; the span the layout sees is
+  // the scalar's width, and the pass over the layout reads the same
+  // span the pass over the source did.
   const std::string source = std::string(
-      "\xf6\xf6\xff\xff\xff\xff\xff\xff\xffRRR\xff\xff\xf6\xf6\xf6\t\n"
-      "\xf6\xf6\xf6\xf6\xf6\xf6\xf6\xf6\xf6\xf6\xf6\xf6\xf6\xf6");
+      "\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD"
+      "\xEF\xBF\xBD"
+      "\xEF\xBF\xBDRRR\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD\t\n"
+      "\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF"
+      "\xBD");
   FormatConfig narrow;
   narrow.line_length = 24;
   narrow.indent_width = 1;
@@ -586,9 +588,9 @@ TEST_CASE("A literal the source never closed keeps its statement's semi") {
   // Without it the layout's second pass read one chunk, the pinned gap
   // carried the blank line into the flow as hardlines, and the group
   // broke into an indented layout the first pass never wrote.
-  const std::string source = std::string("=-=='#\n;\xdd");
+  const std::string source = std::string("=-=='#\n;\357\277\275");
   const std::string formatted = once(source);
-  CHECK(formatted == std::string("= -= ='#\n\n\xdd\n"));
+  CHECK(formatted == std::string("= -= ='#\n\n\357\277\275\n"));
   FormatConfig narrow;
   narrow.line_length = 24;
   narrow.indent_width = 1;
@@ -605,7 +607,9 @@ TEST_CASE("Code an error precedes across a newline keeps its indent") {
   // unclosed delimiter left open hold their line wherever the pass
   // started from.
   const std::string source = std::string(
-      "{{\x8aZZ\xf5\n\n\n\n\n\n\n\n\x1a\x00\x00\x00\x00\x00\x00\x00\n\n\n\n{{");
+      "{{"
+      "\xC2\x8AZZ\xC2\x8B\n\n\n\n\n\n\n\n\x1a\x00\x00\x00\x00\x00\x00\x00\n\n\n"
+      "\n{{");
   FormatConfig narrow;
   narrow.line_length = 24;
   narrow.indent_width = 1;
@@ -619,9 +623,12 @@ TEST_CASE("A carriage return an error span ends in does not survive") {
   // and the pass over them reads the same runs the pass over the
   // source did.
   const std::string source = std::string(
-      "{sp\xf5\xf5\xf5\xf5\xf5\xf5\xf5\xf5\xf5\r\n\n\n\n\n\n\n"
-      "\xf5\xf5\xf5\xf5\xf5\xf5\xf5?\xf5\xf5\xf5\xf5\xf5\xf5\xf5\xf5\xf5\xf5"
-      "\xf5\xf5\xf5\xf5\xf5\xf5");
+      "{sp\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2"
+      "\x83\r\n\n\n\n\n\n\n"
+      "\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83?"
+      "\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83"
+      "\xC2\x83"
+      "\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83\xC2\x83");
   FormatConfig narrow;
   narrow.line_length = 24;
   narrow.indent_width = 1;
@@ -635,7 +642,7 @@ TEST_CASE("A bracket a line comment hides does not swallow the code") {
   // already wrote, and the bytes past it are the next line's indent --
   // the layout writes that indent once, and the error's span reads the
   // same wherever the pass started from.
-  const std::string source = std::string("+{*[w//[\n\xeb\xb1");
+  const std::string source = std::string("+{*[w//[\n\xEF\xBF\xBD");
   FormatConfig narrow;
   narrow.line_length = 24;
   narrow.indent_width = 1;
@@ -674,7 +681,7 @@ TEST_CASE("A break in a pinned gap lays the flow out broken") {
   // bytes inside one text, a group reads the stop as its own line ending
   // and keeps the rest of the flow flat, which the next pass, reading
   // real breaks, does not write back.
-  const std::string source = "'\n;>{{\xbb>";
+  const std::string source = "'\n;>{{\xC2\xBB>";
   CHECK(idempotent_default(source));
   FormatConfig narrow;
   narrow.line_length = 24;

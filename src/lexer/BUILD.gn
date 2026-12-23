@@ -14,6 +14,7 @@ source_set("lexer") {
     "//src/diag",
     "//src/i18n",
     "//src/source",
+    "//src/unicode",
   ]
   configs += [ "//src:alcy_config" ]
 }

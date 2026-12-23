@@ -363,7 +363,7 @@ Val Lowerer::lower_literal(ast::LiteralIdx lit_idx,
             ? lit.spelling.substr(1, lit.spelling.size() - 2)
             : std::string_view{};
     const str::StringPoolId id =
-        bytes == inner ? intern_name(inner) : intern_copied(bytes);
+        bytes == inner ? intern(inner) : intern_copied(bytes);
     if (id == str::INVALID_STRING_POOL_ID) {
       return Val{size_one, error_type(), false, false};
     }
@@ -3667,7 +3667,7 @@ ir::OperandIdx Lowerer::where_operand(diag::Span span) {
 ir::OperandIdx Lowerer::str_operand(std::string_view message) {
   const ir::TypeIdx str = builder.primitive(ir::TypeTag::Str);
   const ir::ImmutableIdx imm = builder.immutable(
-      {.type = str, .data = {.str_id_value = intern_name(message)}});
+      {.type = str, .data = {.str_id_value = intern(message)}});
   return to_operand(imm, str);
 }
 
