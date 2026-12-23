@@ -56,6 +56,12 @@ std::span<const KeywordInfo> keyword_infos();
 bool is_keyword(TokenKind kind);
 bool is_operator(TokenKind kind);
 
+// Whether a newline after this token ends the statement it started, so
+// the lexer materializes the terminating semicolon. The formatter's
+// brace classification reads the same table: a brace that follows a
+// token this answers false for is a block, not a literal.
+bool inserts_semi(TokenKind kind);
+
 // Hand-written recursive lexer over UTF-8 source bytes. Lexing never
 // fails hard: invalid input becomes Error tokens with diagnostics in
 // `bag`, and tokenization always terminates with Eof. Callers own the

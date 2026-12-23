@@ -25,6 +25,60 @@
 
 namespace lexer {
 
+// A newline ends the statement started by these tokens, so the lexer
+// materializes the terminating `;`, unless the
+// next token continues the construct (see suppress_semi below).
+// Closing braces are included: `Foo { .. }` or `if c { .. }` ending a
+// line still terminate their statement.
+bool inserts_semi(TokenKind kind) {
+  switch (kind) {
+    case TokenKind::Ident:
+    case TokenKind::Underscore:
+    case TokenKind::Integer:
+    case TokenKind::Float:
+    case TokenKind::String:
+    case TokenKind::Char:
+    case TokenKind::True:
+    case TokenKind::False:
+    case TokenKind::RParen:
+    case TokenKind::RBracket:
+    case TokenKind::RBrace:
+    case TokenKind::Break:
+    case TokenKind::Continue:
+    case TokenKind::Ret:
+    // A cast target (`1 as u64`, `x as Self`) ends the expression, so
+    // type keywords terminate the statement too. `!` is excluded: a
+    // trailing `!` negates and always continues the expression.
+    // A range operator can also end one: `n := 0..` is a complete
+    // value, so the following newline terminates it.
+    case TokenKind::Question:
+    case TokenKind::DotDot:
+    case TokenKind::DotDotEq:
+    case TokenKind::DotDotLess:
+    case TokenKind::Self:
+    case TokenKind::SelfType:
+    case TokenKind::I8:
+    case TokenKind::I16:
+    case TokenKind::I32:
+    case TokenKind::I64:
+    case TokenKind::I128:
+    case TokenKind::Isize:
+    case TokenKind::U8:
+    case TokenKind::U16:
+    case TokenKind::U32:
+    case TokenKind::U64:
+    case TokenKind::U128:
+    case TokenKind::Usize:
+    case TokenKind::F32:
+    case TokenKind::F64:
+    case TokenKind::Bool:
+    case TokenKind::Str:
+    case TokenKind::CharType:
+    case TokenKind::RuneType: return true;
+    default: return false;
+  }
+}
+
 namespace {
 
 // Identifier and number bodies are most of a source file, so the byte
@@ -242,60 +296,6 @@ constexpr std::array<TokenOpen, 256> TOKEN_OPEN = [] {
   table[static_cast<u32>('\'')] = TokenOpen::SingleQuote;
   return table;
 }();
-
-// A newline ends the statement started by these tokens, so the lexer
-// materializes the terminating `;`, unless the
-// next token continues the construct (see suppress_semi below).
-// Closing braces are included: `Foo { .. }` or `if c { .. }` ending a
-// line still terminate their statement.
-bool inserts_semi(TokenKind kind) {
-  switch (kind) {
-    case TokenKind::Ident:
-    case TokenKind::Underscore:
-    case TokenKind::Integer:
-    case TokenKind::Float:
-    case TokenKind::String:
-    case TokenKind::Char:
-    case TokenKind::True:
-    case TokenKind::False:
-    case TokenKind::RParen:
-    case TokenKind::RBracket:
-    case TokenKind::RBrace:
-    case TokenKind::Break:
-    case TokenKind::Continue:
-    case TokenKind::Ret:
-    // A cast target (`1 as u64`, `x as Self`) ends the expression, so
-    // type keywords terminate the statement too. `!` is excluded: a
-    // trailing `!` negates and always continues the expression.
-    // A range operator can also end one: `n := 0..` is a complete
-    // value, so the following newline terminates it.
-    case TokenKind::Question:
-    case TokenKind::DotDot:
-    case TokenKind::DotDotEq:
-    case TokenKind::DotDotLess:
-    case TokenKind::Self:
-    case TokenKind::SelfType:
-    case TokenKind::I8:
-    case TokenKind::I16:
-    case TokenKind::I32:
-    case TokenKind::I64:
-    case TokenKind::I128:
-    case TokenKind::Isize:
-    case TokenKind::U8:
-    case TokenKind::U16:
-    case TokenKind::U32:
-    case TokenKind::U64:
-    case TokenKind::U128:
-    case TokenKind::Usize:
-    case TokenKind::F32:
-    case TokenKind::F64:
-    case TokenKind::Bool:
-    case TokenKind::Str:
-    case TokenKind::CharType:
-    case TokenKind::RuneType: return true;
-    default: return false;
-  }
-}
 
 // Suppression set: `else` chains, closers/commas continue enclosing
 // syntax, and a leading `.` continues a method chain. Closing braces

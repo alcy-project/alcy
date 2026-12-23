@@ -9,6 +9,7 @@
 #include "base/nesting.h"
 #include "cst/lex.h"
 #include "fpag/base/numeric.h"
+#include "lexer/lexer.h"
 #include "lexer/token.h"
 
 namespace cst {
@@ -199,6 +200,17 @@ class Header {
       return BraceRole::Block;
     }
     if (forces_block_brace(last_)) {
+      return BraceRole::Block;
+    }
+    // The printer writes a semicolon after a run the lexer does not end
+    // a statement after, and the written one makes the next pass read
+    // the brace that follows as a block: classify it as one here, so
+    // both passes read the same bytes the same way. A closing
+    // greater-than is the exception (a turbofish's struct literal stays
+    // a literal, and only a spelled semicolon is kept there).
+    if (last_ != lexer::TokenKind::Greater &&
+        last_ != lexer::TokenKind::GreaterGreater &&
+        !lexer::inserts_semi(last_)) {
       return BraceRole::Block;
     }
     return BraceRole::Literal;
