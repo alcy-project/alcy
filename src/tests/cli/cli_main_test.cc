@@ -1695,7 +1695,7 @@ TEST_CASE("fmt --stdin --check answers clean and dirty by exit code") {
     CHECK(run_fmt_stdin(dir, UNALIGNED_PROGRAM,
                         std::span<const std::string_view>(args)) ==
           static_cast<i32>(ResultCode::FmtNotClean));
-    CHECK(complaints.text() == "error: '<stdin>' needs formatting\n");
+    CHECK(complaints.text() == "error: <stdin> needs formatting\n");
     CHECK(captured.text().find("1 of 1 files failed: <stdin>") !=
           std::string::npos);
   }
