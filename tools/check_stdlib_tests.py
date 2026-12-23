@@ -58,6 +58,10 @@ UNTESTED = {
     "simd": "declares no items yet",
     "sync": "declares no items yet",
     "thread": "declares no items yet",
+    # The spawn surface is gated to the unix targets, so the package
+    # reads as empty wherever those gates close: the entries above name
+    # packages that are empty everywhere, this one only there.
+    "process": "the spawn surface is gated to the unix targets",
 }
 
 # The packages whose libc calls are the point: hosted-only code that a
