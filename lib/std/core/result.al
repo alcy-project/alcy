@@ -63,7 +63,7 @@ impl<T, E> Result<T, E> {
   }
 
   // Chains a `Result<U, E>`-returning `f`; an error stays an error.
-  pub fn and_then<U>(self: Self, f: (T) -> Result < U, E >) -> Result<U, E> {
+  pub fn and_then<U>(self: Self, f: (T) -> Result<U, E>) -> Result<U, E> {
     ret match self {
       Result::Ok(v) => f(v),
       Result::Err(e) => Result::Err(e),
@@ -89,7 +89,7 @@ impl<T, E> Result<T, E> {
 
   // The success, or what `f` makes of the error. `f` runs only on
   // `Err`, and may change the error type.
-  pub fn or_else<F>(self: Self, f: (E) -> Result < T, F >) -> Result<T, F> {
+  pub fn or_else<F>(self: Self, f: (E) -> Result<T, F>) -> Result<T, F> {
     ret match self {
       Result::Ok(v) => Result::Ok(v),
       Result::Err(e) => f(e),

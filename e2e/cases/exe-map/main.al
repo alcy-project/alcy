@@ -8,19 +8,19 @@ fn key(i: i32) -> String {
   ret s
 }
 
-fn get_str(m: &HashMap < String, i32 >, key: str) -> Option<&i32> {
+fn get_str(m: &HashMap<String, i32>, key: str) -> Option<&i32> {
   ret m.get(&String::from(key))
 }
 
-fn get_mut_str(m: &mut HashMap < String, i32 >, key: str) -> Option<&mut i32> {
+fn get_mut_str(m: &mut HashMap<String, i32>, key: str) -> Option<&mut i32> {
   ret m.get_mut(&String::from(key))
 }
 
-fn contains_str(m: &HashMap < String, i32 >, key: str) -> bool {
+fn contains_str(m: &HashMap<String, i32>, key: str) -> bool {
   ret m.contains(&String::from(key))
 }
 
-fn remove_str(m: &mut HashMap < String, i32 >, key: str) -> Option<i32> {
+fn remove_str(m: &mut HashMap<String, i32>, key: str) -> Option<i32> {
   ret m.remove(&String::from(key))
 }
 

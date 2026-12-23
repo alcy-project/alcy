@@ -9,18 +9,17 @@
 // when the set itself ends. `insert` reports whether the key was new.
 // See `hash_map.al` for the table.
 pub struct HashSet<T> {
-  map: HashMap < T,
-  () >,
+  map: HashMap<T, ()>,
 }
 
 impl<T: Hash + Eq> HashSet<T> {
   pub fn new() -> HashSet<T> {
-    ret HashSet { map: HashMap::< T, () >::new() }
+    ret HashSet { map: HashMap::<T, ()>::new() }
   }
 
   // Reserves room for `n` keys without changing the length.
   pub fn with_capacity(n: usize) -> HashSet<T> {
-    ret HashSet { map: HashMap::< T, () >::with_capacity(n) }
+    ret HashSet { map: HashMap::<T, ()>::with_capacity(n) }
   }
 
   pub fn len(self: &Self) -> usize {

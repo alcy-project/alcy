@@ -12,7 +12,7 @@ struct Pair<S, T> {
   second: Leaf<T>,
 }
 
-fn touch(p: &Pair < i32, u8 >) -> i32 {
+fn touch(p: &Pair<i32, u8>) -> i32 {
   ret 0
 }
 

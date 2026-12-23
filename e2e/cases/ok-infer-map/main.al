@@ -1,5 +1,5 @@
 // A slot inside a map instance infers from the map argument.
-fn entries_of<V>(m: &HashMap < String, V >) -> usize {
+fn entries_of<V>(m: &HashMap<String, V>) -> usize {
   ret m.len()
 }
 

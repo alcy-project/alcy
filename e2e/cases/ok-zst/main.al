@@ -6,11 +6,11 @@ struct WithUnit {
   unit: (),
 }
 
-fn unit_get(m: &HashMap < String, () >) -> Option<&()> {
+fn unit_get(m: &HashMap<String, ()>) -> Option<&()> {
   ret m.get(&String::from("a"))
 }
 
-fn unit_removed(m: &mut HashMap < String, () >) -> bool {
+fn unit_removed(m: &mut HashMap<String, ()>) -> bool {
   ret m.remove(&String::from("a")).is_some()
 }
 

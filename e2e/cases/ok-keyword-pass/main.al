@@ -1,5 +1,5 @@
 // The keyword table and a digit fold, the next step after scanning.
-fn classify(word: str, keywords: &HashMap < String, i32 >) -> i32 {
+fn classify(word: str, keywords: &HashMap<String, i32>) -> i32 {
   match keywords.get(&String::from(word)) {
     Option::Some(kind) => {
       ret *kind

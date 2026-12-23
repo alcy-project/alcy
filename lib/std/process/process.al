@@ -282,7 +282,7 @@ fn drain_fd(fd: i32) -> Result<Vec<u8>, OsError> {
 // Waits for a reader thread and unwraps the one result inside the
 // other.
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-fn join_reader(handle: JoinHandle < Result < Vec<u8>, OsError >>) -> Result<Vec<u8>, OsError> {
+fn join_reader(handle: JoinHandle<Result<Vec<u8>, OsError>>) -> Result<Vec<u8>, OsError> {
   match handle.join() {
     Result::Ok(inner) => ret inner,
     Result::Err(e) => ret Result::Err(e),

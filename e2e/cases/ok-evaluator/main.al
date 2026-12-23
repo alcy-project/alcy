@@ -5,7 +5,7 @@ enum Value {
   Name(String),
 }
 
-fn eval(v: &Value, env: &HashMap < String, i64 >) -> Result<i64, String> {
+fn eval(v: &Value, env: &HashMap<String, i64>) -> Result<i64, String> {
   match v {
     Value::Num(n) => {
       ret Result::Ok(*n)

@@ -410,11 +410,11 @@ pub struct ArrayIntoIter<T, N: usize> {
 }
 
 impl<T, N: usize> ArrayIntoIter<T, N> {
-  pub fn into_iter(self: ArrayIntoIter < T, N >) -> ArrayIntoIter<T, N> {
+  pub fn into_iter(self: ArrayIntoIter<T, N>) -> ArrayIntoIter<T, N> {
     ret self
   }
 
-  pub fn drop(mut self: ArrayIntoIter < T, N >) {
+  pub fn drop(mut self: ArrayIntoIter<T, N>) {
     mut i := self.pos
     while i < N {
       unsafe { drop_in_place(slice_at_mut(self.a.as_mut_slice(), i)) }

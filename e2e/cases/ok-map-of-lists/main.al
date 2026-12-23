@@ -1,10 +1,10 @@
 // A map of lists: non-Copy values behind `get_mut`, the shape a
 // front end uses to group declarations by name.
-fn bucket_mut(m: &mut HashMap < String, Vec<i32>>) -> Option<&mut Vec<i32>> {
+fn bucket_mut(m: &mut HashMap<String, Vec<i32>>) -> Option<&mut Vec<i32>> {
   ret m.get_mut(&String::from("a"))
 }
 
-fn bucket(m: &HashMap < String, Vec<i32>>) -> Option<&Vec<i32>> {
+fn bucket(m: &HashMap<String, Vec<i32>>) -> Option<&Vec<i32>> {
   ret m.get(&String::from("a"))
 }
 

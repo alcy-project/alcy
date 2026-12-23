@@ -57,7 +57,7 @@ fn lex(src: str) -> Vec<Token> {
   ret out
 }
 
-fn report(src: str, tokens: &Vec<Token>, known: &HashMap < String, i32 >) -> Option<String> {
+fn report(src: str, tokens: &Vec<Token>, known: &HashMap<String, i32>) -> Option<String> {
   mut out := String::new()
   mut bad := 0
   mut i := 0 as usize

@@ -534,7 +534,7 @@ impl<K, V> HashMap<K, V> {
   }
 
   // Ends every entry and releases the table.
-  pub fn drop(self: HashMap < K, V >) {
+  pub fn drop(self: HashMap<K, V>) {
     mut g := 0 as usize
     while g < self.cap / 8 {
       mut bits := (~self.states_word(g)) & MSB_WORD
@@ -580,7 +580,7 @@ pub struct HashMapEntryIter<K, V> {
 }
 
 impl<K, V> HashMapEntryIter<K, V> {
-  pub fn into_iter(self: HashMapEntryIter < K, V >) -> HashMapEntryIter<K, V> {
+  pub fn into_iter(self: HashMapEntryIter<K, V>) -> HashMapEntryIter<K, V> {
     ret self
   }
 }
@@ -607,7 +607,7 @@ pub struct HashMapKeys<K, V> {
 }
 
 impl<K, V> HashMapKeys<K, V> {
-  pub fn into_iter(self: HashMapKeys < K, V >) -> HashMapKeys<K, V> {
+  pub fn into_iter(self: HashMapKeys<K, V>) -> HashMapKeys<K, V> {
     ret self
   }
 }
@@ -633,7 +633,7 @@ pub struct HashMapValues<K, V> {
 }
 
 impl<K, V> HashMapValues<K, V> {
-  pub fn into_iter(self: HashMapValues < K, V >) -> HashMapValues<K, V> {
+  pub fn into_iter(self: HashMapValues<K, V>) -> HashMapValues<K, V> {
     ret self
   }
 }
@@ -652,14 +652,14 @@ impl<K, V> Iterator < &V > for HashMapValues<K, V> {
 
 // Consumes the map; the cursor owns the entries that remain.
 impl<K, V> HashMap<K, V> {
-  pub fn into_iter(self: HashMap < K, V >) -> HashMapIntoIter<K, V> {
+  pub fn into_iter(self: HashMap<K, V>) -> HashMapIntoIter<K, V> {
     ret into_iter_of::<K, V>(self)
   }
 }
 
 // Free constructor so generic code in another module can take a
 // consuming cursor without method lookup on a generic receiver.
-pub fn into_iter_of<K, V>(m: HashMap < K, V >) -> HashMapIntoIter<K, V> {
+pub fn into_iter_of<K, V>(m: HashMap<K, V>) -> HashMapIntoIter<K, V> {
   ret HashMapIntoIter { m: m, pos: 0 }
 }
 
@@ -667,17 +667,16 @@ pub fn into_iter_of<K, V>(m: HashMap < K, V >) -> HashMapIntoIter<K, V> {
 // value; the cursor's destructor ends the entries a loop never took
 // and releases the block.
 pub struct HashMapIntoIter<K, V> {
-  m: HashMap < K,
-  V >,
+  m: HashMap<K, V>,
   pos: usize,
 }
 
 impl<K, V> HashMapIntoIter<K, V> {
-  pub fn into_iter(self: HashMapIntoIter < K, V >) -> HashMapIntoIter<K, V> {
+  pub fn into_iter(self: HashMapIntoIter<K, V>) -> HashMapIntoIter<K, V> {
     ret self
   }
 
-  pub fn drop(self: HashMapIntoIter < K, V >) {
+  pub fn drop(self: HashMapIntoIter<K, V>) {
     mut at := self.pos
     while at < self.m.cap {
       word := *unsafe { uninit_ref(elem_ref(self.m.states, at / 8)) }
@@ -794,13 +793,13 @@ impl<K: Hash + Eq, V: PartialEq> PartialEq for HashMap<K, V> {
 // call that fills an absent key.
 pub enum Entry<K, V> {
   Occupied(&mut V),
-  Vacant(&mut HashMap < K, V >, K),
+  Vacant(&mut HashMap<K, V>, K),
 }
 
 impl<K: Hash + Eq, V> Entry<K, V> {
   // The value the entry names, inserting `default` first when the key
   // was absent.
-  pub fn or_insert(self: Entry < K, V >, default: V) -> &mut V {
+  pub fn or_insert(self: Entry<K, V>, default: V) -> &mut V {
     match self {
       Entry::Occupied(v) => ret v,
       Entry::Vacant(map, key) => ret map.get_or_insert(key, default),
@@ -1151,11 +1150,11 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     assert(unit_key_removed(&mut m), "the unit value comes back on removal")
   }
 
-  fn unit_key_present(m: &HashMap < String, () >) -> bool {
+  fn unit_key_present(m: &HashMap<String, ()>) -> bool {
     ret m.get(&String::from("a")).is_some()
   }
 
-  fn unit_key_removed(m: &mut HashMap < String, () >) -> bool {
+  fn unit_key_removed(m: &mut HashMap<String, ()>) -> bool {
     ret m.remove(&String::from("a")).is_some()
   }
 
@@ -1171,7 +1170,7 @@ impl<K: Hash + Eq, V> Entry<K, V> {
   }
 
   // A key of the map's full group, to remove.
-  fn group_of_zero_key(m: &HashMap < i32, i32 >, groups: usize) -> i32 {
+  fn group_of_zero_key(m: &HashMap<i32, i32>, groups: usize) -> i32 {
     mut k := 0
     loop {
       if m.contains(&k) && group_of(k, groups) == group_of(0, groups) {
@@ -1186,11 +1185,11 @@ impl<K: Hash + Eq, V> Entry<K, V> {
     ret 1
   }
 
-  fn value_at(m: &HashMap < i32, i32 >, key: i32) -> i32 {
+  fn value_at(m: &HashMap<i32, i32>, key: i32) -> i32 {
     ret *m.get(&key).or_panic("no entry for the key")
   }
 
-  fn value_at_str(m: &HashMap < String, i32 >, key: String) -> i32 {
+  fn value_at_str(m: &HashMap<String, i32>, key: String) -> i32 {
     ret *m.get(&key).or_panic("no entry for the key")
   }
 }

@@ -19,7 +19,7 @@ impl<A, B> Pair<A, B> {
   }
 }
 
-fn sum_pair(p: Pair < i32, i32 >) -> i32 {
+fn sum_pair(p: Pair<i32, i32>) -> i32 {
   ret p.first_of() + p.second_of()
 }
 

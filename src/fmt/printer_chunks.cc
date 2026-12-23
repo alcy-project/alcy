@@ -27,6 +27,17 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
   for (const cst::Node& node : seq.kids) {
     nodes.push_back(&node);
   }
+  // Which angle brackets open a generic argument list, computed once for
+  // the whole sequence: a comma inside one is an argument separator, and
+  // the field walk below must not read it as one of its own. Generic
+  // brackets are not groups of their own, so nothing else separates a
+  // field's `<` from the commas a body splits on.
+  std::vector<u8> generic_flags;
+  if (split_comma) {
+    generic_flags.assign(nodes.size(), 0);
+    token_facts::compute_generic(nodes, generic_flags);
+  }
+  usize generic_depth = 0;
   std::vector<Chunk> chunks;
   chunks.reserve(seq.kids.size() / 2 + 1);
   Chunk current;
@@ -45,6 +56,18 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
   usize last_token = std::numeric_limits<usize>::max();
   for (usize i = 0; i < nodes.size(); ++i) {
     const cst::Node& node = *nodes[i];
+    if (split_comma && node.kind == cst::NodeKind::Token) {
+      if (node.token == lexer::TokenKind::Less &&
+          (generic_flags[i] & token_facts::NODE_GENERIC) != 0) {
+        ++generic_depth;
+      } else if (node.token == lexer::TokenKind::Greater &&
+                 (generic_flags[i] & token_facts::NODE_GENERIC) != 0) {
+        --generic_depth;
+      } else if (node.token == lexer::TokenKind::GreaterGreater &&
+                 (generic_flags[i] & token_facts::NODE_GENERIC) != 0) {
+        generic_depth = generic_depth >= 2 ? generic_depth - 2 : 0;
+      }
+    }
     // The lexer cannot prove a statement ends after a closing `>`, so it
     // does not insert a semicolon. The parser reads the newline itself,
     // but the chunker has to know the boundary exists: a newline here
@@ -77,7 +100,7 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
       continue;
     }
     if (split_comma && node.kind == cst::NodeKind::Token &&
-        node.token == lexer::TokenKind::Comma) {
+        node.token == lexer::TokenKind::Comma && generic_depth == 0) {
       flush();
       after_separator = true;
       separator_end = node.offset + node.length;

@@ -443,9 +443,34 @@ std::vector<Printer::Item> Printer::split_on_commas(const cst::Node& seq,
   Item current;
   had_comma = false;
   trailing = false;
+  // A generic argument list is flat tokens, not a group of its own, so
+  // a comma between two arguments sits beside the commas that separate
+  // the items of the list. Only a comma outside every `<...>` the walk
+  // can close is one of those.
+  std::vector<const cst::Node*> nodes;
+  nodes.reserve(seq.kids.size());
   for (const cst::Node& node : seq.kids) {
+    nodes.push_back(&node);
+  }
+  std::vector<u8> generic_flags(nodes.size(), 0);
+  token_facts::compute_generic(nodes, generic_flags);
+  usize generic_depth = 0;
+  for (usize i = 0; i < nodes.size(); ++i) {
+    const cst::Node& node = *nodes[i];
+    if (node.kind == cst::NodeKind::Token) {
+      if (node.token == lexer::TokenKind::Less &&
+          (generic_flags[i] & token_facts::NODE_GENERIC) != 0) {
+        ++generic_depth;
+      } else if (node.token == lexer::TokenKind::Greater &&
+                 (generic_flags[i] & token_facts::NODE_GENERIC) != 0) {
+        --generic_depth;
+      } else if (node.token == lexer::TokenKind::GreaterGreater &&
+                 (generic_flags[i] & token_facts::NODE_GENERIC) != 0) {
+        generic_depth = generic_depth >= 2 ? generic_depth - 2 : 0;
+      }
+    }
     if (node.kind == cst::NodeKind::Token &&
-        node.token == lexer::TokenKind::Comma) {
+        node.token == lexer::TokenKind::Comma && generic_depth == 0) {
       had_comma = true;
       items.push_back(std::move(current));
       current = Item{};

@@ -1,17 +1,16 @@
 // Nested scopes with shadowing: a stack of maps, looked up innermost
 // first.
 struct Scopes {
-  frames: Vec < HashMap < String,
-  i32 >>,
+  frames: Vec<HashMap<String, i32>>,
 }
 
 impl Scopes {
   fn new() -> Scopes {
-    ret Scopes { frames: Vec::< HashMap < String, i32 >>::new() }
+    ret Scopes { frames: Vec::<HashMap<String, i32>>::new() }
   }
 
   fn push(mut self: &mut Self) {
-    self.frames.push(HashMap::< String, i32 >::new())
+    self.frames.push(HashMap::<String, i32>::new())
   }
 
   fn pop(mut self: &mut Self) -> bool {
