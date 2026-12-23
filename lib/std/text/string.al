@@ -72,6 +72,28 @@ impl String {
     ret out
   }
 
+  // This string in Normalization Form C (UAX #15). The bytes are
+  // decomposed, canonically reordered, and recomposed; see
+  // `alcy/std/unicode` for the verdicts.
+  pub fn nfc(self: &Self) -> String {
+    ret normalize_string(self.as_str(), false, false)
+  }
+
+  // This string in Normalization Form D.
+  pub fn nfd(self: &Self) -> String {
+    ret normalize_string(self.as_str(), true, false)
+  }
+
+  // This string in Normalization Form KC (compatibility composition).
+  pub fn nfkc(self: &Self) -> String {
+    ret normalize_string(self.as_str(), false, true)
+  }
+
+  // This string in Normalization Form KD (compatibility decomposition).
+  pub fn nfkd(self: &Self) -> String {
+    ret normalize_string(self.as_str(), true, true)
+  }
+
   // Moves the bytes of `other` on, ending `other`. The bytes are
   // copied; the source buffer ends here.
   pub fn extend(mut self: &mut Self, other: String) {
@@ -1095,5 +1117,290 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
     if actual != expected {
       panic(what)
     }
+  }
+}
+
+// Normalizes `s` to the requested form. The tables and the verdicts live
+// in `alcy/std/unicode`; production of normalized text (which allocates)
+// lives here, next to the owned string it returns.
+fn normalize_string(s: str, decomposed: bool, compat: bool) -> String {
+  mut codes: Vec<u32> := Vec::<u32>::new()
+  mut rest := s
+  loop {
+    match rune_from_str(rest) {
+      Option::None => {
+        break
+      }
+      Option::Some(pair) => {
+        r := pair.0
+        w := pair.1
+        rest = str_slice(rest, w, str_len(rest))
+        decompose_into(r, compat, &mut codes)
+      }
+    }
+  }
+  order_codes(&mut codes)
+  final_codes := if decomposed {
+    codes
+  } else {
+    compose_codes(codes.as_slice())
+  }
+  mut out := String::new()
+  mut i := 0usize
+  while i < final_codes.len() {
+    push_encoded(&mut out, final_codes[i])
+    i = i + 1usize
+  }
+  ret out
+}
+
+fn decompose_into(r: rune, compat: bool, out: &mut Vec<u32>) {
+  decompose_code(r as u32, compat, out)
+}
+
+fn decompose_code(code: u32, compat: bool, out: &mut Vec<u32>) {
+  if code >= 0xAC00u32 && code < 0xAC00u32 + 11172u32 {
+    idx := code - 0xAC00u32
+    push_code(out, 0x1100u32 + idx / 588u32)
+    push_code(out, 0x1161u32 + (idx % 588u32) / 28u32)
+    t := idx % 28u32
+    if t != 0u32 {
+      push_code(out, 0x11A7u32 + t)
+    }
+    ret
+  }
+  match canon_lookup(code) {
+    Option::Some(pair) => {
+      decompose_code(pair.0, compat, out)
+      if pair.1 != 0xFFFFFFFFu32 {
+        decompose_code(pair.1, compat, out)
+      }
+      ret
+    }
+    Option::None => {}
+  }
+  if compat {
+    match compat_lookup(code) {
+      Option::Some(i) => {
+        off := unicode::tables::COMPAT_OFF[i]
+        len := unicode::tables::COMPAT_LEN[i]
+        mut k := 0u32
+        while k < len {
+          decompose_code(unicode::tables::COMPAT_POOL[(off + k) as usize], compat, out)
+          k = k + 1u32
+        }
+        ret
+      }
+      Option::None => {}
+    }
+  }
+  push_code(out, code)
+}
+
+fn push_code(out: &mut Vec<u32>, code: u32) {
+  match rune_from_u32(code) {
+    Option::Some(_) => {
+      out.push(code)
+    }
+    Option::None => {}
+  }
+}
+
+fn canon_lookup(code: u32) -> Option<(u32, u32)> {
+  mut lo := 0usize
+  mut hi := unicode::tables::CANON_CP_LEN
+  while lo < hi {
+    mid := (lo + hi) / 2usize
+    if code < unicode::tables::CANON_CP[mid] {
+      hi = mid
+    } else if code > unicode::tables::CANON_CP[mid] {
+      lo = mid + 1usize
+    } else {
+      ret Option::Some((unicode::tables::CANON_A[mid], unicode::tables::CANON_B[mid]))
+    }
+  }
+  ret Option::None
+}
+
+fn compat_lookup(code: u32) -> Option<usize> {
+  mut lo := 0usize
+  mut hi := unicode::tables::COMPAT_CP_LEN
+  while lo < hi {
+    mid := (lo + hi) / 2usize
+    if code < unicode::tables::COMPAT_CP[mid] {
+      hi = mid
+    } else if code > unicode::tables::COMPAT_CP[mid] {
+      lo = mid + 1usize
+    } else {
+      ret Option::Some(mid)
+    }
+  }
+  ret Option::None
+}
+
+fn combining_class_of(code: u32) -> u32 {
+  mut lo := 0usize
+  mut hi := unicode::tables::CCC_CP_LEN
+  while lo < hi {
+    mid := (lo + hi) / 2usize
+    if code < unicode::tables::CCC_CP[mid] {
+      hi = mid
+    } else if code > unicode::tables::CCC_CP[mid] {
+      lo = mid + 1usize
+    } else {
+      ret unicode::tables::CCC_VALUE[mid]
+    }
+  }
+  ret 0u32
+}
+
+fn order_codes(codes: &mut Vec<u32>) {
+  n := codes.len()
+  mut run := 0usize
+  while run < n {
+    if combining_class_of(codes[run]) == 0u32 {
+      run = run + 1usize
+      continue
+    }
+    mut end := run
+    while end < n && combining_class_of(codes[end]) != 0u32 {
+      end = end + 1usize
+    }
+    mut i := run + 1usize
+    while i < end {
+      mut j := i
+      while j > run && combining_class_of(codes[j - 1usize]) > combining_class_of(codes[j]) {
+        tmp := codes[j - 1usize]
+        codes[j - 1usize] = codes[j]
+        codes[j] = tmp
+        j = j - 1usize
+      }
+      i = i + 1usize
+    }
+    run = end
+  }
+}
+
+fn compose_of(starter: u32, cp: u32) -> Option<u32> {
+  if starter >= 0x1100u32 && starter < 0x1100u32 + 19u32 && cp >= 0x1161u32 && cp < 0x1161u32 + 21u32 {
+    ret Option::Some(0xAC00u32 + ((starter - 0x1100u32) * 21u32 + (cp - 0x1161u32)) * 28u32)
+  }
+  if starter >= 0xAC00u32 && starter < 0xAC00u32 + 11172u32 {
+    sidx := starter - 0xAC00u32
+    if sidx % 28u32 == 0u32 && cp > 0x11A7u32 && cp < 0x11A7u32 + 28u32 {
+      ret Option::Some(starter + (cp - 0x11A7u32))
+    }
+  }
+  key := (starter as u64) << 42u64 | (cp as u64) << 21u64
+  mut lo := 0usize
+  mut hi := unicode::tables::COMPOSE_KEY_LEN
+  while lo < hi {
+    mid := (lo + hi) / 2usize
+    entry := unicode::tables::COMPOSE_KEY[mid]
+    if entry == key {
+      ret Option::Some(unicode::tables::COMPOSE_OUT[mid])
+    } else if entry < key {
+      lo = mid + 1usize
+    } else {
+      hi = mid
+    }
+  }
+  ret Option::None
+}
+
+fn compose_codes(codes: &[u32]) -> Vec<u32> {
+  mut composed: Vec<u32> := Vec::<u32>::new()
+  mut have_starter := false
+  mut starter_at := 0usize
+  mut max_ccc := 0u32
+  mut i := 0usize
+  while i < codes.len() {
+    cp := codes[i]
+    ccc := combining_class_of(cp)
+    // Composable with the starter unless an intervening mark blocks it:
+    // a class-0 scalar (spacing mark, Hangul jamo) needs a clean run,
+    // a class-N mark needs no preceding mark of class >= N.
+    mut can_compose := false
+    if ccc == 0u32 {
+      can_compose = max_ccc == 0u32
+    } else {
+      can_compose = ccc > max_ccc
+    }
+    if have_starter && can_compose {
+      match compose_of(composed[starter_at], cp) {
+        Option::Some(out_cp) => {
+          composed[starter_at] = out_cp
+          i = i + 1usize
+          continue
+        }
+        Option::None => {}
+      }
+    }
+    if ccc == 0u32 {
+      starter_at = composed.len()
+      have_starter = true
+      max_ccc = 0u32
+    } else if have_starter && ccc > max_ccc {
+      max_ccc = ccc
+    }
+    composed.push(cp)
+    i = i + 1usize
+  }
+  ret composed
+}
+
+fn push_encoded(out: &mut String, cp: u32) {
+  if cp < 0x80u32 {
+    out.push_byte_unchecked(cp as u8)
+  } else if cp < 0x800u32 {
+    out.push_byte_unchecked((0xC0u32 | (cp >> 6u32)) as u8)
+    out.push_byte_unchecked((0x80u32 | (cp & 0x3Fu32)) as u8)
+  } else if cp < 0x10000u32 {
+    out.push_byte_unchecked((0xE0u32 | (cp >> 12u32)) as u8)
+    out.push_byte_unchecked((0x80u32 | ((cp >> 6u32) & 0x3Fu32)) as u8)
+    out.push_byte_unchecked((0x80u32 | (cp & 0x3Fu32)) as u8)
+  } else {
+    out.push_byte_unchecked((0xF0u32 | (cp >> 18u32)) as u8)
+    out.push_byte_unchecked((0x80u32 | ((cp >> 12u32) & 0x3Fu32)) as u8)
+    out.push_byte_unchecked((0x80u32 | ((cp >> 6u32) & 0x3Fu32)) as u8)
+    out.push_byte_unchecked((0x80u32 | (cp & 0x3Fu32)) as u8)
+  }
+}
+
+#[when(testing)] {
+  #[test]
+  fn nfc_composes_decomposed_text() {
+    s := String::from("e\u{0301}")
+    assert(s.nfc().as_str() == "\u{00e9}", "e-acute composes")
+    assert(s.nfc().as_str() == String::from("\u{00e9}").as_str(), "matches precomposed")
+  }
+
+  #[test]
+  fn nfd_decomposes_precomposed_text() {
+    s := String::from("\u{00e9}")
+    assert(s.nfd().as_str() == "e\u{0301}", "e-acute decomposes")
+  }
+
+  #[test]
+  fn nfc_keeps_compatibility_text_alone() {
+    s := String::from("\u{FB03}")
+    assert(s.nfc().as_str() == "\u{FB03}", "ligature stays in nfc")
+    assert(s.nfkc().as_str() == "ffi", "ligature folds in nfkc")
+  }
+
+  #[test]
+  fn nfkd_folds_compatibility_text() {
+    s := String::from("\u{FF21}")
+    assert(s.nfkc().as_str() == "A", "fullwidth A folds")
+    assert(s.nfkd().as_str() == "A", "fullwidth A decomposes")
+  }
+
+  #[test]
+  fn ascii_is_unchanged_by_every_form() {
+    s := String::from("hello")
+    assert(s.nfc().as_str() == "hello", "nfc ascii")
+    assert(s.nfd().as_str() == "hello", "nfd ascii")
+    assert(s.nfkc().as_str() == "hello", "nfkc ascii")
+    assert(s.nfkd().as_str() == "hello", "nfkd ascii")
   }
 }
