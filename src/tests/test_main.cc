@@ -14,7 +14,9 @@
 #include "fpag/term/console.h"
 #include "tests/util/test_util.h"
 
-#if !BUILD_FLAG(IS_OS_ASMJS)
+#if BUILD_FLAG(IS_OS_WIN)
+#include <io.h>
+#else
 #include <unistd.h>
 #endif
 
@@ -29,8 +31,25 @@ namespace {
 // there - the report for the very failure the test provoked lands in
 // the capture file and the run's log shows a verdict with no failure
 // beside it. Pointing the reporter at the duplicated descriptor keeps
-// every report on the console the captures came from.
+// every report on the console the captures came from. Emscripten has
+// the POSIX descriptor calls, so the one path serves it too.
 i32 console_fd = -1;
+
+i32 duplicate_console() {
+#if BUILD_FLAG(IS_OS_WIN)
+  return ::_dup(1);
+#else
+  return ::dup(1);
+#endif
+}
+
+isize write_console(const char* text, std::streamsize count) {
+#if BUILD_FLAG(IS_OS_WIN)
+  return ::_write(console_fd, text, static_cast<u32>(count));
+#else
+  return ::write(console_fd, text, static_cast<usize>(count));
+#endif
+}
 
 class ConsoleBuf : public std::streambuf {
  protected:
@@ -38,13 +57,8 @@ class ConsoleBuf : public std::streambuf {
     if (console_fd < 0 || count <= 0) {
       return count;
     }
-    const isize wrote =
-#if BUILD_FLAG(IS_OS_ASMJS)
-        0;
-#else
-        ::write(console_fd, text, static_cast<usize>(count));
-#endif
-    return wrote == count ? count : wrote;
+    const isize wrote = write_console(text, count);
+    return wrote == count ? count : static_cast<std::streamsize>(wrote);
   }
 
   int_type overflow(int_type character) override {
@@ -72,9 +86,7 @@ void init() {
   debug::register_terminate_handler();
   debug::register_signal_handlers();
   tests::init_logger();
-#if !BUILD_FLAG(IS_OS_ASMJS)
-  console_fd = ::dup(1);
-#endif
+  console_fd = duplicate_console();
 }
 
 void clean_up() {
