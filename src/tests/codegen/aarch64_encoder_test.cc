@@ -349,14 +349,16 @@ TEST_CASE("symbol patches carry their relocation type") {
       make_inst(MOp::Adrp, 8, Operand{Reg::X0}, Operand{SymbolRef{0}}));
   body.insts.push_back(make_inst(MOp::Addi, 8, Operand{Reg::X0},
                                  Operand{Reg::X0}, Operand{SymbolRef{0}}));
+  body.insts.push_back(make_inst(MOp::B, 8, Operand{SymbolRef{0}}));
   const Encoded encoded = encode(body);
-  CHECK(encoded.patches.size() == 3);
-  if (encoded.patches.size() != 3) {
+  CHECK(encoded.patches.size() == 4);
+  if (encoded.patches.size() != 4) {
     return;
   }
   CHECK(encoded.patches[0].type == R_AARCH64_CALL26);
   CHECK(encoded.patches[1].type == R_AARCH64_ADR_PREL_PG_HI21);
   CHECK(encoded.patches[2].type == R_AARCH64_ADD_ABS_LO12_NC);
+  CHECK(encoded.patches[3].type == R_AARCH64_JUMP26);
   for (const Encoded::Patch& patch : encoded.patches) {
     CHECK(patch.symbol == "foreign");
   }

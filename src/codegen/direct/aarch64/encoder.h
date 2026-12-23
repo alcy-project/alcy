@@ -13,11 +13,12 @@ namespace codegen::direct::aarch64 {
 
 // The relocation types this backend's patches carry, in the ELF
 // numbering for the machine. An address takes the Adrp/Add pair; a
-// call and a tail jump take their branch26 forms.
+// call and a tail jump take their branch26 forms. The numbers are the
+// AAELF64 assignments: JUMP26 is 282, CALL26 is 283.
 constexpr u32 R_AARCH64_ADR_PREL_PG_HI21 = 275;
 constexpr u32 R_AARCH64_ADD_ABS_LO12_NC = 277;
-constexpr u32 R_AARCH64_CALL26 = 282;
-constexpr u32 R_AARCH64_JUMP26 = 283;
+constexpr u32 R_AARCH64_JUMP26 = 282;
+constexpr u32 R_AARCH64_CALL26 = 283;
 
 // How a label patch's displacement reaches its word, which the second
 // pass reads to re-embed the right field. Symbol patches carry a

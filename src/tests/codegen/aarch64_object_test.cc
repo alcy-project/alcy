@@ -28,7 +28,7 @@ constexpr u32 SHT_PROGBITS = 1;
 constexpr u32 SHT_SYMTAB = 2;
 constexpr u32 SHT_RELA = 4;
 constexpr u64 SHF_EXECINSTR = 0x4;
-constexpr u32 R_AARCH64_CALL26 = 282;
+constexpr u32 R_AARCH64_CALL26 = 283;
 constexpr u32 BL_MASK = 0xFC000000u;
 constexpr u32 BL_OPCODE = 0x94000000u;
 
