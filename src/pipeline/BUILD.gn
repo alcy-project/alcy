@@ -99,6 +99,10 @@ action("embed_std") {
     "//lib/std/text/string.al",
     "//lib/std/unicode/prelude.al",
     "//lib/std/unicode/utf8.al",
+    "//lib/std/unicode/tables.al",
+    "//lib/std/unicode/xid.al",
+    "//lib/std/unicode/normalize.al",
+    "//lib/std/unicode/graphemes.al",
   ]
   outputs = [ "$target_gen_dir/embedded_std.cc" ]
 

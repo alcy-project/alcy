@@ -263,6 +263,7 @@ def flatten_ranges(ranges):
 def al_array(name, ty, values, doc):
     # One element per line, matching the layout alcy fmt produces.
     lines = [f"// {doc}"]
+    lines.append(f"pub const {name}_LEN: usize := {len(values)}usize")
     lines.append(f"pub const {name}: [{ty}; {len(values)}] :=")
     lines.append("  [")
     for v in values:
@@ -282,9 +283,7 @@ AL_HEADER = """// Copyright 2026 The Alcy Project Authors
 //
 // Tables used by the unicode package's lexer and normalization modules.
 // They are public so the package's other modules can share one copy;
-// they are not part of the package's public surface.
-
-"""
+// they are not part of the package's public surface."""
 
 
 def emit_al(tables):

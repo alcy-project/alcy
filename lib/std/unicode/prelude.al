@@ -11,3 +11,12 @@
 // and width arrive here as their callers do.
 
 pub use package::utf8::valid
+pub use package::xid::is_xid_start
+pub use package::xid::is_xid_continue
+pub use package::normalize::is_nfc
+pub use package::normalize::is_nfd
+pub use package::normalize::is_nfkc
+pub use package::normalize::is_nfkd
+pub use package::graphemes::Graphemes
+pub use package::graphemes::graphemes
+pub use package::graphemes::grapheme_count
