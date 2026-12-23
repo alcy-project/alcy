@@ -13,6 +13,8 @@
 // /proc/self/environ on Linux (the environment the process started
 // with, which is what the kernel hands a spawned child anyway), and
 // through _NSGetEnviron on macOS (the live table, current values).
+// _NSGetEnviron returns the address of the environ global, so the
+// table itself is one dereference away.
 
 // The actions list is 4 KiB: far beyond what either libc writes.
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
@@ -70,7 +72,9 @@ extern "C" {
 
 #[when(!target.freestanding && target.os == "darwin")]
 extern "C" {
-  fn _NSGetEnviron() -> *mut *u8
+  // `char ***_NSGetEnviron(void)`: a pointer to the `environ` global,
+  // not the table itself.
+  fn _NSGetEnviron() -> *mut *mut *u8
 }
 
 // EINTR on both Linux and macOS; a signal landing in waitpid or read
@@ -460,7 +464,10 @@ fn read_parent_environ() -> Vec<(String, String)> {
 #[when(!target.freestanding && target.os == "darwin")]
 fn read_parent_environ() -> Vec<(String, String)> {
   mut blob := Vec::<u8>::new()
-  base := unsafe { _NSGetEnviron() }
+  base := unsafe { *_NSGetEnviron() }
+  if base == (0 as *mut *u8) {
+    ret Vec::<(String, String)>::new()
+  }
   mut i := 0isize
   mut done := false
   while !done {
