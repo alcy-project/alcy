@@ -9,3 +9,9 @@ skip = "the program spells an x86_64 syscall"
 
 [program.sweep.qemu-aarch64]
 skip = "the program spells an x86_64 syscall"
+
+[program.sweep.darwin]
+skip = "the program spells Linux x86_64 syscalls, which no darwin host answers"
+
+[program.sweep.windows]
+skip = "the program spells Linux x86_64 syscalls, which no windows host answers"

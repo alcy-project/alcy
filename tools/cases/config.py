@@ -33,7 +33,9 @@ EXPECT_KEYS = frozenset(
         "walk_stderr_contains",
     }
 )
-SWEEP_KEYS = frozenset({"sanitize", "wasm", "qemu-riscv64", "qemu-aarch64"})
+SWEEP_KEYS = frozenset(
+    {"sanitize", "wasm", "qemu-riscv64", "qemu-aarch64", "darwin", "windows"}
+)
 
 
 class CaseError(Exception):
@@ -79,6 +81,13 @@ class ProgramStep:
     skip_wasm: str = ""
     skip_qemu_riscv64: str = ""
     skip_qemu_aarch64: str = ""
+    # The two native sweeps a host can run without qemu: the skips name
+    # what the host's own target cannot answer for (a darwin host has no
+    # file io in the standard library yet, a windows host no posix
+    # spawn, and a program that spells Linux syscalls runs nowhere
+    # else). The Linux sweeps consult neither.
+    skip_darwin: str = ""
+    skip_windows: str = ""
 
 
 @dataclass(frozen=True)
@@ -202,6 +211,8 @@ def read_case(path: Path) -> Case:
             skip_wasm=skip.get("wasm", ""),
             skip_qemu_riscv64=skip.get("qemu-riscv64", ""),
             skip_qemu_aarch64=skip.get("qemu-aarch64", ""),
+            skip_darwin=skip.get("darwin", ""),
+            skip_windows=skip.get("windows", ""),
         )
 
     if cli is None and program is None:

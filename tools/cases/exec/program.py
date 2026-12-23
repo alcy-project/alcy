@@ -357,6 +357,16 @@ def run(
     step = case.program
     if step is None:
         return True, ""
+    # The native sweep runs on every host, so a case whose program the
+    # host's own target cannot answer for is skipped by the host it runs
+    # on: a darwin host has no file io in the standard library yet, a
+    # windows host no posix spawn, and a program that spells Linux
+    # syscalls runs nowhere outside Linux. The Linux sweeps consult
+    # neither key.
+    if mode == "native" and sys.platform == "darwin" and step.skip_darwin:
+        return None, step.skip_darwin
+    if mode == "native" and sys.platform == "win32" and step.skip_windows:
+        return None, step.skip_windows
     if mode == "wasm":
         if step.skip_wasm:
             return None, step.skip_wasm
