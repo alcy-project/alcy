@@ -4,4 +4,4 @@ args = ["--lang=ja-jp"]
 
 [cli.expect]
 exit = 1
-contains = ["Invalid choice for argument 'lang': 'ja-jp'"]
+contains = ["Invalid choice for argument lang: ja-jp"]

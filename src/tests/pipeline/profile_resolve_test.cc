@@ -132,7 +132,7 @@ TEST_CASE("Profile refuses a name nothing declares") {
             .is_err());
   CHECK(tests::has_message(
       f.bag,
-      "Unknown profile 'nope'; the built-in profiles are debug "
+      "Unknown profile `nope`; the built-in profiles are debug "
       "and release, and .alcy/profile.toml defines the rest"));
 }
 

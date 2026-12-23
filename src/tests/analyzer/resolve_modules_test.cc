@@ -527,7 +527,7 @@ TEST_CASE("Resolve refuses importing a private item") {
   CHECK(!result.ok);
   CHECK(tests::has_message(
       f.bag,
-      "Item 'hidden' is private; the module that declares it can open it "
+      "Item `hidden` is private; the module that declares it can open it "
       "with `pub`"));
 }
 
@@ -550,7 +550,7 @@ TEST_CASE("Resolve refuses re-exporting a private item") {
   CHECK(!result.ok);
   CHECK(tests::has_message(
       f.bag,
-      "Item 'Thing' is private; the module that declares it can open it "
+      "Item `Thing` is private; the module that declares it can open it "
       "with `pub`"));
 }
 
@@ -1156,8 +1156,8 @@ TEST_CASE("Resolve trims a dependency to its export list") {
   bool named = false;
   f.bag.for_each([&](const diag::Diagnostic& diagnostic) {
     named = named || diagnostic.message ==
-                         "Package 'acme_hash' does not export module "
-                         "'detail'";
+                         "Package `acme_hash` does not export module "
+                         "`detail`";
   });
   CHECK(named);
 }

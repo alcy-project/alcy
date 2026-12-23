@@ -4,5 +4,8 @@ args = ["--color=always"]
 
 [cli.expect]
 exit = 4
-contains = ["Reference to local 'n' escapes the block that declares it", "\u001b[31m"]
+contains = [
+  "Reference to local \u001b[36mn\u001b[0m escapes the block that declares it",
+  "\u001b[31m",
+]
 not_contains = []

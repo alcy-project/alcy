@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["'B' not covered"]
+contains = ["B not covered"]

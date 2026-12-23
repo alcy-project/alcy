@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["Invalid cast from 'ref' to 'raw_mut_ptr'"]
+contains = ["Invalid cast from ref to raw_mut_ptr"]

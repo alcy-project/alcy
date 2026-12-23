@@ -219,7 +219,7 @@ TEST_CASE("An answer and an error are never the same interruption") {
 
 TEST_CASE("Render subcommand suggestion") {
   const std::string_view close[] = {"alcy", "buid"};
-  CHECK(flatten(render(parse(close))).find("did you mean 'build'?") !=
+  CHECK(flatten(render(parse(close))).find("did you mean build?") !=
         std::string::npos);
 
   const std::string_view far[] = {"alcy", "frobnicate"};
@@ -228,7 +228,7 @@ TEST_CASE("Render subcommand suggestion") {
 
 TEST_CASE("Render flag suggestion") {
   const std::string_view close[] = {"alcy", "build", "--outpu"};
-  CHECK(flatten(render(parse(close))).find("did you mean '--output'?") !=
+  CHECK(flatten(render(parse(close))).find("did you mean --output?") !=
         std::string::npos);
 
   const std::string_view far[] = {"alcy", "build", "--frobnicator"};
@@ -351,7 +351,7 @@ TEST_CASE("Early JSON reports an unknown subcommand with its origin") {
             .find("notes")
             ->as_array()[0]
             .find("message")
-            ->as_string() == "did you mean 'build'?");
+            ->as_string() == "did you mean `build`?");
 }
 
 TEST_CASE("Early JSON locates a separate invalid value") {

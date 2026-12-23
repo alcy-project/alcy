@@ -364,7 +364,7 @@ TEST_CASE("Dependencies read the export list from the manifest") {
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(
-      ctx.bag, "Package 'acme_hash' does not export module 'detail'"));
+      ctx.bag, "Package `acme_hash` does not export module `detail`"));
 }
 
 TEST_CASE("Dependencies reject a cycle") {
@@ -400,7 +400,7 @@ TEST_CASE("Dependencies reject a cycle") {
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(
-      ctx.bag, "Dependency cycle through '" + dir.join("proj/vendor/a") + "'"));
+      ctx.bag, "Dependency cycle through `" + dir.join("proj/vendor/a") + "`"));
   // The cycle closes at the entry in b's manifest that names a again.
   const diag::Diagnostic* cycle = nullptr;
   ctx.bag.for_each([&](const diag::Diagnostic& finding) {
@@ -445,7 +445,7 @@ TEST_CASE("Dependencies reject two packages behind one identity") {
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(ctx.bag,
-                           "Two dependencies are named 'acme_hash'; rename "
+                           "Two dependencies are named `acme_hash`; rename "
                            "one of them"));
 }
 
@@ -473,7 +473,7 @@ TEST_CASE("Dependencies reject a package named like its dependent") {
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(ctx.bag,
-                           "Dependency 'app' is named like the package that "
+                           "Dependency `app` is named like the package that "
                            "depends on it; rename one of them"));
 }
 
@@ -502,7 +502,7 @@ TEST_CASE("Dependencies reject a package named like a staged member") {
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(ctx.bag,
-                           "Dependency 'core' is named like the standard "
+                           "Dependency `core` is named like the standard "
                            "library package alcy/std/core; rename one of "
                            "them"));
 }
@@ -530,7 +530,7 @@ TEST_CASE("Dependencies require a target of their own") {
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(ctx.bag,
-                           "Manifest 'no-target' declares no [[bin]] or "
+                           "Manifest `no-target` declares no [[bin]] or "
                            "[lib] targets"));
   // The dependency's own manifest is the primary (the whole document,
   // since the absence is the fault), and the entry that loaded it is
@@ -606,9 +606,9 @@ TEST_CASE("Dependencies report a directory without a manifest") {
   PipelineContext ctx{i18n::Language::EnUs};
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(tests::has_message(ctx.bag, "No manifest found at '" +
+  CHECK(tests::has_message(ctx.bag, "No manifest found at `" +
                                         dir.join("proj/vendor/nope") +
-                                        "'; add alcy.toml"));
+                                        "`; add alcy.toml"));
 }
 
 constexpr std::string_view TOOLS_SUITE_MANIFEST =
@@ -745,8 +745,8 @@ TEST_CASE("Suites reject a member the suite does not list") {
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(ctx.bag,
-                           "Dependency 'acme/tools/nope' is not a member of "
-                           "suite 'acme/tools'"));
+                           "Dependency `acme/tools/nope` is not a member of "
+                           "suite `acme/tools`"));
   // The specifier entry is primary; the suite's member list related.
   const diag::Diagnostic* not_member = nullptr;
   ctx.bag.for_each([&](const diag::Diagnostic& finding) {
@@ -785,10 +785,10 @@ TEST_CASE("Suites reject a specifier the manifest does not name") {
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(ctx.bag,
-                           "Dependency 'other/stuff/cli' names suite "
-                           "'other/stuff', but '" +
+                           "Dependency `other/stuff/cli` names suite "
+                           "`other/stuff`, but `" +
                                dir.join("proj/vendor/tools") +
-                               "' holds suite 'acme/tools'"));
+                               "` holds suite `acme/tools`"));
 }
 
 TEST_CASE("A suite member delivered by path takes its inherited keys") {
@@ -887,8 +887,8 @@ TEST_CASE("A member's manifest must carry the name it is listed by") {
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(
       ctx.bag,
-      "Dependency 'acme/tools/cli' declares package 'other', "
-      "but its suite lists it as 'cli'"));
+      "Dependency `acme/tools/cli` declares package `other`, "
+      "but its suite lists it as `cli`"));
 }
 
 TEST_CASE("Suites read a package manifest as the wrong kind") {
@@ -914,9 +914,9 @@ TEST_CASE("Suites read a package manifest as the wrong kind") {
   PipelineContext ctx{i18n::Language::EnUs};
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(tests::has_message(ctx.bag, "Manifest '" +
+  CHECK(tests::has_message(ctx.bag, "Manifest `" +
                                         dir.join("proj/vendor/solo/alcy.toml") +
-                                        "': is a package manifest, not a suite "
+                                        "`: is a package manifest, not a suite "
                                         "manifest"));
 }
 
@@ -941,8 +941,8 @@ TEST_CASE("Suites read a suite manifest as the wrong kind") {
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(
-      ctx.bag, "Manifest '" + dir.join("proj/vendor/tools/alcy.toml") +
-                   "': is a suite manifest, not a package "
+      ctx.bag, "Manifest `" + dir.join("proj/vendor/tools/alcy.toml") +
+                   "`: is a suite manifest, not a package "
                    "manifest"));
 }
 
@@ -1023,8 +1023,8 @@ TEST_CASE("Suites reject a member resolving back into its suite") {
   PipelineContext ctx{i18n::Language::EnUs};
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(tests::has_message(ctx.bag, "Dependency cycle through '" +
-                                        dir.join("proj/vendor/tools") + "'"));
+  CHECK(tests::has_message(ctx.bag, "Dependency cycle through `" +
+                                        dir.join("proj/vendor/tools") + "`"));
 }
 
 TEST_CASE("A generic item a summary cannot spell is named for what it is") {
@@ -1084,7 +1084,7 @@ TEST_CASE("A generic item a summary cannot spell is named for what it is") {
     CHECK(checked.is_err());
     CHECK(tests::has_message(
         ctx.bag,
-        "Item 'Holder' is generic; a summary does not carry a "
+        "Item `Holder` is generic; a summary does not carry a "
         "generic item's body yet"));
   }
 }
@@ -1973,7 +1973,7 @@ TEST_CASE("A summary destructor the carrier did not cross is refused") {
     }
     refused = true;
     CHECK(diagnostic.message ==
-          "The destructor of 'Box<i32>' is defined in a dependency and its "
+          "The destructor of `Box<i32>` is defined in a dependency and its "
           "body did not cross with the summary; ending a value of this type "
           "here is not supported yet");
     const std::optional<diag::Span> primary = diagnostic.primary_text_span();

@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = "non-zero"
-contains = ["Returns reference to local 'a'"]
+contains = ["Returns reference to local a"]

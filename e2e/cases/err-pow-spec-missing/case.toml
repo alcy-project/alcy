@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["Type does not implement the 'Pow' spec"]
+contains = ["Type does not implement the Pow spec"]

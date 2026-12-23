@@ -111,7 +111,7 @@ TEST_CASE("A file built alone reports one finding per problem") {
   CHECK(res.is_err());
   u32 conflicts = 0;
   ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
-    conflicts += diagnostic.message == "Conflicting borrows of 'v'" ? 1 : 0;
+    conflicts += diagnostic.message == "Conflicting borrows of `v`" ? 1 : 0;
   });
   CHECK(conflicts == 1);
 }

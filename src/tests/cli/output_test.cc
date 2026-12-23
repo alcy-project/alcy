@@ -298,7 +298,7 @@ TEST_CASE("A scaffold reports its own shape, not a padded column") {
   envelope.wall_ns = 1000;
 
   const std::string line = text(envelope);
-  CHECK(line == "Created package 'demo' in demo  (1.00 us)\n");
+  CHECK(line == "Created package demo in demo  (1.00 us)\n");
 }
 
 TEST_CASE("A member scaffold says which suite it joined") {
@@ -313,7 +313,7 @@ TEST_CASE("A member scaffold says which suite it joined") {
 
   const std::string line = text(envelope);
   CHECK(line ==
-        "Created package 'cli' in first-party/cli (added to suite "
+        "Created package cli in first-party/cli (added to suite "
         "acme/tools)  (1.00 us)\n");
 }
 
@@ -327,7 +327,7 @@ TEST_CASE("A suite scaffold has its own verb") {
   envelope.wall_ns = 1000;
 
   const std::string line = text(envelope);
-  CHECK(line == "Created suite 'tools' in tools  (1.00 us)\n");
+  CHECK(line == "Created suite tools in tools  (1.00 us)\n");
 }
 
 TEST_CASE("A check pluralizes its counts") {

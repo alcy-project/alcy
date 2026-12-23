@@ -179,7 +179,7 @@ TEST_CASE("Check sees an error only the library's tree carries") {
   CHECK(ctx.bag.has_errors());
   bool named = false;
   ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
-    named = named || diagnostic.message == "Unresolved value 'helper'";
+    named = named || diagnostic.message == "Unresolved value `helper`";
   });
   CHECK(named);
 }
@@ -224,7 +224,7 @@ TEST_CASE("Check reports an uncaptured use") {
   ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
     named =
         named || diagnostic.message ==
-                     "Use of 't' is not captured; add it to the capture list";
+                     "Use of `t` is not captured; add it to the capture list";
   });
   CHECK(named);
 }
@@ -268,7 +268,7 @@ TEST_CASE("A file checked alone reports one finding per problem") {
   CHECK(check_source(ctx, "main.al", SOURCE).is_err());
   u32 findings = 0;
   ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
-    findings += diagnostic.message.starts_with("Use of moved 'e'") ? 1 : 0;
+    findings += diagnostic.message.starts_with("Use of moved `e`") ? 1 : 0;
   });
   CHECK(findings == 1);
 }
@@ -296,7 +296,7 @@ TEST_CASE("Two statements that reach one moved place report twice") {
   CHECK(check_source(ctx, "main.al", SOURCE).is_err());
   u32 findings = 0;
   ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
-    findings += diagnostic.message.starts_with("Use of moved 'e'") ? 1 : 0;
+    findings += diagnostic.message.starts_with("Use of moved `e`") ? 1 : 0;
   });
   CHECK(findings == 2);
 }

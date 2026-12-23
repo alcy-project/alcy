@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["Unresolved value 'missing'"]
+contains = ["Unresolved value missing"]

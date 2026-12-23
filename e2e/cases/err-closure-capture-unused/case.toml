@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["Capture 't' is never used"]
+contains = ["Capture t is never used"]

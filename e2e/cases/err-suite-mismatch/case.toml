@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["names suite 'other/stuff'", "holds suite 'acme/tools'"]
+contains = ["names suite other/stuff", "holds suite acme/tools"]

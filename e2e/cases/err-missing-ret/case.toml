@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["must end every path with 'ret'"]
+contains = ["must end every path with ret"]

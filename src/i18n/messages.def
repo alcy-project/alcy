@@ -34,21 +34,21 @@
   F(ArgCommand, Note, Pipeline, "Command") \
   F(ArgCommands, Note, Pipeline, "Commands") \
   F(ArgDefault, Note, Pipeline, "(default: {})") \
-  F(ArgDuplicateOption, Note, Pipeline, "The argument '{}' was provided more than once") \
-  F(ArgFlagTakesNoValue, Note, Pipeline, "Flag '{}' takes no value") \
+  F(ArgDuplicateOption, Note, Pipeline, "The argument `{}` was provided more than once") \
+  F(ArgFlagTakesNoValue, Note, Pipeline, "Flag `{}` takes no value") \
   F(ArgHelpOption, Note, Pipeline, "Print help message") \
   F(ArgInvalidArgCount, Note, Pipeline, "Invalid arg count provided: {}") \
-  F(ArgInvalidChoice, Note, Pipeline, "Invalid choice for argument '{}': '{}'") \
-  F(ArgInvalidValue, Note, Pipeline, "Invalid value for argument '{}': '{}'") \
-  F(ArgMissingRequiredArgument, Note, Pipeline, "The required argument '{}' was not provided") \
-  F(ArgMissingValueForOption, Note, Pipeline, "A value is required for '{}' but none was supplied") \
+  F(ArgInvalidChoice, Note, Pipeline, "Invalid choice for argument `{}`: `{}`") \
+  F(ArgInvalidValue, Note, Pipeline, "Invalid value for argument `{}`: `{}`") \
+  F(ArgMissingRequiredArgument, Note, Pipeline, "The required argument `{}` was not provided") \
+  F(ArgMissingValueForOption, Note, Pipeline, "A value is required for `{}` but none was supplied") \
   F(ArgNullMatchesPointer, Note, Pipeline, "Output matches pointer is null") \
   F(ArgOptions, Note, Pipeline, "Options") \
   F(ArgGlobalOptions, Note, Pipeline, "Global options") \
   F(ArgRequired, Note, Pipeline, "[required]") \
-  F(ArgTryHelp, Note, Pipeline, "For more information, try '{} --help'.") \
-  F(ArgUnknownLongOption, Note, Pipeline, "Unexpected argument '--{}' found") \
-  F(ArgUnknownShortOption, Note, Pipeline, "Unexpected argument '-{}' found") \
+  F(ArgTryHelp, Note, Pipeline, "For more information, try `{} --help`.") \
+  F(ArgUnknownLongOption, Note, Pipeline, "Unexpected argument `--{}` found") \
+  F(ArgUnknownShortOption, Note, Pipeline, "Unexpected argument `-{}` found") \
   F(ArgUsage, Note, Pipeline, "Usage") \
   F(ArgValueName, Note, Pipeline, "value") \
   F(ArgVersionOption, Note, Pipeline, "Print version information") \
@@ -61,7 +61,7 @@
   F(ParserCompOnlyOnBindings, Error, Parser, "Comp evaluation is only allowed on parameters and blocks") \
   F(ParserCompOnlyOnFunctions, Error, Parser, "`comp` marks a function in item position") \
   F(ParserCompUnsafeCombination, Error, Parser, "`comp` and `unsafe` do not combine yet") \
-  F(ParserDuplicateTypeParameter, Error, Parser, "Duplicate type parameter '{}'") \
+  F(ParserDuplicateTypeParameter, Error, Parser, "Duplicate type parameter `{}`") \
   F(ParserExpectedFound, Error, Parser, "Expected {}, found `{}`") \
   F(ParserExpectedFoundEndOfFile, Error, Parser, "Expected {}, found end of file") \
   F(ParserExpectedItemFound, Error, Parser, "Expected item, found `{}`") \
@@ -138,18 +138,18 @@
   F(ParserVariadicParameter, Error, Parser, "a variadic parameter is a plain name and the last one (`args: ..`)") \
   F(ParserVarSpelling, Error, Parser, "`var` is not a keyword; declare with `x := ...`") \
   /* analyzer */ \
-  F(AnalyzerAmbiguousMethod, Error, Analyzer, "Ambiguous method '{}'") \
-  F(AnalyzerAmbiguousVariant, Error, Analyzer, "Ambiguous variant '{}'") \
-  F(AnalyzerAsmUnknownRegister, Error, Analyzer, "Unknown register '{}'") \
-  F(AnalyzerAsmWrongWidth, Error, Analyzer, "Register '{}' holds {} bits, but the operand is {} bits") \
-  F(AnalyzerAsmOperandNotInteger, Error, Analyzer, "An asm operand for register '{}' must be an integer or a pointer, got {}") \
-  F(AnalyzerAsmDuplicateRegister, Error, Analyzer, "Register '{}' is bound twice in the same asm") \
-  F(AnalyzerAsmClobberAlias, Error, Analyzer, "Clobber '{}' names a register an operand uses") \
-  F(AnalyzerAsmUnknownClobber, Error, Analyzer, "Unknown clobber '{}' (a register name, or `memory`)") \
+  F(AnalyzerAmbiguousMethod, Error, Analyzer, "Ambiguous method `{}`") \
+  F(AnalyzerAmbiguousVariant, Error, Analyzer, "Ambiguous variant `{}`") \
+  F(AnalyzerAsmUnknownRegister, Error, Analyzer, "Unknown register `{}`") \
+  F(AnalyzerAsmWrongWidth, Error, Analyzer, "Register `{}` holds {} bits, but the operand is {} bits") \
+  F(AnalyzerAsmOperandNotInteger, Error, Analyzer, "An asm operand for register `{}` must be an integer or a pointer, got {}") \
+  F(AnalyzerAsmDuplicateRegister, Error, Analyzer, "Register `{}` is bound twice in the same asm") \
+  F(AnalyzerAsmClobberAlias, Error, Analyzer, "Clobber `{}` names a register an operand uses") \
+  F(AnalyzerAsmUnknownClobber, Error, Analyzer, "Unknown clobber `{}` (a register name, or `memory`)") \
   F(AnalyzerAsmMultipleOutputs, Error, Analyzer, "An asm expression has at most one output operand") \
   F(AnalyzerArenaExhausted, Error, Analyzer, "The {} bytes of arena the compiler reserves for the syntax tree cannot hold this package") \
   F(AnalyzerArgumentsNotTuple, Error, Analyzer, "Arguments must be a tuple") \
-  F(AnalyzerArityMismatch, Error, Analyzer, "The call to '{}' expects {} argument{}") \
+  F(AnalyzerArityMismatch, Error, Analyzer, "The call to `{}` expects {} argument{}") \
   F(AnalyzerArrayArity, Error, Analyzer, "Array expects {} elements, found {}") \
   F(AnalyzerArrayIndexNotInteger, Error, Analyzer, "Array index must be an integer") \
   F(AnalyzerArrayLengthNotConst, Error, Analyzer, "Array length must be a constant integer value") \
@@ -160,35 +160,35 @@
   F(AnalyzerTypeTooLarge, Error, Analyzer, "The size of this type does not fit in `isize`, so it has no layout") \
   F(AnalyzerAssignThroughShared, Error, Analyzer, "Cannot assign through a shared reference") \
   F(AnalyzerAssignToImmutable, Error, Analyzer, "Cannot assign to an immutable binding") \
-  F(AnalyzerMutMethodNeedsMut, Error, Analyzer, "Cannot call '{}' on an immutable binding; declare it `mut`") \
-  F(AnalyzerAssociatedFunctionAsMethod, Error, Analyzer, "Associated function '{}' called as a method") \
-  F(AnalyzerAssociatedFunctionNeedsTypeArguments, Error, Analyzer, "Calling '{}' needs type arguments to name an associated function; write '{}::<T>::{}'") \
+  F(AnalyzerMutMethodNeedsMut, Error, Analyzer, "Cannot call `{}` on an immutable binding; declare it `mut`") \
+  F(AnalyzerAssociatedFunctionAsMethod, Error, Analyzer, "Associated function `{}` called as a method") \
+  F(AnalyzerAssociatedFunctionNeedsTypeArguments, Error, Analyzer, "Calling `{}` needs type arguments to name an associated function; write `{}::<T>::{}`") \
   F(AnalyzerConstInSpecImpl, Error, Analyzer, "An associated const belongs in an inherent impl, not a spec impl") \
   F(AnalyzerGenericAssociatedConst, Error, Analyzer, "Associated constants in a generic impl are not supported yet") \
-  F(AnalyzerBadDestructorSignature, Error, Analyzer, "Destructor must be 'fn drop(self: Self)' returning nothing") \
+  F(AnalyzerBadDestructorSignature, Error, Analyzer, "Destructor must be `fn drop(self: Self)` returning nothing") \
   F(AnalyzerBreakOutsideLoop, Error, Analyzer, "Break outside of a loop") \
   F(AnalyzerBufferNotMutableSlice, Error, Analyzer, "Buffer must be `&mut [u8]`") \
   F(AnalyzerBuiltinType, Error, Analyzer, "The name `{}` is a built-in type") \
-  F(AnalyzerCallArityMismatch, Error, Analyzer, "The call to '{}' expects {} argument{}, found {}") \
+  F(AnalyzerCallArityMismatch, Error, Analyzer, "The call to `{}` expects {} argument{}, found {}") \
   F(AnalyzerCallNonPath, Error, Analyzer, "Cannot call a non-path expression") \
   F(AnalyzerCalleeNeedsArguments, Error, Analyzer, "Callee needs arguments") \
-  F(AnalyzerCaptureCompBinding, Error, Analyzer, "Cannot capture '{}'; a comp binding has no runtime storage") \
-  F(AnalyzerCaptureDuplicate, Error, Analyzer, "Capture '{}' is already in the list") \
-  F(AnalyzerCaptureNeedsMut, Error, Analyzer, "Cannot capture '{}' mutably; declare the binding `mut`") \
-  F(AnalyzerCaptureNotVisible, Error, Analyzer, "Capture '{}' is not visible here; the enclosing closure must capture it too") \
-  F(AnalyzerCaptureUnknown, Error, Analyzer, "Cannot capture '{}'; it is not a local in scope") \
-  F(AnalyzerCaptureUnused, Error, Analyzer, "Capture '{}' is never used") \
+  F(AnalyzerCaptureCompBinding, Error, Analyzer, "Cannot capture `{}`; a comp binding has no runtime storage") \
+  F(AnalyzerCaptureDuplicate, Error, Analyzer, "Capture `{}` is already in the list") \
+  F(AnalyzerCaptureNeedsMut, Error, Analyzer, "Cannot capture `{}` mutably; declare the binding `mut`") \
+  F(AnalyzerCaptureNotVisible, Error, Analyzer, "Capture `{}` is not visible here; the enclosing closure must capture it too") \
+  F(AnalyzerCaptureUnknown, Error, Analyzer, "Cannot capture `{}`; it is not a local in scope") \
+  F(AnalyzerCaptureUnused, Error, Analyzer, "Capture `{}` is never used") \
   F(AnalyzerCannotAssignToRun, Error, Analyzer, "Cannot assign to a run; a run is a view, not a place") \
-  F(AnalyzerCannotDereference, Error, Analyzer, "Cannot dereference '{}'") \
-  F(AnalyzerCannotIndex, Error, Analyzer, "Cannot index '{}'") \
-  F(AnalyzerCannotIndexWithRange, Error, Analyzer, "Cannot index '{}' with a range") \
+  F(AnalyzerCannotDereference, Error, Analyzer, "Cannot dereference `{}`") \
+  F(AnalyzerCannotIndex, Error, Analyzer, "Cannot index `{}`") \
+  F(AnalyzerCannotIndexWithRange, Error, Analyzer, "Cannot index `{}` with a range") \
   F(AnalyzerCannotInferType, Error, Analyzer, "Cannot infer the generic type; add an annotation") \
-  F(AnalyzerCannotInferTypeArguments, Error, Analyzer, "Cannot infer the type arguments of '{}'; add them with '{}::<T>(...)'") \
-  F(AnalyzerCannotInferMethodTypeArguments, Error, Analyzer, "Cannot infer the type arguments of method '{}'; spell them as 'x.{}::<T>(...)'") \
-  F(AnalyzerCannotInferValueArgument, Error, Analyzer, "Cannot infer the value argument for parameter '{}' of '{}'; add it with '{}::<...>(...)'") \
+  F(AnalyzerCannotInferTypeArguments, Error, Analyzer, "Cannot infer the type arguments of `{}`; add them with `{}::<T>(...)`") \
+  F(AnalyzerCannotInferMethodTypeArguments, Error, Analyzer, "Cannot infer the type arguments of method `{}`; spell them as `x.{}::<T>(...)`") \
+  F(AnalyzerCannotInferValueArgument, Error, Analyzer, "Cannot infer the value argument for parameter `{}` of `{}`; add it with `{}::<...>(...)`") \
   F(AnalyzerCheckedTypesFailedVerification, Error, Analyzer, "Internal error: checked types failed verification ({} at index {})") \
   F(AnalyzerClosureArityMismatch, Error, Analyzer, "Closure expects {} parameter{}, found {}") \
-  F(AnalyzerClosureParamNeedsAnnotation, Error, Analyzer, "Cannot infer the type of parameter '{}'; add an annotation") \
+  F(AnalyzerClosureParamNeedsAnnotation, Error, Analyzer, "Cannot infer the type of parameter `{}`; add an annotation") \
   F(AnalyzerCompArgument, Error, Analyzer, "Comp evaluation argument must be comp-known") \
   F(AnalyzerCompAssignPlace, Error, Analyzer, "Comp assignment place is not comp-known") \
   F(AnalyzerCompAssignValue, Error, Analyzer, "Comp assignment value is not comp-known") \
@@ -198,194 +198,194 @@
   F(AnalyzerConditionAlwaysMatches, Error, Analyzer, "This pattern always matches; write a plain condition or a refutable pattern") \
   F(AnalyzerCompForIterable, Error, Analyzer, "Comp `for` iterable is not comp-known") \
   F(AnalyzerCompMarkerContext, Error, Analyzer, "A `comp` branch needs a comp context") \
-  F(AnalyzerCompFunctionOutsideComp, Error, Analyzer, "Function '{}' is a `comp fn`; it can only be used during compilation") \
+  F(AnalyzerCompFunctionOutsideComp, Error, Analyzer, "Function `{}` is a `comp fn`; it can only be used during compilation") \
   F(AnalyzerCompMatchScrutinee, Error, Analyzer, "Comp match scrutinee is not comp-known") \
   F(AnalyzerCompParameterArgument, Error, Analyzer, "Argument for `comp` parameter must be comp-known") \
   F(AnalyzerCompParameterOnIntrinsic, Error, Analyzer, "Comp parameters on intrinsics are not supported") \
   F(AnalyzerCompoundAssignNeedsNumeric, Error, Analyzer, "Compound assignment needs a numeric place") \
-  F(AnalyzerConflictingSpecImpl, Error, Analyzer, "Conflicting implementation of '{}' for '{}'") \
+  F(AnalyzerConflictingSpecImpl, Error, Analyzer, "Conflicting implementation of `{}` for `{}`") \
   F(AnalyzerGenericFnValueNeedsExternC, Error, Analyzer, "A generic function used as a value must be an `extern \"C\" fn`; the closure ABI cannot be instantiated on demand") \
-  F(AnalyzerGenericFnValueNeedsTurbofish, Error, Analyzer, "A generic function used as a value needs its type arguments, as in 'f::<...>'") \
+  F(AnalyzerGenericFnValueNeedsTurbofish, Error, Analyzer, "A generic function used as a value needs its type arguments, as in `f::<...>`") \
   F(AnalyzerConflictsWithLocalItem, Error, Analyzer, "Import `{}` conflicts with a local item") \
   F(AnalyzerConstBindingReassigned, Error, Analyzer, "Cannot reassign a const value") \
-  F(AnalyzerConstCycle, Error, Analyzer, "Const '{}' is defined in terms of itself") \
+  F(AnalyzerConstCycle, Error, Analyzer, "Const `{}` is defined in terms of itself") \
   F(AnalyzerConstDeclarationInitializer, Error, Analyzer, "Const declaration initializer is not comp-known") \
   F(AnalyzerContinueOutsideLoop, Error, Analyzer, "Continue outside of a loop") \
   F(AnalyzerViewCannotHaveDestructor, Error, Analyzer, "A view has nothing to end, so it cannot have a destructor") \
-  F(AnalyzerDeclarationSpelling, Error, Analyzer, "no local or item named '{}'; if this declares, write '{} := ...'") \
-  F(AnalyzerDuplicateDefinition, Error, Analyzer, "Duplicate definition of '{}'") \
+  F(AnalyzerDeclarationSpelling, Error, Analyzer, "no local or item named `{}`; if this declares, write `{} := ...`") \
+  F(AnalyzerDuplicateDefinition, Error, Analyzer, "Duplicate definition of `{}`") \
   F(AnalyzerPreviouslyDefinedHere, Note, Analyzer, "previously defined here") \
   F(AnalyzerPreviouslyImportedHere, Note, Analyzer, "previously imported here") \
-  F(AnalyzerDuplicateField, Error, Analyzer, "Field '{}' is initialized more than once") \
+  F(AnalyzerDuplicateField, Error, Analyzer, "Field `{}` is initialized more than once") \
   F(AnalyzerDuplicateImport, Error, Analyzer, "Module `{}` is imported more than once") \
-  F(AnalyzerDuplicateModule, Error, Analyzer, "Module '{}' is declared more than once") \
-  F(AnalyzerDuplicatePreludeModule, Error, Analyzer, "Prelude module '{}' is declared more than once") \
+  F(AnalyzerDuplicateModule, Error, Analyzer, "Module `{}` is declared more than once") \
+  F(AnalyzerDuplicatePreludeModule, Error, Analyzer, "Prelude module `{}` is declared more than once") \
   F(AnalyzerExpectedValueFoundType, Error, Analyzer, "Expected a value, found a type") \
-  F(AnalyzerExportWithheld, Error, Analyzer, "Package '{}' does not export module '{}'") \
+  F(AnalyzerExportWithheld, Error, Analyzer, "Package `{}` does not export module `{}`") \
   F(AnalyzerExternCompParameter, Error, Analyzer, "Comp parameters on external functions are not supported") \
-  F(AnalyzerExternGeneric, Error, Analyzer, "External function '{}' cannot be generic") \
-  F(AnalyzerExternTypeNotSupported, Error, Analyzer, "Type '{}' cannot cross a C boundary yet") \
+  F(AnalyzerExternGeneric, Error, Analyzer, "External function `{}` cannot be generic") \
+  F(AnalyzerExternTypeNotSupported, Error, Analyzer, "Type `{}` cannot cross a C boundary yet") \
   F(AnalyzerFatReferenceComparison, Error, Analyzer, "Cannot compare references to an unsized value") \
   F(AnalyzerFloatLiteralOutOfRange, Error, Analyzer, "Float literal is out of range for its type") \
   F(AnalyzerFloatRangeDoesNotIterate, Error, Analyzer, "Float ranges do not iterate; a `for` loop needs an integer range") \
   F(AnalyzerFloatSuffixOnInteger, Error, Analyzer, "Float suffix on an integer literal") \
-  F(AnalyzerForRequiresIterator, Error, Analyzer, "A 'for' loop requires an 'Iterator' implementation in scope for this type") \
-  F(AnalyzerFormatArity, Error, Analyzer, "Intrinsic 'format' expects a format string, found {} arguments") \
+  F(AnalyzerForRequiresIterator, Error, Analyzer, "A `for` loop requires an `Iterator` implementation in scope for this type") \
+  F(AnalyzerFormatArity, Error, Analyzer, "Intrinsic `format` expects a format string, found {} arguments") \
   F(AnalyzerFormatConversionExplicit, Warning, Analyzer, "Write the fixed-point conversion explicitly: `{}`") \
-  F(AnalyzerFormatInCompEvaluation, Error, Analyzer, "Intrinsic 'format' is not allowed in comp evaluation") \
+  F(AnalyzerFormatInCompEvaluation, Error, Analyzer, "Intrinsic `format` is not allowed in comp evaluation") \
   F(AnalyzerFormatPlaceholderArity, Error, Analyzer, "Format string has {} placeholder{} for {} argument{}") \
   F(AnalyzerFormatPrecisionNotFloat, Error, Analyzer, "A format precision applies to floats only") \
   F(AnalyzerFormatStringNotCompKnown, Error, Analyzer, "Format string must be comp-known") \
   F(AnalyzerGenericArgumentsUnsupported, Error, Analyzer, "Generic arguments are not supported") \
-  F(AnalyzerGenericItemUnavailable, Error, Analyzer, "Item '{}' is generic; a summary does not carry a generic item's body yet") \
+  F(AnalyzerGenericItemUnavailable, Error, Analyzer, "Item `{}` is generic; a summary does not carry a generic item's body yet") \
   F(AnalyzerGenericImplUnsupported, Error, Analyzer, "Generic impl blocks are not supported") \
-  F(AnalyzerIfWithoutElse, Error, Analyzer, "If without else yields '()'") \
+  F(AnalyzerIfWithoutElse, Error, Analyzer, "If without else yields `()`") \
   F(AnalyzerImportNotQualified, Error, Analyzer, "Imports must be module-qualified (`self::foo`)") \
   F(AnalyzerInherentImplNeedsNominalType, Error, Analyzer, "Inherent impl requires a nominal type") \
   F(AnalyzerUnmovableParameter, Error, Analyzer, "A parameter or return is Movable, and this type holds an anchor")\
   F(AnalyzerUnmovableTypeArgument, Error, Analyzer, "A type argument is Movable, and this one holds an anchor")\
-  F(AnalyzerBuiltinImplOutsideItsSuite, Error, Analyzer, "A builtin type belongs to the staged suite: '{}' cannot be implemented here") \
-  F(AnalyzerImplOutsideItsHome, Error, Analyzer, "An implementation lives where the type or the spec lives: '{}' is declared in package '{}' and '{}' in package '{}'") \
-  F(AnalyzerImplParameterNotInTarget, Error, Analyzer, "Impl parameter '{}' does not appear in the impl's target type") \
-  F(AnalyzerInherentImplOutsideItsType, Error, Analyzer, "An inherent implementation lives where the type does: '{}' is declared in package '{}'") \
+  F(AnalyzerBuiltinImplOutsideItsSuite, Error, Analyzer, "A builtin type belongs to the staged suite: `{}` cannot be implemented here") \
+  F(AnalyzerImplOutsideItsHome, Error, Analyzer, "An implementation lives where the type or the spec lives: `{}` is declared in package `{}` and `{}` in package `{}`") \
+  F(AnalyzerImplParameterNotInTarget, Error, Analyzer, "Impl parameter `{}` does not appear in the impl's target type") \
+  F(AnalyzerInherentImplOutsideItsType, Error, Analyzer, "An inherent implementation lives where the type does: `{}` is declared in package `{}`") \
   F(AnalyzerIntegerLiteralOutOfRange, Error, Analyzer, "Integer literal is out of range for its type") \
   F(AnalyzerIntegerSuffixOnFloat, Error, Analyzer, "Integer suffix on a float literal") \
-  F(AnalyzerIntrinsicMissingUnsafe, Error, Analyzer, "Intrinsic '{}' is unsafe; declare it `unsafe`") \
-  F(AnalyzerIntrinsicSignature, Error, Analyzer, "Intrinsic '{}' has the wrong signature") \
-  F(AnalyzerIntrinsicUnexpectedUnsafe, Error, Analyzer, "Intrinsic '{}' is not unsafe; remove `unsafe`") \
-  F(AnalyzerInvalidBinaryOperand, Error, Analyzer, "Invalid binary operand '{}'") \
-  F(AnalyzerInvalidCast, Error, Analyzer, "Invalid cast from '{}' to '{}'") \
+  F(AnalyzerIntrinsicMissingUnsafe, Error, Analyzer, "Intrinsic `{}` is unsafe; declare it `unsafe`") \
+  F(AnalyzerIntrinsicSignature, Error, Analyzer, "Intrinsic `{}` has the wrong signature") \
+  F(AnalyzerIntrinsicUnexpectedUnsafe, Error, Analyzer, "Intrinsic `{}` is not unsafe; remove `unsafe`") \
+  F(AnalyzerInvalidBinaryOperand, Error, Analyzer, "Invalid binary operand `{}`") \
+  F(AnalyzerInvalidCast, Error, Analyzer, "Invalid cast from `{}` to `{}`") \
   F(AnalyzerInvalidFormatString, Error, Analyzer, "Invalid format string") \
-  F(AnalyzerInvalidUnaryOperand, Error, Analyzer, "Invalid unary operand '{}'") \
-  F(AnalyzerMainReturnType, Error, Analyzer, "Function 'main' must return '()', 'i32', or a two-variant enum whose first variant holds '()'") \
-  F(AnalyzerMainTakesParameters, Error, Analyzer, "Function 'main' must take no parameters") \
-  F(AnalyzerMatchMissingVariant, Error, Analyzer, "Non-exhaustive match: missing '{}'") \
-  F(AnalyzerMatchNotCovered, Error, Analyzer, "Non-exhaustive match: '{}' not covered") \
+  F(AnalyzerInvalidUnaryOperand, Error, Analyzer, "Invalid unary operand `{}`") \
+  F(AnalyzerMainReturnType, Error, Analyzer, "Function `main` must return `()`, `i32`, or a two-variant enum whose first variant holds `()`") \
+  F(AnalyzerMainTakesParameters, Error, Analyzer, "Function `main` must take no parameters") \
+  F(AnalyzerMatchMissingVariant, Error, Analyzer, "Non-exhaustive match: missing `{}`") \
+  F(AnalyzerMatchNotCovered, Error, Analyzer, "Non-exhaustive match: `{}` not covered") \
   F(AnalyzerMatchNotExhaustive, Error, Analyzer, "Non-exhaustive match: add a wildcard arm") \
   F(AnalyzerMatchNotExhaustiveInteger, Error, Analyzer, "Non-exhaustive integer match: add a wildcard arm") \
   F(AnalyzerMatchNotExhaustiveStruct, Error, Analyzer, "Non-exhaustive struct match: add a wildcard arm") \
   F(AnalyzerMatchNotExhaustiveTuple, Error, Analyzer, "Non-exhaustive tuple match: add a wildcard arm") \
-  F(AnalyzerMaybeUninitArity, Error, Analyzer, "Type 'MaybeUninit' takes one type argument") \
-  F(AnalyzerMethodNeedsReceiver, Error, Analyzer, "Method '{}::{}' needs a receiver; call it on a value") \
-  F(AnalyzerMissingField, Error, Analyzer, "Missing field '{}'") \
-  F(AnalyzerMissingOperatorSpec, Error, Analyzer, "Type does not implement the '{}' spec") \
-  F(AnalyzerMissingSpecMethod, Error, Analyzer, "Missing method '{}' in implementation of '{}'") \
+  F(AnalyzerMaybeUninitArity, Error, Analyzer, "Type `MaybeUninit` takes one type argument") \
+  F(AnalyzerMethodNeedsReceiver, Error, Analyzer, "Method `{}::{}` needs a receiver; call it on a value") \
+  F(AnalyzerMissingField, Error, Analyzer, "Missing field `{}`") \
+  F(AnalyzerMissingOperatorSpec, Error, Analyzer, "Type does not implement the `{}` spec") \
+  F(AnalyzerMissingSpecMethod, Error, Analyzer, "Missing method `{}` in implementation of `{}`") \
   F(AnalyzerNameTableExhausted, Error, Analyzer, "The compiler's name table cannot hold the names this package declares") \
-  F(AnalyzerNoFields, Error, Analyzer, "No fields on '{}'") \
+  F(AnalyzerNoFields, Error, Analyzer, "No fields on `{}`") \
   F(AnalyzerNotAnAssignablePlace, Error, Analyzer, "Cannot assign to this place") \
   F(AnalyzerNotCallable, Error, Analyzer, "Not callable") \
-  F(AnalyzerNotCaptured, Error, Analyzer, "Use of '{}' is not captured; add it to the capture list") \
+  F(AnalyzerNotCaptured, Error, Analyzer, "Use of `{}` is not captured; add it to the capture list") \
   F(AnalyzerNotTupleVariant, Error, Analyzer, "Not a tuple variant") \
   F(AnalyzerOrPatternBindsDifferentNames, Error, Analyzer, "Or-pattern alternatives must bind the same names") \
   F(ParserOrPatternBindsDifferentNames, Error, Parser, "Or-pattern alternatives must bind the same names") \
   F(AnalyzerOwnFunctionReassign, Error, Analyzer, "Cannot reassign an owning function value: the slot holds the one witness its instantiation fixed") \
-  F(AnalyzerOwnFunctionReturn, Error, Analyzer, "The returned value does not carry the `fn(...)` signature of '{}'") \
-  F(AnalyzerOwnFunctionReturnMissing, Error, Analyzer, "The body of '{}' never carries the `fn(...)` signature its return type declares") \
+  F(AnalyzerOwnFunctionReturn, Error, Analyzer, "The returned value does not carry the `fn(...)` signature of `{}`") \
+  F(AnalyzerOwnFunctionReturnMissing, Error, Analyzer, "The body of `{}` never carries the `fn(...)` signature its return type declares") \
   F(AnalyzerOwnFunctionUnsupported, Error, Analyzer, "Owning function types are not supported here yet") \
-  F(AnalyzerOwnFunctionWitness, Error, Analyzer, "Argument for owning function parameter '{}' does not match its `fn(...)` signature") \
+  F(AnalyzerOwnFunctionWitness, Error, Analyzer, "Argument for owning function parameter `{}` does not match its `fn(...)` signature") \
   F(AnalyzerPathHeadNotSupported, Error, Analyzer, "`{}` is not a path head; the package root is `package::`") \
   F(AnalyzerPowerTypeUnsupported, Error, Analyzer, "The `**` operator is not defined for this type") \
-  F(AnalyzerPrintArity, Error, Analyzer, "'{}' expects a format string, found {} arguments") \
-  F(AnalyzerPrintInCompEvaluation, Error, Analyzer, "'{}' is not allowed in comp evaluation") \
-  F(AnalyzerPrivateField, Error, Analyzer, "Field '{}' of '{}' is private; the module that declares the struct can open it with `pub`") \
-  F(AnalyzerPrivateItem, Error, Analyzer, "Item '{}' is private; the module that declares it can open it with `pub`") \
+  F(AnalyzerPrintArity, Error, Analyzer, "`{}` expects a format string, found {} arguments") \
+  F(AnalyzerPrintInCompEvaluation, Error, Analyzer, "`{}` is not allowed in comp evaluation") \
+  F(AnalyzerPrivateField, Error, Analyzer, "Field `{}` of `{}` is private; the module that declares the struct can open it with `pub`") \
+  F(AnalyzerPrivateItem, Error, Analyzer, "Item `{}` is private; the module that declares it can open it with `pub`") \
   F(AnalyzerRangeEndpointNotInteger, Error, Analyzer, "A range index must have an integer endpoint type") \
-  F(AnalyzerRangeEndpointTypeMismatch, Error, Analyzer, "Type mismatch in range endpoints: '{}' vs '{}'") \
+  F(AnalyzerRangeEndpointTypeMismatch, Error, Analyzer, "Type mismatch in range endpoints: `{}` vs `{}`") \
   F(AnalyzerRangeExpressionsDeferred, Error, Analyzer, "range expressions are not implemented yet") \
   F(AnalyzerRangeNeedsStdCore, Error, Analyzer, "Range expressions need the `core` standard library package") \
   F(AnalyzerRawPointerNeedsSized, Error, Analyzer, "A raw pointer is thin, so its pointee must be sized") \
   F(AnalyzerReceiverTypeMismatch, Error, Analyzer, "Type mismatch in receiver") \
-  F(AnalyzerRecursiveType, Error, Analyzer, "Recursive type '{}' without indirection") \
+  F(AnalyzerRecursiveType, Error, Analyzer, "Recursive type `{}` without indirection") \
   F(AnalyzerReferencePatternType, Error, Analyzer, "Reference pattern on a non-reference type") \
   F(AnalyzerRefutablePatternInDeclaration, Error, Analyzer, "Refutable pattern in declaration; use match") \
   F(AnalyzerRefutablePatternInFor, Error, Analyzer, "Refutable pattern in `for`; use `loop`") \
   F(AnalyzerRefutablePatternInParameter, Error, Analyzer, "Refutable pattern in function parameter") \
-  F(AnalyzerReturnCrossesCompBlock, Error, Analyzer, "A 'ret' must not cross a comp block boundary") \
-  F(AnalyzerReturnNeedsRet, Error, Analyzer, "A function returning '{}' must end every path with 'ret'") \
-  F(AnalyzerReturnOutsideFunction, Error, Analyzer, "A 'ret' outside of a function") \
+  F(AnalyzerReturnCrossesCompBlock, Error, Analyzer, "A `ret` must not cross a comp block boundary") \
+  F(AnalyzerReturnNeedsRet, Error, Analyzer, "A function returning `{}` must end every path with `ret`") \
+  F(AnalyzerReturnOutsideFunction, Error, Analyzer, "A `ret` outside of a function") \
   F(AnalyzerRootFileNotAModuleInput, Error, Analyzer, "Root file is not among the module inputs") \
   F(AnalyzerSelfOutsideImpl, Error, Analyzer, "Self outside of an impl block") \
-  F(AnalyzerSourceFileHasNoModule, Warning, Analyzer, "Source file '{}' has no module") \
-  F(AnalyzerSpecCanonicalShape, Error, Analyzer, "Spec '{}' must keep the shape the compiler requires") \
-  F(AnalyzerIntrinsicSpecImpl, Error, Analyzer, "Spec '{}' is compiler-owned; it cannot be implemented") \
+  F(AnalyzerSourceFileHasNoModule, Warning, Analyzer, "Source file `{}` has no module") \
+  F(AnalyzerSpecCanonicalShape, Error, Analyzer, "Spec `{}` must keep the shape the compiler requires") \
+  F(AnalyzerIntrinsicSpecImpl, Error, Analyzer, "Spec `{}` is compiler-owned; it cannot be implemented") \
   F(AnalyzerSpecRequiresNominalTarget, Error, Analyzer, "Spec implementation requires a nominal type") \
-  F(AnalyzerSpecSealed, Error, Analyzer, "Spec '{}' is sealed by package '{}'; implementing it from outside needs the [spec] implement key") \
-  F(AnalyzerSpecSealUnknown, Error, Analyzer, "Manifest seals spec '{}', which package '{}' does not declare") \
-  F(AnalyzerSpecSignatureMismatch, Error, Analyzer, "Method '{}' does not match the declaration in '{}'") \
-  F(AnalyzerSpecSuperArguments, Error, Analyzer, "Super-spec of '{}' takes arguments; generic supers are not supported yet") \
-  F(AnalyzerSpecSuperCycle, Error, Analyzer, "Super-spec chain of '{}' forms a cycle") \
-  F(AnalyzerStringPatternDeferred, Error, Analyzer, "String literal patterns are deferred; compare with '==' instead") \
-  F(AnalyzerSpecSuperMissing, Error, Analyzer, "Implementing '{}' needs an implementation of '{}'") \
-  F(AnalyzerSpecSuperUnknown, Error, Analyzer, "Super-spec '{}' must name a spec in scope") \
+  F(AnalyzerSpecSealed, Error, Analyzer, "Spec `{}` is sealed by package `{}`; implementing it from outside needs the [spec] implement key") \
+  F(AnalyzerSpecSealUnknown, Error, Analyzer, "Manifest seals spec `{}`, which package `{}` does not declare") \
+  F(AnalyzerSpecSignatureMismatch, Error, Analyzer, "Method `{}` does not match the declaration in `{}`") \
+  F(AnalyzerSpecSuperArguments, Error, Analyzer, "Super-spec of `{}` takes arguments; generic supers are not supported yet") \
+  F(AnalyzerSpecSuperCycle, Error, Analyzer, "Super-spec chain of `{}` forms a cycle") \
+  F(AnalyzerStringPatternDeferred, Error, Analyzer, "String literal patterns are deferred; compare with `==` instead") \
+  F(AnalyzerSpecSuperMissing, Error, Analyzer, "Implementing `{}` needs an implementation of `{}`") \
+  F(AnalyzerSpecSuperUnknown, Error, Analyzer, "Super-spec `{}` must name a spec in scope") \
   F(AnalyzerSpecTargetNotDirect, Error, Analyzer, "Spec implementation target must name its type parameters directly") \
-  F(AnalyzerSpecUnknownMethod, Error, Analyzer, "Method '{}' is not one of '{}'") \
-  F(AnalyzerStaticHoldsMutableRef, Error, Analyzer, "Static '{}' must not contain '&mut'") \
+  F(AnalyzerSpecUnknownMethod, Error, Analyzer, "Method `{}` is not one of `{}`") \
+  F(AnalyzerStaticHoldsMutableRef, Error, Analyzer, "Static `{}` must not contain `&mut`") \
   F(AnalyzerStaticReadInCompEvaluation, Error, Analyzer, "Statics with storage cannot be read in comp evaluation") \
-  F(AnalyzerStringNotInScope, Error, Analyzer, "Type 'String' is not in scope") \
+  F(AnalyzerStringNotInScope, Error, Analyzer, "Type `String` is not in scope") \
   F(AnalyzerStructNotInMatchedType, Error, Analyzer, "Struct is not a member of the matched type") \
-  F(AnalyzerTryNeedsEnclosingFunction, Error, Analyzer, "A '?' needs an enclosing function returning the same enum") \
-  F(AnalyzerTryNeedsEnumOperand, Error, Analyzer, "A '?' needs an enum operand") \
-  F(AnalyzerTryNeedsSuccessFailure, Error, Analyzer, "A '?' needs an enum with a success and a failure variant") \
-  F(AnalyzerTryNeedsValueVariant, Error, Analyzer, "A '?' needs a first variant carrying a value") \
-  F(AnalyzerTryTypeMismatch, Error, Analyzer, "The '?' type does not match the function return type") \
+  F(AnalyzerTryNeedsEnclosingFunction, Error, Analyzer, "A `?` needs an enclosing function returning the same enum") \
+  F(AnalyzerTryNeedsEnumOperand, Error, Analyzer, "A `?` needs an enum operand") \
+  F(AnalyzerTryNeedsSuccessFailure, Error, Analyzer, "A `?` needs an enum with a success and a failure variant") \
+  F(AnalyzerTryNeedsValueVariant, Error, Analyzer, "A `?` needs a first variant carrying a value") \
+  F(AnalyzerTryTypeMismatch, Error, Analyzer, "The `?` type does not match the function return type") \
   F(AnalyzerTuplePatternArity, Error, Analyzer, "Tuple pattern has {} elements, type has {}") \
-  F(AnalyzerBoundNotASpec, Error, Analyzer, "Bound '{}' does not name a spec") \
-  F(AnalyzerBoundUnknownSpec, Error, Analyzer, "Bound '{}' names no spec") \
-  F(AnalyzerParamMethodMissing, Error, Analyzer, "The bounds on '{}' do not provide '{}'") \
-  F(AnalyzerTypeBoundNotSatisfied, Error, Analyzer, "Type '{}' does not implement '{}', which the bound requires") \
+  F(AnalyzerBoundNotASpec, Error, Analyzer, "Bound `{}` does not name a spec") \
+  F(AnalyzerBoundUnknownSpec, Error, Analyzer, "Bound `{}` names no spec") \
+  F(AnalyzerParamMethodMissing, Error, Analyzer, "The bounds on `{}` do not provide `{}`") \
+  F(AnalyzerTypeBoundNotSatisfied, Error, Analyzer, "Type `{}` does not implement `{}`, which the bound requires") \
   F(AnalyzerTypeArgumentNeedsPointer, Error, Analyzer, "Type `{}` needs a pointer to bind its type argument") \
   F(AnalyzerTypeArgumentNeedsReference, Error, Analyzer, "Type `{}` needs a reference to bind its type argument") \
   F(AnalyzerTypeArgumentNeedsSequence, Error, Analyzer, "Type `{}` needs an array or a slice to bind its type argument") \
   F(AnalyzerTypeArgumentNeedsUninit, Error, Analyzer, "Type `{}` needs uninitialized storage to bind its type argument") \
-  F(AnalyzerTypeArityMismatch, Error, Analyzer, "Type '{}' expects {} type argument{}") \
-  F(AnalyzerTypeInStandardLibrary, Error, Analyzer, "Type '{}' is not found; `{}` is in the standard library (alcy/std/{}); add it to [dependencies]") \
-  F(AnalyzerTypeMismatch, Error, Analyzer, "Type mismatch in {}: '{}' vs '{}'") \
-  F(AnalyzerTypeMismatchExpectedFound, Error, Analyzer, "Type mismatch in {}: expected '{}', found '{}'") \
+  F(AnalyzerTypeArityMismatch, Error, Analyzer, "Type `{}` expects {} type argument{}") \
+  F(AnalyzerTypeInStandardLibrary, Error, Analyzer, "Type `{}` is not found; `{}` is in the standard library (alcy/std/{}); add it to [dependencies]") \
+  F(AnalyzerTypeMismatch, Error, Analyzer, "Type mismatch in {}: `{}` vs `{}`") \
+  F(AnalyzerTypeMismatchExpectedFound, Error, Analyzer, "Type mismatch in {}: expected `{}`, found `{}`") \
   F(AnalyzerExpectedTypeDeclaredHere, Note, Analyzer, "expected type declared here") \
   F(AnalyzerCharRuneBinaryMismatch, Error, Analyzer, "Cannot compare a `char` with a `rune`: `char` is an ASCII byte (0x00-0x7F) and `rune` is any Unicode scalar; widen the ASCII side with `rune_from_char(...)` or narrow the Unicode side with `char_from_rune(...)`") \
   F(AnalyzerCharacterLiteralNotAscii, Error, Analyzer, "The literal {} is a Unicode scalar, so its type is `rune`, not `char`: `char` holds only ASCII bytes (0x00-0x7F). Use `rune` for this value, or `str`/`String` for text") \
   F(AnalyzerExpectedCharFoundRune, Error, Analyzer, "Expected `char` (an ASCII byte), found `rune` (a Unicode scalar); convert with `char_from_rune(...)` or change the type to `rune`") \
   F(AnalyzerExpectedRuneFoundChar, Error, Analyzer, "Expected `rune` (a Unicode scalar), found `char` (an ASCII byte); widen with `rune_from_char(...)`") \
   F(AnalyzerTypeNotSupported, Error, Analyzer, "Type is not supported yet") \
-  F(AnalyzerTypeParameterAsValue, Error, Analyzer, "Type parameter '{}' cannot be used as a value") \
-  F(AnalyzerUnexpectedTypeArguments, Error, Analyzer, "Type '{}' takes no type arguments") \
-  F(AnalyzerUninitializedValueUsed, Error, Analyzer, "Uninitialized value used as '{}'; release it with 'uninit_assume' once written") \
-  F(AnalyzerUnknownField, Error, Analyzer, "Unknown field '{}'") \
-  F(AnalyzerUnknownIntrinsic, Error, Analyzer, "Unknown intrinsic '{}'") \
-  F(AnalyzerUnknownMethod, Error, Analyzer, "No method '{}'") \
-  F(AnalyzerUnknownTupleField, Error, Analyzer, "Unknown tuple field '{}'") \
-  F(AnalyzerUnknownType, Error, Analyzer, "Unknown type '{}'") \
-  F(AnalyzerDidYouMean, Note, Analyzer, "did you mean '{}'?") \
-  F(AnalyzerUnresolved, Error, Analyzer, "Unresolved {} '{}'") \
-  F(AnalyzerUnresolvedInStandardLibrary, Error, Analyzer, "Unresolved {} '{}'; `{}` is in the standard library (alcy/std/{}); add it to [dependencies]") \
-  F(AnalyzerUnresolvedValue, Error, Analyzer, "Unresolved value '{}::{}'") \
-  F(AnalyzerUnresolvedValueInStandardLibrary, Error, Analyzer, "Unresolved value '{}::{}'; `{}` is in the standard library (alcy/std/{}); add it to [dependencies]") \
-  F(AnalyzerUnsafeCall, Error, Analyzer, "Call to unsafe function '{}' requires an `unsafe {{ ... }}` block") \
-  F(AnalyzerUnsafeFunctionValue, Error, Analyzer, "Unsafe function '{}' cannot be used as a value yet") \
+  F(AnalyzerTypeParameterAsValue, Error, Analyzer, "Type parameter `{}` cannot be used as a value") \
+  F(AnalyzerUnexpectedTypeArguments, Error, Analyzer, "Type `{}` takes no type arguments") \
+  F(AnalyzerUninitializedValueUsed, Error, Analyzer, "Uninitialized value used as `{}`; release it with `uninit_assume` once written") \
+  F(AnalyzerUnknownField, Error, Analyzer, "Unknown field `{}`") \
+  F(AnalyzerUnknownIntrinsic, Error, Analyzer, "Unknown intrinsic `{}`") \
+  F(AnalyzerUnknownMethod, Error, Analyzer, "No method `{}`") \
+  F(AnalyzerUnknownTupleField, Error, Analyzer, "Unknown tuple field `{}`") \
+  F(AnalyzerUnknownType, Error, Analyzer, "Unknown type `{}`") \
+  F(AnalyzerDidYouMean, Note, Analyzer, "did you mean `{}`?") \
+  F(AnalyzerUnresolved, Error, Analyzer, "Unresolved {} `{}`") \
+  F(AnalyzerUnresolvedInStandardLibrary, Error, Analyzer, "Unresolved {} `{}`; `{}` is in the standard library (alcy/std/{}); add it to [dependencies]") \
+  F(AnalyzerUnresolvedValue, Error, Analyzer, "Unresolved value `{}::{}`") \
+  F(AnalyzerUnresolvedValueInStandardLibrary, Error, Analyzer, "Unresolved value `{}::{}`; `{}` is in the standard library (alcy/std/{}); add it to [dependencies]") \
+  F(AnalyzerUnsafeCall, Error, Analyzer, "Call to unsafe function `{}` requires an `unsafe {{ ... }}` block") \
+  F(AnalyzerUnsafeFunctionValue, Error, Analyzer, "Unsafe function `{}` cannot be used as a value yet") \
   F(AnalyzerUnsafeMethodUnsupported, Error, Analyzer, "Unsafe methods are not implemented yet") \
   F(AnalyzerUnsafeOperation, Error, Analyzer, "{} requires an `unsafe {{ ... }}` block") \
   F(AnalyzerUnsizedTypeNeedsReference, Error, Analyzer, "Unsized type `[T]` must be behind a reference (`&[T]`)") \
-  F(AnalyzerUnsupportedLiteralSuffix, Error, Analyzer, "Unsupported literal suffix '{}'") \
+  F(AnalyzerUnsupportedLiteralSuffix, Error, Analyzer, "Unsupported literal suffix `{}`") \
   F(AnalyzerUnusedValue, Warning, Analyzer, "Unused non-() value; discard it explicitly with `_ := ...`") \
-  F(AnalyzerValueArgumentExpected, Error, Analyzer, "Expected a value argument for parameter '{}'") \
+  F(AnalyzerValueArgumentExpected, Error, Analyzer, "Expected a value argument for parameter `{}`") \
   F(AnalyzerValueArgumentNotInteger, Error, Analyzer, "Value argument must be a non-negative constant integer value") \
   F(AnalyzerValueCannotBeType, Error, Analyzer, "A value argument cannot be used as a type") \
-  F(AnalyzerValueParameterAsType, Error, Analyzer, "Value parameter '{}' cannot be used as a type") \
-  F(AnalyzerValueParameterHasNoAddress, Error, Analyzer, "Value parameter '{}' has no address") \
-  F(AnalyzerValueParameterTypeNotInteger, Error, Analyzer, "Value parameter '{}' must have an integer type") \
+  F(AnalyzerValueParameterAsType, Error, Analyzer, "Value parameter `{}` cannot be used as a type") \
+  F(AnalyzerValueParameterHasNoAddress, Error, Analyzer, "Value parameter `{}` has no address") \
+  F(AnalyzerValueParameterTypeNotInteger, Error, Analyzer, "Value parameter `{}` must have an integer type") \
   F(AnalyzerVariadicNotExpanded, Error, Analyzer, "A variadic parameter may only appear on a compiler-expanded or comp function") \
   F(AnalyzerVariantCallArity, Error, Analyzer, "Variant expects {} argument{}, found {}") \
   F(AnalyzerVariantFieldArity, Error, Analyzer, "Variant expects {} field{}, pattern has {}") \
   F(AnalyzerVariantNotInMatchedType, Error, Analyzer, "Variant is not a member of the matched type") \
   F(AnalyzerViewIsAlreadyReference, Error, Analyzer, "A view is already a reference; re-slice it without `&`") \
-  F(AnalyzerWriteArity, Error, Analyzer, "Intrinsic 'write' expects a format string and a buffer, found {} arguments") \
-  F(AnalyzerWriteInCompEvaluation, Error, Analyzer, "Intrinsic 'write' is not allowed in comp evaluation") \
-  F(AnalyzerWriteOutcomeNotInScope, Error, Analyzer, "Type 'WriteOutcome' is not in scope") \
+  F(AnalyzerWriteArity, Error, Analyzer, "Intrinsic `write` expects a format string and a buffer, found {} arguments") \
+  F(AnalyzerWriteInCompEvaluation, Error, Analyzer, "Intrinsic `write` is not allowed in comp evaluation") \
+  F(AnalyzerWriteOutcomeNotInScope, Error, Analyzer, "Type `WriteOutcome` is not in scope") \
   /* lower */ \
   F(LowerNestingTooDeep, Error, Lowering, "Nesting is deeper than the limit of {}") \
-  F(LowerDestructorNotRun, Warning, Lowering, "Destructor for '{}' is not run: it is reached through a variant or an array, so declare 'fn drop(self: Self)' to end it") \
+  F(LowerDestructorNotRun, Warning, Lowering, "Destructor for `{}` is not run: it is reached through a variant or an array, so declare `fn drop(self: Self)` to end it") \
   F(LowerInternalError, Error, Lowering, "Internal lowering error: {}") \
-  F(LowerBlockReferenceEscapes, Error, Lowering, "Reference to local '{}' escapes the block that declares it") \
+  F(LowerBlockReferenceEscapes, Error, Lowering, "Reference to local `{}` escapes the block that declares it") \
   F(LowerTemporaryReferenceEscapes, Error, Lowering, "A reference taken of a temporary outlives it") \
   F(LowerCompOverflow, Error, Lowering, "Integer overflow in constant evaluation") \
   F(LowerCompDivisionByZero, Error, Lowering, "Division by zero in constant evaluation") \
@@ -395,28 +395,28 @@
   F(LowerCompNotEvaluable, Error, Lowering, "Constant evaluation cannot continue: {}") \
   F(LowerCompCallPath, Note, Lowering, "called from here") \
   F(LowerFunctionBudgetExhausted, Error, Lowering, "The compiler's function budget cannot hold the functions this package needs") \
-  F(LowerGuardMovesBinding, Error, Lowering, "A guard cannot bind '{}' by value: a false guard falls through to the next arm after the value is taken") \
+  F(LowerGuardMovesBinding, Error, Lowering, "A guard cannot bind `{}` by value: a false guard falls through to the next arm after the value is taken") \
   F(LowerIrVerificationFailed, Error, Lowering, "Lowered IR failed verification") \
   F(LowerMoveOutOfBorrow, Error, Lowering, "Cannot move a non-`Copy` value out of a reference") \
-  F(LowerMoveOutOfDestructor, Error, Lowering, "Cannot move a field out of a value of type '{}', which declares `drop`") \
+  F(LowerMoveOutOfDestructor, Error, Lowering, "Cannot move a field out of a value of type `{}`, which declares `drop`") \
   F(LowerMoveOutOfElement, Error, Lowering, "Moving a non-`Copy` value out from under an array's element is not implemented yet") \
   F(LowerNameTableExhausted, Error, Lowering, "The compiler's name table cannot hold the names this package interns") \
   F(LowerUnreachableExpression, Warning, Lowering, "Unreachable expression") \
   F(LowerUnreachableStatement, Warning, Lowering, "Unreachable statement") \
-  F(LowerUnsupportedConstruct, Error, Lowering, "Construct '{}' is not supported in this lowering slice") \
-  F(LowerAsmNotStraightLine, Error, Lowering, "inline asm template must be a straight-line sequence; found '{}'") \
-  F(LowerAsmRegisterOnTarget, Error, Lowering, "register '{}' does not exist on target '{}'") \
-  F(LowerAsmReservedRegister, Error, Lowering, "register '{}' is reserved by the runtime's frame and cannot be named in inline asm") \
-  F(LowerAsmTargetUnsupported, Error, Lowering, "inline asm is not supported on target '{}'") \
-  F(LowerSummaryDropNotCarried, Error, Lowering, "The destructor of '{}' is defined in a dependency and its body did not cross with the summary; ending a value of this type here is not supported yet") \
+  F(LowerUnsupportedConstruct, Error, Lowering, "Construct `{}` is not supported in this lowering slice") \
+  F(LowerAsmNotStraightLine, Error, Lowering, "inline asm template must be a straight-line sequence; found `{}`") \
+  F(LowerAsmRegisterOnTarget, Error, Lowering, "register `{}` does not exist on target `{}`") \
+  F(LowerAsmReservedRegister, Error, Lowering, "register `{}` is reserved by the runtime's frame and cannot be named in inline asm") \
+  F(LowerAsmTargetUnsupported, Error, Lowering, "inline asm is not supported on target `{}`") \
+  F(LowerSummaryDropNotCarried, Error, Lowering, "The destructor of `{}` is defined in a dependency and its body did not cross with the summary; ending a value of this type here is not supported yet") \
   /* borrow */ \
-  F(BorrowAssignWhileBorrowed, Error, Borrow, "Cannot assign to '{}' while borrowed") \
-  F(BorrowConflict, Error, Borrow, "Conflicting borrows of '{}'") \
-  F(BorrowMoveInvalidatesBorrow, Error, Borrow, "Move of '{}' invalidates an outstanding borrow") \
-  F(BorrowMoveOutOfBorrow, Error, Borrow, "Cannot move out of '{}'; it is borrowed") \
-  F(BorrowUnmovableMoved, Error, Borrow, "A value holding an anchor is never moved: '{}' lives where it was built")\
-  F(BorrowReturnsLocalReference, Error, Borrow, "Returns reference to local '{}'") \
-  F(BorrowUseAfterMove, Error, Borrow, "Use of moved '{}' in {}") \
+  F(BorrowAssignWhileBorrowed, Error, Borrow, "Cannot assign to `{}` while borrowed") \
+  F(BorrowConflict, Error, Borrow, "Conflicting borrows of `{}`") \
+  F(BorrowMoveInvalidatesBorrow, Error, Borrow, "Move of `{}` invalidates an outstanding borrow") \
+  F(BorrowMoveOutOfBorrow, Error, Borrow, "Cannot move out of `{}`; it is borrowed") \
+  F(BorrowUnmovableMoved, Error, Borrow, "A value holding an anchor is never moved: `{}` lives where it was built")\
+  F(BorrowReturnsLocalReference, Error, Borrow, "Returns reference to local `{}`") \
+  F(BorrowUseAfterMove, Error, Borrow, "Use of moved `{}` in {}") \
   F(BorrowInternalError, Error, Borrow, "Internal borrow error: {}") \
   F(BorrowBorrowedHere, Note, Borrow, "borrowed here") \
   F(BorrowMovedHere, Note, Borrow, "moved here") \
@@ -424,150 +424,150 @@
   /* codegen */ \
   F(CodegenArgumentNotFormattable, Error, Analyzer, "Argument is not formattable") \
   F(CodegenInvalidModuleTree, Error, Analyzer, "Internal error: invalid module tree: {}") \
-  F(CodegenWasmUnsupported, Error, CodegenNative, "Construct '{}' is not supported in the wasm backend") \
-  F(CodegenX86Unsupported, Error, CodegenNative, "Construct '{}' is not supported in the x86_64 backend; build with --backend=llvm") \
-  F(CodegenRiscv64Unsupported, Error, CodegenNative, "Construct '{}' is not supported in the riscv64 backend; build with --backend=llvm") \
-  F(CodegenAarch64Unsupported, Error, CodegenNative, "Construct '{}' is not supported in the aarch64 backend; build with --backend=llvm") \
+  F(CodegenWasmUnsupported, Error, CodegenNative, "Construct `{}` is not supported in the wasm backend") \
+  F(CodegenX86Unsupported, Error, CodegenNative, "Construct `{}` is not supported in the x86_64 backend; build with --backend=llvm") \
+  F(CodegenRiscv64Unsupported, Error, CodegenNative, "Construct `{}` is not supported in the riscv64 backend; build with --backend=llvm") \
+  F(CodegenAarch64Unsupported, Error, CodegenNative, "Construct `{}` is not supported in the aarch64 backend; build with --backend=llvm") \
   /* pkg */ \
-  F(PkgDependencyBadSpecifier, Error, Pkg, "Manifest '{}': dependency '{}' is not of the form name, owner/name, or owner/suite/package") \
-  F(PkgDependencyBadVersion, Error, Pkg, "Manifest '{}': dependency '{}' needs a version of the form 1.2.3, 1.2.x, or 1.x") \
+  F(PkgDependencyBadSpecifier, Error, Pkg, "Manifest `{}`: dependency `{}` is not of the form name, owner/name, or owner/suite/package") \
+  F(PkgDependencyBadVersion, Error, Pkg, "Manifest `{}`: dependency `{}` needs a version of the form 1.2.3, 1.2.x, or 1.x") \
   F(PkgDependencyCycleInReExports, Error, Analyzer, "Dependency cycle in re-exports") \
-  F(PkgDependencyDoesNotParse, Error, Pkg, "Manifest '{}': dependency '{}' does not parse") \
-  F(PkgDependencyEmptyString, Error, Pkg, "Manifest '{}': dependency '{}' needs '{}' to be a non-empty string") \
-  F(PkgDependencyNeedsPath, Error, Pkg, "Manifest '{}': dependency '{}' needs {{ path = ... }}") \
-  F(PkgDependencyNotASpecifier, Error, Pkg, "Manifest '{}': dependency '{}' must be a specifier or `specifier = {{ ... }}`") \
-  F(PkgDependencyNotATable, Error, Pkg, "Manifest '{}': dependency '{}' must be a table") \
-  F(PkgDependencyPreMinor, Warning, Pkg, "Manifest '{}': dependency '{}' requires a pre-1.0 version; a minor may break it") \
-  F(PkgDependencyRefWithoutRemote, Error, Pkg, "Manifest '{}': dependency '{}' names a ref without a git remote") \
-  F(PkgDependencyTooManyEntries, Error, Pkg, "Manifest '{}': dependency '{}' names more than one entry") \
-  F(PkgDependencyTooManyRefs, Error, Pkg, "Manifest '{}': dependency '{}' names more than one of branch, tag, rev") \
-  F(PkgDependencyTooManySources, Error, Pkg, "Manifest '{}': dependency '{}' names more than one source") \
-  F(PkgDependencyUnknownField, Error, Pkg, "Manifest '{}': dependency '{}' has an unknown field '{}'") \
-  F(PkgManifestInvalid, Error, Pkg, "Manifest '{}': {}") \
+  F(PkgDependencyDoesNotParse, Error, Pkg, "Manifest `{}`: dependency `{}` does not parse") \
+  F(PkgDependencyEmptyString, Error, Pkg, "Manifest `{}`: dependency `{}` needs `{}` to be a non-empty string") \
+  F(PkgDependencyNeedsPath, Error, Pkg, "Manifest `{}`: dependency `{}` needs {{ path = ... }}") \
+  F(PkgDependencyNotASpecifier, Error, Pkg, "Manifest `{}`: dependency `{}` must be a specifier or `specifier = {{ ... }}`") \
+  F(PkgDependencyNotATable, Error, Pkg, "Manifest `{}`: dependency `{}` must be a table") \
+  F(PkgDependencyPreMinor, Warning, Pkg, "Manifest `{}`: dependency `{}` requires a pre-1.0 version; a minor may break it") \
+  F(PkgDependencyRefWithoutRemote, Error, Pkg, "Manifest `{}`: dependency `{}` names a ref without a git remote") \
+  F(PkgDependencyTooManyEntries, Error, Pkg, "Manifest `{}`: dependency `{}` names more than one entry") \
+  F(PkgDependencyTooManyRefs, Error, Pkg, "Manifest `{}`: dependency `{}` names more than one of branch, tag, rev") \
+  F(PkgDependencyTooManySources, Error, Pkg, "Manifest `{}`: dependency `{}` names more than one source") \
+  F(PkgDependencyUnknownField, Error, Pkg, "Manifest `{}`: dependency `{}` has an unknown field `{}`") \
+  F(PkgManifestInvalid, Error, Pkg, "Manifest `{}`: {}") \
   F(PkgSuiteDeclaresNoVersion, Note, Pkg, "the suite manifest declares no version") \
-  F(PkgManifestUnknownKey, Error, Pkg, "Manifest '{}': unknown key '{}'") \
-  F(PkgProfileKeyNotTable, Error, Pkg, "Profile '{}': key '{}' is not a profile table") \
-  F(PkgProfileUnknownKey, Error, Pkg, "Profile '{}': unknown key '{}'") \
-  F(PkgProfileNotLoaded, Error, Pipeline, "Profile '{}' is not a loaded file") \
-  F(PkgProfileOptNotBool, Error, Pkg, "Profile '{}': optimizer feature '{}' must be a bool") \
-  F(PkgProfileOptNotTable, Error, Pkg, "Profile '{}': opt must be a table") \
-  F(PkgProfileOnPanicUnknown, Error, Pkg, "Profile '{}': on-panic must be 'abort' or 'backtrace'") \
-  F(PkgProfileOptimizeNotBool, Error, Pkg, "Profile '{}': optimize must be a bool") \
-  F(PkgProfileOverflowChecksNotBool, Error, Pkg, "Profile '{}': overflow-checks must be a bool") \
-  F(PkgProfileTomlSyntaxError, Error, Pkg, "Profile '{}': TOML syntax error: {}") \
-  F(PkgSpecImplementDuplicate, Error, Pkg, "Manifest '{}': duplicate [spec] implement entry '{}'") \
-  F(PkgSpecImplementNotStrings, Error, Pkg, "Manifest '{}': [spec] implement must be a list of strings") \
-  F(PkgSpecSuiteOnlyDuplicate, Error, Pkg, "Manifest '{}': duplicate [spec] suite-only entry '{}'") \
-  F(PkgSpecSuiteOnlyNotStrings, Error, Pkg, "Manifest '{}': [spec] suite-only must be a list of strings") \
-  F(PkgSpecUnknownKey, Error, Pkg, "Manifest '{}': unknown key in [spec]: '{}'") \
+  F(PkgManifestUnknownKey, Error, Pkg, "Manifest `{}`: unknown key `{}`") \
+  F(PkgProfileKeyNotTable, Error, Pkg, "Profile `{}`: key `{}` is not a profile table") \
+  F(PkgProfileUnknownKey, Error, Pkg, "Profile `{}`: unknown key `{}`") \
+  F(PkgProfileNotLoaded, Error, Pipeline, "Profile `{}` is not a loaded file") \
+  F(PkgProfileOptNotBool, Error, Pkg, "Profile `{}`: optimizer feature `{}` must be a bool") \
+  F(PkgProfileOptNotTable, Error, Pkg, "Profile `{}`: opt must be a table") \
+  F(PkgProfileOnPanicUnknown, Error, Pkg, "Profile `{}`: on-panic must be `abort` or `backtrace`") \
+  F(PkgProfileOptimizeNotBool, Error, Pkg, "Profile `{}`: optimize must be a bool") \
+  F(PkgProfileOverflowChecksNotBool, Error, Pkg, "Profile `{}`: overflow-checks must be a bool") \
+  F(PkgProfileTomlSyntaxError, Error, Pkg, "Profile `{}`: TOML syntax error: {}") \
+  F(PkgSpecImplementDuplicate, Error, Pkg, "Manifest `{}`: duplicate [spec] implement entry `{}`") \
+  F(PkgSpecImplementNotStrings, Error, Pkg, "Manifest `{}`: [spec] implement must be a list of strings") \
+  F(PkgSpecSuiteOnlyDuplicate, Error, Pkg, "Manifest `{}`: duplicate [spec] suite-only entry `{}`") \
+  F(PkgSpecSuiteOnlyNotStrings, Error, Pkg, "Manifest `{}`: [spec] suite-only must be a list of strings") \
+  F(PkgSpecUnknownKey, Error, Pkg, "Manifest `{}`: unknown key in [spec]: `{}`") \
   F(PkgTomlSyntaxError, Error, Pkg, "TOML syntax error: {}") \
-  F(PkgToolchainFreestandingNotBool, Error, Pkg, "Toolchain '{}': freestanding must be a bool") \
-  F(PkgToolchainLinkArgsNotStrings, Error, Pkg, "Toolchain '{}': link-args must be a list of strings") \
-  F(PkgToolchainLinkerNotAString, Error, Pkg, "Toolchain '{}': linker must be a string") \
-  F(PkgToolchainNotLoaded, Error, Pipeline, "Toolchain '{}' is not a loaded file") \
-  F(PkgToolchainTomlSyntaxError, Error, Pkg, "Toolchain '{}': TOML syntax error: {}") \
-  F(PkgToolchainUnknownKey, Error, Pkg, "Toolchain '{}': unknown key '{}'") \
+  F(PkgToolchainFreestandingNotBool, Error, Pkg, "Toolchain `{}`: freestanding must be a bool") \
+  F(PkgToolchainLinkArgsNotStrings, Error, Pkg, "Toolchain `{}`: link-args must be a list of strings") \
+  F(PkgToolchainLinkerNotAString, Error, Pkg, "Toolchain `{}`: linker must be a string") \
+  F(PkgToolchainNotLoaded, Error, Pipeline, "Toolchain `{}` is not a loaded file") \
+  F(PkgToolchainTomlSyntaxError, Error, Pkg, "Toolchain `{}`: TOML syntax error: {}") \
+  F(PkgToolchainUnknownKey, Error, Pkg, "Toolchain `{}`: unknown key `{}`") \
   /* pipeline */ \
-  F(PipelineBackendNoOptimizer, Error, Pipeline, "The '{}' backend does not optimize; build with a profile that does not") \
-  F(PipelineBackendNotBuilt, Error, Pipeline, "The '{}' backend is not part of this build of the compiler") \
-  F(PipelineBackendUnsupported, Error, Pipeline, "The '{}' backend cannot write this output") \
+  F(PipelineBackendNoOptimizer, Error, Pipeline, "The `{}` backend does not optimize; build with a profile that does not") \
+  F(PipelineBackendNotBuilt, Error, Pipeline, "The `{}` backend is not part of this build of the compiler") \
+  F(PipelineBackendUnsupported, Error, Pipeline, "The `{}` backend cannot write this output") \
   F(PipelineBackendSuggestions, Note, Pipeline, "Available for this target and output: {}") \
   F(PipelineBackendOsMismatch, Note, Pipeline, "The direct backend's ELF emitters write only for Linux targets; this target's OS is not one of them") \
   F(PipelineWasmHasNoAssembly, Error, Pipeline, "--emit=asm has no assembly form for a wasm target; use --emit=executable or --emit=object") \
-  F(PipelineBinArtifactNotDiscovered, Error, Pipeline, "Bin artifact '{}' was not discovered") \
-  F(PipelineBinArtifactNotSelected, Error, Pipeline, "Bin artifact '{}' is not in [modules]") \
-  F(PipelineCannotCreateDirectory, Error, Pipeline, "Cannot create directory '{}'") \
-  F(PipelineCannotCreatePackage, Error, Pipeline, "Cannot create package '{}'") \
-  F(PipelineCannotCreatePackageFiles, Error, Pipeline, "Cannot create package files: '{}'") \
-  F(PipelineCannotCreateSuite, Error, Pipeline, "Cannot create suite '{}'") \
-  F(PipelineCannotCreateSuiteFiles, Error, Pipeline, "Cannot create suite files: '{}'") \
-  F(PipelineCannotDeriveOutput, Error, Pipeline, "Cannot name the output for '{}'; pass -o") \
-  F(PipelineCannotDerivePackageName, Error, Pipeline, "Cannot derive a package name from '{}'; use [A-Za-z0-9_-] only") \
-  F(PipelineCannotEmitModule, Error, Pipeline, "Cannot emit module '{}'") \
-  F(PipelineCannotEmitObject, Error, Pipeline, "Cannot emit object '{}'") \
-  F(PipelineCannotExecute, Error, Pipeline, "Cannot execute '{}'") \
+  F(PipelineBinArtifactNotDiscovered, Error, Pipeline, "Bin artifact `{}` was not discovered") \
+  F(PipelineBinArtifactNotSelected, Error, Pipeline, "Bin artifact `{}` is not in [modules]") \
+  F(PipelineCannotCreateDirectory, Error, Pipeline, "Cannot create directory `{}`") \
+  F(PipelineCannotCreatePackage, Error, Pipeline, "Cannot create package `{}`") \
+  F(PipelineCannotCreatePackageFiles, Error, Pipeline, "Cannot create package files: `{}`") \
+  F(PipelineCannotCreateSuite, Error, Pipeline, "Cannot create suite `{}`") \
+  F(PipelineCannotCreateSuiteFiles, Error, Pipeline, "Cannot create suite files: `{}`") \
+  F(PipelineCannotDeriveOutput, Error, Pipeline, "Cannot name the output for `{}`; pass -o") \
+  F(PipelineCannotDerivePackageName, Error, Pipeline, "Cannot derive a package name from `{}`; use [A-Za-z0-9_-] only") \
+  F(PipelineCannotEmitModule, Error, Pipeline, "Cannot emit module `{}`") \
+  F(PipelineCannotEmitObject, Error, Pipeline, "Cannot emit object `{}`") \
+  F(PipelineCannotExecute, Error, Pipeline, "Cannot execute `{}`") \
   F(PipelineWasmInterpreterUnavailable, Error, Pipeline, "wasmtime is not on PATH, so a wasm program cannot be run") \
-  F(PipelineUndeclaredTarget, Error, Pipeline, "Package does not declare support for target '{}'; add it to `targets` in alcy.toml, or pass --allow-unsupported-targets") \
-  F(PipelineUndeclaredTargetWarn, Warning, Pipeline, "Package does not declare support for target '{}'; add it to `targets` in alcy.toml") \
-  F(PipelineDependencyTargetNotDeclared, Error, Pipeline, "Dependency '{}' does not declare support for target '{}'; declare it in the dependency's `targets`, or pass --allow-unsupported-targets to check anyway") \
-  F(PipelineDependencyTargetNotDeclaredWarning, Warning, Pipeline, "Dependency '{}' does not declare support for target '{}'") \
-  F(PipelineCannotInitPackage, Error, Pipeline, "Cannot init package '{}'") \
+  F(PipelineUndeclaredTarget, Error, Pipeline, "Package does not declare support for target `{}`; add it to `targets` in alcy.toml, or pass --allow-unsupported-targets") \
+  F(PipelineUndeclaredTargetWarn, Warning, Pipeline, "Package does not declare support for target `{}`; add it to `targets` in alcy.toml") \
+  F(PipelineDependencyTargetNotDeclared, Error, Pipeline, "Dependency `{}` does not declare support for target `{}`; declare it in the dependency's `targets`, or pass --allow-unsupported-targets to check anyway") \
+  F(PipelineDependencyTargetNotDeclaredWarning, Warning, Pipeline, "Dependency `{}` does not declare support for target `{}`") \
+  F(PipelineCannotInitPackage, Error, Pipeline, "Cannot init package `{}`") \
   F(PipelineCannotOptimize, Error, Pipeline, "Cannot optimize the module") \
-  F(PipelineCrossLinkDriverMissing, Error, Pipeline, "Cross-building for '{}' needs a linker driver; set 'linker' and 'link-args' in the package's .alcy/toolchain.toml") \
-  F(PipelineCannotRead, Error, Pipeline, "Cannot read '{}'") \
-  F(PipelineCannotReadSource, Error, Pipeline, "Cannot read source file '{}'") \
+  F(PipelineCrossLinkDriverMissing, Error, Pipeline, "Cross-building for `{}` needs a linker driver; set `linker` and `link-args` in the package's .alcy/toolchain.toml") \
+  F(PipelineCannotRead, Error, Pipeline, "Cannot read `{}`") \
+  F(PipelineCannotReadSource, Error, Pipeline, "Cannot read source file `{}`") \
   F(PipelineCannotReadStandardInput, Error, Pipeline, "Cannot read standard input") \
   F(PipelineCannotRunSystemCompiler, Error, Pipeline, "Cannot run the system compiler") \
-  F(PipelineCannotUpdateSuiteManifest, Error, Pipeline, "Cannot add member '{}' to '{}'; add it to [suite] packages by hand") \
-  F(PipelineCannotWrite, Error, Pipeline, "Cannot write {} '{}'") \
-  F(PipelineDependencyBadName, Error, Pipeline, "Dependency '{}' is named '{}', which is not one module path") \
-  F(PipelineDependencyClashesWithDependency, Error, Pipeline, "Two dependencies are named '{}'; rename one of them") \
-  F(PipelineDependencyClashesWithPackage, Error, Pipeline, "Dependency '{}' is named like the package that depends on it; rename one of them") \
-  F(PipelineDependencyClashesWithStdMember, Error, Pipeline, "Dependency '{}' is named like the standard library package alcy/std/{}; rename one of them") \
-  F(PipelineDependencyCycle, Error, Pipeline, "Dependency cycle through '{}'") \
-  F(PipelineDependencyIsAStdMember, Error, Pipeline, "Dependency '{}' is a member of alcy/std; write \"alcy/std/{}\"") \
-  F(PipelineDependencyIsEmbeddedStd, Error, Pipeline, "Dependency '{}' is part of the embedded standard library, which takes no source") \
-  F(PipelineDependencyMemberNameMismatch, Error, Pipeline, "Dependency '{}' declares package '{}', but its suite lists it as '{}'") \
-  F(PipelineDependencyNamesNoSource, Error, Pipeline, "Dependency '{}' names no source; give one of path, version, git") \
-  F(PipelineDependencyNeedsFetcher, Error, Pipeline, "Dependency '{}' needs a fetcher the resolver does not have yet") \
-  F(PipelineDependencyNotAStdMember, Error, Pipeline, "Dependency '{}' is not a member of alcy/std") \
-  F(PipelineDependencyNotASuiteMember, Error, Pipeline, "Dependency '{}' is not a member of suite '{}/{}'") \
+  F(PipelineCannotUpdateSuiteManifest, Error, Pipeline, "Cannot add member `{}` to `{}`; add it to [suite] packages by hand") \
+  F(PipelineCannotWrite, Error, Pipeline, "Cannot write {} `{}`") \
+  F(PipelineDependencyBadName, Error, Pipeline, "Dependency `{}` is named `{}`, which is not one module path") \
+  F(PipelineDependencyClashesWithDependency, Error, Pipeline, "Two dependencies are named `{}`; rename one of them") \
+  F(PipelineDependencyClashesWithPackage, Error, Pipeline, "Dependency `{}` is named like the package that depends on it; rename one of them") \
+  F(PipelineDependencyClashesWithStdMember, Error, Pipeline, "Dependency `{}` is named like the standard library package alcy/std/{}; rename one of them") \
+  F(PipelineDependencyCycle, Error, Pipeline, "Dependency cycle through `{}`") \
+  F(PipelineDependencyIsAStdMember, Error, Pipeline, "Dependency `{}` is a member of alcy/std; write \"alcy/std/{}\"") \
+  F(PipelineDependencyIsEmbeddedStd, Error, Pipeline, "Dependency `{}` is part of the embedded standard library, which takes no source") \
+  F(PipelineDependencyMemberNameMismatch, Error, Pipeline, "Dependency `{}` declares package `{}`, but its suite lists it as `{}`") \
+  F(PipelineDependencyNamesNoSource, Error, Pipeline, "Dependency `{}` names no source; give one of path, version, git") \
+  F(PipelineDependencyNeedsFetcher, Error, Pipeline, "Dependency `{}` needs a fetcher the resolver does not have yet") \
+  F(PipelineDependencyNotAStdMember, Error, Pipeline, "Dependency `{}` is not a member of alcy/std") \
+  F(PipelineDependencyNotASuiteMember, Error, Pipeline, "Dependency `{}` is not a member of suite `{}/{}`") \
   F(PipelineDependencyOverlaps, Error, Pipeline, "Dependency `{}` overlaps `{}`; the default suite globs `alcy/std/*`, so name a package or a member, not both") \
-  F(PipelineDependencySuiteAmbiguous, Error, Pipeline, "Dependency '{}' answers to the suite '{}' and to the suite '{}'") \
-  F(PipelineDependencySuiteMismatch, Error, Pipeline, "Dependency '{}' names suite '{}/{}', but '{}' holds suite '{}/{}'") \
+  F(PipelineDependencySuiteAmbiguous, Error, Pipeline, "Dependency `{}` answers to the suite `{}` and to the suite `{}`") \
+  F(PipelineDependencySuiteMismatch, Error, Pipeline, "Dependency `{}` names suite `{}/{}`, but `{}` holds suite `{}/{}`") \
   F(PipelineDeclaredHere, Note, Pipeline, "declared here") \
   F(PipelineFirstDeclaredHere, Note, Pipeline, "first declared here") \
-  F(PipelineFreestandingAppleTarget, Error, Pipeline, "A freestanding build is not available for target '{}': libSystem is the only sanctioned route on Apple platforms") \
-  F(PipelineFreestandingTarget, Error, Pipeline, "A freestanding build is not implemented for target '{}' yet") \
-  F(PipelineInheritsWithoutSuite, Error, Pipeline, "Manifest '{}' inherits from a suite, but no suite encloses it") \
-  F(PipelineInvalidOutputPath, Error, Pipeline, "Invalid output path '{}'") \
-  F(PipelineInvalidPackageName, Error, Pipeline, "Invalid package name '{}'; use [A-Za-z0-9_-] only") \
-  F(PipelineInvalidSourceDirectory, Error, Pipeline, "Invalid source directory '{}'") \
+  F(PipelineFreestandingAppleTarget, Error, Pipeline, "A freestanding build is not available for target `{}`: libSystem is the only sanctioned route on Apple platforms") \
+  F(PipelineFreestandingTarget, Error, Pipeline, "A freestanding build is not implemented for target `{}` yet") \
+  F(PipelineInheritsWithoutSuite, Error, Pipeline, "Manifest `{}` inherits from a suite, but no suite encloses it") \
+  F(PipelineInvalidOutputPath, Error, Pipeline, "Invalid output path `{}`") \
+  F(PipelineInvalidPackageName, Error, Pipeline, "Invalid package name `{}`; use [A-Za-z0-9_-] only") \
+  F(PipelineInvalidSourceDirectory, Error, Pipeline, "Invalid source directory `{}`") \
   F(PipelineInvalidSourcePath, Error, Pipeline, "Invalid source path for file") \
-  F(PipelineInvalidSuiteName, Error, Pipeline, "Invalid suite name '{}'; write <name> or <owner>/<name>") \
-  F(PipelineInvalidTarget, Error, Pipeline, "Invalid target '{}'") \
-  F(PipelineLibArtifactNotDiscovered, Error, Pipeline, "Lib artifact '{}' was not discovered") \
-  F(PipelineLibArtifactNotSelected, Error, Pipeline, "Lib artifact '{}' is not in [modules]") \
-  F(PipelineLinkFailed, Error, Pipeline, "Linking '{}' failed") \
-  F(PipelineManifestNoBinToRun, Error, Pipeline, "Manifest '{}' declares no [[bin]] target to run") \
-  F(PipelineManifestNoTarget, Error, Pipeline, "Manifest '{}' declares no [[bin]] or [lib] targets") \
-  F(PipelineManifestNotLoaded, Error, Pipeline, "Manifest '{}' is not a loaded file") \
-  F(PipelineManifestTooManyBinArtifacts, Error, Pipeline, "Manifest '{}' declares {} [[bin]] artifacts; only one is supported") \
-  F(PipelineModuleIncludeEscapesPackage, Error, Pipeline, "Manifest [modules] include '{}' resolves outside the package") \
-  F(PipelineModuleIncludeHasNoFile, Error, Pipeline, "Manifest [modules] include '{}' has no file") \
-  F(PipelineModuleIncludeNotAModulePath, Error, Pipeline, "Manifest [modules] include '{}' is not a module path") \
-  F(PipelineModuleNotSelected, Warning, Pipeline, "Source file '{}' is not in [modules]") \
-  F(PipelineModuleSelectedTwice, Error, Pipeline, "Module '{}' is selected by more than one file") \
-  F(PipelineModuleSharedByTwoFiles, Error, Pipeline, "Module '{}' is shared by two files relative to the target's directory '{}'") \
-  F(PipelineMultipleTargetsWithOutput, Error, Pipeline, "Cannot write multiple targets to '{}'; omit -o") \
-  F(PipelineNoEntryPoint, Error, Pipeline, "Binary '{}' declares no free `main`") \
-  F(PipelineNoManifest, Error, Pipeline, "No manifest found at '{}'; add alcy.toml") \
+  F(PipelineInvalidSuiteName, Error, Pipeline, "Invalid suite name `{}`; write <name> or <owner>/<name>") \
+  F(PipelineInvalidTarget, Error, Pipeline, "Invalid target `{}`") \
+  F(PipelineLibArtifactNotDiscovered, Error, Pipeline, "Lib artifact `{}` was not discovered") \
+  F(PipelineLibArtifactNotSelected, Error, Pipeline, "Lib artifact `{}` is not in [modules]") \
+  F(PipelineLinkFailed, Error, Pipeline, "Linking `{}` failed") \
+  F(PipelineManifestNoBinToRun, Error, Pipeline, "Manifest `{}` declares no [[bin]] target to run") \
+  F(PipelineManifestNoTarget, Error, Pipeline, "Manifest `{}` declares no [[bin]] or [lib] targets") \
+  F(PipelineManifestNotLoaded, Error, Pipeline, "Manifest `{}` is not a loaded file") \
+  F(PipelineManifestTooManyBinArtifacts, Error, Pipeline, "Manifest `{}` declares {} [[bin]] artifacts; only one is supported") \
+  F(PipelineModuleIncludeEscapesPackage, Error, Pipeline, "Manifest [modules] include `{}` resolves outside the package") \
+  F(PipelineModuleIncludeHasNoFile, Error, Pipeline, "Manifest [modules] include `{}` has no file") \
+  F(PipelineModuleIncludeNotAModulePath, Error, Pipeline, "Manifest [modules] include `{}` is not a module path") \
+  F(PipelineModuleNotSelected, Warning, Pipeline, "Source file `{}` is not in [modules]") \
+  F(PipelineModuleSelectedTwice, Error, Pipeline, "Module `{}` is selected by more than one file") \
+  F(PipelineModuleSharedByTwoFiles, Error, Pipeline, "Module `{}` is shared by two files relative to the target's directory `{}`") \
+  F(PipelineMultipleTargetsWithOutput, Error, Pipeline, "Cannot write multiple targets to `{}`; omit -o") \
+  F(PipelineNoEntryPoint, Error, Pipeline, "Binary `{}` declares no free `main`") \
+  F(PipelineNoManifest, Error, Pipeline, "No manifest found at `{}`; add alcy.toml") \
   F(PipelineNoManifestInCurrentDirectory, Error, Pipeline, "No manifest found at current directory; add alcy.toml") \
-  F(PipelineNoManifestWithFileHint, Error, Pipeline, "No manifest found at '{}'; pass a file with --file or add alcy.toml") \
+  F(PipelineNoManifestWithFileHint, Error, Pipeline, "No manifest found at `{}`; pass a file with --file or add alcy.toml") \
   F(PipelineNoManifestWithFileHintInCurrentDirectory, Error, Pipeline, "No manifest found at current directory; pass a file with --file or add alcy.toml") \
-  F(PipelineNoSourceFiles, Error, Pipeline, "No source files found under '{}'") \
+  F(PipelineNoSourceFiles, Error, Pipeline, "No source files found under `{}`") \
   F(PipelineOptimizeFailed, Error, Pipeline, "Optimized IR failed verification") \
-  F(PipelinePathExists, Error, Pipeline, "Path '{}' already exists; refusing to overwrite") \
+  F(PipelinePathExists, Error, Pipeline, "Path `{}` already exists; refusing to overwrite") \
   F(PipelineSpanArenaExhausted, Error, Pipeline, "Parsing this input needs more than the {} bytes of arena the compiler reserves for syntax") \
-  F(PipelineSourceDirectoryInaccessible, Error, Pipeline, "Source directory '{}' is not accessible") \
-  F(PipelineSourceNotRegular, Error, Pipeline, "Source '{}' is not a regular file; a pipe reaches the compiler through `compile --stdin`") \
+  F(PipelineSourceDirectoryInaccessible, Error, Pipeline, "Source directory `{}` is not accessible") \
+  F(PipelineSourceNotRegular, Error, Pipeline, "Source `{}` is not a regular file; a pipe reaches the compiler through `compile --stdin`") \
   F(PipelineStdIsASuite, Error, Pipeline, "The `alcy/std` path is a suite, not a package; write `alcy/std/*` for every member or `alcy/std/<package>` for one") \
-  F(PipelineStdPackageRequiresSuite, Error, Pipeline, "Package 'alcy/std/{}' requires alcy/std/{}; add it to [dependencies]") \
-  F(PipelineSuiteEmpty, Error, Pipeline, "Suite '{}' lists no members") \
-  F(PipelineSuiteNoDefaultRun, Error, Pipeline, "Suite '{}' has no default run targets; add [suite] default_run or run one member") \
-  F(PipelineSuiteAlreadyHasMember, Error, Pipeline, "Suite '{}' already lists member '{}'") \
-  F(PipelineSuiteHasMemberNamed, Error, Pipeline, "Suite '{}' already has a member named '{}'") \
-  F(PipelineTargetOutputsCollide, Error, Pipeline, "Bin target '{}' and lib target '{}' both write to '{}'; name one of them") \
+  F(PipelineStdPackageRequiresSuite, Error, Pipeline, "Package `alcy/std/{}` requires alcy/std/{}; add it to [dependencies]") \
+  F(PipelineSuiteEmpty, Error, Pipeline, "Suite `{}` lists no members") \
+  F(PipelineSuiteNoDefaultRun, Error, Pipeline, "Suite `{}` has no default run targets; add [suite] default_run or run one member") \
+  F(PipelineSuiteAlreadyHasMember, Error, Pipeline, "Suite `{}` already lists member `{}`") \
+  F(PipelineSuiteHasMemberNamed, Error, Pipeline, "Suite `{}` already has a member named `{}`") \
+  F(PipelineTargetOutputsCollide, Error, Pipeline, "Bin target `{}` and lib target `{}` both write to `{}`; name one of them") \
   F(PipelineTestCollidesWithItem, Error, Pipeline, "`#[test] fn {}` is already declared in module `{}`; rename the test") \
   F(PipelineTestDriverReserved, Error, Pipeline, "`{}` in module `{}` is a name the test driver declares; rename the item") \
   F(PipelineTestDuplicateName, Error, Pipeline, "`#[test] fn {}` is declared twice in module `{}`") \
   F(PipelineTestNamedMain, Error, Pipeline, "`#[test] fn main` in module `{}` names the entry point the run writes; rename the test") \
-  F(PipelineTestReturns, Error, Pipeline, "Test '{}::{}' writes a return type; a run reports whether a test returned, so write a helper `fn` beside it") \
+  F(PipelineTestReturns, Error, Pipeline, "Test `{}::{}` writes a return type; a run reports whether a test returned, so write a helper `fn` beside it") \
   F(PipelineNoBackend, Error, Pipeline, "This build of the compiler has no code generation backend") \
-  F(PipelineUnknownProfile, Error, Pipeline, "Unknown profile '{}'; the built-in profiles are debug and release, and .alcy/profile.toml defines the rest") \
-  F(PipelineUnknownTarget, Error, Pipeline, "Cannot build for target '{}'; the compiler was not built with that backend") \
+  F(PipelineUnknownProfile, Error, Pipeline, "Unknown profile `{}`; the built-in profiles are debug and release, and .alcy/profile.toml defines the rest") \
+  F(PipelineUnknownTarget, Error, Pipeline, "Cannot build for target `{}`; the compiler was not built with that backend") \
   F(PipelineUnknownSourceFile, Error, Pipeline, "Unknown file id for a source input") \
-  F(PipelineWasmExecutableNeedsModule, Error, Pipeline, "A wasm executable is one final module; the '{}' backend writes an object instead. Use --emit=object, or --backend=direct") \
+  F(PipelineWasmExecutableNeedsModule, Error, Pipeline, "A wasm executable is one final module; the `{}` backend writes an object instead. Use --emit=object, or --backend=direct") \
   /* cli */ \
   F(CliAbout, Note, Pipeline, "The Alcy language toolchain") \
   F(CliBackendHelp, Note, Pipeline, "Which backend writes the machine code: direct (Alcy's own emitter) or llvm.") \
@@ -597,8 +597,8 @@
   F(CliCompileOutputHelp, Note, Pipeline, "Where the output goes. Empty picks a path beside the input; required with --stdin.") \
   F(CliDepsHelp, Note, Pipeline, "A dependency on top of the default suite (`alcy/std/*`), as a package specifier or `specifier = { ... }`. Repeatable.") \
   F(CliDepsOnlyForCompile, Note, Pipeline, "The `--no-std` and `--deps` flags only mean anything for `compile`") \
-  F(CliDidYouMean, Note, Pipeline, "{} (did you mean '{}'?)") \
-  F(CliDidYouMeanSuggestion, Note, Pipeline, "did you mean '{}'?") \
+  F(CliDidYouMean, Note, Pipeline, "{} (did you mean `{}`?)") \
+  F(CliDidYouMeanSuggestion, Note, Pipeline, "did you mean `{}`?") \
   F(CliOtherProfileSelection, Note, Pipeline, "the other profile selection is here") \
   F(CliEmitHelp, Note, Pipeline, "What to write. The output's extension no longer decides.") \
   F(CliFilePlural, Note, Pipeline, "files") \
@@ -611,9 +611,9 @@
   F(CliFmtAbout, Note, Pipeline, "Format source files") \
   F(CliFmtFileHelp, Note, Pipeline, "Format one source file instead of a package or suite directory.") \
   F(CliFmtCheckHelp, Note, Pipeline, "Report the files whose layout would change, without writing them.") \
-  F(CliFmtNotFormatted, Note, Pipeline, "'{}' needs formatting") \
-  F(CliFmtReadFailed, Note, Pipeline, "Cannot read '{}'") \
-  F(CliFmtWriteFailed, Note, Pipeline, "Cannot write '{}'") \
+  F(CliFmtNotFormatted, Note, Pipeline, "`{}` needs formatting") \
+  F(CliFmtReadFailed, Note, Pipeline, "Cannot read `{}`") \
+  F(CliFmtWriteFailed, Note, Pipeline, "Cannot write `{}`") \
   F(CliFmtStdoutTakesOneFile, Note, Pipeline, "The `--stdout` flag takes one file") \
   F(CliFunctionPlural, Note, Pipeline, "functions") \
   F(CliFunctionSingular, Note, Pipeline, "function") \
@@ -647,7 +647,7 @@
   F(CliListOptimizationsHelp, Note, Pipeline, "List the optimizer feature names and their defaults, then exit without compiling.") \
   F(CliOverflowChecksHelp, Note, Pipeline, "Whether source arithmetic aborts on overflow. Overrides the selected profile's overflow-checks.") \
   F(CliPackageAddedToSuite, Note, Pipeline, " (added to suite {})") \
-  F(CliPackageCreatedAt, Note, Pipeline, "'{}' in {}") \
+  F(CliPackageCreatedAt, Note, Pipeline, "{} in {}") \
   F(CliProfileNote, Note, Pipeline, "{} profile") \
   F(CliProfileHelp, Note, Pipeline, "Build profile to use: debug (the default), release, or one that .alcy/profile.toml defines.") \
   F(CliProgramArgsOnlyForRun, Note, Pipeline, "Program arguments are only accepted by `run`") \
@@ -668,7 +668,7 @@
   F(CliTestCaseSignal, Note, Pipeline, "(aborted by signal {})") \
   F(CliTestExecutionHelp, Note, Pipeline, "How a run executes the tests: one process per test, or all in one process where a failure stops it.") \
   F(CliTestFailed, Note, Pipeline, "{} {} failed") \
-  F(CliTestFilterHelp, Note, Pipeline, "Keep only the tests whose report name contains this text, so 'vector' keeps 'my_vector' too.") \
+  F(CliTestFilterHelp, Note, Pipeline, "Keep only the tests whose report name contains this text, so `vector` keeps `my_vector` too.") \
   F(CliTestListHelp, Note, Pipeline, "Print the selected tests, one name per line, and run none.") \
   F(CliTestNoRunHelp, Note, Pipeline, "Build the program the tests became and stop before executing it.") \
   F(CliTestPlural, Note, Pipeline, "tests") \
@@ -677,12 +677,12 @@
   F(CliTestStopped, Note, Pipeline, "the run stopped before every test finished") \
   F(CliStoppedEarly, Note, Pipeline, "stopped early") \
   F(CliTestTakesDirectory, Note, Pipeline, "The `test` command takes a package or suite directory; use `check` for a file") \
-  F(CliTestTargetNotRunnable, Error, Pipeline, "Cannot run tests for target '{}'; a test is a process the run starts") \
+  F(CliTestTargetNotRunnable, Error, Pipeline, "Cannot run tests for target `{}`; a test is a process the run starts") \
   F(CliTestUnmeasured, Note, Pipeline, "unmeasured") \
   F(CliTestVerdictFailed, Note, Pipeline, "FAILED") \
   F(CliTestVerdictPassed, Note, Pipeline, "PASS") \
   F(CliTimeTraceHelp, Note, Pipeline, "Time the compilation phases and report where the run went; `full` keeps every phase instead of a pruned tree. With --json they embed in the document.") \
-  F(CliUnknownSubcommand, Note, Pipeline, "Unknown subcommand '{}'; see '{} --help'") \
+  F(CliUnknownSubcommand, Note, Pipeline, "Unknown subcommand `{}`; see `{} --help`") \
   F(CliVcsHelp, Note, Pipeline, "Version control to prepare the package for: git writes .gitignore, none writes no ignore file; neither creates a repository.") \
   F(CliUnitsBuilt, Note, Pipeline, "{} {} built") \
   F(CliUnitsFailed, Note, Pipeline, "{} of {} {} failed: {}") \
@@ -724,22 +724,22 @@
   F(CliLintFindingPlural, Note, Pipeline, "findings") \
   F(CliLintFindingSingular, Note, Pipeline, "finding") \
   F(CliVerbLinted, Note, Pipeline, "Linted") \
-  F(LintConfigIgnoreNotStrings, Error, Lint, "the ignore option of lint rule '{}' in {} must be an array of strings") \
-  F(LintConfigLevelNotString, Error, Lint, "the level of lint rule '{}' in {} must be a string") \
+  F(LintConfigIgnoreNotStrings, Error, Lint, "the ignore option of lint rule `{}` in {} must be an array of strings") \
+  F(LintConfigLevelNotString, Error, Lint, "the level of lint rule `{}` in {} must be a string") \
   F(LintConfigBorrowChecksNotBool, Error, Lint, "the borrow-checks key in {} must be a boolean") \
   F(LintConfigDenyWarningsNotBool, Error, Lint, "the deny-warnings key in {} must be a boolean") \
-  F(LintConfigOptionNotInteger, Error, Lint, "the max-args option of lint rule '{}' in {} must be an integer") \
-  F(LintConfigRuleNotTable, Error, Lint, "lint rule '{}' in {} must be a level string or a table") \
+  F(LintConfigOptionNotInteger, Error, Lint, "the max-args option of lint rule `{}` in {} must be an integer") \
+  F(LintConfigRuleNotTable, Error, Lint, "lint rule `{}` in {} must be a level string or a table") \
   F(LintConfigSyntaxError, Error, Lint, "cannot parse {}: {}") \
-  F(LintConfigUnknownKey, Error, Lint, "unknown key '{}' in {}") \
-  F(LintConfigUnknownLevel, Error, Lint, "unknown lint level '{}' in {}") \
-  F(LintConfigUnknownRule, Error, Lint, "unknown lint rule '{}' in {}") \
-  F(LintAllowUnknownRule, Error, Lint, "unknown lint rule '{}' in #[allow]") \
-  F(LintCliUnknownRule, Error, Lint, "unknown lint rule '{}' on the command line") \
+  F(LintConfigUnknownKey, Error, Lint, "unknown key `{}` in {}") \
+  F(LintConfigUnknownLevel, Error, Lint, "unknown lint level `{}` in {}") \
+  F(LintConfigUnknownRule, Error, Lint, "unknown lint rule `{}` in {}") \
+  F(LintAllowUnknownRule, Error, Lint, "unknown lint rule `{}` in #[allow]") \
+  F(LintCliUnknownRule, Error, Lint, "unknown lint rule `{}` on the command line") \
   F(LintFixWriteFailed, Error, Lint, "cannot write the repair to {}") \
   F(LintBoolComparison, Warning, Lint, "this comparison can be simplified") \
   F(LintUnusedField, Warning, Lint, "field {} of {} is never read") \
-  F(LintUnusedAllow, Warning, Lint, "this allow for '{}' silences nothing") \
+  F(LintUnusedAllow, Warning, Lint, "this allow for `{}` silences nothing") \
   F(LintNeedlessBool, Warning, Lint, "this if can return its condition instead") \
   F(LintUnreachablePattern, Warning, Lint, "this pattern is unreachable; an earlier arm matches anything") \
   F(LintUnreachablePatternNote, Note, Lint, "the arm that matches anything is here") \

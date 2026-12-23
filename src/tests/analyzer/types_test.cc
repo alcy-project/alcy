@@ -1279,7 +1279,7 @@ TEST_CASE(
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(count_messages(f.bag,
-                       "A builtin type belongs to the staged suite: 'i64' "
+                       "A builtin type belongs to the staged suite: `i64` "
                        "cannot be implemented here") == 1);
 }
 
@@ -1492,7 +1492,7 @@ TEST_CASE("Check duplicate definition names the first declaration") {
   CHECK(!result.package.has_value());
   const diag::Diagnostic* duplicate = nullptr;
   f.bag.for_each([&](const diag::Diagnostic& finding) {
-    if (finding.message == "Duplicate definition of 'Foo'") {
+    if (finding.message == "Duplicate definition of `Foo`") {
       duplicate = &finding;
     }
   });
@@ -1534,7 +1534,7 @@ TEST_CASE("Check unresolved value suggests the closest in-scope name") {
   CHECK(!result.package.has_value());
   const diag::Diagnostic* unresolved = nullptr;
   f.bag.for_each([&](const diag::Diagnostic& finding) {
-    if (finding.message == "Unresolved value 'helps'") {
+    if (finding.message == "Unresolved value `helps`") {
       unresolved = &finding;
     }
   });
@@ -1547,7 +1547,7 @@ TEST_CASE("Check unresolved value suggests the closest in-scope name") {
     return;
   }
   const diag::Suggestion& suggestion = unresolved->suggestions[0];
-  CHECK(suggestion.message == "did you mean 'helper'?");
+  CHECK(suggestion.message == "did you mean `helper`?");
   CHECK(suggestion.applicability == diag::Applicability::MaybeIncorrect);
   CHECK(suggestion.edit_count == 1);
   if (suggestion.edit_count == 1) {
@@ -2611,7 +2611,7 @@ TEST_CASE("Check rejects a comp fn call outside comp evaluation") {
     return;
   }
   CHECK(f.bag.at(0)->message ==
-        "Function 'twice' is a `comp fn`; it can only be used during "
+        "Function `twice` is a `comp fn`; it can only be used during "
         "compilation");
 }
 
@@ -3478,7 +3478,7 @@ TEST_CASE("Check rejects a non-canonical display spec") {
                  {{"fmt", "fmt.al"}});
   CHECK(!result.package.has_value());
   CHECK(tests::has_message(
-      f.bag, "Spec 'Display' must keep the shape the compiler requires"));
+      f.bag, "Spec `Display` must keep the shape the compiler requires"));
 }
 
 // A bound says what a parameter answers, and a call instantiates only
@@ -3536,7 +3536,7 @@ TEST_CASE("Check rejects a call whose type misses a bound") {
   CHECK(!result.package.has_value());
   CHECK(tests::has_message(
       f.bag,
-      "Type 'Tag' does not implement 'Shown', which the bound requires"));
+      "Type `Tag` does not implement `Shown`, which the bound requires"));
 }
 
 // A call on an unbounded type parameter is refused at the definition,
@@ -3562,7 +3562,7 @@ TEST_CASE("Check refuses a call on an unbounded type parameter") {
   Fixture f;
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
-  CHECK(tests::has_message(f.bag, "The bounds on 'T' do not provide 'bump'"));
+  CHECK(tests::has_message(f.bag, "The bounds on `T` do not provide `bump`"));
 }
 
 // The definition-site check is a body's only check: a call
@@ -3591,11 +3591,11 @@ TEST_CASE("A generic body is checked once, not at each call") {
   // One report, from the definition-site check: `T` against `bool`.
   // Neither call walked the body, so neither `i32` nor `u8` appears.
   CHECK(count_messages(
-            f.bag, "Type mismatch in path: expected 'bool', found 'T'") == 1);
+            f.bag, "Type mismatch in path: expected `bool`, found `T`") == 1);
   CHECK(count_messages(
-            f.bag, "Type mismatch in path: expected 'bool', found 'i32'") == 0);
+            f.bag, "Type mismatch in path: expected `bool`, found `i32`") == 0);
   CHECK(count_messages(
-            f.bag, "Type mismatch in path: expected 'bool', found 'u8'") == 0);
+            f.bag, "Type mismatch in path: expected `bool`, found `u8`") == 0);
 }
 
 // The declared bound is what a parameter's body may call: the
@@ -3682,7 +3682,7 @@ TEST_CASE("Check rejects a non-callable argument for an Fn bound") {
                  {{"core", "core.al"}});
   CHECK(!result.package.has_value());
   CHECK(tests::has_message(
-      f.bag, "Type 'i32' does not implement 'Fn', which the bound requires"));
+      f.bag, "Type `i32` does not implement `Fn`, which the bound requires"));
 }
 
 // The sugar's bound belongs to the compiler's spec: a
@@ -3775,7 +3775,7 @@ TEST_CASE("Check rejects a bound that names no spec") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"core", "core.al"}});
   CHECK(!result.package.has_value());
-  CHECK(tests::has_message(f.bag, "Bound 'Nope' names no spec"));
+  CHECK(tests::has_message(f.bag, "Bound `Nope` names no spec"));
 }
 
 TEST_CASE("Check reads a bounded method call") {
@@ -3837,7 +3837,7 @@ TEST_CASE("Check rejects a bounded method call whose type misses the bound") {
   CHECK(!result.package.has_value());
   CHECK(tests::has_message(
       f.bag,
-      "Type 'Tag' does not implement 'Shown', which the bound requires"));
+      "Type `Tag` does not implement `Shown`, which the bound requires"));
 }
 
 TEST_CASE("Check rejects a fmt call without its buffer") {
@@ -3920,8 +3920,8 @@ TEST_CASE("Check refuses an unspelled method type argument") {
   CHECK(f.bag.has_errors());
   CHECK(tests::has_message(
       f.bag,
-      "Cannot infer the type arguments of method 'width'; spell them as "
-      "'x.width::<T>(...)'"));
+      "Cannot infer the type arguments of method `width`; spell them as "
+      "`x.width::<T>(...)`"));
 }
 
 TEST_CASE("Check refuses a method type argument arity mismatch") {
@@ -3949,7 +3949,7 @@ TEST_CASE("Check refuses a method type argument arity mismatch") {
                  {{"core", "core.al"}});
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(tests::has_message(f.bag, "Type 'width' expects 1 type argument"));
+  CHECK(tests::has_message(f.bag, "Type `width` expects 1 type argument"));
 }
 
 TEST_CASE("Check accepts generic free functions and turbofish arguments") {
@@ -4940,7 +4940,7 @@ TEST_CASE("Check refuses a sealed spec implementation outside its package") {
     return;
   }
   CHECK(f.bag.at(0)->message ==
-        "Spec 'Sealed' is sealed by package 'core'; implementing it from "
+        "Spec `Sealed` is sealed by package `core`; implementing it from "
         "outside needs the [spec] implement key");
 }
 
@@ -4967,7 +4967,7 @@ TEST_CASE("Check refuses an implementation of an intrinsic spec") {
     return;
   }
   CHECK(f.bag.at(0)->message ==
-        "Spec 'Copy' is compiler-owned; it cannot be implemented");
+        "Spec `Copy` is compiler-owned; it cannot be implemented");
 }
 
 TEST_CASE("Check admits a sealed spec implementation from the same suite") {
@@ -5054,7 +5054,7 @@ TEST_CASE("Check rejects arithmetic without its spec") {
       check_case(dir, "main.al", {"main.al"}, f, ir::PointerWidth::W64,
                  {{"core", "ops.al"}});
   CHECK(!result.package.has_value());
-  CHECK(tests::has_message(f.bag, "Type does not implement the 'Add' spec"));
+  CHECK(tests::has_message(f.bag, "Type does not implement the `Add` spec"));
 }
 
 TEST_CASE("Check rejects a non-canonical arithmetic spec") {
@@ -5074,7 +5074,7 @@ TEST_CASE("Check rejects a non-canonical arithmetic spec") {
                  {{"core", "ops.al"}});
   CHECK(!result.package.has_value());
   CHECK(tests::has_message(
-      f.bag, "Spec 'Add' must keep the shape the compiler requires"));
+      f.bag, "Spec `Add` must keep the shape the compiler requires"));
 }
 
 // The comparison operators reach `PartialOrd`, whose result wraps the
@@ -5155,7 +5155,7 @@ TEST_CASE("Check rejects a comparison without its spec") {
                  {{"core", "cmp.al"}});
   CHECK(!result.package.has_value());
   CHECK(tests::has_message(f.bag,
-                           "Type does not implement the 'PartialOrd' spec"));
+                           "Type does not implement the `PartialOrd` spec"));
 }
 
 TEST_CASE("Check rejects a non-canonical comparison spec") {
@@ -5175,7 +5175,7 @@ TEST_CASE("Check rejects a non-canonical comparison spec") {
                  {{"core", "cmp.al"}});
   CHECK(!result.package.has_value());
   CHECK(tests::has_message(
-      f.bag, "Spec 'PartialOrd' must keep the shape the compiler requires"));
+      f.bag, "Spec `PartialOrd` must keep the shape the compiler requires"));
 }
 
 TEST_CASE("Check reports a seal that names no declared spec") {
@@ -5202,7 +5202,7 @@ TEST_CASE("Check reports a seal that names no declared spec") {
     return;
   }
   CHECK(f.bag.at(0)->message ==
-        "Manifest seals spec 'Missing', which package 'testpkg' does not "
+        "Manifest seals spec `Missing`, which package `testpkg` does not "
         "declare");
 }
 
@@ -5254,7 +5254,7 @@ TEST_CASE("Check reports an implementation missing its super-spec") {
     return;
   }
   CHECK(f.bag.at(0)->message ==
-        "Implementing 'B' needs an implementation of 'A'");
+        "Implementing `B` needs an implementation of `A`");
 }
 
 TEST_CASE("Check matches a generic super-spec implementation by shape") {
@@ -5297,7 +5297,7 @@ TEST_CASE("Check reports a super-spec that is out of scope") {
   if (f.bag.size() != 1) {
     return;
   }
-  CHECK(f.bag.at(0)->message == "Super-spec 'Nope' must name a spec in scope");
+  CHECK(f.bag.at(0)->message == "Super-spec `Nope` must name a spec in scope");
 }
 
 TEST_CASE("Check reports a super-spec cycle") {
@@ -5319,7 +5319,7 @@ TEST_CASE("Check reports a super-spec cycle") {
   if (f.bag.size() != 1) {
     return;
   }
-  CHECK(f.bag.at(0)->message == "Super-spec chain of 'A' forms a cycle");
+  CHECK(f.bag.at(0)->message == "Super-spec chain of `A` forms a cycle");
 }
 
 TEST_CASE("Check reports an argument-bearing super-spec") {
@@ -5342,7 +5342,7 @@ TEST_CASE("Check reports an argument-bearing super-spec") {
     return;
   }
   CHECK(f.bag.at(0)->message ==
-        "Super-spec of 'B' takes arguments; generic supers are not supported "
+        "Super-spec of `B` takes arguments; generic supers are not supported "
         "yet");
 }
 
@@ -5408,7 +5408,7 @@ TEST_CASE("Check rejects a core operator spec off the canonical shape") {
     return;
   }
   CHECK(f.bag.at(0)->message ==
-        "Spec 'Index' must keep the shape the compiler requires");
+        "Spec `Index` must keep the shape the compiler requires");
 }
 
 TEST_CASE("Check rejects a core equality spec off the canonical shape") {
@@ -5432,7 +5432,7 @@ TEST_CASE("Check rejects a core equality spec off the canonical shape") {
     return;
   }
   CHECK(f.bag.at(0)->message ==
-        "Spec 'PartialEq' must keep the shape the compiler requires");
+        "Spec `PartialEq` must keep the shape the compiler requires");
 }
 
 TEST_CASE("Check rejects a core index spec with a non-reference result") {
@@ -5456,7 +5456,7 @@ TEST_CASE("Check rejects a core index spec with a non-reference result") {
     return;
   }
   CHECK(f.bag.at(0)->message ==
-        "Spec 'Index' must keep the shape the compiler requires");
+        "Spec `Index` must keep the shape the compiler requires");
 }
 
 TEST_CASE("Check accepts a canonical core callable spec") {
@@ -5496,7 +5496,7 @@ TEST_CASE("Check rejects a core callable spec off the canonical shape") {
     return;
   }
   CHECK(f.bag.at(0)->message ==
-        "Spec 'Fn' must keep the shape the compiler requires");
+        "Spec `Fn` must keep the shape the compiler requires");
 }
 
 TEST_CASE("Check reads an array length from a const item") {
@@ -5583,7 +5583,7 @@ TEST_CASE("Check reports a const cycle in an array length") {
   for (u32 i = 0; i < f.bag.size(); ++i) {
     const diag::Diagnostic* const diag = f.bag.at(i);
     if (diag != nullptr &&
-        diag->message == "Const 'C' is defined in terms of itself") {
+        diag->message == "Const `C` is defined in terms of itself") {
       reported = true;
     }
   }
@@ -5771,7 +5771,7 @@ TEST_CASE("Check rejects a type argument in a function value slot") {
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
   CHECK(
-      tests::has_message(f.bag, "Expected a value argument for parameter 'N'"));
+      tests::has_message(f.bag, "Expected a value argument for parameter `N`"));
 }
 
 TEST_CASE("Check rejects an uninferable function value argument") {
@@ -5796,8 +5796,8 @@ TEST_CASE("Check rejects an uninferable function value argument") {
   CHECK(f.bag.has_errors());
   CHECK(tests::has_message(
       f.bag,
-      "Cannot infer the value argument for parameter 'N' of 'pick'; add it "
-      "with 'pick::<...>(...)'"));
+      "Cannot infer the value argument for parameter `N` of `pick`; add it "
+      "with `pick::<...>(...)`"));
 }
 
 TEST_CASE("Check rejects a runtime function value argument") {
@@ -5929,7 +5929,7 @@ TEST_CASE("Check rejects a type argument in a value slot") {
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
   CHECK(
-      tests::has_message(f.bag, "Expected a value argument for parameter 'N'"));
+      tests::has_message(f.bag, "Expected a value argument for parameter `N`"));
 }
 
 TEST_CASE("Check rejects a value argument in a type slot") {
@@ -6021,7 +6021,7 @@ TEST_CASE("Check rejects a value parameter used as a type") {
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
   CHECK(tests::has_message(f.bag,
-                           "Value parameter 'N' cannot be used as a type"));
+                           "Value parameter `N` cannot be used as a type"));
 }
 
 TEST_CASE("Check rejects a non-integer value parameter annotation") {
@@ -6042,7 +6042,7 @@ TEST_CASE("Check rejects a non-integer value parameter annotation") {
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
   CHECK(tests::has_message(f.bag,
-                           "Value parameter 'N' must have an integer type"));
+                           "Value parameter `N` must have an integer type"));
 }
 
 TEST_CASE("Check rejects a non-integer annotation on a function") {
@@ -6063,7 +6063,7 @@ TEST_CASE("Check rejects a non-integer annotation on a function") {
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
   CHECK(tests::has_message(f.bag,
-                           "Value parameter 'N' must have an integer type"));
+                           "Value parameter `N` must have an integer type"));
 }
 
 TEST_CASE("Check rejects a non-integer annotation on an impl") {
@@ -6084,7 +6084,7 @@ TEST_CASE("Check rejects a non-integer annotation on an impl") {
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
   CHECK(tests::has_message(f.bag,
-                           "Value parameter 'N' must have an integer type"));
+                           "Value parameter `N` must have an integer type"));
 }
 
 TEST_CASE("Check rejects a non-integer annotation on a spec") {
@@ -6105,7 +6105,7 @@ TEST_CASE("Check rejects a non-integer annotation on a spec") {
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
   CHECK(tests::has_message(f.bag,
-                           "Value parameter 'N' must have an integer type"));
+                           "Value parameter `N` must have an integer type"));
 }
 
 TEST_CASE("Check rejects an arity mismatch on value parameters") {
@@ -6386,7 +6386,7 @@ TEST_CASE("Check leaves a value parameter unresolved outside its declaration") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(tests::has_message(f.bag, "Unresolved value 'N'"));
+  CHECK(tests::has_message(f.bag, "Unresolved value `N`"));
 }
 
 TEST_CASE("Check rejects assignment to a value parameter") {
@@ -6438,7 +6438,7 @@ TEST_CASE("Check rejects the address of a value parameter") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(tests::has_message(f.bag, "Value parameter 'N' has no address"));
+  CHECK(tests::has_message(f.bag, "Value parameter `N` has no address"));
 }
 
 TEST_CASE("Check accepts the ways a non-unit function may end") {
@@ -6553,7 +6553,7 @@ TEST_CASE("Check names the declaration for an undeclared assignment") {
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
   CHECK(tests::has_message(
-      f.bag, "no local or item named 'a'; if this declares, write 'a := ...'"));
+      f.bag, "no local or item named `a`; if this declares, write `a := ...`"));
   CHECK(f.bag.error_count() == 1);
 }
 
@@ -6707,7 +6707,7 @@ TEST_CASE("Check rejects a type parameter used as an array length") {
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
   CHECK(tests::has_message(f.bag,
-                           "Type parameter 'N' cannot be used as a value"));
+                           "Type parameter `N` cannot be used as a value"));
 }
 
 TEST_CASE("Check accepts a narrow const as an array length") {
@@ -6835,7 +6835,7 @@ TEST_CASE("Check reports a const initializer error once") {
   CHECK(
       count_messages(
           f.bag,
-          "Type mismatch in boolean literal: expected 'usize', found 'bool'") ==
+          "Type mismatch in boolean literal: expected `usize`, found `bool`") ==
       1);
   CHECK(count_messages(f.bag,
                        "Array length must be a constant integer value") == 0);
@@ -6932,7 +6932,7 @@ TEST_CASE("Check refuses a method named in a path") {
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
   CHECK(tests::has_message(
-      f.bag, "Method 'Thing::get' needs a receiver; call it on a value"));
+      f.bag, "Method `Thing::get` needs a receiver; call it on a value"));
 }
 
 TEST_CASE("Check suppresses a std hint for a staged member") {
@@ -6956,7 +6956,7 @@ TEST_CASE("Check suppresses a std hint for a staged member") {
                  {{"widgets", "widgets.al"}}, HINTS);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(tests::has_message(f.bag, "Unresolved value 'Thing::new'"));
+  CHECK(tests::has_message(f.bag, "Unresolved value `Thing::new`"));
 }
 
 TEST_CASE("Check hints at a std member that is not staged") {
@@ -6980,7 +6980,7 @@ TEST_CASE("Check hints at a std member that is not staged") {
   CHECK(f.bag.has_errors());
   CHECK(tests::has_message(
       f.bag,
-      "Unresolved value 'Thing::new'; `Thing` is in the standard library "
+      "Unresolved value `Thing::new`; `Thing` is in the standard library "
       "(alcy/std/widgets); add it to [dependencies]"));
 }
 
@@ -7006,7 +7006,7 @@ TEST_CASE("Check refuses an item private to its declaring module") {
   CHECK(!result.package.has_value());
   CHECK(tests::has_message(
       f.bag,
-      "Item 'secret' is private; the module that declares it can open it "
+      "Item `secret` is private; the module that declares it can open it "
       "with `pub`"));
 }
 
@@ -7066,7 +7066,7 @@ TEST_CASE("Check refuses private fields to other modules") {
       check_case(dir, "main.al", {"main.al", "a.al"}, f);
   CHECK(!result.package.has_value());
   const std::string_view message =
-      "Field 'hidden' of 'S' is private; the module that declares the struct "
+      "Field `hidden` of `S` is private; the module that declares the struct "
       "can open it with `pub`";
   CHECK(count_messages(f.bag, message) == 4);
 }
@@ -7102,11 +7102,11 @@ TEST_CASE("Check follows a spec method's visibility, not the impl's") {
   CHECK(!result.package.has_value());
   CHECK(tests::has_message(
       f.bag,
-      "Item 'secret' is private; the module that declares it can open it "
+      "Item `secret` is private; the module that declares it can open it "
       "with `pub`"));
   CHECK(!tests::has_message(
       f.bag,
-      "Item 'show' is private; the module that declares it can open it "
+      "Item `show` is private; the module that declares it can open it "
       "with `pub`"));
 }
 
@@ -7213,7 +7213,7 @@ TEST_CASE("Check leaves a method out of the names a bare call reaches") {
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(f.bag.has_errors());
-  CHECK(tests::has_message(f.bag, "Unresolved value 'hidden'"));
+  CHECK(tests::has_message(f.bag, "Unresolved value `hidden`"));
 }
 
 TEST_CASE(

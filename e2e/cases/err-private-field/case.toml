@@ -3,5 +3,5 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["Field 'hidden' of 'S' is private"]
+contains = ["Field hidden of S is private"]
 not_contains = []

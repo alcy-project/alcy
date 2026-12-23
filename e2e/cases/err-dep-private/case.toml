@@ -3,5 +3,5 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["Item 'hidden' is private"]
+contains = ["Item hidden is private"]
 not_contains = []

@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["Conflicting implementation of 'Display' for 'Point'"]
+contains = ["Conflicting implementation of Display for Point"]
