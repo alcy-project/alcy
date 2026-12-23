@@ -18,6 +18,12 @@ fn pick(n: i32) -> Option<i32> {
   ret Some(n * 2)
 }
 
+#[
+  allow(
+    "unused-variable",
+    reason = "lint reports the None variant as an unused binding in this match case",
+  )
+]
 fn main() -> i32 {
   a := area(Shape::Circle(21))
   v := match pick(a) {

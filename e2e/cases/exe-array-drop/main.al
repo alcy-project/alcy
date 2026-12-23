@@ -16,6 +16,6 @@ fn make() -> D {
 }
 
 fn main() -> i32 {
-  a := [make(), make(), make()]
+  _a := [make(), make(), make()]
   ret 0
 }

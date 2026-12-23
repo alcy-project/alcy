@@ -3,6 +3,7 @@
 // it rather than colliding with it. The same reach works for a
 // qualified path: a type, a variant, and a call all name the facade's
 // surface without a use.
+#[allow("redundant-import", reason = "the explicit prelude import is what this case exercises")]
 use core::Eq
 
 fn first_eq<T: Eq>(a: T, b: T) -> bool {

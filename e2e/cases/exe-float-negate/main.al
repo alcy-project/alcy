@@ -6,6 +6,7 @@ fn negate(value: f64) -> f64 {
   ret -value
 }
 
+#[allow("double-negation", reason = "double negation is the behavior under test")]
 fn main() -> i32 {
   zero := 0.0
   println("{}", -zero)

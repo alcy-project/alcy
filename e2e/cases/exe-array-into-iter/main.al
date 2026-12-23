@@ -1,4 +1,4 @@
-// `for d in a` consumes an array; a break ends what the loop never took.
+// `for _d in a` consumes an array; a break ends what the loop never took.
 
 struct D {
   buf: &mut MaybeUninit<u8>,
@@ -18,7 +18,7 @@ fn make() -> D {
 fn main() -> i32 {
   a := [make(), make(), make()]
   mut n := 0
-  for d in a {
+  for _d in a {
     n = n + 1
     if n == 1 {
       break

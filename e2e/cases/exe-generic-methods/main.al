@@ -2,6 +2,7 @@ fn same(a: str, b: str) -> bool {
   ret str_len(a) == str_len(b) && str_byte(a, 0) == str_byte(b, 0)
 }
 
+#[allow("bool-comparison", reason = "comparing to a bool literal is the method result under test")]
 fn main() -> i32 {
   mut bad := 0
   a: Box<i32> := Box::Filled(41i32)

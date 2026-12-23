@@ -8,7 +8,7 @@ fn main() -> i32 {
   if r.as_str() != "a, b, c" {
     ret 1
   }
-  mut e := Vec::<String>::new()
+  e := Vec::<String>::new()
   if join(&e, "-").len_bytes() != 0 {
     ret 2
   }

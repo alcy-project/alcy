@@ -5,7 +5,7 @@ fn width(comp n: usize) -> usize {
   ret n
 }
 
-fn probe<T>(x: T) -> usize {
+fn probe<T>(_x: T) -> usize {
   const k := size_of::<T>()
   ret width(k)
 }

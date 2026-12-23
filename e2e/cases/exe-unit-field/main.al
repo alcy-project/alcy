@@ -12,7 +12,7 @@ enum HasUnit {
   B,
 }
 
-fn takes(u: ()) -> i32 {
+fn takes(_u: ()) -> i32 {
   ret 5
 }
 
@@ -49,7 +49,7 @@ fn main() -> i32 {
   arr[0] = ()
   e := HasUnit::A(())
   match e {
-    HasUnit::A(x) => {}
+    HasUnit::A(_x) => {}
     HasUnit::B => {
       ret 7
     }

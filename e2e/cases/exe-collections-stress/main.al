@@ -11,8 +11,8 @@ fn main() -> i32 {
   mut m := HashMap::<String, i32>::new()
   mut i := 0
   while i < 1000 {
-    k := format("key{}", i)
-    _ := m.insert(k, i)
+    _k := format("key{}", i)
+    _ := m.insert(_k, i)
     i = i + 1
   }
   if m.len() != 1000 {
@@ -21,8 +21,8 @@ fn main() -> i32 {
   mut j := 0
   while j < 1000 {
     if j % 3 == 0 {
-      k := format("key{}", j)
-      _ := remove_str(&mut m, k.as_str())
+      _k := format("key{}", j)
+      _ := remove_str(&mut m, _k.as_str())
     }
     j = j + 1
   }
@@ -32,7 +32,7 @@ fn main() -> i32 {
     ret 2
   }
   mut t := 0
-  for (k, v) in m.iter() {
+  for (_k, v) in m.iter() {
     t = t + *v
   }
   if t != 332667 {
@@ -67,8 +67,8 @@ fn main() -> i32 {
   mut m2 := HashMap::<String, String>::new()
   mut y := 0
   while y < 300 {
-    k := format("k{}", y)
-    _ := m2.insert(k, format("v{}", y))
+    _k := format("_k{}", y)
+    _ := m2.insert(_k, format("v{}", y))
     y = y + 1
   }
   if m2.len() != 300 {
@@ -79,8 +79,8 @@ fn main() -> i32 {
   mut s := HashSet::<String>::new()
   mut z := 0
   while z < 800 {
-    k := format("s{}", z)
-    _ := s.insert(k)
+    _k := format("s{}", z)
+    _ := s.insert(_k)
     z = z + 1
   }
   if s.len() != 800 {

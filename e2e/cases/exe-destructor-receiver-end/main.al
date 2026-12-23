@@ -26,7 +26,7 @@ impl Holder {
 }
 
 fn main() -> i32 {
-  h := Holder { payload: Payload { tag: 5 }, text: String::from("held") }
+  _h := Holder { payload: Payload { tag: 5 }, text: String::from("held") }
   println("after")
   ret 0
 }

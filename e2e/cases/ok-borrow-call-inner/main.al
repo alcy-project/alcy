@@ -3,7 +3,7 @@ fn id(x: &i32) -> &i32 {
 }
 
 fn main() -> i32 {
-  mut n := 5
+  n := 5
   {
     r := id(&n)
     if *r != 5 {

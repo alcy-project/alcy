@@ -5,7 +5,7 @@ fn main() -> i32 {
   if g(1, 2) != 2 {
     ret 1
   }
-  h := (mut a: i32, _: i32) -> a
+  h := (a: i32, _: i32) -> a
   if h(3, 4) != 3 {
     ret 2
   }

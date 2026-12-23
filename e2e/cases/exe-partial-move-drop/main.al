@@ -23,7 +23,7 @@ struct Holder {
 
 fn main() -> i32 {
   h := Holder { a: Res::new(), b: Res::new() }
-  x := h.a
+  _x := h.a
   print("moved\n")
   ret 0
 }

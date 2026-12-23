@@ -1,5 +1,6 @@
 // Integer and float arguments that do not fit the register count spill
 // into the outgoing area. The callee reads both kinds back in order.
+#[allow("too-many-arguments", reason = "this case exercises a 9-argument mixed call ABI")]
 fn take(a: i64, b: i64, c: i64, d: i64, e: f64, f: f64, g: f64, h: f64, i: f64) -> i32 {
   if a != 1 || b != 2 || c != 3 || d != 4 {
     ret 1

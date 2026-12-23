@@ -19,6 +19,12 @@ fn least() -> i8 {
   ret -128
 }
 
+#[
+  allow(
+    "negative-to-unsigned",
+    reason = "wrapping a negative literal to unsigned is the behavior under test",
+  )
+]
 fn main() -> i32 {
   plain: i8 := -5
   if plain != -5i8 {

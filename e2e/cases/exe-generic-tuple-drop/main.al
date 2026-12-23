@@ -3,7 +3,7 @@
 
 fn sink_pair<T>(a: T, b: T) {
   p := (a, b)
-  q := &p
+  _q := &p
   ret
 }
 

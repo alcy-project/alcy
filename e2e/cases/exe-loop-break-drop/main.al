@@ -18,7 +18,7 @@ impl Res {
 fn main() -> i32 {
   mut i := 0
   loop {
-    x := Res::new()
+    _x := Res::new()
     i = i + 1
     if i < 3 {
       continue

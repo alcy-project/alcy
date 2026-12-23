@@ -2,6 +2,12 @@
 // reference receiver takes that view rather than the address of an
 // element: reading it as a place built an element access out of a
 // Range value, which aborted the emitter.
+#[
+  allow(
+    "bool-comparison",
+    reason = "comparing to a bool literal is the subslice chain result under test",
+  )
+]
 fn main() -> i32 {
   a := [10i32, 20i32, 30i32]
   s := a.as_slice()

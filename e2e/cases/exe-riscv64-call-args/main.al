@@ -1,6 +1,7 @@
-// A ninth argument no longer fits a register. The caller spills it into
+// A ninth argument no longer fits _a register. The caller spills it into
 // the frame's outgoing area and the callee reads it back from there.
-fn take(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64) -> i32 {
+#[allow("too-many-arguments", reason = "this case exercises _a 9-argument riscv64 call ABI")]
+fn take(_a: i64, _b: i64, _c: i64, _d: i64, _e: i64, _f: i64, _g: i64, _h: i64, i: i64) -> i32 {
   ret i as i32
 }
 

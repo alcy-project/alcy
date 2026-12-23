@@ -18,27 +18,27 @@ enum Holder {
   Two(i32),
 }
 
-fn take(h: Holder) -> i32 {
+fn take(_h: Holder) -> i32 {
   ret 1
 }
 
-fn takeopt(o: Option<D>) -> i32 {
+fn takeopt(_o: Option<D>) -> i32 {
   ret 2
 }
 
 fn main() -> i32 {
   mut i := 0
   while i < 3 {
-    h := Holder::One(D { n: i })
+    _h := Holder::One(D { n: i })
     if i == 1 {
-      _ := take(h)
+      _ := take(_h)
     }
     i += 1
   }
-  mut o := Option::<D>::Some(D { n: 7 })
+  _o := Option::<D>::Some(D { n: 7 })
   c := false
   if c {
-    _ := takeopt(o)
+    _ := takeopt(_o)
   } else {
     println("kept")
   }

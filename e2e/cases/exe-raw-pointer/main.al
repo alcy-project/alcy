@@ -8,7 +8,7 @@ fn main() -> i32 {
   a := unsafe { *p }
 
   mut buf := [10, 20, 30]
-  mut base := &mut buf[0] as *mut i32
+  base := &mut buf[0] as *mut i32
   mut second := unsafe { ptr_offset_mut(base, 1) }
   unsafe { *second = 25 }
   c := buf[1]

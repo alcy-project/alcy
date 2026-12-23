@@ -23,6 +23,7 @@ fn plen(p: &P) -> usize {
   }
 }
 
+#[allow("self-comparison", reason = "self-comparison is the by-ref binding behavior under test")]
 fn main() -> i32 {
   e := E::A(format("abc"))
   if slen(&e) != 3 {

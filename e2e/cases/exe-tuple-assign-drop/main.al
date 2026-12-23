@@ -21,7 +21,7 @@ fn store_over_slot() {
 fn slot_moved_out(pick: i32) {
   mut pair := (Probe { tag: 4 }, Probe { tag: 5 })
   if pick == 0 {
-    mut taken := pair.0
+    taken := pair.0
     println("taken {}", taken.tag)
   }
   pair.0 = Probe { tag: 6 }
@@ -29,9 +29,9 @@ fn slot_moved_out(pick: i32) {
 }
 
 fn slot_moved_out_at_exit(pick: i32) {
-  mut pair := (Probe { tag: 7 }, Probe { tag: 8 })
+  pair := (Probe { tag: 7 }, Probe { tag: 8 })
   if pick == 0 {
-    mut taken := pair.0
+    taken := pair.0
     println("taken {}", taken.tag)
   }
   println("after maybe exit")

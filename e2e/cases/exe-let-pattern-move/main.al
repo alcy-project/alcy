@@ -23,7 +23,7 @@ fn main() -> i32 {
     0
   }
 
-  mut e2 := E::A(&mut n)
+  e2 := E::A(&mut n)
   mut steps := 0
   while E::A(p) := e2 {
     steps = steps + 1

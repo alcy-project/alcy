@@ -13,13 +13,13 @@ impl D {
   }
 }
 
-fn take(d: D) {}
+fn take(_d: D) {}
 
 fn main() -> i32 {
-  d := D { buf: unsafe { alloc::<u8>(1) } }
+  _d := D { buf: unsafe { alloc::<u8>(1) } }
   c := true
   if c {
-    take(d)
+    take(_d)
   }
   println("after")
   ret 0

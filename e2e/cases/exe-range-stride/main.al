@@ -5,30 +5,30 @@
 // until the body stops it.
 fn main() -> i32 {
   mut excl := 0
-  for i in (0..<10).step_by(3) {
-    excl = excl + i
+  for _i in (0..<10).step_by(3) {
+    excl = excl + _i
   }
   if excl != 18 {
     ret 1
   }
   mut incl := 0
-  for i in (0..=9).step_by(3) {
-    incl = incl + i
+  for _i in (0..=9).step_by(3) {
+    incl = incl + _i
   }
   if incl != 18 {
     ret 2
   }
   // Signed values stride through zero.
   mut signed := 0
-  for i in (-4..<5).step_by(3) {
-    signed = signed + i
+  for _i in (-4..<5).step_by(3) {
+    signed = signed + _i
   }
   if signed != -3 {
     ret 3
   }
   // Inverted ranges yield nothing at any stride.
   mut empty := 0
-  for i in (5..<3).step_by(2) {
+  for _i in (5..<3).step_by(2) {
     empty = empty + 1
   }
   if empty != 0 {
@@ -37,8 +37,8 @@ fn main() -> i32 {
   // An inclusive end at the width's maximum stops instead of
   // wrapping: 254 with stride 2 never computes 256.
   mut wide := 0i32
-  for i in (250u8..=255u8).step_by(2) {
-    wide = wide + (i as i32)
+  for _i in (250u8..=255u8).step_by(2) {
+    wide = wide + (_i as i32)
   }
   if wide != 756 {
     ret 5
@@ -46,17 +46,17 @@ fn main() -> i32 {
   // An exclusive end stops before overshooting into a wrap: 253
   // with stride 3 never computes 256.
   mut narrow := 0i32
-  for i in (250u8..<255u8).step_by(3) {
-    narrow = narrow + (i as i32)
+  for _i in (250u8..<255u8).step_by(3) {
+    narrow = narrow + (_i as i32)
   }
   if narrow != 503 {
     ret 6
   }
   // An open end strides until the body stops it.
   mut n := 0
-  for i in (0..).step_by(4) {
-    n = n + i
-    if i >= 12 {
+  for _i in (0..).step_by(4) {
+    n = n + _i
+    if _i >= 12 {
       break
     }
   }
@@ -65,8 +65,8 @@ fn main() -> i32 {
   }
   // Stride one reads exactly like the plain cursor.
   mut one := 0
-  for i in (0..<4).step_by(1) {
-    one = one + i
+  for _i in (0..<4).step_by(1) {
+    one = one + _i
   }
   if one != 6 {
     ret 8

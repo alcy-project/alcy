@@ -3,6 +3,8 @@
 // A generic spec instantiates per target, and a generic impl
 // specializes per call.
 use self::shapes::Point
+
+#[allow("unused-import", reason = "the spec must be in scope for method dispatch")]
 use self::shapes::Show
 use self::shapes::Wrap
 

@@ -1,6 +1,12 @@
 // A tuple or array compares element-wise when each element is a
 // scalar or a thin address the backend compares directly.
 
+#[
+  allow(
+    "self-comparison",
+    reason = "self-comparison is the structural equality behavior under test",
+  )
+]
 fn main() -> i32 {
   if !((1, 2) == (1, 2)) {
     ret 1

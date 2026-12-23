@@ -25,6 +25,7 @@ impl<T> Holder<T> {
   }
 }
 
+#[allow("bool-comparison", reason = "the bool comparison itself is the inference repro")]
 fn main() -> i32 {
   if Pair::id(7) != 7 {
     ret 1

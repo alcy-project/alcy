@@ -24,7 +24,7 @@ fn reassign() {
 }
 
 fn conditional(c: bool) {
-  mut arr := [Res { n: 1 }, Res { n: 2 }]
+  arr := [Res { n: 1 }, Res { n: 2 }]
   if c {
     a := arr[0]
     _ := a

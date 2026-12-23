@@ -14,6 +14,6 @@ impl Holder {
 }
 
 fn main() {
-  h := Holder { s: String::from("abc"), id: 1 }
+  _h := Holder { s: String::from("abc"), id: 1 }
   println("made")
 }

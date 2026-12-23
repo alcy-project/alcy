@@ -6,11 +6,11 @@ fn id(x: &i32) -> &i32 {
   ret x
 }
 
-fn fst(a: &i32, b: &i32) -> &i32 {
+fn fst(a: &i32, _b: &i32) -> &i32 {
   ret a
 }
 
-fn wrap(r: &mut i32, s: &i32) -> H {
+fn wrap(r: &mut i32, _s: &i32) -> H {
   ret H { r: r }
 }
 
@@ -29,15 +29,15 @@ fn main() {
   p := 1
   q := 2
   a := id(&p)
-  b := fst(&p, &q)
+  _b := fst(&p, &q)
   m := &mut q
   mut x := 3
   h := wrap(&mut x, &p)
   r := proj(h)
-  s := pick(2, &p)
+  _s := pick(2, &p)
   _ := a
-  _ := b
+  _ := _b
   _ := m
   _ := r
-  _ := s
+  _ := _s
 }

@@ -6,7 +6,7 @@ fn main() -> i32 {
   if 2i32 ** 16 != 65536 {
     ret 1
   }
-  mut exponent := 5
+  exponent := 5
   if 3 ** exponent != 243 {
     ret 2
   }
@@ -22,7 +22,7 @@ fn main() -> i32 {
     ret 5
   }
   // A high unsigned exponent walks its bits without a sign to preserve.
-  mut many := 200u8
+  many := 200u8
   if 1u8 ** many != 1u8 {
     ret 6
   }

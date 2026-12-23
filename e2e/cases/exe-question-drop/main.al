@@ -25,8 +25,8 @@ impl E {
     // so the payload ends here, on the path that still owns it.
     match self {
       E::Ok(_) => {}
-      E::Err(r) => {
-        r.drop()
+      E::Err(_r) => {
+        _r.drop()
       }
     }
   }
@@ -36,15 +36,15 @@ impl E {
 // must not be ended there; and what the success path declared must still
 // end when the function returns.
 fn f(e: E) -> E {
-  r := Res::new()
+  _r := Res::new()
   v := e?
   ret E::Ok(v)
 }
 
 fn main() -> i32 {
-  a := f(E::Ok(9))
+  _a := f(E::Ok(9))
   print("mid\n")
-  b := f(E::Err(Res::new()))
+  _b := f(E::Err(Res::new()))
   print("end\n")
   ret 0
 }

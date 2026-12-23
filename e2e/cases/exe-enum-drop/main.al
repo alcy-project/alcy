@@ -21,6 +21,6 @@ fn make() -> D {
 }
 
 fn main() -> i32 {
-  h := Holder::One(make())
+  _h := Holder::One(make())
   ret 0
 }

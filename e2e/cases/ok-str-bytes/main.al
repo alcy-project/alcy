@@ -1,10 +1,10 @@
-// `bytes()` names the same walk `for b in s` desugars to.
+// `bytes()` names the same walk `for _b in s` desugars to.
 fn main() -> i32 {
   mut n := 0
   mut sum := 0u64
-  for b in "ab".bytes() {
+  for _b in "ab".bytes() {
     n = n + 1
-    sum = sum + (b as u64)
+    sum = sum + (_b as u64)
   }
   if n != 2 {
     ret 1
@@ -14,7 +14,7 @@ fn main() -> i32 {
   }
   s := format("A")
   mut c := 0
-  for b in s.bytes() {
+  for _b in s.bytes() {
     c = c + 1
   }
   if c != 1 {

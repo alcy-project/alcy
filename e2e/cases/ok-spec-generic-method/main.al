@@ -7,7 +7,7 @@ spec Named {
 }
 
 spec Mapper<T: Named> {
-  fn map<U>(self: &Self, other: &T, fill: &U) -> i32
+  fn map<U>(self: &Self, other: &T, _fill: &U) -> i32
 }
 
 struct Source {
@@ -25,7 +25,7 @@ impl Named for Target {
 }
 
 impl Mapper < Target > for Source {
-  fn map<U>(self: &Source, other: &Target, fill: &U) -> i32 {
+  fn map<U>(self: &Source, other: &Target, _fill: &U) -> i32 {
     ret self.base + other.name()
   }
 }

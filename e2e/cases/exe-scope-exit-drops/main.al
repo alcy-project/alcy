@@ -9,7 +9,7 @@ impl D {
   }
 }
 
-fn sink(x: &D) {}
+fn sink(_x: &D) {}
 
 enum R {
   Ok(i32),
@@ -41,7 +41,7 @@ fn main() -> i32 {
   // `?` propagating out is a return, so it ends the live values too.
   r := propagates(R::Err(0))
   m := match r {
-    R::Ok(x) => x,
+    R::Ok(_x) => _x,
     R::Err(e) => e,
   }
   ret m

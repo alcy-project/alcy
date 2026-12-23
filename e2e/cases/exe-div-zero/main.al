@@ -2,6 +2,6 @@
 // division by zero.
 
 fn main() -> i32 {
-  mut divisor := 0
+  divisor := 0
   ret 10 / divisor
 }

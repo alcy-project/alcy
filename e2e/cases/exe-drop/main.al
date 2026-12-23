@@ -35,11 +35,11 @@ impl<T> G<T> {
 }
 
 fn early(n: i32) -> i32 {
-  a := Res::new()
+  _a := Res::new()
   if n == 1 {
     ret 7
   }
-  b := Res::new()
+  _b := Res::new()
   ret 0
 }
 

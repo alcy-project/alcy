@@ -1,5 +1,6 @@
 // `==` is false for NaN and `!=` is true - the IEEE unordered pair -
 // and every ordering is false.
+#[allow("self-comparison", reason = "NaN self-comparison is the behavior under test")]
 fn main() -> i32 {
   z := 0.0f64
   nan := z / z

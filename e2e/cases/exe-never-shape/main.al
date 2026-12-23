@@ -15,7 +15,7 @@ fn boom() -> !{
   panic("boom")
 }
 
-fn takes(x: !) -> i32 {
+fn takes(_x: !) -> i32 {
   ret 3
 }
 

@@ -1,7 +1,7 @@
 // A turbofish spells the parameters the declaration writes; a
 // synthetic `fn(...)` slot takes its witness from the argument.
-fn tagged<T>(tag: T, f: fn (i32) -> i32, x: i32) -> i32 {
-  ret f(x) + tag
+fn tagged<T>(tag: T, _f: fn (i32) -> i32, x: i32) -> i32 {
+  ret _f(x) + tag
 }
 
 fn inc(x: i32) -> i32 {
@@ -13,7 +13,7 @@ struct Box2<T> {
 }
 
 impl<T> Box2<T> {
-  fn pick<U>(self: &Self, a: U, f: fn (i32) -> i32) -> U {
+  fn pick<U>(self: &Self, a: U, _f: fn (i32) -> i32) -> U {
     ret a
   }
 }

@@ -34,7 +34,7 @@ fn main() -> i32 {
   }
 
   mut left := HashSet::<String>::new()
-  mut right := HashSet::<String>::new()
+  right := HashSet::<String>::new()
   if !(left == right) {
     ret 4
   }

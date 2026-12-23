@@ -6,20 +6,20 @@ fn none() -> Option<i32> {
 
 fn main() -> i32 {
   o := Option::Some(3)
-  if Option::Some(v) := o {
-    if v != 3 {
+  if Option::Some(_v) := o {
+    if _v != 3 {
       ret 1
     }
   } else {
     ret 2
   }
   n := none()
-  if Option::Some(v) := n {
+  if Option::Some(_v) := n {
     ret 3
   }
   mut count := 0
-  while Option::Some(v) := Option::Some(1) {
-    if v != 1 {
+  while Option::Some(_v) := Option::Some(1) {
+    if _v != 1 {
       ret 4
     }
     count = count + 1

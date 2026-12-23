@@ -11,9 +11,9 @@ fn main() -> i32 {
   }
   mut n := 0
   mut last := ""
-  for piece in "a,b,c".split(",") {
+  for _piece in "a,b,c".split(",") {
     n = n + 1
-    last = piece
+    last = _piece
   }
   if n != 3 {
     ret 4
@@ -22,21 +22,21 @@ fn main() -> i32 {
     ret 5
   }
   mut empty := 0
-  for piece in "".split(",") {
+  for _piece in "".split(",") {
     empty = empty + 1
   }
   if empty != 1 {
     ret 6
   }
   mut trail := 0
-  for piece in "a,".split(",") {
+  for _piece in "a,".split(",") {
     trail = trail + 1
   }
   if trail != 2 {
     ret 7
   }
   mut whole := 0
-  for piece in "abc".split("") {
+  for _piece in "abc".split("") {
     whole = whole + 1
   }
   if whole != 1 {

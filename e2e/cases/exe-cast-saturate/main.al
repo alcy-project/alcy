@@ -2,6 +2,12 @@
 // destination takes its minimum, above it its maximum, and NaN becomes
 // zero. The LLVM form was undefined and the wasm form trapped, so the
 // same program answered differently or not at all.
+#[
+  allow(
+    "bool-comparison",
+    reason = "comparing to a bool literal is the saturation result under test",
+  )
+]
 fn main() -> i32 {
   z := 0.0f64
   nan := z / z

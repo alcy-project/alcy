@@ -4,6 +4,12 @@
 // bool. The layout was pinned when the niche landed; this is the
 // execution case for the code that uses it.
 
+#[
+  allow(
+    "bool-comparison",
+    reason = "comparing to a bool literal is the Option<bool> result under test",
+  )
+]
 fn main() -> i32 {
   mut hits := 0
 
@@ -12,8 +18,8 @@ fn main() -> i32 {
     ret 1
   }
   match some_true {
-    Option::Some(v) => {
-      if !v {
+    Option::Some(_v) => {
+      if !_v {
         ret 2
       }
       hits += 1
@@ -28,8 +34,8 @@ fn main() -> i32 {
     ret 4
   }
   match some_false {
-    Option::Some(v) => {
-      if v {
+    Option::Some(_v) => {
+      if _v {
         ret 5
       }
       hits += 1
@@ -44,7 +50,7 @@ fn main() -> i32 {
     ret 7
   }
   match none {
-    Option::Some(v) => {
+    Option::Some(_v) => {
       ret 8
     }
     Option::None => {

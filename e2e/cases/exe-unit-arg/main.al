@@ -8,16 +8,19 @@ struct Holder {
   b: u8,
 }
 
-fn bump(mut x: &mut i32, u: ()) -> i32 {
+fn bump(mut x: &mut i32, _u: ()) -> i32 {
   *x = *x + 10
   ret 42
 }
 
-fn bump_first(u: (), mut x: &mut i32) -> i32 {
+fn bump_first(_u: (), mut x: &mut i32) -> i32 {
   *x = *x + 100
   ret 43
 }
 
+#[
+  allow("bool-comparison", reason = "comparing to a bool literal is the unit-arg result under test")
+]
 fn main() -> i32 {
   mut a := 0
   if bump(&mut a, ()) != 42 {

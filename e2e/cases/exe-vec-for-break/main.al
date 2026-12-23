@@ -21,7 +21,7 @@ fn main() -> i32 {
   v.push(make())
   v.push(make())
   mut n := 0
-  for d in v {
+  for _d in v {
     n = n + 1
     if n == 2 {
       break

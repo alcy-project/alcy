@@ -24,7 +24,7 @@ fn main() -> i32 {
   if 1i32 << 33 != 2 {
     ret 4
   }
-  mut count := 32
+  count := 32
   if 1i32 << count != 1 {
     ret 5
   }

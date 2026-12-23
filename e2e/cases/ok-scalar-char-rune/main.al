@@ -22,7 +22,7 @@ fn main() -> i32 {
     _ => ret 5,
   }
   mut count := 0 as usize
-  for r in "日本語abc".runes() {
+  for _r in "日本語abc".runes() {
     count = count + 1
   }
   if count != 6 {
@@ -38,7 +38,7 @@ fn main() -> i32 {
   }
   match rune_from_u32(0x110000u32) {
     Option::None => {}
-    Option::Some(r) => ret 9,
+    Option::Some(_r) => ret 9,
   }
   if format("{}", 'a').as_str() != "a" {
     ret 10

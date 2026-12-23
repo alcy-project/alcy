@@ -14,7 +14,7 @@ fn main() -> i32 {
     ret 2
   }
   {
-    mut w := m.get_or_insert(String::from("a"), 99)
+    w := m.get_or_insert(String::from("a"), 99)
     if *w != 11 {
       ret 3
     }

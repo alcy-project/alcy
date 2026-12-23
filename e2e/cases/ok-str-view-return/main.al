@@ -2,7 +2,7 @@
 // by assignment or by a slicing accessor - still names the caller's
 // buffer. Handing that back is what the std's trimming and splitting
 // accessors do, so it stays accepted beside the slot borrow's refusal.
-fn drop_first(mut s: str) -> str {
+fn drop_first(s: str) -> str {
   if str_len(s) == 0 {
     ret s
   }

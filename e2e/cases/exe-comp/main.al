@@ -16,8 +16,8 @@ fn sum_to(comp n: i32) -> i32 {
 
 fn pick(comp n: i32) -> i32 {
   ret match n {
-    x if x > 5 => 100,
-    x => 1,
+    _x if _x > 5 => 100,
+    _x => 1,
   }
 }
 
@@ -35,7 +35,7 @@ fn choose(comp o: Option<i32>) -> i32 {
 }
 
 fn drain(comp first: Option<i32>) -> i32 {
-  mut cur := first
+  cur := first
   mut n := 0
   while Option::Some(v) := cur {
     n = n + v
@@ -59,15 +59,15 @@ fn unwrap_choice(comp c: Choice) -> i32 {
 
 // A bare literal is re-checked against its sibling's type, so the comp
 // engine must read the same last entry the lowering does; the first
-// entry would truncate `x` to the literal's initial width.
-fn narrow(comp x: i64) -> bool {
-  ret 42 < x
+// entry would truncate `_x` to the literal's initial width.
+fn narrow(comp _x: i64) -> bool {
+  ret 42 < _x
 }
 
 fn main() -> i32 {
   const k := 21
   // A comp-evaluated call: `narrow`'s body runs in the comp engine,
-  // where `42 < x` must read the literal's re-checked width.
+  // where `42 < _x` must read the literal's re-checked width.
   const narrow_ok := narrow(4294967296i64)
   // Short-circuit: the untaken side is never evaluated, even though the
   // comp engine would refuse the division inside it.

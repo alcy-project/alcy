@@ -23,7 +23,7 @@ fn main() -> i32 {
   }
 
   // A raw block of zero-sized elements.
-  mut block := unsafe { alloc::<()>(4) }
+  block := unsafe { alloc::<()>(4) }
   mut i := 0 as usize
   while i < 4 {
     uninit_write(unsafe { elem_ptr(block, i) }, ())
@@ -46,7 +46,7 @@ fn main() -> i32 {
   // A box and an option carry units.
   mut b := Box::<()>::new(())
   _ := *b.get()
-  mut o := Option::<()>::Some(())
+  o := Option::<()>::Some(())
   match o {
     Option::Some(_) => {}
     Option::None => {

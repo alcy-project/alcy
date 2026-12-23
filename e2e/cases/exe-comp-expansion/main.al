@@ -2,7 +2,7 @@ fn pick(comp i: usize, args: ..) -> i32 {
   ret args[i]
 }
 
-fn total(comp n: usize, args: ..) -> i32 {
+fn total(comp _n: usize, args: ..) -> i32 {
   mut acc := 0
   comp for j in 0..<args.len() {
     acc += args[j]

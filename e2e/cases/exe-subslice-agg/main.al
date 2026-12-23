@@ -6,6 +6,9 @@ struct Pair {
   b: i64,
 }
 
+#[
+  allow("bool-comparison", reason = "comparing to a bool literal is the subslice result under test")
+]
 fn main() -> i32 {
   mut v := Vec::<Pair>::new()
   v.push(Pair { a: 1i64, b: 11i64 })

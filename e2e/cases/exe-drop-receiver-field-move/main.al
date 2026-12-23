@@ -25,14 +25,14 @@ struct Holder {
 impl Holder {
   fn drop(self: Holder) {
     print("holder\n")
-    moved := self.first
+    _moved := self.first
     unsafe { drop_in_place::<Res>(&mut self.second) }
     print("body done\n")
   }
 }
 
 fn main() -> i32 {
-  h := Holder { first: Res::new(), second: Res::new() }
+  _h := Holder { first: Res::new(), second: Res::new() }
   print("built\n")
   ret 0
 }

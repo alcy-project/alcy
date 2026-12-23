@@ -5,7 +5,7 @@ fn main() -> i32 {
   v.push(1)
   v.push(2)
   println("{}", v.swap_remove(0))
-  v.swap_remove(1)
+  _ := v.swap_remove(1)
   println("unreachable")
   ret 0
 }

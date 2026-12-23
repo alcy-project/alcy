@@ -20,7 +20,7 @@ fn main() -> i32 {
   _ := m.insert(String::from("a"), make())
   _ := m.insert(String::from("b"), make())
   mut n := 0
-  for (k, v) in m {
+  for (_k, _v) in m {
     n = n + 1
     if n == 1 {
       break

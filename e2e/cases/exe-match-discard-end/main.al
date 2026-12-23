@@ -28,14 +28,14 @@ fn main() -> i32 {
   s.tags.ids.push(1)
   s.tags.ids.push(2)
   match s {
-    S { items: v, tags: _ } => print("items\n"),
+    S { items: _v, tags: _ } => print("items\n"),
   }
   mut t := (Tags { ids: Vec::<i32>::new() }, 5i32)
   t.0.ids.push(3)
   match t {
     (_, n) => print("n {}\n", n),
   }
-  mut e := E::A(Tags { ids: Vec::<i32>::new() })
+  e := E::A(Tags { ids: Vec::<i32>::new() })
   match e {
     E::A(_) => print("A\n"),
     E::B => print("B\n"),

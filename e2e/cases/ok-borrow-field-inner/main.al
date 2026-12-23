@@ -3,7 +3,7 @@ struct Holder {
 }
 
 fn main() -> i32 {
-  mut m := 9
+  m := 9
   holder := Holder { p: &m }
   ret *holder.p
 }

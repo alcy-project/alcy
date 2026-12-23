@@ -33,12 +33,12 @@ fn main() -> i32 {
     ret 5
   }
 
-  (e, f) := pair()
+  (e, _f) := pair()
   empty := HashSet::<String>::new()
   if empty.union_with(e).len() != 2 {
     ret 6
   }
-  (g, h) := pair()
+  (g, _h) := pair()
   if !empty2().intersection(g).is_empty() {
     ret 7
   }
