@@ -340,7 +340,9 @@ class Selector final
   }
 
   void emit_copy(const Operand& dst, const Operand& src, u64 size) {
-    constexpr Reg DST_CURSOR = Reg::X22;
+    // x21 and x22 carry the pinned argc and argv the runtime reads at
+    // any call, so no sequence may borrow them; x24 is free here.
+    constexpr Reg DST_CURSOR = Reg::X24;
     constexpr Reg SRC_CURSOR = Reg::X23;
     constexpr Reg WORD = Reg::X26;
     constexpr Reg TEMP = Reg::X27;
@@ -633,9 +635,9 @@ bool Selector::emit_check_prelude(const ir::Instruction& instr,
     const ir::TypeTag tag = storage_.types()[at(instr, 0).type.idx].tag;
     const i64 bits = int_bits_of(tag);
     const u32 ok = body_.label_count++;
-    emit_move(Operand{Reg::X22}, *raw);
+    emit_move(Operand{Reg::X24}, *raw);
     emit_move(Operand{Reg::X23}, Operand{Imm{bits}});
-    MInst branch = make_inst(MOp::Bltu, 8, Operand{Reg::X22}, Operand{Reg::X23},
+    MInst branch = make_inst(MOp::Bltu, 8, Operand{Reg::X24}, Operand{Reg::X23},
                              Operand{Label{ok}});
     branch.cond = Cond::Ltu;
     push(branch);
@@ -658,15 +660,15 @@ bool Selector::emit_check_prelude(const ir::Instruction& instr,
                         : tag == ir::TypeTag::I32 ? INT32_MIN
                                                   : INT64_MIN;
     const u32 ok = body_.label_count++;
-    emit_move(Operand{Reg::X22}, *dividend);
+    emit_move(Operand{Reg::X24}, *dividend);
     emit_move(Operand{Reg::X23}, Operand{Imm{minimum}});
-    MInst not_min = make_inst(MOp::Bne, 8, Operand{Reg::X22}, Operand{Reg::X23},
+    MInst not_min = make_inst(MOp::Bne, 8, Operand{Reg::X24}, Operand{Reg::X23},
                               Operand{Label{ok}});
     not_min.cond = Cond::Ne;
     push(not_min);
-    emit_move(Operand{Reg::X22}, *divisor);
+    emit_move(Operand{Reg::X24}, *divisor);
     emit_move(Operand{Reg::X23}, Operand{Imm{-1}});
-    MInst not_one = make_inst(MOp::Bne, 8, Operand{Reg::X22}, Operand{Reg::X23},
+    MInst not_one = make_inst(MOp::Bne, 8, Operand{Reg::X24}, Operand{Reg::X23},
                               Operand{Label{ok}});
     not_one.cond = Cond::Ne;
     push(not_one);
@@ -686,7 +688,7 @@ bool Selector::emit_overflow_check(const ir::Instruction& instr,
   const bool uns = ir::is_unsigned_integer_type(tag);
   const i64 bits = int_bits_of(tag);
   const u32 ok = body_.label_count++;
-  constexpr Reg RESULT = Reg::X22;
+  constexpr Reg RESULT = Reg::X24;
   constexpr Reg LEFT = Reg::X23;
   constexpr Reg RIGHT = Reg::X25;
   constexpr Reg TEMP = Reg::X26;
