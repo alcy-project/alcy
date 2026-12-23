@@ -160,10 +160,22 @@ TEST_CASE("Runtime defines every entry point") {
   declare(module, "alcy_arg_count", signature(usize, {}));
   declare(module, "alcy_arg_ptr",
           signature(pointer, {::llvm::Type::getInt64Ty(context)}));
-  declare(module, "alcy_environ_entry",
-          signature(pointer, {::llvm::Type::getInt64Ty(context)}));
-
   const codegen::llvm::Target target = target_of(ir::PointerWidth::W64);
+  // A Windows target answers the environment through the wide-block
+  // pair instead of the unix table walker; the runtime defines only
+  // what a target declares, so declare the pair there and the unix
+  // accessor elsewhere.
+  const bool windows = target.is_windows();
+  ::llvm::StructType* env_view =
+      windows ? ::llvm::StructType::get(context, {pointer, usize}) : nullptr;
+  if (env_view != nullptr) {
+    declare(module, "alcy_env_exists", signature(i32, {env_view}));
+    declare(module, "alcy_env_get", signature(env_view, {env_view}));
+  } else {
+    declare(module, "alcy_environ_entry",
+            signature(pointer, {::llvm::Type::getInt64Ty(context)}));
+  }
+
   add_runtime_definitions(module, target);
 
   CHECK(!::llvm::verifyModule(module));
@@ -176,8 +188,15 @@ TEST_CASE("Runtime defines every entry point") {
                    signature(usize, {i32, pointer, usize}));
   check_definition(module, target, "alcy_arg_ptr",
                    signature(pointer, {::llvm::Type::getInt64Ty(context)}));
-  check_definition(module, target, "alcy_environ_entry",
-                   signature(pointer, {::llvm::Type::getInt64Ty(context)}));
+  if (env_view != nullptr) {
+    check_definition(module, target, "alcy_env_exists",
+                     signature(i32, {env_view}));
+    check_definition(module, target, "alcy_env_get",
+                     signature(env_view, {env_view}));
+  } else {
+    check_definition(module, target, "alcy_environ_entry",
+                     signature(pointer, {::llvm::Type::getInt64Ty(context)}));
+  }
   check_definition(module, target, "alcy_alloc",
                    signature(pointer, {usize, usize}));
   check_definition(module, target, "alcy_dealloc",
