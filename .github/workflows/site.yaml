@@ -9,6 +9,9 @@ on:
     paths: &site_paths
       - site/**
       - docs/guide/**
+      - docs/roadmap.md
+      - docs/spec/**
+      - docs/tools/**
       - src/**
       - lib/**
       - treesitter/**
