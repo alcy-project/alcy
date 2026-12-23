@@ -49,11 +49,15 @@ impl BufReader {
   // here ; the raw layer keeps it visible.
   fn fill_buf(mut self: &mut Self) -> Result<usize, OsError> {
     self.pos = 0
-    self.len = 0
     loop {
+      // The buffer holds `cap` initialized zero bytes after
+      // construction; `as_mut_slice` views `len` elements, so grow the
+      // length to the capacity first and record what arrived after.
+      unsafe { self.buf.set_len(self.buf.capacity()) }
       match read(self.fd, unsafe { self.buf.as_mut_slice() }) {
         Result::Ok(n) => {
           self.len = n
+          unsafe { self.buf.set_len(n) }
           ret Result::Ok(n)
         }
         Result::Err(e) => {
