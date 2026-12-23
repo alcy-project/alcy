@@ -50,13 +50,17 @@ EntryBody build_entry(const ir::Function& function,
   } else {
     // The C startup calls main(argc, argv, envp) in x0-x2. x21 and x22
     // are callee-saved, so the C runtime's copies go to the stack and
-    // come back before the return.
+    // come back before the return. x30 carries the C runtime's return
+    // address, and the `bl` to the body overwrites it; the epilogue's
+    // `ret` reads it back, so it goes to the stack too.
     wrapper.push_back(
-        make_inst(MOp::Subi, 8, Operand{SP}, Operand{SP}, Operand{Imm{16}}));
+        make_inst(MOp::Subi, 8, Operand{SP}, Operand{SP}, Operand{Imm{32}}));
     wrapper.push_back(make_inst(MOp::Str, 8, Operand{Reg::X21},
                                 Operand{make_mem(RegRef{SP}, 0)}));
     wrapper.push_back(make_inst(MOp::Str, 8, Operand{Reg::X22},
                                 Operand{make_mem(RegRef{SP}, 8)}));
+    wrapper.push_back(make_inst(MOp::Str, 8, Operand{Reg::X30},
+                                Operand{make_mem(RegRef{SP}, 16)}));
     mov(Reg::X21, Reg::X0);
     mov(Reg::X22, Reg::X1);
   }
@@ -153,8 +157,10 @@ EntryBody build_entry(const ir::Function& function,
                                 Operand{make_mem(RegRef{SP}, 0)}));
     wrapper.push_back(make_inst(MOp::Ldr, 8, Operand{Reg::X22},
                                 Operand{make_mem(RegRef{SP}, 8)}));
+    wrapper.push_back(make_inst(MOp::Ldr, 8, Operand{Reg::X30},
+                                Operand{make_mem(RegRef{SP}, 16)}));
     wrapper.push_back(
-        make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP}, Operand{Imm{16}}));
+        make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP}, Operand{Imm{32}}));
     wrapper.push_back(make_inst(MOp::Ret, 8));
   }
   return entry;

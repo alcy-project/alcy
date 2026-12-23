@@ -147,23 +147,36 @@ TEST_CASE("aarch64 entry: hosted main preserves C args and returns") {
       build_entry(fn, built.storage, ir::PointerWidth::W64, rodata, false);
 
   CHECK_FALSE(entry.returns_enum);
-  // Saves x21/x22, copies argc/argv from x0/x1.
+  // Saves x21/x22 and x30 (the runtime's return address), copies
+  // argc/argv from x0/x1.
   CHECK(entry.insts[0].op == MOp::Subi);
   CHECK(entry.insts[1].op == MOp::Str);
   CHECK(entry.insts[2].op == MOp::Str);
+  CHECK(entry.insts[3].op == MOp::Str);
+  CHECK(std::get<Reg>(entry.insts[3].ops[0]) == Reg::X30);
   // Returns to C runtime, no exit syscall.
   CHECK(entry.insts.back().op == MOp::Ret);
   CHECK(find_imm_mov(entry.insts, Reg::X8, 93) == nullptr);
-  // Restores x21/x22 before ret.
+  // Restores x21/x22/x30 before ret.
   bool restored = false;
-  for (usize i = 0; i + 3 < entry.insts.size(); ++i) {
+  for (usize i = 0; i + 4 < entry.insts.size(); ++i) {
     if (entry.insts[i].op == MOp::Ldr && entry.insts[i + 1].op == MOp::Ldr &&
-        entry.insts[i + 2].op == MOp::Addi &&
-        entry.insts[i + 3].op == MOp::Ret) {
+        entry.insts[i + 2].op == MOp::Ldr &&
+        entry.insts[i + 3].op == MOp::Addi &&
+        entry.insts[i + 4].op == MOp::Ret) {
       restored = true;
     }
   }
   CHECK(restored);
+  // The saved x30 is what the ret returns to: the wrapper's own call
+  // site must not leak out as the return target.
+  bool restore_lr = false;
+  for (const MInst& inst : entry.insts) {
+    if (inst.op == MOp::Ldr && std::get<Reg>(inst.ops[0]) == Reg::X30) {
+      restore_lr = true;
+    }
+  }
+  CHECK(restore_lr);
 }
 
 TEST_CASE(
