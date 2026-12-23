@@ -1,6 +1,7 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <new>
@@ -31,6 +32,10 @@ constexpr u32 SYSTEM = 0xFFFFFFFFu;
 
 struct alignas(ALIGN) Header {
   u32 class_index;
+  u32 _pad = 0;
+  // Original allocation pointer. For a system block this is the pointer passed
+  // to std::free; for pool blocks it is unused.
+  void* raw = nullptr;
 };
 
 static_assert(sizeof(Header) == ALIGN);
@@ -66,11 +71,13 @@ usize block_size(u32 class_index) {
     // A block above the largest class is owned by the system allocator and
     // handed back by the matching free below.
     // ast-grep-ignore: no-c-heap
-    auto* header = static_cast<Header*>(std::malloc(size + ALIGN));
-    if (header == nullptr) {
+    auto* raw = std::malloc(size + ALIGN);
+    if (raw == nullptr) {
       std::abort();
     }
+    auto* header = static_cast<Header*>(raw);
     header->class_index = SYSTEM;
+    header->raw = raw;
     return header;
   }
   const usize span = block_size(class_index) + ALIGN;
@@ -85,6 +92,7 @@ usize block_size(u32 class_index) {
   auto* header = reinterpret_cast<Header*>(bump);
   bump += span;
   header->class_index = class_index;
+  header->raw = nullptr;
   return header;
 }
 
@@ -103,6 +111,30 @@ void* allocate(usize size) {
   return carve(class_index, size) + 1;
 }
 
+void* allocate_aligned(usize size, usize alignment) {
+  if (alignment <= ALIGN) {
+    return allocate(size);
+  }
+  if (size == 0) {
+    size = 1;
+  }
+  // The payload must satisfy `alignment`, and the ALIGN-sized header sits
+  // immediately before it so deallocate can recover the block. Over-aligned
+  // blocks come from the system allocator.
+  const usize total = size + alignment + ALIGN;
+  // ast-grep-ignore: no-c-heap
+  void* raw = std::malloc(total);
+  if (raw == nullptr) {
+    std::abort();
+  }
+  const auto base = reinterpret_cast<std::uintptr_t>(raw) + ALIGN;
+  const auto aligned = (base + alignment - 1) & ~(alignment - 1);
+  auto* header = reinterpret_cast<Header*>(aligned) - 1;
+  header->class_index = SYSTEM;
+  header->raw = raw;
+  return header + 1;
+}
+
 void deallocate(void* payload) noexcept {
   if (payload == nullptr) {
     return;
@@ -115,11 +147,15 @@ void deallocate(void* payload) noexcept {
   }
   if (class_index == SYSTEM) {
     // ast-grep-ignore: no-c-heap
-    std::free(header);
+    std::free(header->raw);
     return;
   }
   *static_cast<void**>(payload) = free_lists[class_index];
   free_lists[class_index] = payload;
+}
+
+usize alignment_of(std::align_val_t alignment) noexcept {
+  return static_cast<usize>(alignment);
 }
 
 }  // namespace
@@ -142,6 +178,26 @@ void* operator new(usize size, const std::nothrow_t&) noexcept {
 
 void* operator new[](usize size, const std::nothrow_t&) noexcept {
   return allocate(size);
+}
+
+void* operator new(usize size, std::align_val_t alignment) {
+  return allocate_aligned(size, alignment_of(alignment));
+}
+
+void* operator new[](usize size, std::align_val_t alignment) {
+  return allocate_aligned(size, alignment_of(alignment));
+}
+
+void* operator new(usize size,
+                   std::align_val_t alignment,
+                   const std::nothrow_t&) noexcept {
+  return allocate_aligned(size, alignment_of(alignment));
+}
+
+void* operator new[](usize size,
+                     std::align_val_t alignment,
+                     const std::nothrow_t&) noexcept {
+  return allocate_aligned(size, alignment_of(alignment));
 }
 
 void operator delete(void* payload) noexcept {
@@ -167,6 +223,34 @@ void operator delete(void* payload, const std::nothrow_t&) noexcept {
 }
 
 void operator delete[](void* payload, const std::nothrow_t&) noexcept {
+  deallocate(payload);
+}
+
+void operator delete(void* payload, std::align_val_t) noexcept {
+  deallocate(payload);
+}
+
+void operator delete[](void* payload, std::align_val_t) noexcept {
+  deallocate(payload);
+}
+
+void operator delete(void* payload, usize, std::align_val_t) noexcept {
+  deallocate(payload);
+}
+
+void operator delete[](void* payload, usize, std::align_val_t) noexcept {
+  deallocate(payload);
+}
+
+void operator delete(void* payload,
+                     std::align_val_t,
+                     const std::nothrow_t&) noexcept {
+  deallocate(payload);
+}
+
+void operator delete[](void* payload,
+                       std::align_val_t,
+                       const std::nothrow_t&) noexcept {
   deallocate(payload);
 }
 
