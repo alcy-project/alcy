@@ -188,6 +188,7 @@ module.exports = grammar({
         $.string,
         prec(2, seq('reason', '=', $.string)),
       ))),
+      optional(','),
     ),
 
     layout_setting: $ => seq(
