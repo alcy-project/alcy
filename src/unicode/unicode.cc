@@ -4,6 +4,7 @@
 #include "unicode/unicode.h"
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -100,7 +101,23 @@ Utf8Report validate_utf8(std::string_view bytes) {
   Utf8Report report;
   usize i = 0;
   usize written = 0;
-  while (i < bytes.size()) {
+  const usize size = bytes.size();
+  const char* const data = bytes.data();
+  while (i < size) {
+    // Skip pure-ASCII stretches a word at a time; UTF-8 content is
+    // the rare case and pays for the decode it needs.
+    if (i + 8 <= size) {
+      u64 word = 0;
+      std::memcpy(&word, data + i, sizeof(word));
+      if ((word & 0x8080808080808080ULL) == 0) {
+        i += 8;
+        continue;
+      }
+    }
+    if ((static_cast<u8>(data[i]) & 0x80u) == 0) {
+      ++i;
+      continue;
+    }
     Scalar scalar;
     if (decode_scalar(bytes, i, &scalar)) {
       i += scalar.length;
@@ -123,9 +140,20 @@ bool is_well_formed(std::string_view bytes) {
 }
 
 bool is_xid_start(u32 scalar) {
+  // ASCII subset of XID_Start: ASCII letters (the tables agree).
+  if (scalar < 0x80) {
+    const u32 folded = scalar | 0x20;
+    return folded >= 'a' && folded <= 'z';
+  }
   return detail::xid_start(scalar);
 }
 bool is_xid_continue(u32 scalar) {
+  // ASCII subset of XID_Continue: letters, digits, underscore.
+  if (scalar < 0x80) {
+    const u32 folded = scalar | 0x20;
+    return (folded >= 'a' && folded <= 'z') ||
+           (scalar >= '0' && scalar <= '9') || scalar == '_';
+  }
   return detail::xid_continue(scalar);
 }
 
