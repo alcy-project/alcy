@@ -203,13 +203,10 @@ impl str {
     ret str_byte(*self, at)
   }
 
-  // Whether `at` falls on a scalar boundary: the end position, or one
-  // whose byte does not continue a scalar that began earlier. A
-  // position beyond the end is no boundary at all. A run of
-  // continuation bytes with no lead byte in front of it is not
-  // well-formed, so each of its positions answers as a boundary: the
-  // predicate reads one byte, and `utf8::valid` is what judges the
-  // whole text.
+  // Whether `at` falls on a scalar boundary: the end position, or a
+  // byte that does not continue a scalar that began earlier. A position
+  // beyond the end is no boundary at all. The predicate reads one
+  // byte; judging the whole text is `is_utf8`'s job.
   pub fn is_char_boundary(self: &Self, at: usize) -> bool {
     len := str_len(*self)
     if at > len {
@@ -500,64 +497,19 @@ impl str {
   // The number of scalar values the view holds. A `str` is valid
   // UTF-8, so every byte sequence starts a scalar exactly once.
   pub fn count_chars(self: &Self) -> usize {
+    bytes := str_bytes(*self)
+    total := str_len(*self)
     mut n := 0 as usize
     mut i := 0 as usize
-    total := str_len(*self)
     while i < total {
-      b := str_byte(*self, i)
-      if b < 0x80u8 {
-        n = n + 1
-        i = i + 1
-        continue
-      }
-      // The length a lead byte asks for, and the range its first
-      // continuation byte may fall in. Zero means the byte is not a
-      // lead byte at all.
-      mut want := 0 as usize
-      mut lo := 0x80u8
-      mut hi := 0xBFu8
-      if b >= 0xC2u8 && b <= 0xDFu8 {
-        want = 2
-      } else if b == 0xE0u8 {
-        want = 3
-        lo = 0xA0u8
-      } else if b >= 0xE1u8 && b <= 0xECu8 {
-        want = 3
-      } else if b == 0xEDu8 {
-        want = 3
-        hi = 0x9Fu8
-      } else if b >= 0xEEu8 && b <= 0xEFu8 {
-        want = 3
-      } else if b == 0xF0u8 {
-        want = 4
-        lo = 0x90u8
-      } else if b >= 0xF1u8 && b <= 0xF3u8 {
-        want = 4
-      } else if b == 0xF4u8 {
-        want = 4
-        hi = 0x8Fu8
-      }
-      if want == 0 {
-        n = n + 1
-        i = i + 1
-        continue
-      }
-      // Consume the continuation bytes that fit the scalar's ranges; a
-      // sequence that stops short is one replacement unit.
-      mut k := 1 as usize
-      while k < want && i + k < total {
-        c := str_byte(*self, i + k)
-        mut fits := c >= 0x80u8 && c <= 0xBFu8
-        if k == 1 {
-          fits = c >= lo && c <= hi
-        }
-        if !fits {
-          break
-        }
-        k = k + 1
+      mut seq := utf8_scalar_length(bytes, i)
+      if seq == 0 {
+        // A `str` is valid UTF-8, so this never happens; count one
+        // byte so the loop stays total even then.
+        seq = 1
       }
       n = n + 1
-      i = i + k
+      i = i + seq
     }
     ret n
   }
