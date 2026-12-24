@@ -8,6 +8,8 @@
 // wider integer is through an intrinsic whose precondition is checked
 // here. The unchecked intrinsics are unsafe and stay inside this module.
 
+use package::string::error_len_at
+
 pub unsafe intrinsic fn char_from_u8_unchecked(value: u8) -> char
 
 pub unsafe intrinsic fn rune_from_u32_unchecked(value: u32) -> rune
@@ -48,35 +50,6 @@ pub fn rune_from_u32(value: u32) -> Option<rune> {
   ret Option::Some(unsafe { rune_from_u32_unchecked(value) })
 }
 
-// The broken-sequence length at `at`, mirroring `error_len_at` in
-// `string.al`: one byte, or `None` when the bytes run out mid-scalar.
-fn error_len_at(bytes: &[u8], at: usize) -> Option<usize> {
-  b := bytes[at]
-  mut want := 0 as usize
-  if b >= 0xC2u8 && b <= 0xDFu8 {
-    want = 2
-  } else if b >= 0xE0u8 && b <= 0xEFu8 {
-    want = 3
-  } else if b >= 0xF0u8 && b <= 0xF4u8 {
-    want = 4
-  }
-  if want == 0 {
-    ret Option::Some(1)
-  }
-  if at + want > bytes.len() {
-    mut i := at + 1
-    while i < bytes.len() {
-      c := bytes[i]
-      if c < 0x80u8 || c > 0xBFu8 {
-        ret Option::Some(1)
-      }
-      i = i + 1
-    }
-    ret Option::None
-  }
-  ret Option::Some(1)
-}
-
 // The first scalar the bytes spell and the bytes it took, or the
 // offset that did not decode. The caller keeps the rest of the view.
 pub fn rune_from_utf8(bytes: &[u8]) -> Result<(rune, usize), Utf8Error> {
@@ -112,57 +85,7 @@ pub fn rune_from_utf8(bytes: &[u8]) -> Result<(rune, usize), Utf8Error> {
 // when the bytes there do not spell one. A `str` is valid UTF-8, so
 // this is only ever asked of a position the caller trusts.
 fn str_scalar_length(s: str, at: usize) -> usize {
-  total := str_len(s)
-  if at >= total {
-    ret 0
-  }
-  b := str_byte(s, at)
-  if b < 0x80u8 {
-    ret 1
-  }
-  mut want := 0 as usize
-  mut lo := 0x80u8
-  mut hi := 0xBFu8
-  if b >= 0xC2u8 && b <= 0xDFu8 {
-    want = 2
-  } else if b == 0xE0u8 {
-    want = 3
-    lo = 0xA0u8
-  } else if b >= 0xE1u8 && b <= 0xECu8 {
-    want = 3
-  } else if b == 0xEDu8 {
-    want = 3
-    hi = 0x9Fu8
-  } else if b >= 0xEEu8 && b <= 0xEFu8 {
-    want = 3
-  } else if b == 0xF0u8 {
-    want = 4
-    lo = 0x90u8
-  } else if b >= 0xF1u8 && b <= 0xF3u8 {
-    want = 4
-  } else if b == 0xF4u8 {
-    want = 4
-    hi = 0x8Fu8
-  }
-  if want == 0 {
-    ret 0
-  }
-  mut k := 1 as usize
-  while k < want {
-    if at + k >= total {
-      ret 0
-    }
-    c := str_byte(s, at + k)
-    mut fits := c >= 0x80u8 && c <= 0xBFu8
-    if k == 1 {
-      fits = c >= lo && c <= hi
-    }
-    if !fits {
-      ret 0
-    }
-    k = k + 1
-  }
-  ret want
+  ret utf8_scalar_length(str_bytes(s), at)
 }
 
 // The first scalar of a str and the bytes it took, or `None` when

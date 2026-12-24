@@ -14,52 +14,60 @@ pub intrinsic fn str_bytes(s: str) -> &[u8]
 
 pub unsafe intrinsic fn str_from_parts(ptr: &u8, len: usize) -> str
 
+// The shape of the scalar opening at `b`: how many bytes the sequence
+// takes, and the range its first continuation byte may fall in. A zero
+// length means the byte opens nothing. The first range excludes the
+// overlong and surrogate forms; the rest take any continuation.
+fn utf8_lead(b: u8) -> (usize, u8, u8) {
+  if b >= 0xC2u8 && b <= 0xDFu8 {
+    ret (2, 0x80u8, 0xBFu8)
+  }
+  if b == 0xE0u8 {
+    ret (3, 0xA0u8, 0xBFu8)
+  }
+  if b >= 0xE1u8 && b <= 0xECu8 {
+    ret (3, 0x80u8, 0xBFu8)
+  }
+  if b == 0xEDu8 {
+    ret (3, 0x80u8, 0x9Fu8)
+  }
+  if b >= 0xEEu8 && b <= 0xEFu8 {
+    ret (3, 0x80u8, 0xBFu8)
+  }
+  if b == 0xF0u8 {
+    ret (4, 0x90u8, 0xBFu8)
+  }
+  if b >= 0xF1u8 && b <= 0xF3u8 {
+    ret (4, 0x80u8, 0xBFu8)
+  }
+  if b == 0xF4u8 {
+    ret (4, 0x80u8, 0x8Fu8)
+  }
+  ret (0, 0x80u8, 0xBFu8)
+}
+
 // The byte length of the scalar at `at`, or zero where the bytes do
 // not form one: a stray continuation, a lead the alphabet does not
 // grant, an overlong form, a surrogate, or one past the last scalar.
 pub fn utf8_scalar_length(bytes: &[u8], at: usize) -> usize {
-  mut want := 0 as usize
-  mut lo := 0x80u8
-  mut hi := 0xBFu8
-  mut i := at
   if at >= bytes.len() {
     ret 0
   }
-  b := bytes[i]
-  n := bytes.len()
+  b := bytes[at]
   if b < 0x80u8 {
     ret 1
   }
-  if b >= 0xC2u8 && b <= 0xDFu8 {
-    want = 2
-  } else if b == 0xE0u8 {
-    want = 3
-    lo = 0xA0u8
-  } else if b >= 0xE1u8 && b <= 0xECu8 {
-    want = 3
-  } else if b == 0xEDu8 {
-    want = 3
-    hi = 0x9Fu8
-  } else if b >= 0xEEu8 && b <= 0xEFu8 {
-    want = 3
-  } else if b == 0xF0u8 {
-    want = 4
-    lo = 0x90u8
-  } else if b >= 0xF1u8 && b <= 0xF3u8 {
-    want = 4
-  } else if b == 0xF4u8 {
-    want = 4
-    hi = 0x8Fu8
-  }
+  (want, lo, hi) := utf8_lead(b)
   if want == 0 {
     ret 0
   }
+  n := bytes.len()
   mut k := 1 as usize
   while k < want {
-    if i + k >= n {
+    if at + k >= n {
       ret 0
     }
-    c := bytes[i + k]
+    c := bytes[at + k]
     mut fits := c >= 0x80u8 && c <= 0xBFu8
     if k == 1 {
       fits = c >= lo && c <= hi
@@ -99,31 +107,29 @@ pub struct Utf8Error {
 // The broken-sequence length at `at`: one byte for a lead the alphabet
 // does not grant or a continuation that does not fit, `None` when the
 // bytes present could still complete the scalar `at` opens.
-fn error_len_at(bytes: &[u8], at: usize) -> Option<usize> {
-  b := bytes[at]
-  mut want := 0 as usize
-  if b >= 0xC2u8 && b <= 0xDFu8 {
-    want = 2
-  } else if b >= 0xE0u8 && b <= 0xEFu8 {
-    want = 3
-  } else if b >= 0xF0u8 && b <= 0xF4u8 {
-    want = 4
-  }
+pub fn error_len_at(bytes: &[u8], at: usize) -> Option<usize> {
+  (want, lo, hi) := utf8_lead(bytes[at])
   if want == 0 {
     ret Option::Some(1)
   }
-  if at + want > bytes.len() {
-    mut i := at + 1
-    while i < bytes.len() {
-      c := bytes[i]
-      if c < 0x80u8 || c > 0xBFu8 {
-        ret Option::Some(1)
-      }
-      i = i + 1
+  mut k := 1 as usize
+  while k < want {
+    if at + k >= bytes.len() {
+      ret Option::None
     }
-    ret Option::None
+    c := bytes[at + k]
+    mut fits := c >= 0x80u8 && c <= 0xBFu8
+    if k == 1 {
+      fits = c >= lo && c <= hi
+    }
+    if !fits {
+      ret Option::Some(1)
+    }
+    k = k + 1
   }
-  ret Option::Some(1)
+  // A scalar whose bytes all fit is not an error; callers only reach
+  // here when utf8_scalar_length found a flaw, so this arm is dead.
+  panic("a complete scalar has no error length")
 }
 
 // Whether the bytes are well-formed UTF-8: every slot decodes, no
@@ -855,6 +861,61 @@ impl Iterator < str > for SplitIter {
         assert(e.error_len.is_none(), "a truncated scalar is incomplete, not wrong")
       }
     }
+  }
+
+  #[test]
+  fn overlong_first_continuation_reports_one_byte() {
+    match from_utf8(&[0xe0u8, 0x80u8]) {
+      Result::Ok(_) => {
+        panic("E0 may not be followed by a continuation below A0")
+      }
+      Result::Err(e) => {
+        assert(e.error_len.or_panic("an overlong lead is wrong, not incomplete") == 1,
+               "one byte is the broken sequence")
+      }
+    }
+    match from_utf8(&[0xf0u8, 0x80u8, 0x80u8, 0x80u8]) {
+      Result::Ok(_) => {
+        panic("F0 may not be followed by a continuation below 90")
+      }
+      Result::Err(e) => {
+        assert(e.error_len.or_panic("an overlong lead is wrong, not incomplete") == 1,
+               "one byte is the broken sequence")
+      }
+    }
+  }
+
+  #[test]
+  fn surrogate_first_continuation_reports_one_byte() {
+    match from_utf8(&[0xedu8, 0xa0u8]) {
+      Result::Ok(_) => {
+        panic("ED may not be followed by a continuation above 9F")
+      }
+      Result::Err(e) => {
+        assert(e.error_len.or_panic("an encoded surrogate is wrong, not incomplete") == 1,
+               "one byte is the broken sequence")
+      }
+    }
+  }
+
+  #[test]
+  fn past_last_scalar_reports_one_byte() {
+    match from_utf8(&[0xf4u8, 0x90u8]) {
+      Result::Ok(_) => {
+        panic("F4 may not be followed by a continuation above 8F")
+      }
+      Result::Err(e) => {
+        assert(e.error_len.or_panic("past the last scalar is wrong, not incomplete") == 1,
+               "one byte is the broken sequence")
+      }
+    }
+  }
+
+  #[test]
+  fn edge_scalars_are_well_formed() {
+    assert(is_utf8(&[0xe0u8, 0xa0u8, 0x80u8]), "U+0800 opens the three-byte range")
+    assert(is_utf8(&[0xedu8, 0x9fu8, 0xbfu8]), "U+D7FF abuts the surrogates")
+    assert(is_utf8(&[0xf4u8, 0x8fu8, 0xbfu8, 0xbfu8]), "U+10FFFF is the last scalar")
   }
 
   #[test]
