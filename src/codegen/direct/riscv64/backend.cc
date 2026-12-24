@@ -288,7 +288,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
     }
   }
   for (const std::string& name : runtime_names) {
-    Body body = runtime::build(name, rodata, tables.enabled);
+    Body body = runtime::build(name, rodata, {.backtrace = tables.enabled});
     allocate(body, layout_frame(body));
     functions.push_back(Selected{0, true, std::move(body)});
     functions.back().body.symbols.push_back(name);

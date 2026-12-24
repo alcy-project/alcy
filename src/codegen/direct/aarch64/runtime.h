@@ -7,6 +7,7 @@
 
 #include "codegen/direct/aarch64/minst.h"
 #include "codegen/direct/aarch64/rodata.h"
+#include "codegen/direct/runtime_registry.h"
 
 namespace codegen::direct::aarch64::runtime {
 
@@ -16,6 +17,6 @@ namespace codegen::direct::aarch64::runtime {
 // The body for one name. The caller checks `defines` first.
 [[nodiscard]] Body build(std::string_view name,
                          RoData& rodata,
-                         bool backtrace = false);
+                         const RuntimeOptions& options = {});
 
 }  // namespace codegen::direct::aarch64::runtime

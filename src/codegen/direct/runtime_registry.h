@@ -11,13 +11,19 @@
 
 namespace codegen::direct {
 
+// The mode a runtime body is built for: `freestanding` picks a backend's
+// no-C-runtime allocator where it has one, and `backtrace` keeps the
+// panic path's stack walk.
+struct RuntimeOptions {
+  bool freestanding = false;
+  bool backtrace = false;
+};
+
 // One direct runtime's registry entry: the external name it answers and
-// the builder that writes its body. The bool a builder takes is the
-// caller's mode flag, whose meaning is the backend's own (whether the
-// walk is kept, whether the program links no C runtime).
+// the builder that writes its body.
 template <class Body>
 struct RuntimeEntry {
-  using Builder = Body (*)(RoData&, bool);
+  using Builder = Body (*)(RoData&, const RuntimeOptions&);
   std::string_view name;
   Builder build;
 };
@@ -48,14 +54,14 @@ template <class Body, usize count>
 [[nodiscard]] Body build_runtime_entry(const RuntimeEntry<Body> (&table)[count],
                                        const std::string_view name,
                                        RoData& rodata,
-                                       const bool flag) {
+                                       const RuntimeOptions& options) {
   const RuntimeEntry<Body>* entry = find_runtime_entry(table, name);
   DCHECK_MSG(entry != nullptr,
              "the runtime was asked for a name it does not define");
   if (entry == nullptr) {
     return Body{};
   }
-  return entry->build(rodata, flag);
+  return entry->build(rodata, options);
 }
 
 }  // namespace codegen::direct

@@ -68,14 +68,14 @@ TEST_CASE("aarch64 runtime: defines the direct runtime entry points") {
 
 TEST_CASE("aarch64 runtime: syscall wrapper loads x8 and traps") {
   RoData rodata;
-  const Body body = build("alcy_sys_write", rodata, false);
+  const Body body = build("alcy_sys_write", rodata);
   CHECK(find_imm_mov(body.insts, Reg::X8, 64) != nullptr);
   CHECK(has_svc(body.insts));
 }
 
 TEST_CASE("aarch64 runtime: arg_count returns the pinned argc register") {
   RoData rodata;
-  const Body body = build("alcy_arg_count", rodata, false);
+  const Body body = build("alcy_arg_count", rodata);
   CHECK(body.insts.size() == 1);
   CHECK(body.insts[0].op == MOp::MovReg);
   CHECK(std::get<Reg>(body.insts[0].at(0)) == Reg::X0);
@@ -84,7 +84,7 @@ TEST_CASE("aarch64 runtime: arg_count returns the pinned argc register") {
 
 TEST_CASE("aarch64 runtime: panic without backtrace exits with status 1") {
   RoData rodata;
-  const Body body = build("alcy_panic", rodata, false);
+  const Body body = build("alcy_panic", rodata);
   CHECK(find_imm_mov(body.insts, Reg::X8, 93) != nullptr);
   CHECK(find_imm_mov(body.insts, Reg::X0, 1) != nullptr);
   CHECK(has_svc(body.insts));
@@ -93,7 +93,7 @@ TEST_CASE("aarch64 runtime: panic without backtrace exits with status 1") {
 
 TEST_CASE("aarch64 runtime: alloc uses mmap and exits on failure") {
   RoData rodata;
-  const Body body = build("alcy_alloc", rodata, false);
+  const Body body = build("alcy_alloc", rodata);
   CHECK(find_imm_mov(body.insts, Reg::X8, 222) != nullptr);  // mmap
   CHECK(find_imm_mov(body.insts, Reg::X8, 93) != nullptr);   // exit on failure
   CHECK(find_imm_mov(body.insts, Reg::X8, 64) != nullptr);   // write message

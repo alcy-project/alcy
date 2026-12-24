@@ -499,18 +499,25 @@ using RuntimeEntry = direct::RuntimeEntry<Body>;
 // One table holds the names this runtime answers and the bodies behind
 // them, so `defines` and `build` cannot disagree about what it carries.
 constexpr RuntimeEntry RUNTIME[] = {
-    {"alcy_alloc", [](RoData& rodata, bool) { return build_alloc(rodata); }},
-    {"alcy_dealloc", [](RoData&, bool) { return build_dealloc(); }},
+    {"alcy_alloc",
+     [](RoData& rodata, const RuntimeOptions&) { return build_alloc(rodata); }},
+    {"alcy_dealloc",
+     [](RoData&, const RuntimeOptions&) { return build_dealloc(); }},
     {"alcy_panic",
-     [](RoData& rodata, bool backtrace) {
-       return build_panic(rodata, backtrace);
+     [](RoData& rodata, const RuntimeOptions& options) {
+       return build_panic(rodata, options.backtrace);
      }},
-    {"alcy_arg_count", [](RoData&, bool) { return build_arg_count(); }},
-    {"alcy_arg_ptr", [](RoData&, bool) { return build_arg_ptr(); }},
-    {"alcy_environ_entry", [](RoData&, bool) { return build_environ_entry(); }},
-    {"alcy_sys_write", [](RoData&, bool) { return build_syscall(SYS_WRITE); }},
-    {"alcy_sys_read", [](RoData&, bool) { return build_syscall(SYS_READ); }},
-    {"memcpy", [](RoData&, bool) { return build_memcpy(); }},
+    {"alcy_arg_count",
+     [](RoData&, const RuntimeOptions&) { return build_arg_count(); }},
+    {"alcy_arg_ptr",
+     [](RoData&, const RuntimeOptions&) { return build_arg_ptr(); }},
+    {"alcy_environ_entry",
+     [](RoData&, const RuntimeOptions&) { return build_environ_entry(); }},
+    {"alcy_sys_write",
+     [](RoData&, const RuntimeOptions&) { return build_syscall(SYS_WRITE); }},
+    {"alcy_sys_read",
+     [](RoData&, const RuntimeOptions&) { return build_syscall(SYS_READ); }},
+    {"memcpy", [](RoData&, const RuntimeOptions&) { return build_memcpy(); }},
 };
 
 }  // namespace
@@ -519,8 +526,10 @@ bool defines(const std::string_view name) {
   return direct::runtime_defines(RUNTIME, name);
 }
 
-Body build(const std::string_view name, RoData& rodata, const bool backtrace) {
-  return direct::build_runtime_entry(RUNTIME, name, rodata, backtrace);
+Body build(const std::string_view name,
+           RoData& rodata,
+           const RuntimeOptions& options) {
+  return direct::build_runtime_entry(RUNTIME, name, rodata, options);
 }
 
 }  // namespace codegen::direct::aarch64::runtime

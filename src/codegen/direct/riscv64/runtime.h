@@ -7,6 +7,7 @@
 
 #include "codegen/direct/riscv64/minst.h"
 #include "codegen/direct/riscv64/rodata.h"
+#include "codegen/direct/runtime_registry.h"
 
 namespace codegen::direct::riscv64::runtime {
 
@@ -16,6 +17,6 @@ namespace codegen::direct::riscv64::runtime {
 // The body for one name. The caller checks `defines` first.
 [[nodiscard]] Body build(std::string_view name,
                          RoData& rodata,
-                         bool backtrace = false);
+                         const RuntimeOptions& options = {});
 
 }  // namespace codegen::direct::riscv64::runtime

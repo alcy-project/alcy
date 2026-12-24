@@ -217,7 +217,7 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
   at_label(finish);
 }
 
-Body build_panic(RoData& rodata) {
+Body build_panic(RoData& rodata, const bool backtrace) {
   Body body;
   // The message and the place it was written arrive in the argument
   // registers, and both outlive the writes between them, so they move to
@@ -260,7 +260,9 @@ Body build_panic(RoData& rodata) {
   body.insts.push_back(at_after);
   emit_write(body, 2, Operand{Reg::Rbx}, Operand{Reg::R12});
   emit_write(body, 2, Operand{newline}, Operand{Imm{1}});
-  emit_backtrace_walk(body, rodata);
+  if (backtrace) {
+    emit_backtrace_walk(body, rodata);
+  }
 
   // A panic ends the process, and nothing past the ask runs.
   body.insts.push_back(
@@ -601,20 +603,29 @@ Body build_environ_entry() {
 using RuntimeEntry = direct::RuntimeEntry<Body>;
 
 constexpr RuntimeEntry RUNTIME[] = {
-    {"alcy_panic", [](RoData& rodata, bool) { return build_panic(rodata); }},
-    {"alcy_sys_write", [](RoData&, bool) { return build_syscall_body(1); }},
-    {"alcy_sys_read", [](RoData&, bool) { return build_syscall_body(0); }},
-    {"alcy_arg_count", [](RoData&, bool) { return build_arg_count(); }},
-    {"alcy_arg_ptr", [](RoData&, bool) { return build_arg_ptr(); }},
+    {"alcy_panic",
+     [](RoData& rodata, const RuntimeOptions& options) {
+       return build_panic(rodata, options.backtrace);
+     }},
+    {"alcy_sys_write",
+     [](RoData&, const RuntimeOptions&) { return build_syscall_body(1); }},
+    {"alcy_sys_read",
+     [](RoData&, const RuntimeOptions&) { return build_syscall_body(0); }},
+    {"alcy_arg_count",
+     [](RoData&, const RuntimeOptions&) { return build_arg_count(); }},
+    {"alcy_arg_ptr",
+     [](RoData&, const RuntimeOptions&) { return build_arg_ptr(); }},
     {"alcy_alloc",
-     [](RoData& rodata, bool freestanding) {
-       return freestanding ? build_alloc_fs(rodata) : build_alloc(rodata);
+     [](RoData& rodata, const RuntimeOptions& options) {
+       return options.freestanding ? build_alloc_fs(rodata)
+                                   : build_alloc(rodata);
      }},
     {"alcy_dealloc",
-     [](RoData& rodata, bool freestanding) {
-       return freestanding ? build_dealloc_fs() : build_dealloc(rodata);
+     [](RoData& rodata, const RuntimeOptions& options) {
+       return options.freestanding ? build_dealloc_fs() : build_dealloc(rodata);
      }},
-    {"alcy_environ_entry", [](RoData&, bool) { return build_environ_entry(); }},
+    {"alcy_environ_entry",
+     [](RoData&, const RuntimeOptions&) { return build_environ_entry(); }},
 };
 
 }  // namespace
@@ -625,8 +636,8 @@ bool defines(const std::string_view name) {
 
 Body build(const std::string_view name,
            RoData& rodata,
-           const bool freestanding) {
-  return direct::build_runtime_entry(RUNTIME, name, rodata, freestanding);
+           const RuntimeOptions& options) {
+  return direct::build_runtime_entry(RUNTIME, name, rodata, options);
 }
 
 }  // namespace codegen::direct::x86_64::runtime

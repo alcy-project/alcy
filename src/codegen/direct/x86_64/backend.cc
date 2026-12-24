@@ -276,7 +276,9 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(request.options.profiler,
                                              "runtime", "backend");
     for (const std::string& name : runtime_names) {
-      Body body = runtime::build(name, rodata, request.options.freestanding);
+      Body body = runtime::build(name, rodata,
+                                 {.freestanding = request.options.freestanding,
+                                  .backtrace = request.options.backtrace});
       emit_body(body, name, object::SymbolBind::Local);
     }
   }

@@ -5,6 +5,7 @@
 
 #include <string_view>
 
+#include "codegen/direct/runtime_registry.h"
 #include "codegen/direct/x86_64/minst.h"
 #include "codegen/direct/x86_64/rodata.h"
 
@@ -21,7 +22,7 @@ namespace codegen::direct::x86_64::runtime {
 // an emitter bug, not an input the reader can fix.
 [[nodiscard]] Body build(std::string_view name,
                          RoData& rodata,
-                         bool freestanding);
+                         const RuntimeOptions& options = {});
 
 }  // namespace codegen::direct::x86_64::runtime
 
