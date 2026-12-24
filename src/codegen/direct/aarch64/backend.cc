@@ -393,6 +393,14 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
   }
 
   std::vector<u32> function_label_base(functions.size(), 0);
+  // Each body's SymbolRef ids index its own table, so the concatenated
+  // body needs the same base offsetting the labels get.
+  std::vector<u32> function_symbol_base(functions.size(), 0);
+  u32 symbol_base = 0;
+  for (u32 f = 0; f < functions.size(); ++f) {
+    function_symbol_base[f] = symbol_base;
+    symbol_base += static_cast<u32>(functions[f].body.symbols.size());
+  }
   std::vector<PrintedBody> printed;
   Body whole;
   u32 label_base = 0;
@@ -406,6 +414,10 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
       for (Operand& operand : inst.ops) {
         if (Label* label = std::get_if<Label>(&operand); label != nullptr) {
           label->id += label_base;
+        }
+        if (SymbolRef* symbol = std::get_if<SymbolRef>(&operand);
+            symbol != nullptr) {
+          symbol->id += function_symbol_base[fi];
         }
       }
     }
@@ -437,13 +449,9 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
     }
     // The encoder resolves symbol operands through Body::symbols; carry
     // each function's table into the concatenated body so external names
-    // can survive as relocations.
-    for (const std::string& symbol : selected.body.symbols) {
-      if (std::find(whole.symbols.begin(), whole.symbols.end(), symbol) ==
-          whole.symbols.end()) {
-        whole.symbols.push_back(symbol);
-      }
-    }
+    // can survive as relocations. Ids were offset above to match.
+    whole.symbols.insert(whole.symbols.end(), selected.body.symbols.begin(),
+                         selected.body.symbols.end());
     whole.insts.insert(whole.insts.end(), selected.body.insts.begin(),
                        selected.body.insts.end());
   }
