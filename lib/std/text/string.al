@@ -104,9 +104,15 @@ impl String {
     }
   }
 
-  // A new string that repeats these bytes `n` times. A zero `n` is
-  // empty.
+  // A new string that repeats these bytes `n` times. A zero `n` — or
+  // an empty string — is empty.
   pub fn repeat(self: &Self, n: usize) -> String {
+    if n == 0 || self.len == 0 {
+      ret String::new()
+    }
+    if n > usize::MAX / self.len {
+      panic("capacity overflow")
+    }
     mut out := String::with_capacity(self.len * n)
     mut k := 0 as usize
     while k < n {
@@ -921,6 +927,12 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
   fn repeat_zero_times_is_empty() {
     s := String::from("ab")
     assert(s.repeat(0).is_empty(), "no repetition leaves nothing")
+  }
+
+  #[test]
+  fn repeat_empty_text_any_count_is_empty() {
+    s := String::new()
+    assert(s.repeat(usize::MAX).is_empty(), "an empty text stays empty however often it repeats")
   }
 
   #[test]
