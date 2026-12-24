@@ -1,8 +1,11 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+#include <algorithm>
+#include <cstring>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "codegen/backend.h"
 #include "codegen/target.h"
@@ -136,6 +139,37 @@ u32 undefined_symbols_named(const std::string& bytes, const std::string& name) {
   return found;
 }
 
+std::vector<std::string> undefined_symbol_names(const std::string& bytes) {
+  std::vector<std::string> names;
+  const std::optional<SectionSpan> symtab = section_of_type(bytes, SHT_SYMTAB);
+  if (!symtab.has_value()) {
+    return names;
+  }
+  const u64 shoff = read64(bytes, 0x28);
+  const u16 shentsize = read16(bytes, 0x3a);
+  const u64 strtab_header = shoff + static_cast<u64>(symtab->link) * shentsize;
+  const u64 strtab = read64(bytes, strtab_header + 24);
+  for (u64 entry = symtab->offset; entry + 24 <= symtab->offset + symtab->size;
+       entry += 24) {
+    if (read16(bytes, entry + 6) != 0) {
+      continue;
+    }
+    const u64 name_offset = read32(bytes, entry);
+    if (name_offset == 0) {
+      continue;
+    }
+    const char* start = bytes.data() + strtab + name_offset;
+    const char* end = static_cast<const char*>(
+        std::memchr(start, '\0', bytes.size() - (strtab + name_offset)));
+    if (end == nullptr) {
+      continue;
+    }
+    names.emplace_back(start, end - start);
+  }
+  std::sort(names.begin(), names.end());
+  return names;
+}
+
 }  // namespace
 
 TEST_CASE("An external call carries its relocation on the auipc word") {
@@ -177,6 +211,42 @@ TEST_CASE("An external call carries its relocation on the auipc word") {
   CHECK(check.of_type == 2);
   CHECK(check.all_on_auipc);
   CHECK(undefined_symbols_named(*bytes, "twice_of") == 1);
+}
+
+TEST_CASE("An external call resolves to the external's own name") {
+  // Regression: per-body symbol ids were kept while the symbol table was
+  // concatenated and deduplicated, so relocations named whatever the
+  // union held at the per-body index and the linker reported the
+  // internal names as undefined.
+  io::TempDir dir = io::TempDir::create_unique(
+      "alcy_riscv64_unknown_linux_gnu_symbol_names_test_");
+  CHECK(dir.write_file(
+      "main.al",
+      "extern \"C\" {\n  fn puts(s: *u8) -> i32\n}\n\n"
+      "fn announcement() -> str {\n  ret \"hello from alcy\"\n}\n\n"
+      "fn main() -> i32 {\n"
+      "  view := str_bytes(announcement())\n"
+      "  ret unsafe { puts(unsafe { slice_at(view, 0) } as *u8) }\n"
+      "}\n"));
+
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = codegen::Backend::Direct;
+  ctx.target =
+      codegen::Target{"riscv64-unknown-linux-gnu", ir::PointerWidth::W64};
+  const base::Result<std::string, diag::Reported> built =
+      build_single_file(ctx, dir.join("main.al"), dir.join("main.o"),
+                        BuildPlan{}, EmitMode::Object, full_std_selection());
+  CHECK(built.is_ok());
+  if (built.is_err()) {
+    return;
+  }
+  const std::optional<std::string> bytes = io::read_file(dir.join("main.o"));
+  CHECK(bytes.has_value());
+  if (!bytes.has_value()) {
+    return;
+  }
+  const std::vector<std::string> undefined = undefined_symbol_names(*bytes);
+  CHECK(undefined == std::vector<std::string>{"puts"});
 }
 
 }  // namespace pipeline
