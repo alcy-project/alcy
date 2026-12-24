@@ -822,8 +822,10 @@ impl Iterator < str > for SplitIter {
         panic("E0 may not be followed by a continuation below A0")
       }
       Result::Err(e) => {
-        assert(e.error_len.or_panic("an overlong lead is wrong, not incomplete") == 1,
-               "one byte is the broken sequence")
+        assert(
+          e.error_len.or_panic("an overlong lead is wrong, not incomplete") == 1,
+          "one byte is the broken sequence",
+        )
       }
     }
     match from_utf8(&[0xf0u8, 0x80u8, 0x80u8, 0x80u8]) {
@@ -831,8 +833,10 @@ impl Iterator < str > for SplitIter {
         panic("F0 may not be followed by a continuation below 90")
       }
       Result::Err(e) => {
-        assert(e.error_len.or_panic("an overlong lead is wrong, not incomplete") == 1,
-               "one byte is the broken sequence")
+        assert(
+          e.error_len.or_panic("an overlong lead is wrong, not incomplete") == 1,
+          "one byte is the broken sequence",
+        )
       }
     }
   }
@@ -844,8 +848,10 @@ impl Iterator < str > for SplitIter {
         panic("ED may not be followed by a continuation above 9F")
       }
       Result::Err(e) => {
-        assert(e.error_len.or_panic("an encoded surrogate is wrong, not incomplete") == 1,
-               "one byte is the broken sequence")
+        assert(
+          e.error_len.or_panic("an encoded surrogate is wrong, not incomplete") == 1,
+          "one byte is the broken sequence",
+        )
       }
     }
   }
@@ -857,8 +863,10 @@ impl Iterator < str > for SplitIter {
         panic("F4 may not be followed by a continuation above 8F")
       }
       Result::Err(e) => {
-        assert(e.error_len.or_panic("past the last scalar is wrong, not incomplete") == 1,
-               "one byte is the broken sequence")
+        assert(
+          e.error_len.or_panic("past the last scalar is wrong, not incomplete") == 1,
+          "one byte is the broken sequence",
+        )
       }
     }
   }
@@ -1054,7 +1062,10 @@ impl Iterator < str > for SplitIter {
   #[test]
   fn find_from_huge_from_is_none() {
     assert("banana".find_from(usize::MAX, "na").is_none(), "a huge start offset names nothing")
-    assert("banana".find_from(usize::MAX - 1, "").is_none(), "a huge start offset names nothing even for an empty needle")
+    assert(
+      "banana".find_from(usize::MAX - 1, "").is_none(),
+      "a huge start offset names nothing even for an empty needle",
+    )
   }
 
   #[test]

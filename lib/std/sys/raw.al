@@ -19,6 +19,7 @@ extern "C" {
 // number the call reported. The compiler provides it per target. The
 // buffer is bytes, not text: the kernel never sees the bytes as a str.
 intrinsic fn sys_write(fd: i32, buf: &[u8]) -> i64
+
 // One `read(2)`, the same way. The caller guarantees room for
 // `out_len` bytes at `out`, which is why the declaration carries
 // `unsafe`.
