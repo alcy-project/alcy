@@ -222,11 +222,15 @@ class Selector final
   }
 
   Operand place_of(const ir::Operand& pointer) {
-    const u32 vreg = vreg_of(pointer.as_register(), pointer.type);
-    if (alloca_storage_.contains(vreg)) {
+    const ir::RegisterIdx reg = pointer.as_register();
+    if (alloca_regs_.contains(reg.idx)) {
+      const u32 vreg = vreg_of(reg, storage_.registers()[reg.idx].type);
       return Operand{SlotRef{vreg, 0}};
     }
-    // A pointer held in a register names memory through that register.
+    // A pointer held in a register names memory through that register;
+    // it is a pointer whatever pointee its place names, so bind it as
+    // one rather than sizing the slot for the pointee.
+    const u32 vreg = vreg_of(reg, ir::primitive_idx(ir::TypeTag::Ptr));
     return Operand{make_mem(RegRef{VReg{vreg}}, 0)};
   }
 

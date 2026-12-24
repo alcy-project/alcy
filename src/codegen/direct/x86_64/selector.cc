@@ -378,10 +378,10 @@ class Selector final : public SelectorBase<Selector,
   ir::Opcode current_op_ = ir::Opcode::Noop;
 
   std::unordered_map<u32, ir::TypeIdx> pointee_of_register_;
-  // The vregs an `alloca` named, whose slot is the storage itself. A
+  // The registers an `alloca` named, whose slot is the storage itself. A
   // projection's destination is not one: it holds the address, and a
   // read through it dereferences like any pointer.
-  std::unordered_set<u32> alloca_storage_;
+  std::unordered_set<u32> alloca_regs_;
 };
 
 void Selector::note_pointee(const ir::RegisterIdx reg, const ir::TypeIdx type) {
@@ -389,7 +389,7 @@ void Selector::note_pointee(const ir::RegisterIdx reg, const ir::TypeIdx type) {
 }
 
 void Selector::note_alloca(const ir::RegisterIdx reg) {
-  alloca_storage_.insert(vreg_of(reg, storage_.registers()[reg].type));
+  alloca_regs_.insert(reg.idx);
 }
 
 std::optional<ir::TypeIdx> Selector::pointee_hint(
@@ -409,10 +409,18 @@ std::optional<ir::TypeIdx> Selector::pointee_hint(
 }
 
 Operand Selector::place_of(const ir::Operand& place, const i32 offset) {
-  const u32 vreg = vreg_of(place.as_register(), place.type);
-  if (alloca_storage_.count(vreg) != 0) {
+  const ir::RegisterIdx reg = place.as_register();
+  // A place is either a slot an alloca made, whose binding tracks the
+  // value the alloca stores, or an address held in a register. The
+  // address is always a pointer, whatever pointee the place names, so
+  // only the first is bound with the pointee's type; binding the
+  // second the same way sizes its slot for the pointee and truncates
+  // the pointer when it spills.
+  if (alloca_regs_.count(reg.idx) != 0) {
+    const u32 vreg = vreg_of(reg, storage_.registers()[reg.idx].type);
     return Operand{SlotRef{vreg, offset}};
   }
+  const u32 vreg = vreg_of(reg, ir::primitive_idx(ir::TypeTag::Ptr));
   return Operand{make_mem(VReg{vreg}, std::nullopt, 1, offset)};
 }
 
