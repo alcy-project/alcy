@@ -189,10 +189,10 @@ impl str {
     if start > m || end > m || start > end {
       ret Option::None
     }
-    if start != end && !self.is_char_boundary(start) {
+    if !self.is_char_boundary(start) {
       ret Option::None
     }
-    if start != end && !self.is_char_boundary(end) {
+    if !self.is_char_boundary(end) {
       ret Option::None
     }
     ret Option::Some(str_slice(*self, start, end))
@@ -1461,6 +1461,13 @@ impl Iterator < str > for SplitIter {
   #[test]
   fn byte_slice_refuses_mid_scalar_cut() {
     assert("日".byte_slice(0, 1).is_none(), "a view never holds half a scalar")
+  }
+
+  #[test]
+  fn byte_slice_empty_range_mid_scalar_is_none() {
+    assert("日".byte_slice(1, 1).is_none(), "an empty range still needs a boundary")
+    assert("日".byte_slice(0, 0).is_some(), "the start of the view is a boundary")
+    assert("日".byte_slice(3, 3).is_some(), "the end of the view is a boundary")
   }
 
   fn assert(ok: bool, what: str) {
