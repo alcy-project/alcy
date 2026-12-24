@@ -375,7 +375,7 @@ impl str {
       }
       ret Option::Some(from)
     }
-    if from + n > m {
+    if n > m || from > m - n {
       ret Option::None
     }
     mut i := from
@@ -1097,6 +1097,12 @@ impl Iterator < str > for SplitIter {
   #[test]
   fn find_from_past_end_empty_needle_is_none() {
     assert("banana".find_from(7, "").is_none(), "a position past the view names nothing")
+  }
+
+  #[test]
+  fn find_from_huge_from_is_none() {
+    assert("banana".find_from(usize::MAX, "na").is_none(), "a huge start offset names nothing")
+    assert("banana".find_from(usize::MAX - 1, "").is_none(), "a huge start offset names nothing even for an empty needle")
   }
 
   #[test]
