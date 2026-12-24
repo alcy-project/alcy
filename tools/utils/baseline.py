@@ -71,19 +71,19 @@ def resolve_base(explicit: str) -> str | None:
     return None
 
 
-def build_tree(tree: Path) -> Path:
+def build_tree(tree: Path, cc_wrapper: str = "") -> Path:
     """Builds the release compiler in the tree and returns its binary."""
-    done = subprocess.run(
-        [
-            "uv",
-            "run",
-            "tools/build.py",
-            "--mode=release",
-            "--target=alcy",
-            "--build-subdir=opt",
-        ],
-        cwd=tree,
-    )
+    command = [
+        "uv",
+        "run",
+        "tools/build.py",
+        "--mode=release",
+        "--target=alcy",
+        "--build-subdir=opt",
+    ]
+    if cc_wrapper:
+        command.append(f"--cc-wrapper={cc_wrapper}")
+    done = subprocess.run(command, cwd=tree)
     binary = tree / "out" / "opt" / "alcy"
     if done.returncode != 0 or not binary.is_file():
         print(
@@ -116,7 +116,9 @@ def submodules_into(tree: Path) -> None:
         shutil.copytree(source, destination)
 
 
-def prepare_base(base_ref: str, keep: bool, gate_dir: Path = GATE_DIR) -> Path:
+def prepare_base(
+    base_ref: str, keep: bool, gate_dir: Path = GATE_DIR, cc_wrapper: str = ""
+) -> Path:
     """Builds the base revision in a worktree and returns its binary.
 
     The binary is copied out of the worktree before the worktree goes:
@@ -133,7 +135,7 @@ def prepare_base(base_ref: str, keep: bool, gate_dir: Path = GATE_DIR) -> Path:
     git("worktree", "add", "--detach", str(tree), base_ref)
     try:
         submodules_into(tree)
-        binary = build_tree(tree)
+        binary = build_tree(tree, cc_wrapper)
         copied = gate_dir / "base-alcy"
         gate_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy2(binary, copied)

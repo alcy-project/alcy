@@ -100,6 +100,14 @@ declare_args() {
   perf_symbols = false
 }
 
+# A command prefix for C and C++ compiles, e.g. "ccache" to route them
+# through a compiler cache. Links and archives are never wrapped. Empty
+# builds bare, which is what local development wants; CI passes
+# --cc-wrapper to tools/build.py.
+declare_args() {
+  cc_wrapper = ""
+}
+
 # How much debug information a debug build carries. "line" emits line
 # tables, which is what a stack trace, a sanitizer report, and a debugger
 # stepping at statement granularity need; "full" adds the type and macro

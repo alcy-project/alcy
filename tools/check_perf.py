@@ -132,6 +132,12 @@ def main() -> int:
         action="store_true",
         help="keep the base worktree after the check",
     )
+    parser.add_argument(
+        "--cc-wrapper",
+        metavar="COMMAND",
+        default="",
+        help="passed through to build.py --cc-wrapper (e.g. ccache)",
+    )
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
@@ -143,9 +149,11 @@ def main() -> int:
 
     corpora = generate_corpora(GATE_DIR / "corpora")
     timing.mark("corpora")
-    head_binary = baseline.build_tree(REPO_ROOT)
+    head_binary = baseline.build_tree(REPO_ROOT, args.cc_wrapper)
     timing.mark("build head")
-    base_binary = baseline.prepare_base(base_ref, args.keep_base)
+    base_binary = baseline.prepare_base(
+        base_ref, args.keep_base, cc_wrapper=args.cc_wrapper
+    )
     timing.mark("build base")
 
     # (row label, corpus, command), in the order the report reads.

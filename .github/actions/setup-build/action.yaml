@@ -24,6 +24,10 @@ inputs:
     description: "'false' installs the Python venv alone, for a check that reads the compiler without building anything."
     required: false
     default: "true"
+  ccache:
+    description: "'false' skips ccache; the release path builds artifacts with no cache restored."
+    required: false
+    default: "true"
 
 runs:
   using: composite
@@ -84,6 +88,28 @@ runs:
         else
           echo "LIBCXX_LIB_DIR=${{ env.LLVM_PATH }}/lib" >> "$GITHUB_ENV"
         fi
+
+    # Native Linux and macOS builds go through ccache; the nix shell and
+    # Windows build bare. ccache keys on content, so unlike a cached build
+    # directory it works from a fresh checkout. max-size caps the entry the
+    # same way the LLVM build does; append-timestamp keeps one fixed entry
+    # per platform, so bump the key to refresh the seed. The release
+    # workflow passes ccache: false so published artifacts never involve a
+    # restored cache.
+    - name: Setup ccache
+      if: inputs.toolchain != 'false' && inputs.nix != 'true' && runner.os != 'Windows' && inputs.ccache != 'false'
+      # Tags build with ccache: false, so release artifacts are compiled
+      # without restoring a cache; the release path cannot reach this step
+      # in practice. The cache is written only by the default branch,
+      # whose CI already produces the release inputs, so a restored entry
+      # grants nothing a merge to the default branch does not.
+      # jactionlint ignore=cache-poisoning
+      uses: hendrikmuhs/ccache-action@4d0316e3a1f3f3c1a7a424368dc64f860c345402
+      with:
+        key: ${{ runner.os }}-${{ runner.arch }}-build-ccache
+        max-size: 1G
+        append-timestamp: false
+        job-summary: ""
 
     - name: Install uv
       if: inputs.nix != 'true'

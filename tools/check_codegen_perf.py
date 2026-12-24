@@ -120,6 +120,12 @@ def main() -> int:
     )
     parser.add_argument("--jobs", type=int, default=0, help="parallel cases")
     parser.add_argument("--keep-base", action="store_true")
+    parser.add_argument(
+        "--cc-wrapper",
+        metavar="COMMAND",
+        default="",
+        help="passed through to build.py --cc-wrapper (e.g. ccache)",
+    )
     log.add_verbose(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
@@ -138,8 +144,10 @@ def main() -> int:
         print("check_codegen_perf: skip (no base revision to compare against)")
         return 0
 
-    head = baseline.build_tree(project_root_dir)
-    base = baseline.prepare_base(base_ref, args.keep_base, GATE_DIR)
+    head = baseline.build_tree(project_root_dir, args.cc_wrapper)
+    base = baseline.prepare_base(
+        base_ref, args.keep_base, GATE_DIR, cc_wrapper=args.cc_wrapper
+    )
     timing.mark("build compilers")
 
     jobs = args.jobs or min(os.cpu_count() or 2, 4)

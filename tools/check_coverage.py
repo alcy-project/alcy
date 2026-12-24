@@ -103,7 +103,7 @@ IGNORED = ("third_party/", "/out/", "/lib/", "/usr/")
 TOLERANCE = 0.05
 
 
-def build() -> int:
+def build(cc_wrapper: str = "") -> int:
     """Builds instrumented copies of the tests and the compiler.
 
     The flags are clang-only and slow the build down, so the instrumented
@@ -118,6 +118,8 @@ def build() -> int:
         f"--build-subdir={BUILD_SUBDIR}",
         "--gn-arg=is_coverage=true",
     ]
+    if cc_wrapper:
+        command.append(f"--cc-wrapper={cc_wrapper}")
     # Both targets, in the order they are measured: the default target is
     # the compiler alone, so asking for it does not build the tests and a
     # stale test binary would silently report the old numbers.
@@ -360,12 +362,18 @@ def main() -> int:
         help="modules to list in the report; 0 means every module (default: 8)",
     )
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument(
+        "--cc-wrapper",
+        metavar="COMMAND",
+        default="",
+        help="passed through to build.py --cc-wrapper (e.g. ccache)",
+    )
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
 
     if args.build_only:
-        if build() != 0:
+        if build(args.cc_wrapper) != 0:
             sys.exit("build failed")
         timing.mark("build")
         return 0
@@ -373,7 +381,7 @@ def main() -> int:
     if shutil.which("llvm-profdata") is None or shutil.which("llvm-cov") is None:
         sys.exit("llvm-cov and llvm-profdata must be on PATH")
 
-    if not args.no_build and build() != 0:
+    if not args.no_build and build(args.cc_wrapper) != 0:
         sys.exit("build failed")
     timing.mark("build")
 

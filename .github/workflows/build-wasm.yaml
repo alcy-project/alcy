@@ -67,16 +67,6 @@ jobs:
           uv sync --frozen
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
 
-      - name: Cache Build Directory
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: |
-            out/build
-            out/playground
-          # A constant key never refreshes: the first snapshot would be
-          # restored forever, however far the compiler moved on.
-          key: ${{ runner.os }}-wasm-wasm32-${{ inputs.build_type }}-${{ inputs.role }}-false-build-dir-${{ hashFiles('config.toml', '**/*.gn', 'src/**') }}
-
       - name: Build All
         shell: bash
         run: uv run ./tools/build.py --target=all --mode="$BUILD_TYPE" --build-subdir=build --target-os=emscripten

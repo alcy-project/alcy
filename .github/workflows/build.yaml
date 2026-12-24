@@ -21,8 +21,8 @@ jobs:
   build:
     name: ${{ matrix.label }}${{ matrix.nix && ' (nix)' || '' }}
     runs-on: ${{ matrix.os }}
-    # The slowest entry finishes inside fifteen minutes, and a cold cache
-    # roughly doubles that; an hour still returns a stuck job's slot.
+    # A cold build finishes inside fifteen minutes; an hour still returns
+    # a stuck job's slot.
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -35,6 +35,7 @@ jobs:
             archive: tar.zst
             nix: false
             sanitizer: address
+            ccache: true
           - os: ubuntu-24.04
             plat: linux
             arch: x86_64
@@ -42,6 +43,7 @@ jobs:
             archive: tar.zst
             nix: true
             sanitizer: address
+            ccache: false
           - os: ubuntu-24.04-arm
             plat: linux
             arch: arm64
@@ -49,6 +51,7 @@ jobs:
             archive: tar.zst
             nix: false
             sanitizer: address
+            ccache: true
           - os: macos-26
             plat: macos
             arch: arm64
@@ -56,6 +59,7 @@ jobs:
             archive: tar.zst
             nix: false
             sanitizer: address
+            ccache: true
           - os: macos-26
             plat: macos
             arch: arm64
@@ -63,6 +67,7 @@ jobs:
             archive: tar.zst
             nix: true
             sanitizer: address
+            ccache: false
           - os: macos-26-intel
             plat: macos
             arch: x86_64
@@ -70,6 +75,7 @@ jobs:
             archive: tar.zst
             nix: false
             sanitizer: none
+            ccache: true
             # macOS Intel pins LLVM 20.1.7, whose ASan runtime dies with SIGILL on the current runner; the sanitizer acceptance job runs elsewhere.
           - os: windows-2025-vs2026
             plat: windows
@@ -78,6 +84,7 @@ jobs:
             archive: zip
             nix: false
             sanitizer: address
+            ccache: false
           - os: windows-11-arm
             plat: windows
             arch: arm64
@@ -85,6 +92,7 @@ jobs:
             archive: zip
             nix: false
             sanitizer: address
+            ccache: false
 
     env:
       COLORTERM: 256color
@@ -104,17 +112,11 @@ jobs:
         with:
           nix: ${{ matrix.nix && 'true' || 'false' }}
           os: ${{ runner.os }}
-
-      - name: Cache Build Directory
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: out/build
-          key: ${{ runner.os }}-${{ matrix.plat }}-${{ matrix.arch }}-${{ inputs.build_type }}-${{ matrix.nix }}-build-dir-${{ hashFiles('.gn', 'BUILD.gn', 'src/**', 'config.toml') }}
-          restore-keys: ${{ runner.os }}-${{ matrix.plat }}-${{ matrix.arch }}-${{ inputs.build_type }}-${{ matrix.nix }}-build-dir-
+          ccache: ${{ inputs.role != 'release' && 'true' || 'false' }}
 
       - name: Build All
         shell: bash
-        run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/build.py --target=all --mode="$BUILD_TYPE" --build-subdir=build --sanitizer="${{ matrix.sanitizer }}"
+        run: ${{ matrix.nix && 'nix develop .#default --command ' || '' }}uv run ./tools/build.py --target=all --mode="$BUILD_TYPE" --build-subdir=build --sanitizer="${{ matrix.sanitizer }}" ${{ matrix.ccache && inputs.role != 'release' && '--cc-wrapper=ccache' || '' }}
 
       - name: Package & Generate Checksum
         shell: bash
@@ -272,21 +274,4 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
-
-      # The cache is kept for the next run's build, and a build wants the
-      # objects: `all` already made the tests and the benchmarks, and their
-      # objects are what the next run reuses. What a link produces is the
-      # rest of the tree's size and a second to remake, so it goes before
-      # the entry is written.
-      - name: Drop the Linked Outputs
-        if: always()
-        shell: bash
-        run: |
-          # A release tree strips its binaries and keeps the copies with symbols in
-          # `exe.unstripped`, a directory; `rm -f` refuses one, and it is a link's
-          # output whatever it holds.
-          for name in alcy alcy.exe tests tests.exe benchmarks benchmarks.exe exe.unstripped; do
-            rm -rf "out/build/$name" "out/build/$name.pdb"
-          done
-          rm -rf out/build/*.a out/build/*.so out/build/*.o out/build/*.d
 

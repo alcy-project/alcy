@@ -265,7 +265,7 @@ jobs:
       # account for.
       - name: Build Instrumented Tree
         shell: bash
-        run: uv run ./tools/check_coverage.py --build-only
+        run: uv run ./tools/check_coverage.py --build-only --cc-wrapper=ccache
 
       - name: Check Coverage
         shell: bash
@@ -298,7 +298,7 @@ jobs:
 
       - name: Build All
         shell: bash
-        run: uv run ./tools/build.py --target=all --mode=debug --build-subdir=build
+        run: uv run ./tools/build.py --target=all --mode=debug --build-subdir=build --cc-wrapper=ccache
 
       - name: Run exe Acceptance (sanitized)
         shell: bash
@@ -484,7 +484,7 @@ jobs:
 
       - name: Build All
         shell: bash
-        run: uv run ./tools/build.py --target=all --mode=debug --build-subdir=build
+        run: uv run ./tools/build.py --target=all --mode=debug --build-subdir=build --cc-wrapper=ccache
 
       - name: Check Benchmark Harness
         shell: bash
@@ -516,20 +516,9 @@ jobs:
           nix: "false"
           os: Linux
 
-      # The fuzz build is a whole compiler with the fuzzer's own flags in
-      # a build directory of its own, so it caches the way the matrix's
-      # build directory does: restored when the sources have not moved,
-      # rebuilt incrementally when they have.
-      - name: Cache Fuzz Build Directory
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: out/fuzz
-          key: ${{ runner.os }}-fuzz-build-dir-${{ hashFiles('.gn', 'BUILD.gn', 'src/**', 'config.toml') }}
-          restore-keys: ${{ runner.os }}-fuzz-build-dir-
-
       - name: Build Fuzz Targets
         shell: bash
-        run: uv run ./tools/run_fuzz.py --build
+        run: uv run ./tools/run_fuzz.py --build --cc-wrapper=ccache
 
       - name: Run Fuzz Targets
         shell: bash
@@ -561,7 +550,7 @@ jobs:
 
       - name: Build Debug Compiler
         shell: bash
-        run: uv run ./tools/build.py --target=all --mode=debug --build-subdir=build
+        run: uv run ./tools/build.py --target=all --mode=debug --build-subdir=build --cc-wrapper=ccache
 
       - name: Check Optimized Equivalence
         shell: bash
@@ -596,11 +585,11 @@ jobs:
 
       - name: Check Compiler Instruction Count
         shell: bash
-        run: uv run ./tools/check_perf.py --base ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'HEAD~1' }}
+        run: uv run ./tools/check_perf.py --cc-wrapper=ccache --base ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'HEAD~1' }}
 
       - name: Check Generated Program Instruction Count
         shell: bash
-        run: uv run ./tools/check_codegen_perf.py --base ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'HEAD~1' }}
+        run: uv run ./tools/check_codegen_perf.py --cc-wrapper=ccache --base ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'HEAD~1' }}
 
   # The matrix builds the host and the wasm target; the other operating
   # systems a manifest can name are only ever configured here, which is

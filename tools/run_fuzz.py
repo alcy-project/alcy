@@ -54,7 +54,7 @@ TARGETS = {
 }
 
 
-def build() -> int:
+def build(cc_wrapper: str = "") -> int:
     """Builds every target into its own out/ subdirectory.
 
     Fuzz targets carry -fsanitize=fuzzer, which nothing else in the tree
@@ -70,6 +70,8 @@ def build() -> int:
         f"--build-subdir={BUILD_SUBDIR}",
         "--gn-arg=is_fuzz=true",
     ]
+    if cc_wrapper:
+        command.append(f"--cc-wrapper={cc_wrapper}")
     return subprocess.run(command, cwd=project_root_dir).returncode
 
 
@@ -270,6 +272,12 @@ def main() -> int:
     )
     parser.add_argument("--list", action="store_true", help="list the targets and exit")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument(
+        "--cc-wrapper",
+        metavar="COMMAND",
+        default="",
+        help="passed through to build.py --cc-wrapper (e.g. ccache)",
+    )
     args = parser.parse_args()
 
     if args.list:
@@ -283,9 +291,9 @@ def main() -> int:
         sys.exit(f"unknown target(s): {', '.join(unknown)}")
 
     if args.build:
-        return build()
+        return build(args.cc_wrapper)
 
-    if not args.no_build and build() != 0:
+    if not args.no_build and build(args.cc_wrapper) != 0:
         sys.exit("build failed")
 
     if args.replay:

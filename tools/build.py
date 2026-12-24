@@ -85,6 +85,7 @@ def build(
     llvm_cache: bool = True,
     debug_info: str = "line",
     sanitizer: str = "address",
+    cc_wrapper: str = "",
     env: dict[str, str] | None = None,
 ) -> int:
     out_dir = project_root_dir / "out"
@@ -93,6 +94,11 @@ def build(
     is_debug = "true" if mode == "debug" else "false"
 
     gn_args = f"is_debug={is_debug} is_clang={is_clang} use_lld={use_lld}"
+    if cc_wrapper:
+        if not re.fullmatch(r"[A-Za-z0-9_./+-]+", cc_wrapper):
+            print(f"--cc-wrapper={cc_wrapper!r} is not a bare command name or path")
+            return 1
+        gn_args += f' cc_wrapper="{cc_wrapper}"'
     # Forwarded even in release, where the mode decides the flags and the
     # argument is inert: one spelling keeps a build directory's recorded
     # arguments honest about what it was configured with.
@@ -248,6 +254,14 @@ def main():
         help="Extra GN arguments, passed through verbatim (e.g. --gn-arg=is_fuzz=true)",
     )
     parser.add_argument(
+        "--cc-wrapper",
+        dest="cc_wrapper",
+        default="",
+        metavar="COMMAND",
+        help="Command prefix for C and C++ compiles (e.g. ccache); recorded "
+        "as the cc_wrapper GN argument. Links and archives are not wrapped.",
+    )
+    parser.add_argument(
         "--gen-only",
         action="store_true",
         help="Run gn gen, gn check, and update compdb only (without building target)",
@@ -275,6 +289,7 @@ def main():
         llvm_cache=not args.no_llvm_cache,
         debug_info=args.debug_info,
         sanitizer=args.sanitizer,
+        cc_wrapper=args.cc_wrapper,
     )
 
 
