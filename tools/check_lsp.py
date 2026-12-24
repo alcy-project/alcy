@@ -32,11 +32,12 @@ import tempfile
 import time
 from pathlib import Path
 
-from utils import timing
+from utils import log, timing
 from utils.env import run_environment
 from utils.paths import project_root_dir
 
 BUILD_SUBDIR = "build"
+VERBOSE = False
 
 MAIN_URI = "file:///main.al"
 BROKEN_URI = "file:///broken.al"
@@ -113,11 +114,13 @@ def main() -> int:
         default="build",
         help="Subdirectory inside out/ holding the alcy binary",
     )
+    log.add_verbose(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
-    global BUILD_SUBDIR
+    global BUILD_SUBDIR, VERBOSE
     BUILD_SUBDIR = args.build_subdir
+    VERBOSE = args.verbose
 
     alcy = alcy_binary(args.build_subdir)
     if not alcy.is_file():
@@ -903,7 +906,8 @@ def main() -> int:
     if by_id.get(36, {}).get("result", "missing") is not None:
         return fail("shutdown did not answer with null")
 
-    print("lsp: smoke passed")
+    if VERBOSE:
+        print("lsp: smoke passed")
     return 0
 
 
@@ -1095,7 +1099,8 @@ def package_session(alcy: Path) -> int:
         ):
             return fail("the sibling edit was not published for the importer")
 
-    print("lsp: package session passed")
+    if VERBOSE:
+        print("lsp: package session passed")
     return 0
 
 
@@ -1192,23 +1197,26 @@ def tcp_session(alcy: Path) -> int:
         print(f"lsp tcp session exited {code}")
         print(proc.stderr.read().decode("utf-8", "replace"))
         return 1
-    print("lsp: tcp session passed")
+    if VERBOSE:
+        print("lsp: tcp session passed")
     return 0
 
 
 if __name__ == "__main__":
 
     def run() -> int:
-        code = main()
+        codes = [main()]
         timing.mark("smoke")
-        if code != 0:
-            return code
-        code = package_session(alcy_binary(BUILD_SUBDIR))
+        alcy = alcy_binary(BUILD_SUBDIR)
+        if not alcy.is_file():
+            print("lsp: 0/3 passed")
+            return 1
+        codes.append(package_session(alcy))
         timing.mark("package")
-        if code != 0:
-            return code
-        code = tcp_session(alcy_binary(BUILD_SUBDIR))
+        codes.append(tcp_session(alcy))
         timing.mark("tcp")
-        return code
+        passed = sum(1 for code in codes if code == 0)
+        print(f"lsp: {passed}/{len(codes)} passed")
+        return 0 if passed == len(codes) else 1
 
     sys.exit(run())

@@ -256,9 +256,10 @@ def main() -> int:
             [case.name, f"{debug_ms:,}", f"{release_ms:,}", f"{ratio:.2f}", status]
         )
         result.record(case.name, ok, detail if not ok else "")
-    table.print_table(
-        ["case", "debug ms", "release ms", "ratio", "status"], rows, "lrrrl"
-    )
+    if args.verbose:
+        table.print_table(
+            ["case", "debug ms", "release ms", "ratio", "status"], rows, "lrrrl"
+        )
     logger = log.Logger(args.verbose)
     for note in result.notes:
         print(f"NOTE {note}")

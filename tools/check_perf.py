@@ -21,9 +21,9 @@ Two axes are checked:
   shapes a fixed-size corpus undersamples are caught.
 
 The check reports rather than fails: a row whose delta passes the warn
-threshold prints warn, and the run still passes. Feature work moves
-the counts as a matter of course; whoever knowingly adds a regression
-carries the numbers in the commit.
+threshold is reported as warned, and the run still passes. Feature work
+moves the counts as a matter of course; whoever knowingly adds a
+regression carries the numbers in the commit.
 
 Exit codes: 0 the check ran, 2 the check could not run.
 
@@ -39,7 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import perf_compiler as perf  # noqa: E402
-from utils import baseline, table, timing  # noqa: E402
+from utils import baseline, log, table, timing  # noqa: E402
 
 REPO_ROOT = perf.REPO_ROOT
 GATE_DIR = REPO_ROOT / "out" / "check-perf"
@@ -138,6 +138,7 @@ def main() -> int:
         default="",
         help="passed through to build.py --cc-wrapper (e.g. ccache)",
     )
+    log.add_verbose(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
@@ -170,7 +171,6 @@ def main() -> int:
         measured[(label, command)] = (before, after)
     timing.mark("measure")
 
-    print()
     table_rows = []
     warned = []
     improved = []
@@ -217,7 +217,11 @@ def main() -> int:
                 status,
             ]
         )
-    table.print_table(["row", "base", "head", "delta", "status"], table_rows, "lrrrl")
+    if args.verbose:
+        print()
+        table.print_table(
+            ["row", "base", "head", "delta", "status"], table_rows, "lrrrl"
+        )
 
     print(f"check_perf: pass ({len(improved)} improved, {len(warned)} warned)")
     return 0

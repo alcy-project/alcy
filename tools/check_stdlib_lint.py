@@ -259,9 +259,10 @@ def main() -> int:
     # summary
     for name in sorted(LINT_EXCEPTIONS):
         result.note(f"exempt: {name} ({LINT_EXCEPTIONS[name]})")
-    for note in result.notes:
-        print(note)
     logger = log.Logger(args.verbose)
+    if args.verbose:
+        for note in result.notes:
+            print(note)
     for name, ok, detail in result.cases:
         logger.case(name, ok, detail)
     # total includes std + samples + selected e2e cases

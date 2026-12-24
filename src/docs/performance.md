@@ -662,8 +662,10 @@ corpora the working tree's `perf_compiler.py` generates, and warns when
 the working tree retires more per corpus than the warn threshold, or
 when a shape's per-module cost grows across a size step. Nothing here
 fails the run: feature work moves the counts as a matter of course,
-and the table is what a reader checks. The counts come from callgrind,
-which needs no performance counters and reproduces on any runner.
+and the table is what a reader checks. `--verbose` prints that table;
+the default run reports only the final warning counts. The counts come
+from callgrind, which needs no performance counters and reproduces on
+any runner.
 Whoever knowingly adds a regression carries the numbers in the commit.
 
 ## Limits

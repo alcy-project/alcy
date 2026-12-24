@@ -114,7 +114,7 @@ def main() -> int:
     timing.mark("setup")
     result = build_result(alcy, selected, steps, args.mode, jobs, label, args.backend)
     timing.mark("run")
-    if result.notes:
+    if args.verbose and result.notes:
         print("\n".join(result.notes))
     logger = log.Logger(args.verbose)
     for name, ok, detail in result.cases:

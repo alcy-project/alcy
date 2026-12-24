@@ -26,6 +26,7 @@ to end exercise lives in the qemu sweep, which no unit suite reaches.
     ./tools/check_coverage.py --no-build reuse the last build
     ./tools/check_coverage.py --report   print the report, no check
     ./tools/check_coverage.py --update   record the current numbers
+    ./tools/check_coverage.py --verbose  also print the report during a check
 
 Only `src/` counts, except the test and benchmark sources that also live
 there: they measure the suite rather than the compiler it exercises. The
@@ -290,17 +291,18 @@ def report(current: dict, limit: int) -> None:
         )
 
 
-def ratchet(current: dict, limit: int) -> int:
+def ratchet(current: dict, limit: int, verbose: bool = False) -> int:
     """Fails when coverage lands below the recorded baseline."""
     if not BASELINE.is_file():
         sys.exit(f"{BASELINE} is missing. Record the current numbers with --update.")
     baseline = json.loads(BASELINE.read_text())
     was = baseline["lines"]["percent"]
     now = current["lines"]["percent"]
-    report(current, limit)
+    if verbose:
+        report(current, limit)
     if now < was - TOLERANCE:
         print(
-            f"\ncoverage fell from {was:.2f}% to {now:.2f}%, "
+            f"coverage fell from {was:.2f}% to {now:.2f}%, "
             f"{was - now:.2f} points below the baseline.",
             file=sys.stderr,
         )
@@ -309,8 +311,9 @@ def ratchet(current: dict, limit: int) -> int:
             "number with --update if the loss is deliberate.",
             file=sys.stderr,
         )
+        print(f"coverage: {now:.2f}% (below the {was:.2f}% baseline)")
         return 1
-    print(f"\nat or above the {was:.2f}% baseline")
+    print(f"coverage: {now:.2f}% (at or above the {was:.2f}% baseline)")
     return 0
 
 
@@ -361,7 +364,12 @@ def main() -> int:
         default=8,
         help="modules to list in the report; 0 means every module (default: 8)",
     )
-    parser.add_argument("--verbose", action="store_true")
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="show suite output and the coverage report",
+    )
     parser.add_argument(
         "--cc-wrapper",
         metavar="COMMAND",
@@ -393,7 +401,7 @@ def main() -> int:
     if args.report:
         report(current, args.limit)
         return 0
-    return ratchet(current, args.limit)
+    return ratchet(current, args.limit, args.verbose)
 
 
 if __name__ == "__main__":

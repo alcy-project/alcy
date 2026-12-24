@@ -35,7 +35,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from utils import timing
+from utils import log, timing
 from utils.paths import project_root_dir
 
 GRAMMAR_DIR = project_root_dir / "treesitter"
@@ -71,9 +71,10 @@ def run(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProc
     )
 
 
-def report(step: str, result: subprocess.CompletedProcess) -> bool:
+def report(step: str, result: subprocess.CompletedProcess, verbose: bool) -> bool:
     if result.returncode == 0:
-        print(f"{step}: ok")
+        if verbose:
+            print(f"{step}: ok")
         return True
     output = (result.stdout + result.stderr).strip()
     print(f"{step}: FAILED")
@@ -86,7 +87,7 @@ def series(version: str) -> str:
     return ".".join(version.split(".")[:2])
 
 
-def check_version(cli: str) -> bool:
+def check_version(cli: str, verbose: bool) -> bool:
     """`grammar.json` is written by whichever CLI generated it, so a CLI of
     another series leaves sources formatted by a tool this repository does
     not name. The series is the granularity because that is what a patch
@@ -96,7 +97,8 @@ def check_version(cli: str) -> bool:
     recorded = recorded_cli_version()
     found = grammar_cli_version(cli)
     if found and series(found) == series(recorded):
-        print(f"version: ok ({recorded} recorded, {found} found)")
+        if verbose:
+            print(f"version: ok ({recorded} recorded, {found} found)")
         return True
     print(
         f"version: FAILED\n"
@@ -106,15 +108,17 @@ def check_version(cli: str) -> bool:
     return False
 
 
-def check_generated() -> bool:
+def check_generated(verbose: bool) -> bool:
     """A change to `grammar.js` that leaves `src/` alone is a change whose
     effect nobody committed."""
     generated = run(["tree-sitter", "generate"], cwd=GRAMMAR_DIR)
-    if not report("generate", generated):
+    if not report("generate", generated, verbose):
         return False
     relative = str(GENERATED_DIR.relative_to(project_root_dir))
     if not report(
-        "generated sources", run(["git", "diff", "--exit-code", "--", relative])
+        "generated sources",
+        run(["git", "diff", "--exit-code", "--", relative]),
+        verbose,
     ):
         return False
     status = run(
@@ -125,21 +129,22 @@ def check_generated() -> bool:
         for line in status.stdout.strip().split("\n"):
             print(f"  {line}")
         return False
-    print("generated sources: ok (no untracked files)")
+    if verbose:
+        print("generated sources: ok (no untracked files)")
     return True
 
 
-def check_corpus() -> bool:
-    return report("corpus", run(["tree-sitter", "test"], cwd=GRAMMAR_DIR))
+def check_corpus(verbose: bool) -> bool:
+    return report("corpus", run(["tree-sitter", "test"], cwd=GRAMMAR_DIR), verbose)
 
 
-def check_queries(sample: Path) -> bool:
+def check_queries(sample: Path, verbose: bool) -> bool:
     """`tree-sitter test` does not read the queries, so a typo in one is
     invisible until an editor loads it."""
     ok = True
     for query in QUERIES:
         result = run(["tree-sitter", "query", str(query), str(sample)], cwd=GRAMMAR_DIR)
-        ok = report(f"query {query.name}", result) and ok
+        ok = report(f"query {query.name}", result, verbose) and ok
     return ok
 
 
@@ -231,13 +236,15 @@ def expected_parse_errors() -> set[str]:
     }
 
 
-def check_differential(alcy: Path) -> bool:
+def check_differential(alcy: Path, verbose: bool) -> bool:
     verdicts = compiler_verdicts(alcy)
     accepted = sorted(path for path, ok in verdicts.items() if ok)
     rejected = sorted(path for path, ok in verdicts.items() if not ok)
-    print(
-        f"differential: the compiler accepts {len(accepted)} of {len(verdicts)} sources"
-    )
+    if verbose:
+        print(
+            f"differential: the compiler accepts {len(accepted)} of "
+            f"{len(verdicts)} sources"
+        )
 
     problems = [
         f"the compiler accepts {path.relative_to(project_root_dir)}, "
@@ -274,7 +281,8 @@ def check_differential(alcy: Path) -> bool:
     if problems:
         print(f"differential: FAILED ({len(problems)} disagreement(s))")
         return False
-    print(f"differential: ok ({len(listed)} parse error(s) confirmed)")
+    if verbose:
+        print(f"differential: ok ({len(listed)} parse error(s) confirmed)")
     return True
 
 
@@ -295,6 +303,7 @@ def main() -> int:
         default="build",
         help="Subdirectory inside out/ holding the alcy binary (default: build)",
     )
+    log.add_verbose(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
@@ -313,14 +322,14 @@ def main() -> int:
 
     timing.mark("setup")
     sample = project_root_dir / "samples" / "primes" / "main.al"
-    checks = [check_version(cli)]
+    checks = [check_version(cli, args.verbose)]
     timing.mark("version")
     if args.grammar:
-        checks.append(check_generated())
+        checks.append(check_generated(args.verbose))
         timing.mark("generated")
-        checks.append(check_corpus())
+        checks.append(check_corpus(args.verbose))
         timing.mark("corpus")
-        checks.append(check_queries(sample))
+        checks.append(check_queries(sample, args.verbose))
         timing.mark("queries")
 
     if args.differential:
@@ -334,10 +343,12 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
-        checks.append(check_differential(alcy))
+        checks.append(check_differential(alcy, args.verbose))
         timing.mark("differential")
 
-    return 0 if all(checks) else 1
+    passed = sum(1 for ok in checks if ok)
+    print(f"treesitter: {passed}/{len(checks)} passed")
+    return 0 if passed == len(checks) else 1
 
 
 if __name__ == "__main__":

@@ -46,7 +46,7 @@ from bench_common import (
     run_once,
     summarize,
 )
-from utils import timing
+from utils import log, timing
 from utils.paths import project_root_dir
 
 
@@ -307,7 +307,7 @@ def engine_run(
     }
 
 
-def run_smoke(build_subdir: str) -> int:
+def run_smoke(build_subdir: str, verbose: bool = False) -> int:
     """Checks that the engine produced a full, well-formed result.
 
     This is the part of checking the harness that survives a machine
@@ -373,11 +373,12 @@ def run_smoke(build_subdir: str) -> int:
             # Reported rather than required: how many samples a policy
             # gathers depends on how fast the host is, and a slow runner
             # is not a broken case.
-            print(
-                f"       {name}: p50 {stats.get('p50', 0) / 1e6:.3f}ms over "
-                f"{len(samples)} samples, {record.get('confidence')} "
-                f"confidence"
-            )
+            if verbose:
+                print(
+                    f"       {name}: p50 {stats.get('p50', 0) / 1e6:.3f}ms over "
+                    f"{len(samples)} samples, {record.get('confidence')} "
+                    f"confidence"
+                )
 
         # The checked-in suite, because smoke is the shape check the
         # check runs rather than a driver for another suite.
@@ -660,13 +661,14 @@ def main() -> int:
         default=REPRODUCIBILITY_TOLERANCE,
         help="How far two runs of a case may differ (default %(default)s)",
     )
+    log.add_verbose(smoke)
 
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
     timing.mark("setup")
     if args.command == "smoke":
-        code = run_smoke(args.build_subdir)
+        code = run_smoke(args.build_subdir, args.verbose)
     elif args.command == "reconcile":
         mode = args.build_mode or infer_build_mode(args.build_subdir)
         code = run_reconcile(args.build_subdir, mode, args.tolerance)

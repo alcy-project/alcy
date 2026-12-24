@@ -41,7 +41,7 @@ from bench_common import (
     resolve_out_file,
     summarize,
 )
-from utils import timing
+from utils import log, timing
 from utils.paths import project_root_dir
 
 
@@ -237,7 +237,7 @@ def run_smoke(args) -> int:
                 continue
             if problem := check_run(case, code, stdout):
                 problems.append(f"{case['id']}: {problem}")
-            else:
+            elif args.verbose:
                 print(
                     f"       {case['id']}: exit {code}, stdout matches, "
                     f"{binary.stat().st_size} bytes"
@@ -285,6 +285,7 @@ def main() -> int:
         help="debug or release, recorded with the figures "
         "(default: read from --build-subdir)",
     )
+    log.add_verbose(smoke)
 
     timing.add_argument(parser)
     args = parser.parse_args()
