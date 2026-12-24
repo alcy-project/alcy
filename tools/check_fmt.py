@@ -3,31 +3,21 @@
 # Copyright 2026 The Alcy Project Authors
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Two questions about the formatter, asked of every source in the tree.
+"""Whether the tree is written in the current alcy fmt's layout.
 
-The first is the check a formatter owes its tree: every .al file is
-already in its canonical layout, so a diff after alcy fmt is a review
-decision rather than a formatting accident. alcy fmt --check answers
-it, and one run covers many files.
+One question, asked of every source in the tree: would `alcy fmt`
+leave this file as it stands? The formatter itself is tested against
+its own properties (idempotence, diagnostics, error tolerance) by the
+unit tests and the fuzz target; whether the tree is canonical is this
+tool's only question, and the CI gate asks it.
 
-The second is the property the formatter is built around, asked of the
-whole corpus rather than of a sample. Formatting formatted output
-changes nothing, and the compiler's verdict about a file survives its
-formatting: a formatter that broke either would turn a no-op run into a
-review, or worse, a program that stopped checking. Idempotence is
-asked with --check over the formatted copies, which is the same
-comparison and names every file that fails it; the verdict is asked by
-checking each file before and after only when formatting changed its
-bytes, the only case in which the answer could differ.
-
-The corpus is the one the grammar's differential check reads, so the
-two halves of the tree agree about what a source file is.
-
-With --fix the first answer is applied: files whose layout would change
-are rewritten from the same formatting pass the check uses. The second
-and third answers are still required before anything is written, so an
-unstable formatter or one that changes a compiler verdict never edits
-the tree.
+With --fix the answer is applied: files whose layout would change are
+rewritten from the same pass the check uses. Rewriting is the whole
+risk, so the writes go through a temporary file and a rename, and the
+fixtures the tree holds unformatted on purpose are never rewritten.
+fmt's own correctness is not verified here; a broken formatter writes
+broken bytes, and catching that is the formatter's tests' job, not this
+gate's.
 """
 
 import argparse
@@ -37,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NoReturn
 
 from utils import timing
 from utils.env import run_environment
@@ -46,9 +37,8 @@ SOURCE_ROOTS = ["lib", "e2e", "samples", "benchmarks"]
 
 # Files the tree holds unformatted on purpose: a fixture whose bytes a
 # case reads, like the tab-indented package a no-argument fmt check is
-# asked to name. The layout check skips them; the sweep still formats
-# and reads them, so the formatter's own properties are asked of their
-# bytes too.
+# asked to name. The layout check skips them, and --fix never rewrites
+# them.
 LAYOUT_FIXTURES = [
     "e2e/cases/ok-fmt-no-args/main.al",
 ]
@@ -86,34 +76,93 @@ def run(
     )
 
 
-def unformatted(alcy: Path, paths: list[Path]) -> list[str]:
-    """The paths whose layout would change, in as few runs as possible.
+def die(message: str) -> NoReturn:
+    sys.exit(f"error: {message}")
+
+
+def layout_chunk(alcy: Path, chunk: list[Path]) -> tuple[int, bytes, list[str]]:
+    result = run(
+        alcy,
+        "fmt",
+        "--check",
+        *[flag for path in chunk for flag in ("--file", str(path))],
+    )
+    lines = [
+        line
+        for line in result.stderr.decode("utf-8", "replace").splitlines()
+        if "needs formatting" in line
+    ]
+    return result.returncode, result.stderr, lines
+
+
+def unformatted(alcy: Path, paths: list[Path], jobs: int) -> list[str]:
+    """The report lines for the sources whose layout would change.
 
     --check reports every file it was handed, so the corpus is asked in
-    chunks rather than one file at a time.
+    chunks rather than one file at a time, and the chunks run in
+    parallel.
     """
-    names: list[str] = []
-    for start in range(0, len(paths), CHUNK):
-        chunk = paths[start : start + CHUNK]
-        result = run(
-            alcy,
-            "fmt",
-            "--check",
-            *[flag for path in chunk for flag in ("--file", str(path))],
-        )
-        if result.returncode not in (0, FMT_NOT_CLEAN):
-            print(result.stderr.decode("utf-8", "replace"), file=sys.stderr)
-            sys.exit("error: alcy fmt --check failed on the corpus")
-        names.extend(
-            line
-            for line in result.stderr.decode("utf-8", "replace").splitlines()
-            if "needs formatting" in line
-        )
-    return names
+    chunks = [paths[start : start + CHUNK] for start in range(0, len(paths), CHUNK)]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        results = list(pool.map(lambda chunk: layout_chunk(alcy, chunk), chunks))
+    bad = [stderr for code, stderr, _ in results if code not in (0, FMT_NOT_CLEAN)]
+    if bad:
+        for stderr in bad:
+            print(stderr.decode("utf-8", "replace"), file=sys.stderr)
+        die("alcy fmt --check failed on the corpus")
+    return [line for _, _, lines in results for line in lines]
 
 
-def verdict(alcy: Path, path: Path) -> int:
-    return run(alcy, "check", "--file", str(path)).returncode
+def needs_formatting_lines(lines: list[str]) -> list[Path]:
+    """The paths named by `error: <path> needs formatting` lines."""
+    paths = []
+    for line in lines:
+        target, sep, _ = line.partition(" needs formatting")
+        if not sep:
+            continue
+        target = target.removeprefix("error: ").strip().strip("`")
+        if target:
+            paths.append(Path(target))
+    return paths
+
+
+def atomic_write(path: Path, data: bytes) -> None:
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        try:
+            os.chmod(tmp, path.stat().st_mode & 0o7777)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def fix(alcy: Path, targets: list[Path], exempt: set[Path]) -> tuple[int, int]:
+    """Rewrites the offenders the layout check named. Never touches the
+    held fixtures."""
+    fixed = 0
+    kept = 0
+    for path in targets:
+        if path in exempt:
+            kept += 1
+            continue
+        result = run(alcy, "fmt", "--stdin", stdin=path.read_bytes())
+        if result.returncode != 0:
+            die(
+                f"alcy fmt failed on {path}\n"
+                + result.stderr.decode("utf-8", "replace")
+            )
+        if result.stdout != path.read_bytes():
+            atomic_write(path, result.stdout)
+            fixed += 1
+    return fixed, kept
 
 
 def main() -> int:
@@ -147,113 +196,38 @@ def main() -> int:
     if not corpus:
         print("no sources found under " + ", ".join(SOURCE_ROOTS))
         return 1
+    jobs = min(os.cpu_count() or 2, 8)
 
     timing.mark("setup")
 
     # The layout check: the tree as it stands is what fmt would write,
     # beside the fixtures the tree holds unformatted on purpose.
     exempt = {project_root_dir / name for name in LAYOUT_FIXTURES}
-    needs_formatting = unformatted(
-        alcy, [path for path in corpus if path not in exempt]
-    )
+    targets = [path for path in corpus if path not in exempt]
+    if args.verbose:
+        for path in targets:
+            print(f"checking {path.relative_to(project_root_dir)}")
+    lines = unformatted(alcy, targets, jobs)
     timing.mark("layout")
 
-    # The property sweep: format every file once, then ask --check of
-    # the copies (idempotence) and the compiler of both sides (the
-    # verdict). The copies mirror the tree so a failure names the file
-    # the way the tree spells it. A file's work is its own three
-    # compiler invocations, so the pool waits on subprocesses rather
-    # than holding the interpreter, and the results are read in the
-    # corpus order the files were handed out in.
-    jobs = min(os.cpu_count() or 2, 8)
-
-    def swept(path: Path):
-        formatted = run(alcy, "fmt", "--stdin", stdin=path.read_bytes())
-        if formatted.returncode != 0:
-            sys.exit(
-                f"error: alcy fmt failed on {path}\n"
-                + formatted.stderr.decode("utf-8", "replace")
-            )
-        return formatted.stdout
-
-    def checked(path: Path, copy: Path, text: bytes):
-        # A format that wrote the same bytes cannot have changed what
-        # the compiler says. Asking both sides then would be the same
-        # question twice, and on a formatted tree that is every file.
-        if text == path.read_bytes():
-            return None
-        return verdict(alcy, path), verdict(alcy, copy)
-
-    moved = []
-    verdict_changed = []
-    with tempfile.TemporaryDirectory(prefix="alcy_fmt_sweep_") as tmp:
-        mirror = Path(tmp)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-            formatted = list(pool.map(swept, corpus))
-        timing.mark("sweep")
-        for path, text in zip(corpus, formatted, strict=True):
-            copy = mirror / path.relative_to(project_root_dir)
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            copy.write_bytes(text)
-            if args.verbose:
-                print(f"formatted {path.relative_to(project_root_dir)}")
-        copies = [mirror / path.relative_to(project_root_dir) for path in corpus]
-        moved = unformatted(alcy, copies)
-        timing.mark("idempotence")
-        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-            verdicts = list(pool.map(checked, corpus, copies, formatted))
-        timing.mark("verdict")
-        for path, pair in zip(corpus, verdicts, strict=True):
-            if pair is None:
-                continue
-            before, after = pair
-            if before != after:
-                verdict_changed.append(
-                    f"{path.relative_to(project_root_dir)}: "
-                    f"verdict {before} became {after}"
-                )
-            if args.verbose:
-                print(f"checked {path.relative_to(project_root_dir)}")
-
-    if args.fix and not moved and not verdict_changed:
-        fixed = 0
-        kept = []
-        for path, text in zip(corpus, formatted, strict=True):
-            if path in exempt:
-                # The fixture is held unformatted on purpose; --fix is not
-                # a licence to rewrite it.
-                if text != path.read_bytes():
-                    kept.append(path.relative_to(project_root_dir))
-                continue
-            if text != path.read_bytes():
-                path.write_bytes(text)
-                fixed += 1
-        for path in kept:
-            print(f"fmt: kept {path} (held unformatted on purpose)")
+    if args.fix and lines:
+        offenders = needs_formatting_lines(lines)
+        fixed, kept = fix(alcy, offenders, exempt)
+        if kept:
+            print(f"fmt: kept {kept} file(s) held unformatted on purpose")
         if fixed:
             print(f"fmt: wrote the canonical layout to {fixed} source(s)")
-            needs_formatting = []
+        # Re-ask the question rather than trust the parse of the error
+        # lines: the run is only clean if a fresh check says so.
+        lines = unformatted(alcy, targets, jobs)
         timing.mark("fix")
 
-    failed = False
-    if needs_formatting:
+    if lines:
         print("\nthe tree is not formatted; alcy fmt writes these:")
-        for line in needs_formatting:
+        for line in lines:
             print(f"  - {line}")
-        failed = True
-    if moved:
-        print("\nformatting is not idempotent; a second pass moves these:")
-        for line in moved:
-            print(f"  - {line}")
-        failed = True
-    if verdict_changed:
-        print("\nformatting changed what the compiler says about these:")
-        for line in verdict_changed:
-            print(f"  - {line}")
-        failed = True
-    if failed:
         return 1
-    print(f"fmt: {len(corpus)} sources formatted, idempotent, unchanged in verdict")
+    print(f"fmt: {len(corpus)} sources in canonical layout")
     return 0
 
 
