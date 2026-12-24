@@ -83,7 +83,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-user
+          sudo apt-get install -y qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu
 
       - name: Setup wasmtime
         if: inputs.wasmtime

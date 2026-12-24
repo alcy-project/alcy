@@ -93,7 +93,9 @@ a refusal can say whether to use another backend or rebuild with one.
 - **The riscv64 and aarch64 emitters link freestanding executables
   through the system linker.** Their program cases are linked without
   a C runtime and run under qemu-user, with `--mode=qemu-riscv64` or
-  `--mode=qemu-aarch64` in the case harness.
+  `--mode=qemu-aarch64` in the case harness. A case that sets
+  `libc = true` in `[program]` links the cross C library instead, so
+  the dynamic link and the C runtime are exercised there too.
 - **wasm has no assembly form.** `--emit=asm` with a wasm target is
   refused with a diagnostic. Use `--emit=executable` for a WASI module.
 

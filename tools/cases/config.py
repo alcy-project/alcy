@@ -20,7 +20,7 @@ from pathlib import Path
 
 CLI_KEYS = frozenset({"subcommand", "args", "env", "expect", "cwd"})
 PROGRAM_KEYS = frozenset(
-    {"build_args", "input", "target", "backend", "expect", "sweep", "member"}
+    {"build_args", "input", "target", "backend", "expect", "sweep", "member", "libc"}
 )
 EXPECT_KEYS = frozenset(
     {
@@ -84,6 +84,9 @@ class ProgramStep:
     # root holds the suite manifest, and the member directory under it
     # holds the package the program answers for.
     member: str = ""
+    # Link the C runtime instead of a bare freestanding link. Only the
+    # qemu sweeps read this: they otherwise link no C runtime at all.
+    libc: bool = False
     expect: Expect | None = None
     skip_sanitize: str = ""
     skip_wasm: str = ""
@@ -196,6 +199,9 @@ def read_case(path: Path) -> Case:
         if not isinstance(step, dict):
             raise CaseError(f"{config}: 'program' must be a table")
         _unknown(f"{config}: [program]", step, PROGRAM_KEYS)
+        libc = step.get("libc", False)
+        if not isinstance(libc, bool):
+            raise CaseError(f"{config}: 'libc' must be a boolean")
         sweeps = step.get("sweep", {})
         if not isinstance(sweeps, dict):
             raise CaseError(f"{config}: [program.sweep] must be a table")
@@ -215,6 +221,7 @@ def read_case(path: Path) -> Case:
             target=step.get("target", ""),
             backend=step.get("backend", ""),
             member=step.get("member", ""),
+            libc=libc,
             expect=_expect(f"{config}: [program]", step.get("expect")),
             skip_sanitize=skip.get("sanitize", ""),
             skip_wasm=skip.get("wasm", ""),

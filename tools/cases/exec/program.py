@@ -34,6 +34,8 @@ WASM_MODULE = "main.wasm"
 
 # A freestanding program for a direct native backend is emitted as an
 # object, linked with the system clang/lld, and run under qemu-user.
+# A case whose manifest says `libc = true` links the cross C library
+# instead, so the dynamic link against libc is exercised there too.
 # The backends are young, so a case that names a skip in case.toml is
 # reported as a note, not a failure.
 QEMU_TARGETS = {
@@ -43,6 +45,17 @@ QEMU_TARGETS = {
 QEMU_BINARIES = {
     "riscv64": shutil.which("qemu-riscv64"),
     "aarch64": shutil.which("qemu-aarch64"),
+}
+# Debian and Ubuntu carry the cross C library under the architecture
+# name; qemu prepends the root when it resolves the interpreter. The
+# cross gcc is what links against it.
+QEMU_GLIBC_ROOT = {
+    "riscv64": "/usr/riscv64-linux-gnu",
+    "aarch64": "/usr/aarch64-linux-gnu",
+}
+QEMU_CGCC = {
+    "riscv64": "riscv64-linux-gnu-gcc",
+    "aarch64": "aarch64-linux-gnu-gcc",
 }
 
 # wasmtime runs the module against WASI, whether the artifact is a
@@ -481,33 +494,57 @@ def run(
         except OSError as e:
             return False, f"cannot run '{WASM_MODULE}': {e}"
     elif mode in QEMU_TARGETS:
-        # The backend owns the freestanding entry; the CLI's linker driver
-        # supplies the system linker, so this exercises the same emission
-        # path an executable build uses.
         qemu_arch = mode.removeprefix("qemu-")
         qemu_target = QEMU_TARGETS[mode]
         exe = work / f"main_{qemu_arch}"
-        link_args = [
-            f"--target={qemu_target}",
-            "-fuse-ld=lld",
-            "-nostdlib",
-            "-static",
-            "-Wl,-e,_start",
-        ]
-        argv = [
-            str(alcy),
-            command,
-            target,
-            *extra_args,
-            f"--target={qemu_target}",
-            "--backend=direct",
-            "--freestanding",
-            "--emit=executable",
-            f"--linker={SYSTEM_CLANG}",
-            *(f"--link-args={arg}" for arg in link_args),
-            "-o",
-            str(exe),
-        ]
+        if step.libc:
+            # A case the libc answers for: linked against the cross C
+            # library instead of a freestanding one, which is the only way
+            # this sweep exercises the dynamic link and the C runtime.
+            # The cross compiler carries its sysroot; qemu's -L points the
+            # interpreter at it.
+            cross_gcc = QEMU_CGCC[qemu_arch]
+            if shutil.which(cross_gcc) is None:
+                return False, f"{cross_gcc} is needed for a libc-linked qemu run"
+            argv = [
+                str(alcy),
+                command,
+                target,
+                *extra_args,
+                f"--target={qemu_target}",
+                "--backend=direct",
+                "--emit=executable",
+                f"--linker={cross_gcc}",
+                "-o",
+                str(exe),
+            ]
+            run_prefix = [QEMU_BINARIES[qemu_arch], "-L", QEMU_GLIBC_ROOT[qemu_arch]]
+        else:
+            # The backend owns the freestanding entry; the CLI's linker driver
+            # supplies the system linker, so this exercises the same emission
+            # path an executable build uses.
+            link_args = [
+                f"--target={qemu_target}",
+                "-fuse-ld=lld",
+                "-nostdlib",
+                "-static",
+                "-Wl,-e,_start",
+            ]
+            argv = [
+                str(alcy),
+                command,
+                target,
+                *extra_args,
+                f"--target={qemu_target}",
+                "--backend=direct",
+                "--freestanding",
+                "--emit=executable",
+                f"--linker={SYSTEM_CLANG}",
+                *(f"--link-args={arg}" for arg in link_args),
+                "-o",
+                str(exe),
+            ]
+            run_prefix = [QEMU_BINARIES[qemu_arch]]
         proc = subprocess.run(
             argv,
             capture_output=True,
@@ -526,7 +563,7 @@ def run(
             )
         try:
             proc = subprocess.run(
-                [QEMU_BINARIES[qemu_arch], str(exe)],
+                [*run_prefix, str(exe)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",

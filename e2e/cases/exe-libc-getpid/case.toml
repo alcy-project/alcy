@@ -1,0 +1,16 @@
+# The qemu sweeps otherwise link nothing but the program itself, so a
+# regression in the extern path (a relocation against a libc symbol
+# naming the wrong thing) only ever shows up on a native host. This
+# case links the cross C library and calls into it.
+[program]
+expect = { exit = 0, stdout_contains = ["hello from alcy"] }
+libc = true
+
+[program.sweep.wasm]
+skip = "no C library on wasm"
+
+[program.sweep.darwin]
+skip = "the program links the Linux C library and its loader"
+
+[program.sweep.windows]
+skip = "the program links the Linux C library and its loader"
