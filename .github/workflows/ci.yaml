@@ -168,12 +168,36 @@ jobs:
       - name: Check the Workflows
         run: uv run jactionlint
 
+  # The harness jobs consume the Linux x86_64 driver, and the grammar and
+  # census jobs consume the Linux x86_64 release compiler, so those one
+  # legs build on their own and everything that reads them needs only
+  # that. The other legs build beside them in `debug` and `release`.
+  # Keep the leg definitions in sync with the default legs in
+  # build.yaml; the two together must cover exactly the default matrix,
+  # once each.
+  debug-driver:
+    name: Debug Build & Test
+    uses: ./.github/workflows/build.yaml
+    with:
+      build_type: debug
+      role: ci
+      legs: '[{"os": "ubuntu-24.04", "plat": "linux", "arch": "x86_64", "label": "Linux x86_64", "archive": "tar.zst", "nix": false, "sanitizer": "address", "ccache": true}]'
+
   debug:
     name: Debug Build & Test
     uses: ./.github/workflows/build.yaml
     with:
       build_type: debug
       role: ci
+      legs: '[{"os": "ubuntu-24.04", "plat": "linux", "arch": "x86_64", "label": "Linux x86_64", "archive": "tar.zst", "nix": true, "sanitizer": "address", "ccache": false}, {"os": "ubuntu-24.04-arm", "plat": "linux", "arch": "arm64", "label": "Linux arm64", "archive": "tar.zst", "nix": false, "sanitizer": "address", "ccache": true}, {"os": "macos-26", "plat": "macos", "arch": "arm64", "label": "macOS arm64", "archive": "tar.zst", "nix": false, "sanitizer": "address", "ccache": true}, {"os": "macos-26", "plat": "macos", "arch": "arm64", "label": "macOS arm64", "archive": "tar.zst", "nix": true, "sanitizer": "address", "ccache": false}, {"os": "macos-26-intel", "plat": "macos", "arch": "x86_64", "label": "macOS x86_64", "archive": "tar.zst", "nix": false, "sanitizer": "none", "ccache": true}, {"os": "windows-2025-vs2026", "plat": "windows", "arch": "x64", "label": "Windows x64", "archive": "zip", "nix": false, "sanitizer": "address", "ccache": false}, {"os": "windows-11-arm", "plat": "windows", "arch": "arm64", "label": "Windows arm64", "archive": "zip", "nix": false, "sanitizer": "address", "ccache": false}]'
+
+  release-driver:
+    name: Release Build & Test
+    uses: ./.github/workflows/build.yaml
+    with:
+      build_type: release
+      role: ci
+      legs: '[{"os": "ubuntu-24.04", "plat": "linux", "arch": "x86_64", "label": "Linux x86_64", "archive": "tar.zst", "nix": false, "sanitizer": "address", "ccache": true}]'
 
   release:
     name: Release Build & Test
@@ -181,6 +205,7 @@ jobs:
     with:
       build_type: release
       role: ci
+      legs: '[{"os": "ubuntu-24.04", "plat": "linux", "arch": "x86_64", "label": "Linux x86_64", "archive": "tar.zst", "nix": true, "sanitizer": "address", "ccache": false}, {"os": "ubuntu-24.04-arm", "plat": "linux", "arch": "arm64", "label": "Linux arm64", "archive": "tar.zst", "nix": false, "sanitizer": "address", "ccache": true}, {"os": "macos-26", "plat": "macos", "arch": "arm64", "label": "macOS arm64", "archive": "tar.zst", "nix": false, "sanitizer": "address", "ccache": true}, {"os": "macos-26", "plat": "macos", "arch": "arm64", "label": "macOS arm64", "archive": "tar.zst", "nix": true, "sanitizer": "address", "ccache": false}, {"os": "macos-26-intel", "plat": "macos", "arch": "x86_64", "label": "macOS x86_64", "archive": "tar.zst", "nix": false, "sanitizer": "none", "ccache": true}, {"os": "windows-2025-vs2026", "plat": "windows", "arch": "x64", "label": "Windows x64", "archive": "zip", "nix": false, "sanitizer": "address", "ccache": false}, {"os": "windows-11-arm", "plat": "windows", "arch": "arm64", "label": "Windows arm64", "archive": "zip", "nix": false, "sanitizer": "address", "ccache": false}]'
 
   wasm-debug:
     name: Wasm Debug
@@ -307,12 +332,12 @@ jobs:
   # The grammar is a second reading of the language, and the compiler is
   # the oracle for it: every source the compiler accepts must parse there
   # without an ERROR or a MISSING node. Both this and the census below ask
-  # the release binary the matrix already built, so neither pays for a
-  # build of its own. The corpus half of the grammar check needs no
+  # the release binary the driver leg already built, so neither pays for
+  # a build of its own. The corpus half of the grammar check needs no
   # compiler at all and runs in the grammar job above.
   grammar-vs-compiler:
     name: Grammar vs Compiler
-    needs: [release]
+    needs: [release-driver]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -359,12 +384,12 @@ jobs:
   # front end accepts is lowered to binary IR and interpreted function by
   # function. A refusal the engine has not declared, or a compiler bug it
   # reports instead of an answer, fails here. The corpus is checked once
-  # against the same release compiler the matrix built rather than once
-  # per platform, because the question the engine answers is about IR and
+  # against the same release compiler the driver leg built rather than
+  # once per platform, because the question the engine answers is about IR and
   # not about a host.
   comp-census:
     name: Compiler Census
-    needs: [release]
+    needs: [release-driver]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -399,7 +424,7 @@ jobs:
   # A subcommand of the driver is what a check is about, so a subcommand
   # is what a check is named after. Each entry below is one command, so the
   # four share one definition and the matrix names them apart, and each
-  # runs the driver the matrix built rather than a tree of its own.
+  # runs the driver the driver leg built rather than a tree of its own.
   #
   # What is left here is what the host does not answer for: the formatter
   # and the borrow rules read source and ask the driver about it, and a wasm
@@ -411,7 +436,7 @@ jobs:
   # stays in the matrix.
   harness:
     name: ${{ matrix.name }}
-    needs: [debug]
+    needs: [debug-driver]
     strategy:
       fail-fast: false
       matrix:
@@ -625,7 +650,9 @@ jobs:
       specification,
       grammar,
       tree-checks,
+      debug-driver,
       debug,
+      release-driver,
       release,
       wasm-debug,
       wasm-release,

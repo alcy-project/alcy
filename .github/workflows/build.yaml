@@ -13,6 +13,28 @@ on:
         required: false
         default: "ci"
         type: string
+      # A JSON array of matrix legs, same fields as the default below.
+      # Callers pass a subset when a workflow only needs some legs (for
+      # instance one leg whose artifacts feed later jobs); the default
+      # stays the full matrix for release callers.
+      legs:
+        # The macOS Intel leg pins LLVM 20.1.7, whose ASan runtime dies
+        # with SIGILL on the current runner, so it builds with the
+        # sanitizer off; the sanitizer acceptance job runs elsewhere.
+        description: "JSON array of matrix legs to build; defaults to the full matrix"
+        required: false
+        type: string
+        default: >-
+          [
+            {"os": "ubuntu-24.04", "plat": "linux", "arch": "x86_64", "label": "Linux x86_64", "archive": "tar.zst", "nix": false, "sanitizer": "address", "ccache": true},
+            {"os": "ubuntu-24.04", "plat": "linux", "arch": "x86_64", "label": "Linux x86_64", "archive": "tar.zst", "nix": true, "sanitizer": "address", "ccache": false},
+            {"os": "ubuntu-24.04-arm", "plat": "linux", "arch": "arm64", "label": "Linux arm64", "archive": "tar.zst", "nix": false, "sanitizer": "address", "ccache": true},
+            {"os": "macos-26", "plat": "macos", "arch": "arm64", "label": "macOS arm64", "archive": "tar.zst", "nix": false, "sanitizer": "address", "ccache": true},
+            {"os": "macos-26", "plat": "macos", "arch": "arm64", "label": "macOS arm64", "archive": "tar.zst", "nix": true, "sanitizer": "address", "ccache": false},
+            {"os": "macos-26-intel", "plat": "macos", "arch": "x86_64", "label": "macOS x86_64", "archive": "tar.zst", "nix": false, "sanitizer": "none", "ccache": true},
+            {"os": "windows-2025-vs2026", "plat": "windows", "arch": "x64", "label": "Windows x64", "archive": "zip", "nix": false, "sanitizer": "address", "ccache": false},
+            {"os": "windows-11-arm", "plat": "windows", "arch": "arm64", "label": "Windows arm64", "archive": "zip", "nix": false, "sanitizer": "address", "ccache": false}
+          ]
 
 permissions:
   contents: read
@@ -26,73 +48,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            plat: linux
-            arch: x86_64
-            label: Linux x86_64
-            archive: tar.zst
-            nix: false
-            sanitizer: address
-            ccache: true
-          - os: ubuntu-24.04
-            plat: linux
-            arch: x86_64
-            label: Linux x86_64
-            archive: tar.zst
-            nix: true
-            sanitizer: address
-            ccache: false
-          - os: ubuntu-24.04-arm
-            plat: linux
-            arch: arm64
-            label: Linux arm64
-            archive: tar.zst
-            nix: false
-            sanitizer: address
-            ccache: true
-          - os: macos-26
-            plat: macos
-            arch: arm64
-            label: macOS arm64
-            archive: tar.zst
-            nix: false
-            sanitizer: address
-            ccache: true
-          - os: macos-26
-            plat: macos
-            arch: arm64
-            label: macOS arm64
-            archive: tar.zst
-            nix: true
-            sanitizer: address
-            ccache: false
-          - os: macos-26-intel
-            plat: macos
-            arch: x86_64
-            label: macOS x86_64
-            archive: tar.zst
-            nix: false
-            sanitizer: none
-            ccache: true
-            # macOS Intel pins LLVM 20.1.7, whose ASan runtime dies with SIGILL on the current runner; the sanitizer acceptance job runs elsewhere.
-          - os: windows-2025-vs2026
-            plat: windows
-            arch: x64
-            label: Windows x64
-            archive: zip
-            nix: false
-            sanitizer: address
-            ccache: false
-          - os: windows-11-arm
-            plat: windows
-            arch: arm64
-            label: Windows arm64
-            archive: zip
-            nix: false
-            sanitizer: address
-            ccache: false
+      matrix: ${{ fromJSON(inputs.legs) }}
 
     env:
       COLORTERM: 256color
