@@ -15,3 +15,6 @@ skip = "the program spells Linux x86_64 syscalls, which no darwin host answers"
 
 [program.sweep.windows]
 skip = "the program spells Linux x86_64 syscalls, which no windows host answers"
+
+[program.sweep.linux-aarch64]
+skip = "the program spells x86_64 inline asm, which aarch64 refuses"

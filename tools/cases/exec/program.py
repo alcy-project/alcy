@@ -367,6 +367,13 @@ def run(
         return None, step.skip_darwin
     if mode == "native" and sys.platform == "win32" and step.skip_windows:
         return None, step.skip_windows
+    if (
+        mode == "native"
+        and sys.platform == "linux"
+        and platform.machine().lower() in ("aarch64", "arm64")
+        and step.skip_linux_aarch64
+    ):
+        return None, step.skip_linux_aarch64
     if mode == "wasm":
         if step.skip_wasm:
             return None, step.skip_wasm
