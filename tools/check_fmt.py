@@ -217,10 +217,19 @@ def main() -> int:
 
     if args.fix and not moved and not verdict_changed:
         fixed = 0
+        kept = []
         for path, text in zip(corpus, formatted, strict=True):
+            if path in exempt:
+                # The fixture is held unformatted on purpose; --fix is not
+                # a licence to rewrite it.
+                if text != path.read_bytes():
+                    kept.append(path.relative_to(project_root_dir))
+                continue
             if text != path.read_bytes():
                 path.write_bytes(text)
                 fixed += 1
+        for path in kept:
+            print(f"fmt: kept {path} (held unformatted on purpose)")
         if fixed:
             print(f"fmt: wrote the canonical layout to {fixed} source(s)")
             needs_formatting = []
