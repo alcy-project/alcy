@@ -165,7 +165,7 @@ bool Checker::holds_fat_reference(ir::TypeIdx type) const {
     const ir::TypeIdx pointee =
         builder.ref_types()[builder.types()[type].as_ref()].pointee;
     const ir::TypeTag pointee_tag = tag_of(pointee);
-    return pointee_tag == ir::TypeTag::Slice || pointee_tag == ir::TypeTag::Str;
+    return pointee_tag == ir::TypeTag::Slice;
   }
   if (tag == ir::TypeTag::Tuple) {
     const ir::TupleType tuple =
