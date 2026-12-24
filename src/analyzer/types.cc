@@ -1998,7 +1998,7 @@ bool Checker::check_intrinsic_signature(u32 module,
     expected_ret = str;
   } else if (name == "sys_write") {
     expected.push_back(builder.primitive(ir::TypeTag::I32));
-    expected.push_back(str);
+    expected.push_back(slice_ref);
     expected_ret = builder.primitive(ir::TypeTag::I64);
   } else if (name == "sys_read") {
     expected.push_back(builder.primitive(ir::TypeTag::I32));

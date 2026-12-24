@@ -2205,7 +2205,7 @@ Val Lowerer::lower_intrinsic_call(ast::ExprIdx expr,
 
 Val Lowerer::lower_sys_write_intrinsic(
     ast::ExprIdx expr,
-    const analyzer::CheckedModule::FnSig& /*sig*/,
+    const analyzer::CheckedModule::FnSig& sig,
     const std::vector<ir::TypeIdx>& /*type_args*/) {
   const ast::ExprNode& node = ast.exprs[expr];
   const ast::ExprCall& call = node.payload.get<ast::ExprCall>();
@@ -2213,30 +2213,32 @@ Val Lowerer::lower_sys_write_intrinsic(
     internal(node.span, "intrinsic arity");
     return Val{size_one, error_type(), false, false};
   }
-  Val fd = lower_expr(call.args[0], nullptr);
+  Val fd = lower_expr(call.args[0], &sig.params[0]);
   if (failed || terminated_cur()) {
     return stopped_value();
   }
-  Val buf = lower_expr(call.args[1], nullptr);
+  Val buf = lower_expr(call.args[1], &sig.params[1]);
   if (failed || terminated_cur()) {
     return stopped_value();
   }
   const Val material = materialize(buf);
   const ir::TypeIdx ptr_ty = builder.primitive(ir::TypeTag::Ptr);
   const ir::TypeIdx usize_ty = usize_type();
-  const ir::RegisterIdx bytes =
-      emit(ir::Opcode::ExtractValue, ptr_ty, {material.op, index_operand(0)});
-  const ir::RegisterIdx len =
-      emit(ir::Opcode::ExtractValue, usize_ty, {material.op, index_operand(1)});
+  ir::OperandIdx bytes = ir::OperandIdx::invalid();
+  ir::OperandIdx len = ir::OperandIdx::invalid();
+  if (!slice_parts(material, bytes, len)) {
+    internal(node.span, "sys_write buffer is not a slice");
+    return Val{size_one, error_type(), false, false};
+  }
   const ir::TypeIdx i64_ty = builder.primitive(ir::TypeTag::I64);
   const ir::ExternalFunctionIdx ext =
       declare_external("alcy_sys_write", i64_ty,
                        {builder.primitive(ir::TypeTag::I32), ptr_ty, usize_ty});
-  const ir::RegisterIdx dst = emit(
-      ir::Opcode::Call, i64_ty,
-      {builder.operand(ir::Operand::from_external_function(
-           ext, builder.primitive(ir::TypeTag::Function))),
-       use_value(fd), to_operand(bytes, ptr_ty), to_operand(len, usize_ty)});
+  const ir::RegisterIdx dst =
+      emit(ir::Opcode::Call, i64_ty,
+           {builder.operand(ir::Operand::from_external_function(
+                ext, builder.primitive(ir::TypeTag::Function))),
+            use_value(fd), bytes, len});
   if (failed) {
     return Val{size_one, error_type(), false, false};
   }

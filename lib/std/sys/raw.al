@@ -16,25 +16,23 @@ extern "C" {
 }
 
 // One `write(2)`, answering the byte count or the negated error
-// number the call reported. The compiler provides it per target
-intrinsic fn sys_write(fd: i32, buf: str) -> i64
-
+// number the call reported. The compiler provides it per target. The
+// buffer is bytes, not text: the kernel never sees the bytes as a str.
+intrinsic fn sys_write(fd: i32, buf: &[u8]) -> i64
 // One `read(2)`, the same way. The caller guarantees room for
 // `out_len` bytes at `out`, which is why the declaration carries
 // `unsafe`.
 unsafe intrinsic fn sys_read(fd: i32, out: &mut u8, out_len: usize) -> i64
 
 #[when(target.os == "wasi" && target.env == "p1")]
-fn write_text(fd: Fd, text: str) -> Result<usize, OsError> {
-  n := str_len(text)
-  if n == 0 {
+fn write_bytes(fd: Fd, bytes: &[u8]) -> Result<usize, OsError> {
+  if bytes.len() == 0 {
     ret Result::Ok(0)
   }
-  bytes := str_bytes(text)
   mut iov := [0usize, 0usize]
   p := unsafe { slice_at(bytes, 0) as *u8 }
   iov[0] = p as usize
-  iov[1] = n
+  iov[1] = bytes.len()
   mut nwritten := 0u32
   errno := unsafe { fd_write(fd.raw(), &iov[0] as *u8, 1, &mut nwritten as *mut u32) }
   if errno != 0 {
@@ -44,8 +42,11 @@ fn write_text(fd: Fd, text: str) -> Result<usize, OsError> {
 }
 
 #[when(target.os != "wasi" || target.env != "p1")]
-fn write_text(fd: Fd, text: str) -> Result<usize, OsError> {
-  n := sys_write(fd.raw(), text)
+fn write_bytes(fd: Fd, bytes: &[u8]) -> Result<usize, OsError> {
+  if bytes.len() == 0 {
+    ret Result::Ok(0)
+  }
+  n := sys_write(fd.raw(), bytes)
   if n < 0 {
     ret Result::Err(from_errno((0 - n) as u32).or_panic("a reported errno is never zero"))
   }
@@ -54,21 +55,16 @@ fn write_text(fd: Fd, text: str) -> Result<usize, OsError> {
 
 // One `write(2)`: the bytes it accepted, or the error it reported. A
 // short write is the caller's to see; nothing is retried here, and
-// the print path retries in its own loop.
+// the print path retries in its own loop. The bytes never pass
+// through text.
 pub fn write(fd: Fd, bytes: &[u8]) -> Result<usize, OsError> {
-  if bytes.len() == 0 {
-    ret Result::Ok(0)
-  }
-  // The call underneath consumes a pointer and a length and never
-  // reads the bytes as text; the view only has to name them.
-  view := unsafe { str_from_parts(slice_at(bytes, 0), bytes.len()) }
-  ret write_text(fd, view)
+  ret write_bytes(fd, bytes)
 }
 
 // The text form of `write`: the string's bytes, uninterpreted either
 // way.
 pub fn write_str(fd: Fd, text: str) -> Result<usize, OsError> {
-  ret write_text(fd, text)
+  ret write_bytes(fd, str_bytes(text))
 }
 
 // One `read(2)`: the bytes it filled, zero at the end of input, or

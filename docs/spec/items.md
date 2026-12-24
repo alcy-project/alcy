@@ -241,7 +241,7 @@ changes no semantics: the program behaves the same with or without it.
   - `memcopy_bytes(dst: *mut u8, src: *u8, n_bytes: usize)` copies
     `n_bytes` bytes between two byte buffers.
   - `panic(msg: str)` diverges through the runtime abort.
-  - `sys_write(fd: i32, buf: str) -> i64` and
+  - `sys_write(fd: i32, buf: &[u8]) -> i64` and
     `sys_read(fd: i32, out: &mut u8, out_len: usize) -> i64` are one
     `write(2)`/`read(2)`: the byte count, or the negated error number
     the call reported. A short write and an interrupted call are the

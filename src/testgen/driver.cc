@@ -43,6 +43,7 @@ constexpr std::string_view ALCY_ARG_PTR = "alcy_arg_ptr";
 constexpr std::string_view STR_LEN = "str_len";
 constexpr std::string_view STR_BYTE = "str_byte";
 constexpr std::string_view STR_FROM_PARTS = "str_from_parts";
+constexpr std::string_view STR_BYTES = "str_bytes";
 constexpr std::string_view SLICE_LEN = "slice_len";
 constexpr std::string_view SLICE_AT = "slice_at";
 constexpr std::string_view SLICE_FROM_PARTS = "slice_from_parts";
@@ -172,12 +173,17 @@ void append_argument_intrinsics(std::string& out) {
 
 void append_note(std::string& out) {
   out += "intrinsic fn ";
+  out += STR_BYTES;
+  out += "(s: str) -> &[u8];\n";
+  out += "intrinsic fn ";
   out += SYS_WRITE;
-  out += "(fd: i32, buf: str) -> i64;\n\n";
+  out += "(fd: i32, buf: &[u8]) -> i64;\n\n";
   out += "fn alcy_test_note(text: str) {\n";
   out += "  _ := ";
   out += SYS_WRITE;
-  out += "(2, text);\n";
+  out += "(2, ";
+  out += STR_BYTES;
+  out += "(text));\n";
   out += "}\n\n";
 }
 
@@ -272,7 +278,8 @@ bool driver_item_name(std::string_view name, Execution execution) {
       name == PTR_OFFSET) {
     return true;
   }
-  return execution == Execution::SingleThread && name == SYS_WRITE;
+  return execution == Execution::SingleThread &&
+         (name == SYS_WRITE || name == STR_BYTES);
 }
 
 std::vector<ast::Ident> driver_collisions(std::span<const ast::ItemIdx> module,

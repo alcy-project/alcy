@@ -90,7 +90,8 @@ TEST_CASE("A single-thread driver says which test it is about to run") {
                   "    alcy_test_note(\"alcy-test: running main::adds\\n\");\n"
                   "    adds();\n    ret true\n  }") != std::string::npos);
   CHECK(source.find("fn alcy_test_note(text: str) {\n"
-                    "  _ := sys_write(2, text);\n}") != std::string::npos);
+                    "  _ := sys_write(2, str_bytes(text));\n}") !=
+        std::string::npos);
   // The one process walks the indices the run passed it and enters none of
   // them by argument.
   CHECK(source.find("mut at := 1 as i64;") != std::string::npos);
@@ -159,6 +160,10 @@ TEST_CASE("driver_item_name reserves the driver's own items") {
       testgen::driver_item_name("sys_write", testgen::Execution::SingleThread));
   CHECK_FALSE(
       testgen::driver_item_name("sys_write", testgen::Execution::MultiProcess));
+  CHECK(
+      testgen::driver_item_name("str_bytes", testgen::Execution::SingleThread));
+  CHECK_FALSE(
+      testgen::driver_item_name("str_bytes", testgen::Execution::MultiProcess));
 }
 
 namespace {
