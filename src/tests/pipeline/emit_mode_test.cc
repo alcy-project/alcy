@@ -106,7 +106,7 @@ TEST_CASE("A build writes the module as textual IR") {
   // and it names what the program contains.
   CHECK(ir.find("define") != std::string::npos);
   CHECK(ir.find("hi") != std::string::npos);
-  CHECK(ir.find("alcy_module") != std::string::npos);
+  CHECK(ir.find("ModuleID = 'main'") != std::string::npos);
 }
 
 TEST_CASE("A build writes the module as bitcode") {

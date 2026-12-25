@@ -37,6 +37,14 @@
 namespace codegen::llvm {
 namespace {
 
+// The name the module carries: the request's module name, which a
+// package build fills with the package's and a single-file build
+// fills with the file's.
+std::string module_name_of(const codegen::EmitRequest& request) {
+  return request.module_name.empty() ? std::string("module")
+                                     : request.module_name;
+}
+
 // The module a request becomes, and the context it lives in.
 //
 // The two travel together because a module is invalid once its context
@@ -73,7 +81,7 @@ struct EmittedModule {
           }
         },
         &this->llvm_error);
-    module = std::make_unique<::llvm::Module>("alcy_module", context);
+    module = std::make_unique<::llvm::Module>(module_name_of(request), context);
     // Before the emitter, not after: the emitter asks the layout for
     // `TypeSizeOf` and `TypeAlignOf`, and a module that still carries
     // LLVM's default layout answers those for the host rather than for
@@ -269,7 +277,7 @@ Llvm::emit_artifacts(codegen::EmitRequest request) {
         request.options.freestanding ||
         request.target.triple.find("windows") != std::string::npos;
     return optimize_in_parts(split, workers_of(request), no_libc,
-                             request.options.profiler);
+                             request.options.profiler, module_name_of(request));
   }
   std::vector<std::vector<u8>> bitcode(split.size());
   std::vector<std::unique_ptr<::llvm::LLVMContext>> contexts(split.size());
@@ -297,8 +305,9 @@ Llvm::emit_artifacts(codegen::EmitRequest request) {
           reinterpret_cast<const char*>(bitcode[at].data()),
           bitcode[at].size());
       ::llvm::Expected<std::unique_ptr<::llvm::Module>> parsed =
-          ::llvm::parseBitcodeFile(::llvm::MemoryBufferRef(bytes, "alcy_part"),
-                                   *contexts[at]);
+          ::llvm::parseBitcodeFile(
+              ::llvm::MemoryBufferRef(bytes, module_name_of(request) + ".part"),
+              *contexts[at]);
       if (!parsed) {
         ::llvm::consumeError(parsed.takeError());
         failed.store(true);

@@ -453,6 +453,7 @@ struct Emission {
         .target = ctx.target,
         .emit_entry = !is_lib,
         .exported_functions = surface,
+        .module_name = ctx.module_name,
         .overlay = profile.overflow_checks ? &checks : nullptr,
         .facts = profile.optimize ? &*facts : nullptr,
         .kind = kind,
@@ -999,6 +1000,19 @@ namespace {
 
 // One root built alone, before the findings it produced are settled into
 // the set a reader sees.
+// The name a single-file emission carries: the file stem, so an emitted
+// module reads like the source it came from. A name with no stem - the
+// host's spelling of standard input, say - is kept as it stands.
+std::string module_name_of_file(const std::string_view name) {
+  const usize split = path::last_separator(name);
+  std::string_view stem =
+      split == std::string_view::npos ? name : name.substr(split + 1);
+  if (path::has_source_extension(stem)) {
+    stem.remove_suffix(path::SOURCE_EXTENSION.size());
+  }
+  return std::string(stem.empty() ? name : stem);
+}
+
 base::Result<std::string, diag::Reported> build_one_root(
     PipelineContext& ctx,
     source::FileId root,
@@ -1011,6 +1025,7 @@ base::Result<std::string, diag::Reported> build_one_root(
   if (tree.is_err() || ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }
+  ctx.module_name = module_name_of_file(ctx.sources.name(root).value_or(""));
   base::Result<lowering::LoweredPackage, diag::Reported> package = compile_tree(
       ctx, std::move(tree).unwrap(), plan, mode == EmitMode::Executable,
       ctx.sources.name(root).value_or(std::string_view{}));
@@ -1314,6 +1329,7 @@ base::Result<BuildResult, diag::Reported> build_package(
     planned.push_back({&target, target_mode, std::move(output_path)});
   }
   if (progress != nullptr && progress->begin != nullptr) {
+    ctx.module_name = package_name;
     progress->begin(progress->ctx, package_name, planned.size(), false);
   }
   for (usize i = 0; i < planned.size(); ++i) {

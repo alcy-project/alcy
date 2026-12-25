@@ -485,6 +485,7 @@ base::Result<std::vector<u8>, codegen::EmitError> emit_test_module(
       .target = codegen::Target{std::string(triple), ir::PointerWidth::W32},
       .emit_entry = emit_entry,
       .exported_functions = {},
+      .module_name = {},
       .kind = codegen::OutputKind::Module,
       .options = codegen::EmitOptions{},
   };

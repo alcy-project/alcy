@@ -180,6 +180,7 @@ extern "C" i32 alcy_compile(const u8* src, usize len, AlcyResult* out) {
       .target = ctx.target,
       .emit_entry = true,
       .exported_functions = {},
+      .module_name = {},
       .overlay = &checks,
       .kind = codegen::OutputKind::Module,
       .options = codegen::EmitOptions{.freestanding = false,

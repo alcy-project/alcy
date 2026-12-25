@@ -33,11 +33,13 @@ std::string part_scope_name(std::string_view phase, usize at, usize parts);
 
 // The parts, optimized and written by the ThinLTO backend. `profiler`
 // records the serial preparation and the backend run; it may be null when
-// tracing is off.
+// tracing is off. `part_prefix` names the parts in the thin link's buffers;
+// the module name is the natural prefix.
 base::Result<std::vector<std::vector<u8>>, codegen::EmitError>
 optimize_in_parts(std::vector<std::unique_ptr<::llvm::Module>>& split,
                   u32 workers,
                   bool freestanding,
-                  debug::Profiler* profiler);
+                  debug::Profiler* profiler,
+                  std::string_view part_prefix);
 
 }  // namespace codegen::llvm

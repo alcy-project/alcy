@@ -6,6 +6,7 @@
 #include <concepts>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -120,6 +121,11 @@ struct EmitRequest {
   // still internalizes the whole image. A direct backend roots its own
   // reachability and reads this as the surface alone.
   std::optional<std::span<const ir::FunctionIdx>> exported_functions;
+  // What the module is called in the backend: the package name a package
+  // build emits, the file stem for a single-file build. The LLVM backend
+  // names its module (and, derived from it, the split parts a thin link
+  // reads) with it; empty falls back to a neutral default.
+  std::string module_name;
   // The build's arithmetic checks, parallel to the storage's
   // instructions; null when the build checks nothing. A
   // backend reads an entry in place of the profile, which never reaches

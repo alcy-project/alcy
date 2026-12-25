@@ -126,6 +126,7 @@ base::Result<RunOutcome, diag::Reported> run_package(
     return base::make_err(diag::Reported{});
   }
   std::vector<Artifact> resolved = std::move(targets).unwrap();
+  ctx.module_name = package_name;
   if (progress != nullptr && progress->begin != nullptr) {
     progress->begin(progress->ctx, package_name, resolved.size(), false);
   }

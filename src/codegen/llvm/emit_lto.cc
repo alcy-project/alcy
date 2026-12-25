@@ -51,7 +51,8 @@ base::Result<std::vector<std::vector<u8>>, codegen::EmitError>
 optimize_in_parts(std::vector<std::unique_ptr<::llvm::Module>>& split,
                   u32 workers,
                   bool freestanding,
-                  debug::Profiler* profiler) {
+                  debug::Profiler* profiler,
+                  std::string_view part_prefix) {
   ::llvm::lto::Config config;
   config.CPU = GENERIC_CPU;
   config.OptLevel = 3;
@@ -75,7 +76,9 @@ optimize_in_parts(std::vector<std::unique_ptr<::llvm::Module>>& split,
   std::vector<std::string> part_names;
   part_names.reserve(split.size());
   for (usize at = 0; at < split.size(); ++at) {
-    part_names.push_back("alcy_part_" + std::to_string(at));
+    part_names.emplace_back(part_prefix)
+        .append(".part.")
+        .append(std::to_string(at));
   }
   std::vector<std::vector<u8>> bitcode(split.size());
   for (usize at = 0; at < split.size(); ++at) {

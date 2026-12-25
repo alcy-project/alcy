@@ -113,6 +113,12 @@ struct PipelineContext {
   // and no store, so the pipeline can be measured and debugged without
   // it.
   bool no_cache = false;
+  // What the emitted module is called: the package name a package,
+  // suite member, or run builds, the file stem a single-file build.
+  // The backend names its module (and, derived from it, the split
+  // parts a thin link reads) with it; empty falls back to the
+  // backend's own default.
+  std::string module_name;
   // `--allow-unsupported-targets`: report a dependency (or this package)
   // declaring targets the build does not name as a warning instead of an
   // error, and proceed anyway.
