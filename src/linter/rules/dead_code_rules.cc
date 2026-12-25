@@ -103,6 +103,11 @@ void DeadCode::run(LintContext& ctx) {
     }
   }
 
+  // Findings are collected before anything is reported: functions left
+  // dead together read as one diagnostic whose snippet marks every
+  // function, not as one diagnostic per function repeating the header
+  // and the pub note.
+  std::vector<GroupMember> members;
   for (const Candidate& candidate : candidates) {
     if (called[candidate.module][candidate.index] != 0) {
       continue;
@@ -110,10 +115,26 @@ void DeadCode::run(LintContext& ctx) {
     const ast::ItemNode& node = ctx.ast.items[candidate.item];
     const LintContext::AllowScope scope =
         ctx.allow_scope_for_item(candidate.item);
-    const u32 finding =
-        ctx.report<i18n::Key::LintDeadCode>(node.span, candidate.name);
-    ctx.label<i18n::Key::LintDeadCodeNote>(finding, node.span);
+    if (ctx.allows_rule("dead-code", node.span)) {
+      continue;
+    }
+    members.push_back(GroupMember{node.span, candidate.name});
   }
+  if (members.empty()) {
+    return;
+  }
+  if (members.size() == 1) {
+    const u32 finding = ctx.report<i18n::Key::LintDeadCode>(
+        members.front().span, members.front().name);
+    ctx.label<i18n::Key::LintDeadCodeNote>(finding, members.front().span);
+    return;
+  }
+  const u32 finding =
+      report_group<i18n::Key::LintDeadCodeGroup, i18n::Key::LintDeadCodeLabel>(
+          ctx, members);
+  // The pub advice is the same for every member, so it sits beside the
+  // primary span once.
+  ctx.label<i18n::Key::LintDeadCodeNote>(finding, members.front().span);
 }
 
 }  // namespace linter::rules
