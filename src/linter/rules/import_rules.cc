@@ -220,6 +220,11 @@ void UnusedImport::run(LintContext& ctx) {
   }
   const u32 finding = ctx.report<i18n::Key::LintUnusedImportGroup>(
       findings.front().name_span, joined);
+  // Every span in the group reads the same way: the caret line carries
+  // the label the related spans carry, so no line depends on the header
+  // above it.
+  (void)ctx.bag.label_primary(
+      finding, i18n::text<i18n::Key::LintUnusedImportLabel>(ctx.language));
   for (usize i = 1; i < findings.size(); ++i) {
     ctx.label<i18n::Key::LintUnusedImportLabel>(finding, findings[i].name_span);
   }

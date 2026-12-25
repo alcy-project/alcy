@@ -678,15 +678,21 @@ TEST_CASE("A grouped diagnostic renders one snippet with every span") {
       {TextEdit{Span{.file = 3, .offset = 0, .length = 15}, ""},
        TextEdit{Span{.file = 3, .offset = 15, .length = 7}, ""}});
   const u32 i = builder.emit();
+  // The primary span carries the label the related spans carry, so the
+  // caret line reads the same way they do.
+  CHECK(f.bag.label_primary(i, "unused import").is_ok());
   const std::string rendered = render_str(*f.bag.at(i));
   // The header names every finding once, and the two spans share the
-  // one snippet: both lines stand inside one gutter box.
+  // one snippet: both lines stand inside one gutter box, each marker
+  // carrying its label.
   CHECK(rendered.find("unused imports: foo, y") != std::string::npos);
   CHECK(rendered.find("1 | x := foo(1, 2)") != std::string::npos);
+  CHECK(rendered.find("  |      ^^^ unused import\n") != std::string::npos);
   CHECK(rendered.find("2 | y := 2\n  | - unused import\n") !=
         std::string::npos);
   // No bare gutter between the lines: one opens the snippet, one
   // closes it.
+  CHECK(rendered.find("unused import\n2 | ") != std::string::npos);
   CHECK(rendered.find("- unused import\n  |\n") != std::string::npos);
   // Both edits remove whole lines inside the spans the snippet marks,
   // so a location list would only repeat what the reader has seen.

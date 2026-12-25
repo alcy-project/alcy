@@ -216,6 +216,7 @@ TEST_CASE("unused-import groups several imports into one finding") {
       return;
     }
     CHECK(finding.message == "unused imports: helper, helper2");
+    CHECK(finding.primary.message == "unused import");
     CHECK(finding.related_count == 1);
     CHECK(finding.related[0].message == "unused import");
     CHECK(finding.suggestion_count == 1);

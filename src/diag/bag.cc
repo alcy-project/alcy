@@ -589,6 +589,19 @@ base::Result<void, BagError> DiagBag::label_composed(u32 index,
   return label(index, {Label{span, message}});
 }
 
+base::Result<void, BagError> DiagBag::label_primary(u32 index,
+                                                    std::string_view message) {
+  if (index >= size_) {
+    return base::make_err(BagError::InvalidIndex);
+  }
+  if (!has_room_for(message.size(), alignof(char))) {
+    entries_[index].incomplete = true;
+    return base::make_ok();
+  }
+  entries_[index].primary.message = intern(message);
+  return base::make_ok();
+}
+
 base::Result<void, BagError> DiagBag::attach_hint(u32 index, Hint hint) {
   if (index >= size_) {
     return base::make_err(BagError::InvalidIndex);

@@ -254,6 +254,14 @@ class DiagBag {
                                               Span span,
                                               std::string_view message);
 
+  // Attaches a message to a finding's primary span, which the renderer
+  // draws beside the caret the way it draws a related label. The bytes
+  // are copied into the arena. Fails when the index does not name an
+  // emitted entry; a message that cannot fit is omitted and the
+  // diagnostic is marked incomplete.
+  base::Result<void, BagError> label_primary(u32 index,
+                                             std::string_view message);
+
   // Appends a suggestion to a previously emitted diagnostic, copying its
   // replacement into the arena. Fails when the index does not name an
   // emitted entry. If the suggestion cannot fit, it is omitted as a whole
