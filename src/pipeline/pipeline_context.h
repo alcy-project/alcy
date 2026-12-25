@@ -48,8 +48,8 @@ struct PipelineContext {
   // many parsers.
   u32 parse_lanes = 0;
   source::SourceManager sources;
-  // The files this run has already parsed, kept so a second call — the
-  // next member of a suite, say — does not parse them again. Nodes live
+  // The files this run has already parsed, kept so a second call (the
+  // next member of a suite, say) does not parse them again. Nodes live
   // in `ast`, which outlives every caller, so an entry stays valid for
   // the rest of the run. Keyed by FileId; source files are added once.
   ParsedFiles parsed_cache;
