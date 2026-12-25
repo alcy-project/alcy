@@ -54,15 +54,41 @@ void UnusedVariant::run(LintContext& ctx) {
     }
   }
 
+  // Findings are collected per enum before anything is reported: an
+  // enum with several never-constructed variants reads as one
+  // diagnostic whose snippet marks every variant.
+  std::vector<GroupMember> members;
+  std::string_view grouped_enum;
+  const auto flush = [&]() {
+    if (members.empty()) {
+      return;
+    }
+    if (members.size() == 1) {
+      ctx.report<i18n::Key::LintUnusedVariant>(
+          members.front().span, members.front().name, grouped_enum);
+    } else {
+      report_group<i18n::Key::LintUnusedVariantGroup,
+                   i18n::Key::LintUnusedVariantLabel>(ctx, members,
+                                                      grouped_enum);
+    }
+    members.clear();
+  };
   for (const Variant& variant : variants) {
+    if (grouped_enum != variant.enum_name) {
+      flush();
+      grouped_enum = variant.enum_name;
+    }
     if (std::binary_search(used.begin(), used.end(), variant.name)) {
       continue;
     }
     const LintContext::AllowScope scope =
         ctx.allow_scope_for_item(variant.item);
-    ctx.report<i18n::Key::LintUnusedVariant>(variant.span, variant.name,
-                                             variant.enum_name);
+    if (ctx.allows_rule("unused-variant", variant.span)) {
+      continue;
+    }
+    members.push_back(GroupMember{variant.span, variant.name});
   }
+  flush();
 }
 
 }  // namespace linter::rules

@@ -761,6 +761,8 @@
   F(LintFixWriteFailed, Error, Lint, "cannot write the repair to {}") \
   F(LintBoolComparison, Warning, Lint, "this comparison can be simplified") \
   F(LintUnusedField, Warning, Lint, "field {} of {} is never read") \
+  F(LintUnusedFieldGroup, Warning, Lint, "fields of {} that are never read: {}") \
+  F(LintUnusedFieldLabel, Warning, Lint, "never read") \
   F(LintUnusedAllow, Warning, Lint, "this allow for `{}` silences nothing") \
   F(LintNeedlessBool, Warning, Lint, "this if can return its condition instead") \
   F(LintUnreachablePattern, Warning, Lint, "this pattern is unreachable; an earlier arm matches anything") \
@@ -768,10 +770,14 @@
   F(LintRepeatedPattern, Warning, Lint, "this pattern is unreachable; an earlier arm already names it") \
   F(LintRepeatedPatternNote, Note, Lint, "the arm that names it first is here") \
   F(LintUnusedVariant, Warning, Lint, "variant {} of {} is never constructed") \
+  F(LintUnusedVariantGroup, Warning, Lint, "never-constructed variants of {}: {}") \
+  F(LintUnusedVariantLabel, Warning, Lint, "never constructed") \
   F(LintMisorderedFields, Warning, Lint, "pub field {} of {} sits below a private field") \
   F(LintMisorderedMembers, Warning, Lint, "pub {} sits below a private member") \
   F(LintMisorderedNote, Note, Lint, "the private section starts here") \
   F(LintDeadCode, Warning, Lint, "function {} is never called") \
+  F(LintDeadCodeGroup, Warning, Lint, "functions that are never called: {}") \
+  F(LintDeadCodeLabel, Warning, Lint, "never called") \
   F(LintDeadCodeNote, Note, Lint, "if this is meant as a public surface, declare it pub") \
   F(LintDoubleNegation, Warning, Lint, "double negation is a no-op") \
   F(LintEmptyLoop, Warning, Lint, "this loop has an empty body") \

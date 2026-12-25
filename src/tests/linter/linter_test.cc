@@ -1189,7 +1189,16 @@ TEST_CASE("unused-variant reports a variant nothing constructs") {
       "    Color::Green => 2,\n    Color::Blue => 3,\n  }\n}\n\n"
       "fn main() -> i32 {\n  ret paint(Color::Red)\n}\n",
       config_from(run.ctx, "[rules]\nunused-variant = \"warn\"\n"));
-  CHECK(findings_for(run.ctx.bag, "unused-variant") == 2);
+  CHECK(findings_for(run.ctx.bag, "unused-variant") == 1);
+  run.ctx.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.check_name != "unused-variant") {
+      return;
+    }
+    CHECK(finding.message ==
+          "never-constructed variants of Color: Green, Blue");
+    CHECK(finding.primary.message == "never constructed");
+    CHECK(finding.related_count == 1);
+  });
   // Traversal order: the first dead variant is Green.
   CHECK(finding_text(run.ctx, "unused-variant") == "Green");
 }
@@ -1390,6 +1399,23 @@ TEST_CASE("dead-code reports an uncalled private function") {
       "fn orphaned() -> i32 {\n  ret 1\n}\n",
       config_from(run.ctx, "[rules]\ndead-code = \"warn\"\n"));
   CHECK(findings_for(run.ctx.bag, "dead-code") == 1);
+}
+
+TEST_CASE("dead-code groups several functions into one finding") {
+  Run run;
+  run("fn helper() -> i32 {\n  ret 1\n}\n\nfn helper2() -> i32 {\n"
+      "  ret 2\n}\n\nfn main() -> i32 {\n  ret 0\n}\n",
+      config_from(run.ctx, "[rules]\ndead-code = \"warn\"\n"));
+  CHECK(findings_for(run.ctx.bag, "dead-code") == 1);
+  run.ctx.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.check_name != "dead-code") {
+      return;
+    }
+    CHECK(finding.message ==
+          "functions that are never called: helper, helper2");
+    CHECK(finding.primary.message == "never called");
+    CHECK(finding.related_count == 2);
+  });
 }
 
 TEST_CASE("dead-code leaves a called function alone") {

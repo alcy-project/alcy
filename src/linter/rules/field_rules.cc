@@ -61,15 +61,42 @@ void UnusedField::run(LintContext& ctx) {
     }
   }
 
+  // Findings are collected per struct before anything is reported: a
+  // struct with several never-read fields reads as one diagnostic
+  // whose snippet marks every field, not as one diagnostic per field
+  // repeating the struct's name.
+  std::vector<GroupMember> members;
+  std::string_view grouped_struct;
+  const auto flush = [&]() {
+    if (members.empty()) {
+      return;
+    }
+    if (members.size() == 1) {
+      ctx.report<i18n::Key::LintUnusedField>(
+          members.front().span, members.front().name, grouped_struct);
+    } else {
+      report_group<i18n::Key::LintUnusedFieldGroup,
+                   i18n::Key::LintUnusedFieldLabel>(ctx, members,
+                                                    grouped_struct);
+    }
+    members.clear();
+  };
   for (const Field& field : fields) {
+    if (grouped_struct != field.struct_name) {
+      flush();
+      grouped_struct = field.struct_name;
+    }
     if (std::binary_search(read.begin(), read.end(), field.name)) {
       continue;
     }
     const LintContext::AllowScope scope = ctx.allow_scope_for_item(field.item);
     const LintContext::AllowScope field_scope = ctx.allow_scope(field.allows);
-    ctx.report<i18n::Key::LintUnusedField>(field.span, field.name,
-                                           field.struct_name);
+    if (ctx.allows_rule("unused-field", field.span)) {
+      continue;
+    }
+    members.push_back(GroupMember{field.span, field.name});
   }
+  flush();
 }
 
 }  // namespace linter::rules
