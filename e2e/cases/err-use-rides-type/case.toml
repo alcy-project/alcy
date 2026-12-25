@@ -1,0 +1,7 @@
+[cli]
+subcommand = "check"
+
+[cli.expect]
+exit = 4
+contains = ["names a type", "variant of this enum"]
+not_contains = ["add it to [dependencies]"]

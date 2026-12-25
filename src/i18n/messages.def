@@ -249,6 +249,8 @@
   F(AnalyzerGenericImplUnsupported, Error, Analyzer, "Generic impl blocks are not supported") \
   F(AnalyzerIfWithoutElse, Error, Analyzer, "If without else yields `()`") \
   F(AnalyzerImportNotQualified, Error, Analyzer, "Imports must be module-qualified (`self::foo`)") \
+  F(AnalyzerImportRidesOnType, Error, Analyzer, "An import names modules before its final segment, but `{}` names a {}") \
+  F(AnalyzerImportVariantOfEnum, Note, Analyzer, "`{}` is a variant of this enum") \
   F(AnalyzerInherentImplNeedsNominalType, Error, Analyzer, "Inherent impl requires a nominal type") \
   F(AnalyzerUnmovableParameter, Error, Analyzer, "A parameter or return is Movable, and this type holds an anchor")\
   F(AnalyzerUnmovableTypeArgument, Error, Analyzer, "A type argument is Movable, and this one holds an anchor")\

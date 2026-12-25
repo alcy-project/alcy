@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -85,6 +86,11 @@ bool is_generic_item(std::span<const std::string_view> names,
   }
   return false;
 }
+
+// The namespaces a use path's non-final segment can name a member in:
+// a segment that answers in one of these names a member, not a module.
+constexpr Namespace MEMBER_NAMESPACES[] = {Namespace::Type, Namespace::Spec,
+                                           Namespace::Value};
 
 class Resolver {
  public:
@@ -923,6 +929,103 @@ class Resolver {
     return false;
   }
 
+  // The item `name` answers to in the importing module's own scope:
+  // its locals, then every import the module carries, its own and the
+  // prelude's. What a use's head can name before the walk opens
+  // anything. Nullopt when the name is no member there.
+  std::optional<ast::ItemIdx> find_head_declaration(u32 module,
+                                                    std::string_view name,
+                                                    Namespace ns) const {
+    if (ns == Namespace::Module) {
+      return std::nullopt;
+    }
+    if (lookup_local(module, name, ns)) {
+      return find_declaration(module, name, ns);
+    }
+    for (const Import& import : module_imports[module]) {
+      if (import.ns == ns && import.name == name) {
+        return find_declaration(import.target_module, import.member, ns);
+      }
+    }
+    return std::nullopt;
+  }
+
+  std::string_view namespace_kind_name(Namespace ns) const {
+    switch (ns) {
+      case Namespace::Type: return "type";
+      case Namespace::Spec: return "spec";
+      case Namespace::Value: return "value";
+      case Namespace::Module: return "module";
+    }
+    return "module";
+  }
+
+  // The item `name` declares in `scope`'s namespaces, following the
+  // facade a package root opens onto and the re-exports both carry:
+  // what a member of the walk's position can be. Nullopt when the name
+  // is no member there.
+  std::optional<ast::ItemIdx> find_member_declaration(u32 scope,
+                                                      std::string_view name,
+                                                      Namespace ns) {
+    if (ns == Namespace::Module) {
+      return std::nullopt;
+    }
+    if (lookup_local(scope, name, ns)) {
+      return find_declaration(scope, name, ns);
+    }
+    const u32 facade = modules[scope]->facade_module;
+    if (facade == NO_MODULE || facade == scope) {
+      return std::nullopt;
+    }
+    if (lookup_local(facade, name, ns)) {
+      return find_declaration(facade, name, ns);
+    }
+    u32 target = NO_MODULE;
+    std::string_view member;
+    if (exports_state[facade] == 0) {
+      resolve_exports(facade);
+    }
+    if (lookup_reexport(facade, name, ns, target, member) &&
+        target != NO_MODULE) {
+      return find_declaration(target, member, ns);
+    }
+    return std::nullopt;
+  }
+
+  // Reports the segment of a `use` path that names a type, spec, or
+  // value where only a module can stand: the walk opens modules, and a
+  // member rides on the type only in a path expression. When the final
+  // segment is a variant of the enum the segment names, the diagnostic
+  // says so at the enum, since the variant is what the spelling is
+  // usually after.
+  void emit_rides_on_type(u32 scope,
+                          const ast::Ident& segment,
+                          std::string_view member,
+                          Namespace ns) {
+    diag::DiagnosticBuilder builder =
+        bag.build<i18n::Key::AnalyzerImportRidesOnType>(
+            DiagCode::ImportRidesOnType, segment.name, namespace_kind_name(ns));
+    builder.primary(segment.span);
+    if (ns == Namespace::Type) {
+      const std::optional<ast::ItemIdx> declaration =
+          find_member_declaration(scope, segment.name, ns);
+      if (declaration.has_value() && declaration->is_valid() &&
+          ast.items[*declaration].kind == ast::ItemKind::Enum) {
+        for (const ast::ItemEnumVariant& variant :
+             ast.items[*declaration].payload.get<ast::ItemEnum>().variants) {
+          if (variant.name.name == member) {
+            builder.related(
+                ast.items[*declaration].span,
+                i18n::format<i18n::Key::AnalyzerImportVariantOfEnum>(
+                    bag.language(), member));
+            break;
+          }
+        }
+      }
+    }
+    (void)builder.emit();
+  }
+
   void resolve_use(u32 module, ast::ItemIdx use) {
     const ast::ItemNode& node = ast.items[use];
     const ast::Path& path = ast.paths[node.payload.get<ast::ItemUse>().path];
@@ -976,6 +1079,14 @@ class Resolver {
           (void)index;
           return;
         }
+        // A head that names a member is a use riding a type: the head
+        // opens packages and modules only.
+        for (Namespace ns : MEMBER_NAMESPACES) {
+          if (find_head_declaration(module, head, ns).has_value()) {
+            emit_rides_on_type(module, path.segments[0], segments.back(), ns);
+            return;
+          }
+        }
         const std::vector<std::string_view> candidates =
             head_candidates(module);
         emit_unresolved(bag, DiagCode::UnresolvedImport, node.span, std_hints_,
@@ -986,8 +1097,17 @@ class Resolver {
     }
     for (usize i = 1; i + 1 < segments.size(); ++i) {
       const u32 parent = current;
-      current = find_child_module(current, segments[i]);
-      if (current == NO_MODULE) {
+      const u32 opened = find_child_module(current, segments[i]);
+      if (opened == NO_MODULE) {
+        // A segment that names a member is a use riding a type: the
+        // walk opens modules, and `Type::variant` rides on the type
+        // only in a path expression.
+        for (Namespace ns : MEMBER_NAMESPACES) {
+          if (find_member_declaration(current, segments[i], ns).has_value()) {
+            emit_rides_on_type(current, path.segments[i], segments.back(), ns);
+            return;
+          }
+        }
         std::vector<std::string_view> candidates;
         for (const auto& [name, child] : children_by_name_[parent]) {
           (void)child;
@@ -999,6 +1119,7 @@ class Resolver {
                         path.segments[i].span);
         return;
       }
+      current = opened;
     }
     const std::string_view member = segments.back();
     // A use that crosses into a dependency reaches only that

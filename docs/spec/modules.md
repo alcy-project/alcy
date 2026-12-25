@@ -26,7 +26,10 @@
   names the root.
 - `use a::b`, `use a::b as c`, and `pub use` re-exports are part
   of the language. An import resolves the name through modules, types,
-  specs and values in that order, importing a name found in each; two
+  specs and values in that order, importing a name found in each. The
+  segments before the last open modules only: a type is no module, and
+  a variant follows its enum, so `use core::Result::Ok` names nothing
+  any import can carry - `use core::Result` puts `Ok` in scope. Two
   explicit imports under one name in one namespace remain ambiguous.
   Glob imports (`::*`) are deferred.
 - Default visibility is private: a declaration is reachable only from the module

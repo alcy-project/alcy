@@ -122,6 +122,9 @@ enum class DiagCode : u8 {
   // an unknown register, a width the register cannot hold, a template
   // that is not straight-line, or a constraint that duplicates another.
   BadAsm = 54,
+  // A `use` path names a type where only a module can stand: the
+  // segments before the last open modules, and a type is no module.
+  ImportRidesOnType = 55,
 };
 
 }  // namespace analyzer

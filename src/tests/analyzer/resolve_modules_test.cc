@@ -1315,6 +1315,95 @@ TEST_CASE("Check package rejects a malformed module tree") {
 //
 // The input is a dozen files with a diagnostic in each, so that the threads
 // have work to disagree about and the bags have something to order.
+TEST_CASE("Resolve reports a use whose segment rides a type") {
+  // The middle segment names an enum where only a module stands: the
+  // diagnostic blames the segment, and points at the enum whose variant
+  // the spelling was after.
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {{"main.al", "use a::Color::Red\nfn main() {}\n"},
+            {"a.al", "pub enum Color {\n  Red,\n  Green,\n}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const ResolveCase result =
+      resolve_case(dir, "main.al", {"main.al", "a.al"}, f);
+  CHECK(!result.ok);
+  CHECK(f.bag.has_errors());
+  bool blamed_the_segment = false;
+  bool named_the_enum = false;
+  f.bag.for_each([&](const diag::Diagnostic& d) {
+    if (d.message.find("names a type") == std::string_view::npos) {
+      return;
+    }
+    blamed_the_segment = true;
+    if (d.related_count == 1 &&
+        d.related[0].message.find("variant of this enum") !=
+            std::string_view::npos) {
+      named_the_enum = true;
+    }
+    // The blame lands on the segment as written, not on the whole use.
+    const std::optional<diag::Span> primary = d.primary_text_span();
+    CHECK(primary.has_value());
+    CHECK(primary->offset == 7);
+  });
+  CHECK(blamed_the_segment);
+  CHECK(named_the_enum);
+}
+
+TEST_CASE("Resolve reports a use whose head names a type") {
+  // A bare head opens a package root or a child module; a type the
+  // module declares is neither, and the variant it carries is what the
+  // spelling was after.
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "enum Color {\n  Red,\n}\n\nuse Color::Red\n\nfn main() {}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const ResolveCase result = resolve_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.ok);
+  CHECK(f.bag.has_errors());
+  bool blamed_the_head = false;
+  f.bag.for_each([&](const diag::Diagnostic& d) {
+    if (d.message.find("names a type") != std::string_view::npos &&
+        d.message.find("`Color`") != std::string_view::npos) {
+      blamed_the_head = true;
+    }
+  });
+  CHECK(blamed_the_head);
+}
+
+TEST_CASE("Resolve reports a use whose segment names a value") {
+  // A function is no module either, and the segment - not a
+  // missing-dependency hint - is what the diagnostic names.
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {{"main.al", "use a::helper::x\nfn main() {}\n"},
+            {"a.al", "pub fn helper() -> i32 {\n  ret 0\n}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const ResolveCase result =
+      resolve_case(dir, "main.al", {"main.al", "a.al"}, f);
+  CHECK(!result.ok);
+  CHECK(f.bag.has_errors());
+  bool named_the_value = false;
+  f.bag.for_each([&](const diag::Diagnostic& d) {
+    if (d.message.find("names a value") != std::string_view::npos) {
+      named_the_value = true;
+    }
+  });
+  CHECK(named_the_value);
+}
+
 TEST_CASE("Resolving on several threads gives what resolving on one gives") {
   VirtualDir dir;
   // The declarations are views, so the names and the text have to outlive
