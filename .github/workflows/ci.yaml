@@ -378,7 +378,7 @@ jobs:
 
       - name: Check the Grammar Against the Compiler
         shell: bash
-        run: uv run ./tools/check_treesitter.py --differential --build-subdir=ci-release
+        run: uv run ./tools/check_treesitter.py --differential --build-subdir=ci-release --no-build
 
   # The second engine, over the whole acceptance corpus: every case the
   # front end accepts is lowered to binary IR and interpreted function by
@@ -419,7 +419,7 @@ jobs:
 
       - name: Check the Compiler Engine Against the Corpus
         shell: bash
-        run: uv run ./tools/check_comp.py --build-subdir=ci-release
+        run: uv run ./tools/check_comp.py --build-subdir=ci-release --no-build
 
   # A subcommand of the driver is what a check is about, so a subcommand
   # is what a check is named after. Each entry below is one command, so the
@@ -442,39 +442,39 @@ jobs:
       matrix:
         include:
           - name: Format
-            command: uv run ./tools/check_fmt.py --build-subdir=build
+            command: uv run ./tools/check_fmt.py --build-subdir=build --no-build
             wasmtime: false
             qemu: false
           - name: Borrow Rules
-            command: uv run ./tools/check_borrow_rules.py --build-subdir=build
+            command: uv run ./tools/check_borrow_rules.py --build-subdir=build --no-build
             wasmtime: false
             qemu: false
           - name: Lint
-            command: uv run ./tools/check_stdlib_lint.py --build-subdir=build
+            command: uv run ./tools/check_stdlib_lint.py --build-subdir=build --no-build
             wasmtime: false
             qemu: false
           - name: Wasm Acceptance
-            command: uv run ./tools/check_cases.py --cases-root=e2e/wasm --steps=cli,program --mode=wasm --build-subdir=build
+            command: uv run ./tools/check_cases.py --cases-root=e2e/wasm --steps=cli,program --mode=wasm --build-subdir=build --no-build
             wasmtime: true
             qemu: false
           - name: Wasm Programs
-            command: uv run ./tools/check_cases.py --steps=program --mode=wasm --build-subdir=build
+            command: uv run ./tools/check_cases.py --steps=program --mode=wasm --build-subdir=build --no-build
             wasmtime: true
             qemu: false
           - name: Wasip1 Acceptance
-            command: uv run ./tools/check_cases.py --cases-root=e2e/wasip1 --steps=cli,program --mode=wasm --build-subdir=build
+            command: uv run ./tools/check_cases.py --cases-root=e2e/wasip1 --steps=cli,program --mode=wasm --build-subdir=build --no-build
             wasmtime: true
             qemu: false
           - name: Wasip2 Acceptance
-            command: uv run ./tools/check_cases.py --cases-root=e2e/wasip2 --steps=cli,program --mode=wasm --build-subdir=build
+            command: uv run ./tools/check_cases.py --cases-root=e2e/wasip2 --steps=cli,program --mode=wasm --build-subdir=build --no-build
             wasmtime: true
             qemu: false
           - name: Riscv64 Programs
-            command: uv run ./tools/check_cases.py --steps=program --mode=qemu-riscv64 --build-subdir=build
+            command: uv run ./tools/check_cases.py --steps=program --mode=qemu-riscv64 --build-subdir=build --no-build
             wasmtime: false
             qemu: true
           - name: Aarch64 Programs
-            command: uv run ./tools/check_cases.py --steps=program --mode=qemu-aarch64 --build-subdir=build
+            command: uv run ./tools/check_cases.py --steps=program --mode=qemu-aarch64 --build-subdir=build --no-build
             wasmtime: false
             qemu: true
     uses: ./.github/workflows/harness.yaml
