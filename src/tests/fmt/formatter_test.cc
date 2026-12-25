@@ -59,6 +59,23 @@ void check_corpus(std::string_view label, std::vector<std::string> sources) {
 
 }  // namespace
 
+TEST_CASE("A call on a generic split across lines keeps its chain") {
+  // A `>` at the end of a line used to flush the chunk even when the
+  // closing bracket of the call it opened sat between it and the line
+  // break. The break then landed inside one expression statement, the
+  // continuation line re-read as a fresh statement, and the pass over
+  // the layout emitted a separator that does not parse.
+  const std::string source =
+      "fn main() -> i32 {\n"
+      "  x := scan.next::<usize>().or_panic(\"n\")\n"
+      "  ret 0\n"
+      "}\n";
+  FormatConfig narrow;
+  narrow.line_length = 24;
+  narrow.indent_width = 1;
+  CHECK(idempotent(source, narrow));
+}
+
 TEST_CASE("The default configuration is a plain value") {
   const FormatConfig config = default_format_config();
   CHECK(config.line_length == 100);

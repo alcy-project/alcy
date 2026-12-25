@@ -53,7 +53,6 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
     }
   };
   usize separator_end = 0;
-  usize last_token = std::numeric_limits<usize>::max();
   for (usize i = 0; i < nodes.size(); ++i) {
     const cst::Node& node = *nodes[i];
     if (split_comma && node.kind == cst::NodeKind::Token) {
@@ -70,19 +69,22 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
     }
     // The lexer cannot prove a statement ends after a closing `>`, so it
     // does not insert a semicolon. The parser reads the newline itself,
-    // but the chunker has to know the boundary exists: a newline here
-    // separates statements (a `>` followed by an operand continues the
-    // expression, and the parser glues it back the same way it glued the
-    // source, so splitting a token-leading line is safe either way).
-    // A group is left alone: a `{` on the next line continues what the
-    // `>` closed (a struct literal), and splitting there would only
-    // move the line break, not the meaning.
+    // but the chunker has to know the boundary exists: a newline after
+    // a `>` separates statements. Only the token immediately before the
+    // newline counts, though: a group between the `>` and the break is
+    // the call or literal the `>` closed, and a line break after it is
+    // the expression continuing on the next line, not a boundary.
+    usize prev_significant = i;
+    while (prev_significant > 0 &&
+           nodes[prev_significant - 1]->kind == cst::NodeKind::Comment) {
+      --prev_significant;
+    }
     if (node.newlines_before >= 1 && !current.nodes.empty() &&
-        node.kind != cst::NodeKind::Group &&
-        last_token != std::numeric_limits<usize>::max() &&
-        nodes[last_token]->kind == cst::NodeKind::Token &&
-        (nodes[last_token]->token == lexer::TokenKind::Greater ||
-         nodes[last_token]->token == lexer::TokenKind::GreaterGreater)) {
+        node.kind != cst::NodeKind::Group && prev_significant > 0 &&
+        nodes[prev_significant - 1]->kind == cst::NodeKind::Token &&
+        (nodes[prev_significant - 1]->token == lexer::TokenKind::Greater ||
+         nodes[prev_significant - 1]->token ==
+             lexer::TokenKind::GreaterGreater)) {
       flush();
     }
     if (node.kind == cst::NodeKind::Token &&
@@ -135,9 +137,6 @@ std::vector<Printer::Chunk> Printer::collect_chunks(const cst::Node& seq,
       current.newlines_before = node.newlines_before;
     }
     current.nodes.push_back(&node);
-    if (node.kind == cst::NodeKind::Token) {
-      last_token = i;
-    }
     after_separator = false;
   }
   flush();
