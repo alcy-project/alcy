@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "codegen/backend.h"
 #include "codegen/llvm/common.h"
 #include "codegen/llvm/target.h"
 #include "config/build_config.h"
@@ -134,10 +135,25 @@ void init_linked_targets() {
   std::call_once(once, register_linked_targets);
 }
 
+// The dialect an instruction prints in. LLVM's X86 target numbers its two
+// assembly writers: 0 is AT&T, 1 is Intel, and the streamer picks its
+// printer by this number. Every other target this build links has one
+// writer, so only x86 with an explicit Intel ask gets a dialect; leaving
+// the variant unset keeps each target's own default.
+std::optional<u32> output_dialect_of(const Target& target,
+                                     const AsmSyntax syntax) {
+  if (syntax != AsmSyntax::Intel || !::llvm::Triple(target.triple).isX86()) {
+    return std::nullopt;
+  }
+  return 1u;
+}
+
 // The machine `target` names. Both entry points below need one, and both
 // fail the same way.
 base::Result<std::unique_ptr<::llvm::TargetMachine>, ObjectEmitError>
-target_machine(const Target& target, ::llvm::CodeGenOptLevel level) {
+target_machine(const Target& target,
+               ::llvm::CodeGenOptLevel level,
+               std::optional<u32> output_dialect) {
   init_linked_targets();
   const ::llvm::Triple triple(target.triple);
   std::string error;
@@ -147,6 +163,7 @@ target_machine(const Target& target, ::llvm::CodeGenOptLevel level) {
     return base::make_err(ObjectEmitError::UnknownTriple);
   }
   ::llvm::TargetOptions options;
+  options.MCOptions.OutputAsmVariant = output_dialect;
   // The baseline target is what the host guarantees, not a micro-
   // architecture the binary may not run on. A native-feature request
   // chooses the CPU; a portable build never raises the floor itself.
@@ -175,7 +192,8 @@ base::Result<std::string_view, ObjectEmitError> data_layout_for(
     return base::make_ok(std::string_view{found->second});
   }
   base::Result<std::unique_ptr<::llvm::TargetMachine>, ObjectEmitError>
-      machine = target_machine(target, ::llvm::CodeGenOptLevel::Default);
+      machine = target_machine(target, ::llvm::CodeGenOptLevel::Default,
+                               std::nullopt);
   if (machine.is_err()) {
     return base::make_err(std::move(machine).unwrap_err());
   }
@@ -235,7 +253,8 @@ base::Result<void, ObjectEmitError> inline_module(::llvm::Module& module,
     }
   }
   base::Result<std::unique_ptr<::llvm::TargetMachine>, ObjectEmitError>
-      machine = target_machine(target, ::llvm::CodeGenOptLevel::Default);
+      machine = target_machine(target, ::llvm::CodeGenOptLevel::Default,
+                               std::nullopt);
   if (machine.is_err()) {
     return base::make_err(std::move(machine).unwrap_err());
   }
@@ -276,7 +295,8 @@ base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
     return base::make_err(std::move(configured).unwrap_err());
   }
   base::Result<std::unique_ptr<::llvm::TargetMachine>, ObjectEmitError>
-      machine = target_machine(target, ::llvm::CodeGenOptLevel::Default);
+      machine = target_machine(target, ::llvm::CodeGenOptLevel::Default,
+                               std::nullopt);
   if (machine.is_err()) {
     return base::make_err(std::move(machine).unwrap_err());
   }
@@ -390,6 +410,7 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_code(
     const Target& target,
     debug::Profiler* profiler,
     bool optimize,
+    AsmSyntax syntax,
     ::llvm::CodeGenFileType file_type) {
   base::Result<void, ObjectEmitError> configured =
       configure_target(module, target);
@@ -406,7 +427,8 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_code(
                                             ? ::llvm::CodeGenOptLevel::Default
                                             : ::llvm::CodeGenOptLevel::None;
   base::Result<std::unique_ptr<::llvm::TargetMachine>, ObjectEmitError>
-      machine = target_machine(target, level);
+      machine =
+          target_machine(target, level, output_dialect_of(target, syntax));
   if (machine.is_err()) {
     return base::make_err(std::move(machine).unwrap_err());
   }
@@ -438,8 +460,9 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_object(
     ::llvm::Module& module,
     const Target& target,
     debug::Profiler* profiler,
-    bool optimize) {
-  return emit_code(module, target, profiler, optimize,
+    bool optimize,
+    AsmSyntax syntax) {
+  return emit_code(module, target, profiler, optimize, syntax,
                    ::llvm::CodeGenFileType::ObjectFile);
 }
 
@@ -447,8 +470,9 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_assembly(
     ::llvm::Module& module,
     const Target& target,
     debug::Profiler* profiler,
-    bool optimize) {
-  return emit_code(module, target, profiler, optimize,
+    bool optimize,
+    AsmSyntax syntax) {
+  return emit_code(module, target, profiler, optimize, syntax,
                    ::llvm::CodeGenFileType::AssemblyFile);
 }
 

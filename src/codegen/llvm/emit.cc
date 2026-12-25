@@ -184,7 +184,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Llvm::emit(
                                                "emit-object", "backend");
       base::Result<std::vector<u8>, ObjectEmitError> object =
           emit_object(*emitted.module, request.target, request.options.profiler,
-                      request.options.optimize);
+                      request.options.optimize, request.options.asm_syntax);
       if (object.is_err()) {
         return base::make_err(codegen::EmitError::CannotEmit);
       }
@@ -193,9 +193,9 @@ base::Result<std::vector<u8>, codegen::EmitError> Llvm::emit(
     case codegen::OutputKind::Assembly: {
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(request.options.profiler,
                                                "emit-asm", "backend");
-      base::Result<std::vector<u8>, ObjectEmitError> assembly =
-          emit_assembly(*emitted.module, request.target,
-                        request.options.profiler, request.options.optimize);
+      base::Result<std::vector<u8>, ObjectEmitError> assembly = emit_assembly(
+          *emitted.module, request.target, request.options.profiler,
+          request.options.optimize, request.options.asm_syntax);
       if (assembly.is_err()) {
         return base::make_err(codegen::EmitError::CannotEmit);
       }
@@ -323,7 +323,7 @@ Llvm::emit_artifacts(codegen::EmitRequest request) {
           part_scope_name("emit-object-part", at, bitcode.size()), "backend");
       base::Result<std::vector<u8>, ObjectEmitError> object =
           emit_object(*parsed_module, request.target, request.options.profiler,
-                      request.options.optimize);
+                      request.options.optimize, request.options.asm_syntax);
       if (object.is_err()) {
         failed.store(true);
         return;

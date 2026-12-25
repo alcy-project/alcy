@@ -42,9 +42,10 @@ enum class Backend : u8 { None, Llvm, Direct };
 // textual assembly, which a backend prints from the code it would emit.
 enum class OutputKind : u8 { Object, Module, Text, Bitcode, Assembly };
 
-// Which spelling an assembly output uses. The direct x86_64 backend
-// prints either form; LLVM and the riscv64 backend print their own
-// assembly and ignore this choice.
+// Which spelling an assembly output uses. The x86 backends print either
+// form - the direct emitter and LLVM's own printer alike; the inline asm
+// a module carries keeps its own dialect and rides along. Every other
+// target has one assembly spelling and ignores this choice.
 enum class AsmSyntax : u8 { Att, Intel };
 
 // Why an emission failed. Anything finer lives in the bag the request

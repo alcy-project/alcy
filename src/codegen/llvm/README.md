@@ -24,7 +24,9 @@ that still carries LLVM's default layout answers those for the host.
   outside the compiler can read. An optimized executable with enough
   functions is optimized in two stages: cross-function inlining before
   partitioning, then a ThinLTO O3 in each part. Both stages use
-  `O3_INLINER_THRESHOLD` in `llvm_backend.h`.
+  `O3_INLINER_THRESHOLD` in `llvm_backend.h`. The x86 targets accept an
+  `AsmSyntax` on the emit calls, which is the spelling the assembly
+  streamer prints in; every other target has one writer and keeps it.
 - `add_runtime_definitions(module, target, freestanding, backtrace)` defines the
   `alcy_*` functions in the module, each only when the program
   declared it. The libc bindings they name follow the target's OS, so

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "codegen/backend.h"
 #include "codegen/llvm/target.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -53,16 +54,22 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_object(
     ::llvm::Module& module,
     const Target& target,
     debug::Profiler* profiler,
-    bool optimize);
+    bool optimize,
+    AsmSyntax syntax = AsmSyntax::Att);
 
 // Emits the module as its target's textual assembly, from the same target
 // machine and pass pipeline as emit_object. Only the streamer's file type
 // differs, so the two answers describe the same generated code.
+//
+// `syntax` is the spelling the instructions print in. Only the x86 target
+// has two writers; every other target this build links has one, and keeps
+// it whatever this asks for.
 base::Result<std::vector<u8>, ObjectEmitError> emit_assembly(
     ::llvm::Module& module,
     const Target& target,
     debug::Profiler* profiler,
-    bool optimize);
+    bool optimize,
+    AsmSyntax syntax = AsmSyntax::Att);
 
 // A freestanding program has no libc for the pipeline to synthesize
 // calls to; passing true says so.
