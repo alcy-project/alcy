@@ -10,6 +10,7 @@
 #include "codegen/backend.h"
 #include "codegen/target.h"
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -240,6 +241,78 @@ TEST_CASE("An external call resolves to the external's own name") {
   }
   const std::vector<std::string> undefined = undefined_symbol_names(*bytes);
   CHECK(undefined == std::vector<std::string>{"puts"});
+}
+
+TEST_CASE("An asm block in the whitelist reaches the object") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_aarch64_asm_nop_test_");
+  CHECK(dir.write_file("main.al",
+                       "fn main() -> i32 {\n"
+                       "  unsafe {\n"
+                       "    _ := asm(\"nop\")\n"
+                       "  }\n"
+                       "  ret 0\n"
+                       "}\n"));
+
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = codegen::Backend::Direct;
+  ctx.target =
+      codegen::Target{"aarch64-unknown-linux-gnu", ir::PointerWidth::W64};
+  const base::Result<std::string, diag::Reported> built =
+      build_single_file(ctx, dir.join("main.al"), dir.join("main.o"),
+                        BuildPlan{}, EmitMode::Object, full_std_selection());
+  CHECK(built.is_ok());
+  if (built.is_err()) {
+    return;
+  }
+  const std::optional<std::string> bytes = io::read_file(dir.join("main.o"));
+  CHECK(bytes.has_value());
+  if (!bytes.has_value()) {
+    return;
+  }
+  const std::optional<SectionSpan> text = exec_section(*bytes);
+  CHECK(text.has_value());
+  if (!text.has_value()) {
+    return;
+  }
+  // The generic nop, 0xD503201F little-endian, is the only encoding of it
+  // the emitter knows.
+  bool found = false;
+  for (u64 at = text->offset; at + 4 <= text->offset + text->size; at += 4) {
+    if (read32(*bytes, at) == 0xD503201Fu) {
+      found = true;
+      break;
+    }
+  }
+  CHECK(found);
+}
+
+TEST_CASE("An asm instruction outside the whitelist is refused") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_aarch64_asm_eret_test_");
+  CHECK(dir.write_file("main.al",
+                       "fn main() -> i32 {\n"
+                       "  unsafe {\n"
+                       "    _ := asm(\"eret\")\n"
+                       "  }\n"
+                       "  ret 0\n"
+                       "}\n"));
+
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = codegen::Backend::Direct;
+  ctx.target =
+      codegen::Target{"aarch64-unknown-linux-gnu", ir::PointerWidth::W64};
+  const base::Result<std::string, diag::Reported> built =
+      build_single_file(ctx, dir.join("main.al"), dir.join("main.o"),
+                        BuildPlan{}, EmitMode::Object, full_std_selection());
+  CHECK(built.is_err());
+  bool saw = false;
+  for (u32 i = 0; i < ctx.bag.size(); ++i) {
+    const diag::Diagnostic* diagnostic = ctx.bag.at(i);
+    if (diagnostic != nullptr &&
+        diagnostic->message.find("eret") != std::string_view::npos) {
+      saw = true;
+    }
+  }
+  CHECK(saw);
 }
 
 }  // namespace pipeline
