@@ -416,7 +416,7 @@ std::string render_trace_text(const TraceReport& report,
                               bool full) {
   const u64 wall = wall_ns != 0 ? wall_ns : report.wall_ns;
   std::string out;
-  fmt::format_to(std::back_inserter(out), "time trace ({} event{})\n",
+  fmt::format_to(std::back_inserter(out), "timings ({} event{})\n",
                  report.event_count, report.event_count == 1 ? "" : "s");
   for (const TraceReport::Node& root : report.roots) {
     append_node(out, profiler, root, wall, 0, {}, color, full);

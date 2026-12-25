@@ -30,7 +30,7 @@ pointer and a context rather than a stream, so a test collects blocks
 without a descriptor.
 
 Standard error carries the diagnostics and standard output carries the
-answer: the result line, the time-trace summary, `--help`, `--version`,
+answer: the result line, the timings summary, `--help`, `--version`,
 and the whole `--json` document. A `--json` test run captures the bytes
 its tests write to standard output and counts them as
 `stats.output_bytes`, so the document stays the only thing on the
@@ -55,9 +55,10 @@ a command ran.
   same way; dispatch only ever sees a validated config.
 - `run_build` / `run_compile` / `run_check` / `run_fmt` / `run_run` /
   `run_test` / `run_new` / `run_init`.
-- `trace` owns `--time-trace` sessions: `TraceSession` points the
-  context at the global profiler while a command runs and writes the
-  Chromium trace JSON on `finish()`.
+- `trace` owns trace sessions: `TraceSession` points the context at the
+  global profiler while a command runs. `--timings` renders the captured
+  phases as a tree; `cli_main` writes the captured events to the path
+  named by `--time-trace`.
 
 ## Input requirements
 

@@ -13,7 +13,7 @@
 namespace bench {
 
 // What a case is called. The names are the pipeline's own phase names, so
-// a case and a `--time-trace` run describe the same work from two angles
+// a case and a `--timings` run describe the same work from two angles
 // and can be checked against each other.
 struct CaseId {
   std::string_view group;

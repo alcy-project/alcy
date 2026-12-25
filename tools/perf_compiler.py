@@ -618,28 +618,35 @@ def instructions(
     return measure_instructions(argv, cwd=corpus, reps=1)
 
 
-def check_json(binary: Path, corpus: Path, jobs: int) -> dict:
-    """One check as the compiler's own JSON report."""
-    argv = [
-        str(binary),
-        "check",
-        "-j",
-        str(jobs),
-        "--time-trace",
-        "--json",
-        ".",
-    ]
-    done = subprocess.run(
-        argv, cwd=corpus, capture_output=True, text=True, timeout=3600
-    )
-    if done.returncode != 0:
-        raise SystemExit(f"{binary} refused {corpus}: {done.stdout[:400]}")
-    return json.loads(done.stdout)
+def check_json(binary: Path, corpus: Path, jobs: int) -> tuple[dict, dict]:
+    """One check as the compiler's own JSON report and trace totals."""
+    with tempfile.TemporaryDirectory(prefix="alcy-trace-") as scratch:
+        trace = Path(scratch) / "trace.json"
+        argv = [
+            str(binary),
+            "check",
+            "-j",
+            str(jobs),
+            "--time-trace",
+            str(trace),
+            "--json",
+            ".",
+        ]
+        done = subprocess.run(
+            argv, cwd=corpus, capture_output=True, text=True, timeout=3600
+        )
+        if done.returncode != 0:
+            raise SystemExit(f"{binary} refused {corpus}: {done.stdout[:400]}")
+        return json.loads(done.stdout), phase_totals(trace)
 
 
-def phase_totals(report: dict) -> dict:
+def phase_totals(trace_path: Path) -> dict:
+    try:
+        document = json.loads(trace_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        raise SystemExit(f"cannot read {trace_path}: {e}") from e
     totals = dict.fromkeys(PHASES, 0.0)
-    for event in report.get("traceEvents", []):
+    for event in document.get("traceEvents", []):
         name = event.get("name", "")
         if name in totals and "dur" in event:
             totals[name] += event["dur"] / 1000
@@ -1000,10 +1007,9 @@ def cmd_ab(args: argparse.Namespace) -> int:
     for _ in range(args.reps):
         for binary in binaries:
             for job in jobs:
-                report = check_json(binary, corpus, job)
+                report, phases = check_json(binary, corpus, job)
                 stats = report.get("stats", {})
                 wall = stats.get("wall_ns", 0) / 1e6
-                phases = phase_totals(report)
                 key = (str(binary), job)
                 if key not in best or wall < best[key][0]:
                     best[key] = (wall, phases, stats.get("peak_memory_bytes", 0))

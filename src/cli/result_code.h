@@ -23,6 +23,8 @@ enum class ResultCode : u8 {
   // A denied lint finding, or a lint run that could not read its
   // input.
   LintFailed = 9,
+  // The requested --time-trace file could not be written.
+  TraceFailed = 10,
   // A test run that built its package and then saw a test fail. It shares
   // 1 with a rejected command line, the way a shell reports any command
   // that failed: the run's own status is zero and anything else is not.

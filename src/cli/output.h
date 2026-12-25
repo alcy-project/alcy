@@ -211,10 +211,15 @@ struct Envelope {
   // case for a failure raised before any context exists.
   const diag::DiagBag* bag = nullptr;
   const source::SourceManager* sources = nullptr;
-  // Recorded phases, empty unless --time-trace ran. Copied rather than
-  // borrowed because the profiler's storage is not the envelope's to
-  // keep alive, and carried with the profiler that resolves their names.
+  // Recorded phases, empty unless --timings or --time-trace ran. Copied
+  // rather than borrowed because the profiler's storage is not the
+  // envelope's to keep alive, and carried with the profiler that resolves
+  // their names.
   TraceCapture trace;
+  // Whether the result prints the phase summary (--timings), and whether
+  // that summary keeps every phase (--timings=full).
+  bool timings = false;
+  bool timings_full = false;
   // The per-target reports for a multi-configuration invocation
   // (`--all-targets`, or repeated `--target`). Empty for a single
   // configuration, which renders exactly as it did before this field
@@ -255,10 +260,10 @@ std::string render_bag_diagnostics(const diag::DiagBag& bag,
                                    const source::SourceManager& sources,
                                    const diag::RenderOptions& options);
 
-// The result line and the time-trace summary, as one block. Empty for a
+// The result line and the timings summary, as one block. Empty for a
 // failure the diagnostics already explain, and for a run, which announced
 // itself before the program started. `quiet` drops the result line but
-// keeps the trace a caller explicitly asked for.
+// keeps the timings a caller explicitly asked for.
 std::string render_result(const Envelope& envelope,
                           const diag::RenderOptions& r,
                           bool quiet = false);
@@ -330,10 +335,15 @@ std::optional<ManifestSubject> manifest_subject(
 // differ. Any command that produces an artifact records it this way.
 void record_output(const std::string& output, Envelope& envelope);
 
-// One JSON document: the result, its diagnostics, and the trace when
-// there is one. The trace's `traceEvents` sits at the top level so the
-// document can be pasted into a trace viewer unchanged.
+// One JSON document: the result and its diagnostics. Trace events are
+// not embedded; `--time-trace` writes them to a file through
+// render_trace_json.
 std::string render_json(const Envelope& envelope, i18n::Language language);
+
+// One Chrome Trace Event Format document carrying every recorded phase
+// and resident-set counter, for --time-trace=<path>. It is written to
+// the named file rather than embedded in the result envelope.
+std::string render_trace_json(const Envelope& envelope);
 
 // Writes a finished envelope: the diagnostics to `err` and the result to
 // `out`, as text, or the whole thing to `out` as one JSON document when

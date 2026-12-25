@@ -89,7 +89,7 @@ void announce_built(std::string_view program,
 i32 run_run(const CliConfig& config,
             pipeline::PipelineContext& ctx,
             Envelope& envelope) {
-  TraceSession trace(ctx, config.time_trace, config.time_trace_full);
+  TraceSession trace(ctx, config.records_trace());
   envelope.bag = &ctx.bag;
   envelope.sources = &ctx.sources;
   const i32 failed = result_code(ResultCode::RunFailed);

@@ -77,7 +77,7 @@ void report_test(const pipeline::TestEvent& event, const void* ctx) {
 i32 run_test(const CliConfig& config,
              pipeline::PipelineContext& ctx,
              Envelope& envelope) {
-  TraceSession trace(ctx, config.time_trace, config.time_trace_full);
+  TraceSession trace(ctx, config.records_trace());
   envelope.bag = &ctx.bag;
   envelope.sources = &ctx.sources;
   // A package that does not build is a check failure: the tests never had a

@@ -80,7 +80,8 @@ std::string_view resolve_name(const debug::Profiler& profiler,
 }
 
 void append_trace_text(std::string& out, const Envelope& envelope, bool color) {
-  if (envelope.trace.events.empty() || envelope.trace.profiler == nullptr) {
+  if (!envelope.timings || envelope.trace.events.empty() ||
+      envelope.trace.profiler == nullptr) {
     return;
   }
   // Every share answers against the invocation's wall - the number the
@@ -89,14 +90,10 @@ void append_trace_text(std::string& out, const Envelope& envelope, bool color) {
   const TraceReport report = build_trace_report(envelope.trace);
   out += '\n';
   out += render_trace_text(report, *envelope.trace.profiler, envelope.wall_ns,
-                           color, envelope.trace.full);
+                           color, envelope.timings_full);
 }
 
-void append_trace_json(std::string& out, const Envelope& envelope) {
-  // A complete event carries a duration rather than a timestamp, and
-  // the array sits at the top level because that is what a trace viewer
-  // reads.
-  out += R"(,"traceEvents":[)";
+void append_trace_events_json(std::string& out, const Envelope& envelope) {
   bool first = true;
 
   // Trace viewers read metadata events to name their tracks. Without
@@ -201,7 +198,6 @@ void append_trace_json(std::string& out, const Envelope& envelope) {
     append_json_number(out, static_cast<f64>(sample.bytes) / 1024.0);
     out += "}}";
   }
-  out += ']';
 }
 
 // Whether the envelope carries a test run's own verdict. A test that
@@ -1272,13 +1268,19 @@ std::string render_json(const Envelope& envelope, i18n::Language language) {
     }
     out.push_back(']');
   }
-  // Only when there is something to carry: an empty array would say the
-  // trace ran and recorded nothing, which is a different statement.
-  if (!envelope.trace.events.empty()) {
-    append_trace_json(out, envelope);
-  }
   out += '}';
   out.push_back('\n');
+  return out;
+}
+
+std::string render_trace_json(const Envelope& envelope) {
+  std::string out = R"({"traceEvents":[)";
+  if (envelope.trace.profiler != nullptr &&
+      (!envelope.trace.events.empty() ||
+       !envelope.trace.memory_samples.empty())) {
+    append_trace_events_json(out, envelope);
+  }
+  out += "]}\n";
   return out;
 }
 

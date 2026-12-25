@@ -49,7 +49,9 @@ CliConfig parse_ok(std::span<const std::string_view> args) {
 TEST_CASE("Parse build subcommand") {
   const std::string_view args[] = {"alcy", "build", "--release", "mydir"};
   const CliConfig config = parse_ok(args);
-  CHECK(config == CliConfig{.time_trace = false,
+  CHECK(config == CliConfig{.timings = false,
+                            .timings_full = false,
+                            .time_trace = {},
                             .color_mode = term::ColorMode::Auto,
                             .subcommand = Subcommand::Build,
                             .target_list = {},
@@ -386,46 +388,71 @@ TEST_CASE("Parse global flags around subcommands") {
   CHECK(after_config.subcommand == Subcommand::Build);
 }
 
-TEST_CASE("Parse time-trace flag") {
+TEST_CASE("Parse timings flag") {
   const std::string_view args[] = {"alcy", "-t", "build"};
   const CliConfig config = parse_ok(args);
-  CHECK(config.time_trace);
-  CHECK_FALSE(config.time_trace_full);
+  CHECK(config.timings);
+  CHECK_FALSE(config.timings_full);
+  CHECK(config.time_trace.empty());
   CHECK(config.subcommand == Subcommand::Build);
 }
 
-TEST_CASE("Parse time-trace with an explicit value") {
-  const std::string_view bare[] = {"alcy", "--time-trace", "build"};
+TEST_CASE("Parse timings with an explicit value") {
+  const std::string_view bare[] = {"alcy", "--timings", "build"};
   const CliConfig brief = parse_ok(bare);
-  CHECK(brief.time_trace);
-  CHECK_FALSE(brief.time_trace_full);
+  CHECK(brief.timings);
+  CHECK_FALSE(brief.timings_full);
+  CHECK(brief.time_trace.empty());
 
-  const std::string_view full[] = {"alcy", "--time-trace=full", "build"};
+  const std::string_view full[] = {"alcy", "--timings=full", "build"};
   const CliConfig full_config = parse_ok(full);
-  CHECK(full_config.time_trace);
-  CHECK(full_config.time_trace_full);
+  CHECK(full_config.timings);
+  CHECK(full_config.timings_full);
 
-  const std::string_view explicit_brief[] = {"alcy", "--time-trace=brief",
+  const std::string_view explicit_brief[] = {"alcy", "--timings=brief",
                                              "build"};
   const CliConfig brief_config = parse_ok(explicit_brief);
-  CHECK(brief_config.time_trace);
-  CHECK_FALSE(brief_config.time_trace_full);
+  CHECK(brief_config.timings);
+  CHECK_FALSE(brief_config.timings_full);
 
   const std::string_view short_full[] = {"alcy", "-t=full", "build"};
   const CliConfig short_config = parse_ok(short_full);
-  CHECK(short_config.time_trace_full);
+  CHECK(short_config.timings_full);
 
-  // A bare --time-trace never eats the next argument.
-  const std::string_view positional[] = {"alcy", "build", "--time-trace",
-                                         "mydir"};
+  // A bare --timings never eats the next argument.
+  const std::string_view positional[] = {"alcy", "build", "--timings", "mydir"};
   const CliConfig trailing = parse_ok(positional);
-  CHECK(trailing.time_trace);
+  CHECK(trailing.timings);
   CHECK(trailing.input == "mydir");
 }
 
-TEST_CASE("Parse time-trace with an unknown value is rejected") {
-  const std::string_view bogus[] = {"alcy", "--time-trace=verbose", "build"};
+TEST_CASE("Parse time-trace takes a path") {
+  const std::string_view separate[] = {"alcy", "build", "--time-trace",
+                                       "trace.json", "mydir"};
+  const CliConfig separated = parse_ok(separate);
+  CHECK(separated.time_trace == "trace.json");
+  CHECK_FALSE(separated.timings);
+  CHECK(separated.input == "mydir");
+
+  const std::string_view attached[] = {"alcy", "build",
+                                       "--time-trace=trace.json", "mydir"};
+  const CliConfig attached_config = parse_ok(attached);
+  CHECK(attached_config.time_trace == "trace.json");
+  CHECK_FALSE(attached_config.timings);
+  CHECK(attached_config.input == "mydir");
+}
+
+TEST_CASE("Parse timings with an unknown value is rejected") {
+  const std::string_view bogus[] = {"alcy", "--timings=verbose", "build"};
   CHECK(parse(bogus).is<ParseFailure>());
+}
+
+TEST_CASE("Parse time-trace with no path is rejected") {
+  const std::string_view missing[] = {"alcy", "build", "--time-trace"};
+  CHECK(parse(missing).is<ParseFailure>());
+
+  const std::string_view empty[] = {"alcy", "build", "--time-trace="};
+  CHECK(parse(empty).is<ParseFailure>());
 }
 
 TEST_CASE("Parse bare invocation has no subcommand") {

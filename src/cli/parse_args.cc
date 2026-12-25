@@ -67,13 +67,21 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
     arg::Matches&& matches) {
   CliConfig c{};
   c.quiet = matches.get<bool>("quiet").unwrap_or(c.quiet);
-  const bool trace = matches.has("time-trace");
-  c.time_trace = trace;
-  // A bare --time-trace records the brief report; =full keeps every
+  c.timings = matches.has("timings");
+  // A bare --timings requests the brief report; =full keeps every
   // phase, and anything else is rejected by the choice list before now.
-  c.time_trace_full =
-      trace &&
-      matches.get<std::string_view>("time-trace").unwrap_or("") == "full";
+  c.timings_full =
+      c.timings &&
+      matches.get<std::string_view>("timings").unwrap_or("") == "full";
+  if (matches.has("time-trace")) {
+    c.time_trace = matches.get<std::string_view>("time-trace").unwrap_or("");
+    if (c.time_trace.empty()) {
+      ParseFailure failure;
+      failure.errors.emplace_back(arg::ErrorCode::MissingValueForOption,
+                                  "--time-trace", "");
+      return base::make_err(std::move(failure));
+    }
+  }
   c.json = matches.get<bool>("json").unwrap_or(c.json);
   c.provenance.json = origin_for(matches, "json");
   c.provenance.target = origin_for(matches, "target");
@@ -533,12 +541,16 @@ arg::Parser build_parser(i18n::Language language) {
                       .default_value(i18n::canonical_tag(i18n::Language::EnUs))
                       .choices(language_choices())
                       .build());
-  builder.add_arg(arg::ArgBuilder("time-trace")
+  builder.add_arg(arg::ArgBuilder("timings")
                       .short_name('t')
-                      .help(usage.text(i18n::Key::CliTimeTraceHelp))
+                      .help(usage.text(i18n::Key::CliTimingsHelp))
                       .choices({"brief", "full"})
                       .default_value("brief")
                       .optional_value()
+                      .build());
+  builder.add_arg(arg::ArgBuilder("time-trace")
+                      .help(usage.text(i18n::Key::CliTimeTraceHelp))
+                      .value_name("PATH")
                       .build());
   builder.add_arg(arg::ArgBuilder("json")
                       .help(usage.text(i18n::Key::CliJsonHelp))

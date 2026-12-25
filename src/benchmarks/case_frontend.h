@@ -12,7 +12,7 @@ namespace bench {
 struct Emitter;
 
 // The frontend cases: the lexer and the parser over a generated source.
-// Named after the `--time-trace` phases they measure, so the two can be
+// Named after the `--timings` phases they measure, so the two can be
 // put side by side. Each calls the module directly rather than the
 // pipeline, which is what keeps the file read out of the measurement.
 //

@@ -115,6 +115,7 @@ TEST_CASE("Subcommand help names the flags it inherits") {
   const Interruption asked =
       render_outcome(parser, outcome, term::ColorMode::Never);
   CHECK(asked.text.find("Global options") != std::string::npos);
+  CHECK(asked.text.find("--timings") != std::string::npos);
   CHECK(asked.text.find("--time-trace") != std::string::npos);
   CHECK(asked.text.find("-j, --jobs") != std::string::npos);
   CHECK(asked.text.find("Skip the build cache") != std::string::npos);

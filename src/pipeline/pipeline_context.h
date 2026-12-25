@@ -79,8 +79,8 @@ struct PipelineContext {
   std::vector<std::string_view> std_selected;
   std::vector<analyzer::ModuleInput> std_inputs;
   // Profiler the phase scopes record into; null records nothing. The cli
-  // points it at Profiler::global() when --time-trace is given; a host
-  // embedding the pipeline points it at its own instance.
+  // points it at Profiler::global() when --timings or --time-trace is given; a
+  // host embedding the pipeline points it at its own instance.
   debug::Profiler* profiler = nullptr;
   // How many threads a stage may spread over. Zero means the caller did not
   // ask, which reads as half the machine rather than as one thread: one is

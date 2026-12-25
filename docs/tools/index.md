@@ -42,7 +42,7 @@ Every verb except `lsp` takes `-q`/`--quiet`. It silences the narration —
 the announce lines, the per-item progress, the per-test verdicts a passing
 run produces, and the result line — while diagnostics, a failing
 test's verdict, and anything explicitly requested (`--json`, `--list`,
-`--time-trace`, `--diff`, `--stdout`) still print. The exit code is
+`--timings`, `--diff`, `--stdout`) still print. The exit code is
 unchanged.
 
 ## Channels
@@ -54,7 +54,8 @@ in this table:
 | --- | --- |
 | Diagnostics, warnings, notes | standard error |
 | The `run` announcement (`Running <path>`) | standard error |
-| The result line, `--time-trace` output | standard output |
+| The result line, `--timings` output | standard output |
+| The `--time-trace=PATH` document | the named path |
 | The `--json` document | standard output, and nothing else |
 | `lsp` protocol frames | standard input and standard output |
 
@@ -70,7 +71,8 @@ Every verb takes these before its own arguments:
 | --- | --- | --- | --- |
 | `--color` | `auto`, `always`, `never` | `auto` | Color mode for logging and diagnostics. `auto` probes the stream it writes to |
 | `--lang` | `en-us` | `en-us` | Language for every message this run prints. The locale the shell exports is never consulted |
-| `-t`, `--time-trace[=brief\|full]` | `brief`, `full` | `brief` | Time the pipeline's phases; with `--json` the events embed in the document. On their own the phases print as a pruned tree; `full` keeps every phase |
+| `-t`, `--timings[=brief\|full]` | `brief`, `full` | `brief` | Time the pipeline's phases; the phases print as a pruned tree, and `full` keeps every phase |
+| `--time-trace` | `PATH` | none | Write every recorded phase as a Chrome Trace Event Format document to `PATH`; exits `10` if the file cannot be written |
 | `--json` | flag | off | One JSON document on standard output, for a tool reading it. Applies to `build`, `compile`, `check`, `lint`, and `test` |
 | `-j`, `--jobs` | `N` | half the machine | Threads reading source files. `--jobs 0` asks for that default; `-j 1` reads in order. Everything after the read is single-threaded |
 
@@ -84,9 +86,10 @@ one by name (see [the profile file](build.md#the-profile-file) in
 non-source origins, suggestions, and truncation rules shared by these reports.
 
 A verb that accepts `--json` writes exactly one JSON object on
-standard output and nothing else. Comments, notes, the time-trace
-tree, and human sentences are fields of the same document, never
-interleaved with it:
+standard output and nothing else. Comments and notes are fields of the same
+document, never interleaved with it; the timings tree is not, and neither are
+trace events. `--time-trace=PATH` writes that Chrome Trace Event Format
+document to `PATH`:
 
 ```json
 {
@@ -106,8 +109,7 @@ interleaved with it:
     "modules": 3,
     "functions": 120,
     "files": 3
-  },
-  "traceEvents": []
+  }
 }
 ```
 

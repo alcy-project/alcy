@@ -137,7 +137,7 @@ and an after of the *same* case.
 ## What the engine measures, and what it does not
 
 The engine reports the *steady-state* cost of a phase: the same bytes,
-run again and until the machine is warm. A `--time-trace` run is one
+run again and until the machine is warm. A `--timings` run is one
 invocation, and the phases that touch the file pay its first touch once,
 along with staging the standard library. The two are not expected to
 agree — for a small file the difference is several times over — and
@@ -168,12 +168,12 @@ cannot make either false. `reconcile` needs a release build and refuses
 a debug one, whose figures describe that build rather than the compiler.
 
 A wall time says how long a case took, not where it went. The compiler's
-own `--time-trace` breaks a build down: `emit-object`, `lld-startup`
+own `--timings` breaks a build down: `emit-object`, `lld-startup`
 (the embedded linker's one-time probe of the host's startup files), and
 `lld-link` are separate rows, so a link's cost reads apart from the
 front end's:
 
-    alcy build . -o out/app --time-trace
+    alcy build . -o out/app --timings
 
 ## Which one to run for your change
 

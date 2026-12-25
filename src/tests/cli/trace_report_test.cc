@@ -209,14 +209,14 @@ TEST_CASE("A trace report nests an interval that starts with its child") {
 // The header names the amount of input the rows were pruned from, so a
 // reader can tell a quiet run from a pruned one.
 TEST_CASE("A trace report says how many events it read") {
-  CHECK(one_row(10).starts_with("time trace (1 event)\n"));
+  CHECK(one_row(10).starts_with("timings (1 event)\n"));
 
   Recorded many;
   add_event(many, "run", "frontend", 0, 10);
   add_event(many, "child", "frontend", 1, 2);
   add_event(many, "other", "frontend", 5, 2);
   many.trace.events = many.events;
-  CHECK(render(many).starts_with("time trace (3 events)\n"));
+  CHECK(render(many).starts_with("timings (3 events)\n"));
 }
 
 // The figures are a table: every row starts its duration at the same

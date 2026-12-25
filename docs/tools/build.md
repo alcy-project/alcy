@@ -98,7 +98,7 @@ process; `freestanding = true` asks for the kernel-only link instead.
 macOS links the SDK's
 `usr/lib/crt1.o` and `libSystem` from the SDK named by `SDKROOT`, or
 by `DEVELOPER_DIR`, or the newest Command Line Tools or Xcode SDK;
-the deployment floor is 11.0. `--time-trace` names the link
+the deployment floor is 11.0. `--timings` names the link
 `lld-link` when the embedded linker ran; a log with no `lld-link`
 row means the spawned driver did the work instead.
 Windows links `kernel32.dll` and

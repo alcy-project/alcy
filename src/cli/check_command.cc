@@ -167,7 +167,7 @@ ConfigReport run_config(
     std::vector<std::unique_ptr<pipeline::PipelineContext>>& owned,
     TraceCapture* trace) {
   auto ctx = std::make_unique<pipeline::PipelineContext>(config.language);
-  TraceSession trace_session(*ctx, config.time_trace, config.time_trace_full);
+  TraceSession trace_session(*ctx, config.records_trace());
   ctx->jobs = config.jobs;
   ctx->target = codegen::Target{
       triple, width == 32 ? ir::PointerWidth::W32 : ir::PointerWidth::W64};
@@ -232,7 +232,7 @@ ConfigReport run_config(
 ResultCode run_check(const CliConfig& config,
                      pipeline::PipelineContext& ctx,
                      Envelope& envelope) {
-  TraceSession trace(ctx, config.time_trace, config.time_trace_full);
+  TraceSession trace(ctx, config.records_trace());
   const ResultCode failed = ResultCode::CheckFailed;
 
   const std::vector<ConfigSpec> configs = resolve_check_targets(config, ctx);
@@ -376,7 +376,7 @@ ResultCode run_check(const CliConfig& config,
 
   // Multiple configurations: each gets a fresh context and streams its
   // unit line and diagnostics before the next one starts, while every
-  // one still runs. The single `--time-trace` capture is the
+  // one still runs. The single trace capture is the
   // concatenation of what each configuration recorded, in the order
   // the run happened.
   TraceCapture merged;

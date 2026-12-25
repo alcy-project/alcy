@@ -483,6 +483,7 @@ def run_reconcile(build_subdir: str, build_mode: str, tolerance: float) -> int:
             print(f"error: {e}")
             return -1
 
+        trace_path = work / "trace.json"
         check = subprocess.run(
             [
                 str(binary),
@@ -490,15 +491,18 @@ def run_reconcile(build_subdir: str, build_mode: str, tolerance: float) -> int:
                 "--file",
                 str(source_path),
                 "--time-trace",
-                "--json",
+                str(trace_path),
             ],
             capture_output=True,
             text=True,
             encoding="utf-8",
         )
-        (work / "trace.json").write_text(check.stdout, encoding="utf-8")
+        if check.returncode != 0:
+            detail = check.stderr.strip() or check.stdout.strip()
+            print(f"error: {binary} refused {source_path}: {detail[:400]}")
+            return -1
         try:
-            traces = phase_totals(work / "trace.json")
+            traces = phase_totals(trace_path)
         except SuiteError as e:
             print(f"error: {e}")
             return -1

@@ -250,7 +250,7 @@ In one place, what the opt-in covers and what it leaves intact:
   version first. The link fixes the deployment floor to macOS 11.0,
   which arm64 requires and which bounds the load commands and the
   symbol variants `libSystem.tbd` carries. A host with no SDK falls
-  back to the spawned driver; a `--time-trace` session names the link
+  back to the spawned driver; a trace session names the link
   `lld-link` when the embedded linker ran, so the two paths are
   distinguishable in a log.
 - A hosted build for a Windows target links `kernel32.dll` and

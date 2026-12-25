@@ -79,7 +79,7 @@ base::Result<pipeline::StdSelection, diag::Reported> compile_selection(
 ResultCode run_compile(const CliConfig& config,
                        pipeline::PipelineContext& ctx,
                        Envelope& envelope) {
-  TraceSession trace(ctx, config.time_trace, config.time_trace_full);
+  TraceSession trace(ctx, config.records_trace());
   envelope.bag = &ctx.bag;
   ctx.asm_syntax = config.asm_syntax;
   envelope.sources = &ctx.sources;

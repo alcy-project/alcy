@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -40,6 +41,7 @@
 #include "fpag/base/result.h"
 #include "fpag/io/io_util.h"
 #include "i18n/language.h"
+#include "i18n/messages.h"
 #include "opt/features.h"
 #include "pipeline/emit_mode.h"
 #include "pipeline/pipeline_context.h"
@@ -117,6 +119,33 @@ void configure_envelope(Envelope& envelope,
   envelope.configuration.profile = config.profile;
   envelope.configuration.linker = config.linker;
   envelope.configuration.output = config.output;
+  envelope.timings = config.timings;
+  envelope.timings_full = config.timings_full;
+}
+
+// Writes the --time-trace document to the path it named. A failure is
+// carried by the envelope so text and JSON invocations report it the
+// same way. The command's own diagnostics stay in the bag; the trace
+// failure joins them as the envelope's one failure.
+bool write_time_trace(const CliConfig& config,
+                      Envelope& envelope,
+                      std::string& failure_text) {
+  if (config.time_trace.empty()) {
+    return true;
+  }
+  const std::string trace = render_trace_json(envelope);
+  const std::span<const u8> bytes(reinterpret_cast<const u8*>(trace.data()),
+                                  trace.size());
+  const std::string path(config.time_trace);
+  if (io::write_file(bytes, path)) {
+    return true;
+  }
+  envelope.status = Status::Error;
+  envelope.outcome = Outcome::Failed;
+  failure_text =
+      i18n::format<i18n::Key::CliTimeTraceWriteFailed>(config.language, path);
+  envelope.failure = diag::message(diag::Severity::Error, failure_text);
+  return false;
 }
 
 ResultCode run_interruption(const arg::Parser& parser,
@@ -227,6 +256,11 @@ i32 cli_main(i32 argc, char** argv) {
       configure_envelope(envelope, config, &ctx);
       envelope.wall_ns = elapsed_ns_since(started);
       envelope.peak_memory_bytes = base::peak_memory_bytes();
+      std::string trace_failure;
+      if (!write_time_trace(config, envelope, trace_failure) &&
+          exit_code == result_code(ResultCode::Success)) {
+        exit_code = result_code(ResultCode::TraceFailed);
+      }
       report(out, err, envelope, config.color_mode, config.language, json,
              config.quiet);
     }

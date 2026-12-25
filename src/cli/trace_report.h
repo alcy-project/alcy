@@ -14,7 +14,7 @@
 
 namespace cli {
 
-// A time-trace report: the recorded phases as a tree, with the reader's
+// A timings report: the recorded phases as a tree, with the reader's
 // share attributed to each. The tree is built from the events' intervals,
 // not from any call stack the compiler kept, so two runs of one command
 // report the same shape for the same work.

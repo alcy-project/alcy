@@ -576,9 +576,10 @@ out that commit.
 
 ## Tracing
 
-`alcy check --time-trace` (and `build`) records what the compiler's scopes did
-and prints the tree under the result line; with `--json` the same events go out
-as `traceEvents` for a viewer. A scope whose name already exists as a view - a
+`alcy check --timings` (and `build`) records what the compiler's scopes did
+and prints the tree under the result line; `--timings=full` keeps every phase.
+`--time-trace=PATH` writes the same events as a Chrome Trace Event Format
+document for a viewer. A scope whose name already exists as a view - a
 module path, an interned name - costs a null check when tracing is off, which
 is what makes instrumentation cheap enough to leave in: the question is only
 what to name.

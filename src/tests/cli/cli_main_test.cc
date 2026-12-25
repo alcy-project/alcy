@@ -1073,7 +1073,7 @@ TEST_CASE("run links the arguments it was given") {
 }
 #endif
 
-TEST_CASE("Time trace embeds its phases in the json result") {
+TEST_CASE("Time trace writes its phases beside the json result") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
   // executable this case builds; its own suite covers what it writes.
@@ -1091,9 +1091,11 @@ TEST_CASE("Time trace embeds its phases in the json result") {
   }
   const std::string target = dir.join("main.al");
   const std::string out = dir.join("main.ll");
-  std::vector<std::string> storage{"alcy",   "-t",        "compile", target,
-                                   "-o",     out,         "--emit",  "llvm-ir",
-                                   "--json", "--backend", "llvm"};
+  const std::string trace_path = dir.join("trace.json");
+  std::vector<std::string> storage{
+      "alcy",      "compile", target,         "-o",
+      out,         "--emit",  "llvm-ir",      "--json",
+      "--backend", "llvm",    "--time-trace", trace_path};
   std::vector<char*> argv;
   argv.reserve(storage.size());
   for (std::string& arg : storage) {
@@ -1106,28 +1108,31 @@ TEST_CASE("Time trace embeds its phases in the json result") {
   }
   CHECK(cli_main(static_cast<i32>(argv.size()), argv.data()) == 0);
   const std::string document = captured.text();
-  CHECK(document.find("\"traceEvents\"") != std::string::npos);
-  // A viewer names its tracks from metadata events; without them it
-  // shows the raw process and thread numbers instead.
-  CHECK(document.find("\"process_name\"") != std::string::npos);
-  CHECK(document.find("\"thread_name\"") != std::string::npos);
-  CHECK(document.find("\"main\"") != std::string::npos);
-  CHECK(document.find("\"analyze\"") != std::string::npos);
-  CHECK(document.find("\"lower\"") != std::string::npos);
-  CHECK(document.find("\"borrow\"") != std::string::npos);
-  // The resident set sampled on a cadence, as counter events a viewer
-  // draws over the phases.
-#if !BUILD_FLAG(IS_OS_ASMJS)
-  CHECK(document.find("\"vm_rss\"") != std::string::npos);
-#endif
-  // One document and no second file to correlate with it.
+  CHECK(document.find("\"traceEvents\"") == std::string::npos);
+  // The result envelope stays one JSON object on standard output; the
+  // trace belongs to the file --time-trace named.
+  CHECK(document.find("\"wall_ns\"") != std::string::npos);
   CHECK(!document.empty());
   CHECK(document.back() == '\n');
   CHECK(document.find('\n') == document.size() - 1);
-  CHECK(!io::is_file(out + ".trace.json"));
+  const std::string trace = io::read_file(trace_path);
+  CHECK(trace.find("\"traceEvents\"") != std::string::npos);
+  // A viewer names its tracks from metadata events; without them it
+  // shows the raw process and thread numbers instead.
+  CHECK(trace.find("\"process_name\"") != std::string::npos);
+  CHECK(trace.find("\"thread_name\"") != std::string::npos);
+  CHECK(trace.find("\"main\"") != std::string::npos);
+  CHECK(trace.find("\"analyze\"") != std::string::npos);
+  CHECK(trace.find("\"lower\"") != std::string::npos);
+  CHECK(trace.find("\"borrow\"") != std::string::npos);
+  // The resident set sampled on a cadence, as counter events a viewer
+  // draws over the phases.
+#if !BUILD_FLAG(IS_OS_ASMJS)
+  CHECK(trace.find("\"vm_rss\"") != std::string::npos);
+#endif
 }
 
-TEST_CASE("Time trace alone renders the phases as a tree") {
+TEST_CASE("Timings render the phases as a tree") {
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_trace_text_test_");
   const bool setup =
       write_all(dir, "main.al", "fn main() -> i32 {\n  ret 0\n}\n");
@@ -1149,7 +1154,7 @@ TEST_CASE("Time trace alone renders the phases as a tree") {
   }
   CHECK(cli_main(static_cast<i32>(argv.size()), argv.data()) == 0);
   const std::string text = captured.text();
-  CHECK(text.find("time trace") != std::string::npos);
+  CHECK(text.find("timings") != std::string::npos);
   // The tree prunes phases below a share of their parent, so which ones
   // survive depends on the run's timings; that any phase renders as a
   // tree is the property this case is about.
@@ -1159,6 +1164,67 @@ TEST_CASE("Time trace alone renders the phases as a tree") {
                          text.find("borrow") != std::string::npos;
   CHECK(has_phase);
   CHECK(text.find("\"traceEvents\"") == std::string::npos);
+}
+
+TEST_CASE("Time trace alone writes the file and keeps stdout to the result") {
+  io::TempDir dir =
+      io::TempDir::create_unique("alcy_cli_time_trace_only_test_");
+  const bool setup =
+      write_all(dir, "main.al", "fn main() -> i32 {\n  ret 0\n}\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  const std::string target = dir.join("main.al");
+  const std::string trace_path = dir.join("trace.json");
+  std::vector<std::string> storage{"alcy", "check",        "--file",
+                                   target, "--time-trace", trace_path};
+  std::vector<char*> argv;
+  argv.reserve(storage.size());
+  for (std::string& arg : storage) {
+    argv.push_back(arg.data());
+  }
+  CapturedStdout captured(dir.join("captured.txt"));
+  CHECK(captured.ok());
+  if (!captured.ok()) {
+    return;
+  }
+  CHECK(cli_main(static_cast<i32>(argv.size()), argv.data()) == 0);
+  const std::string text = captured.text();
+  CHECK(text.find("timings (") == std::string::npos);
+  CHECK(text.find("\"traceEvents\"") == std::string::npos);
+  const std::string trace = io::read_file(trace_path);
+  CHECK(trace.find("\"traceEvents\"") != std::string::npos);
+}
+
+TEST_CASE("Time trace reports a file it cannot write") {
+  io::TempDir dir =
+      io::TempDir::create_unique("alcy_cli_time_trace_failure_test_");
+  const bool setup =
+      write_all(dir, "main.al", "fn main() -> i32 {\n  ret 0\n}\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  const std::string target = dir.join("main.al");
+  const std::string trace_path = dir.join("missing") + '/' + "trace.json";
+  std::vector<std::string> storage{"alcy",         "check",    "--file", target,
+                                   "--time-trace", trace_path, "--json"};
+  std::vector<char*> argv;
+  argv.reserve(storage.size());
+  for (std::string& arg : storage) {
+    argv.push_back(arg.data());
+  }
+  CapturedStdout captured(dir.join("captured.txt"));
+  CHECK(captured.ok());
+  if (!captured.ok()) {
+    return;
+  }
+  CHECK(cli_main(static_cast<i32>(argv.size()), argv.data()) ==
+        static_cast<i32>(ResultCode::TraceFailed));
+  const std::string document = captured.text();
+  CHECK(document.find("\"status\":\"error\"") != std::string::npos);
+  CHECK(document.find("Cannot write time trace") != std::string::npos);
 }
 
 TEST_CASE("Json result carries diagnostics as data") {

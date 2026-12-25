@@ -74,10 +74,19 @@ struct ConfigProvenance {
 };
 
 struct CliConfig {
-  // A trace is on when --time-trace was given; `time_trace_full` picks
-  // the report that elides nothing over the default pruned one.
-  bool time_trace = false;
-  bool time_trace_full = false;
+  // `--timings`: print the phase tree under the result line;
+  // `timings_full` keeps every phase instead of the pruned tree.
+  bool timings = false;
+  bool timings_full = false;
+  // `--time-trace=<path>`: write the Chrome Trace Event Format document
+  // to this file. Empty when no trace file was requested. Borrows argv
+  // storage like input.
+  std::string_view time_trace = "";
+  // Whether phases are recorded at all: timings renders them and
+  // --time-trace writes them to a file.
+  [[nodiscard]] bool records_trace() const {
+    return timings || !time_trace.empty();
+  }
   // `--quiet`: the command's own narration - the announce line, the
   // progress lines, the per-test verdicts a passing run produces and
   // the result line - is left unprinted. Diagnostics, an explicitly
