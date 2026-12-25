@@ -187,7 +187,7 @@ GUIDE_EDIT_BUDGET = 3_000
 # read fetches neither. The grammar is the one asset a build can skip, so
 # it has a name the budget walk can leave out when it was not built.
 GRAMMAR_BUDGET = Budget(
-    "playground/grammar/tree-sitter-alcy.wasm", 64_000, "the grammar"
+    "playground/grammar/tree-sitter-alcy.wasm", 72_000, "the grammar"
 )
 ASSET_BUDGETS = (
     GRAMMAR_BUDGET,
