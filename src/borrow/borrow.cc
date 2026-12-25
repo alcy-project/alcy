@@ -14,6 +14,7 @@
 
 #include "borrow/diag_code.h"
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
 #include "diag/origin.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
@@ -419,6 +420,16 @@ class Checker {
     u32 root;
   };
   std::vector<ReportedUse> reported_uses;
+  // The findings themselves, keyed by the place's root and the move they
+  // report against: every read of one moved value joins the finding the
+  // first read made, and a place that was re-initialized and moved again
+  // carries a new origin, which starts a finding of its own.
+  struct ReportedGroup {
+    u32 root;
+    u32 origin;
+    u32 finding;
+  };
+  std::vector<ReportedGroup> use_groups;
   // Entry-block allocas holding a block parameter, paired with that
   // parameter's position. Filled by param_allocas per function and read
   // by is_param_root, so both see the same homes.
@@ -1983,19 +1994,34 @@ class Checker {
       // the span that reported already keeps the second quiet. An
       // instruction that recorded no span says nothing about which statement
       // it came from, so it reports on its own.
-      if (span.length != 0) {
-        for (const ReportedUse& prior : reported_uses) {
-          if (prior.root == place.root && prior.span.file == span.file &&
-              prior.span.offset == span.offset &&
-              prior.span.length == span.length) {
-            return;
-          }
+      if (span.length == 0) {
+        report<i18n::Key::BorrowUseAfterMove>(DiagCode::UseAfterMove, span,
+                                              addr_name(place.root));
+        return;
+      }
+      for (const ReportedUse& prior : reported_uses) {
+        if (prior.root == place.root && prior.span.file == span.file &&
+            prior.span.offset == span.offset &&
+            prior.span.length == span.length) {
+          return;
         }
-        reported_uses.push_back(ReportedUse{span, place.root});
+      }
+      reported_uses.push_back(ReportedUse{span, place.root});
+      // Uses of one moved place share the one finding: the first use
+      // reports it, and every later read of the same move joins as a
+      // span of its own. A place that was re-initialized and moved
+      // again carries a new origin, which starts a finding of its own.
+      for (const ReportedGroup& group : use_groups) {
+        if (group.root == place.root && group.origin == gone.pos) {
+          (void)bag.label(group.finding, {diag::Label{span, action}});
+          return;
+        }
       }
       const u32 index = report<i18n::Key::BorrowUseAfterMove>(
-          DiagCode::UseAfterMove, span, addr_name(place.root), action);
+          DiagCode::UseAfterMove, span, addr_name(place.root));
+      (void)bag.label_primary(index, action);
       label_move_origin(index, gone.pos, span);
+      use_groups.push_back(ReportedGroup{place.root, gone.pos, index});
       return;
     }
   }
@@ -2274,6 +2300,7 @@ class Checker {
   void check_function(ir::FunctionIdx fidx) {
     const ir::Function& fn = storage.functions()[fidx];
     reported_uses.clear();
+    use_groups.clear();
     collect_reserved(fn);
     forward(fidx);
     block_order_.clear();
@@ -2423,7 +2450,9 @@ class Checker {
         Place place;
         u32 addr_reg = NO_ROOT;
         if (operand_place(0, place)) {
-          check_place_use(moved, place, span, "read");
+          check_place_use(
+              moved, place, span,
+              i18n::text<i18n::Key::BorrowUseActionRead>(bag.language()));
           // An exclusive loan freezes the place it covers, reading
           // included. Reading through a loan is exempt, since the
           // address carries the loan it was taken by; reading the same
@@ -2545,7 +2574,9 @@ class Checker {
             }
           }
         }
-        check_place_use(moved, place, span, "move");
+        check_place_use(
+            moved, place, span,
+            i18n::text<i18n::Key::BorrowUseActionMove>(bag.language()));
         const std::span<const u32> move_candidates =
             loans.size() < ROOT_GROUP_MIN ? std::span<const u32>(loan_ids)
                                           : conflicts_at_root(place, false);
@@ -2581,7 +2612,9 @@ class Checker {
         if (!operand_place(0, place)) {
           break;
         }
-        check_place_use(moved, place, span, "borrow");
+        check_place_use(
+            moved, place, span,
+            i18n::text<i18n::Key::BorrowUseActionBorrow>(bag.language()));
         const bool exclusive =
             instr.dst.is_valid() &&
             tag_of(storage.registers()[instr.dst].type) == ir::TypeTag::MutRef;
@@ -2691,7 +2724,9 @@ class Checker {
             if (std::find(steps.begin(), steps.end(), DEREF_STEP) ==
                     steps.end() &&
                 operand_place(0, handed_place)) {
-              check_place_use(moved, handed_place, span, "read");
+              check_place_use(
+                  moved, handed_place, span,
+                  i18n::text<i18n::Key::BorrowUseActionRead>(bag.language()));
             }
           }
           kill_moved(moved, place);

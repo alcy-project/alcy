@@ -426,10 +426,13 @@
   F(BorrowMoveOutOfBorrow, Error, Borrow, "Cannot move out of `{}`; it is borrowed") \
   F(BorrowUnmovableMoved, Error, Borrow, "A value holding an anchor is never moved: `{}` lives where it was built")\
   F(BorrowReturnsLocalReference, Error, Borrow, "Returns reference to local `{}`") \
-  F(BorrowUseAfterMove, Error, Borrow, "Use of moved `{}` in {}") \
+  F(BorrowUseAfterMove, Error, Borrow, "Use of moved `{}`") \
   F(BorrowInternalError, Error, Borrow, "Internal borrow error: {}") \
   F(BorrowBorrowedHere, Note, Borrow, "borrowed here") \
   F(BorrowMovedHere, Note, Borrow, "moved here") \
+  F(BorrowUseActionRead, Note, Borrow, "read") \
+  F(BorrowUseActionMove, Note, Borrow, "move") \
+  F(BorrowUseActionBorrow, Note, Borrow, "borrow") \
   F(BorrowInstantiatedHere, Note, Borrow, "instantiated here") \
   /* codegen */ \
   F(CodegenArgumentNotFormattable, Error, Analyzer, "Argument is not formattable") \

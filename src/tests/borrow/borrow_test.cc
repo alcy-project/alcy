@@ -285,33 +285,36 @@ TEST_CASE("Borrow move origin stays at the first move") {
   Fixture f;
   CHECK(!check_case(dir, "main.al", {"main.al"}, f));
   CHECK(f.bag.has_errors());
-  // Two reads of the one moved value, one diagnostic each. The
-  // `b := h` read a moved value and never moved anything, so every
-  // "moved here" label names the first move rather than following
-  // the erroneous one.
+  // Two reads of the one moved value join the one finding: the header
+  // names the value, every use span carries its action as a label, and
+  // the single "moved here" label names the first move - the later
+  // `b := h` read a moved value and never moved anything, so it does
+  // not take over the provenance.
   std::vector<diag::Span> origins;
+  u32 findings = 0;
   for (u32 i = 0; i < f.bag.size(); ++i) {
     const diag::Diagnostic* diag = f.bag.at(i);
-    for (u32 j = 0; diag != nullptr && j < diag->related_count; ++j) {
-      const diag::Annotation& label = diag->related[j];
-      if (label.message != "moved here" ||
-          label.origin.kind != diag::OriginKind::Text ||
-          !label.origin.storage.text.has_range) {
-        continue;
-      }
-      const diag::TextOrigin& text = label.origin.storage.text;
-      origins.push_back(diag::Span{text.file, text.offset, text.length});
+    if (diag == nullptr ||
+        diag->message.find("Use of moved") == std::string_view::npos) {
+      continue;
     }
+    ++findings;
+    CHECK(diag->message == "Use of moved `h`");
+    CHECK(diag->primary.message == "read");
+    CHECK(diag->related_count == 2);
+    CHECK(diag->related[0].message == "moved here");
+    CHECK(diag->related[1].message == "read");
+    const diag::TextOrigin& text = diag->related[0].origin.storage.text;
+    origins.push_back(diag::Span{text.file, text.offset, text.length});
   }
-  CHECK(origins.size() == 2);
-  if (origins.size() == 2) {
-    CHECK(origins[0] == origins[1]);
+  CHECK(findings == 1);
+  if (origins.size() == 1) {
     const std::optional<std::string_view> bytes =
         f.sources.bytes(origins[0].file);
     CHECK(bytes.has_value());
     if (bytes.has_value()) {
-      // The shared origin is the span of the first move's statement,
-      // `a := h`, which is what a move label names.
+      // The origin is the span of the first move's statement, `a := h`,
+      // which is what a move label names.
       const usize name = bytes->find("a := h");
       CHECK(name != std::string_view::npos);
       if (name != std::string_view::npos) {

@@ -273,9 +273,10 @@ TEST_CASE("A file checked alone reports one finding per problem") {
   CHECK(findings == 1);
 }
 
-TEST_CASE("Two statements that reach one moved place report twice") {
+TEST_CASE("Two statements that reach one moved place join one finding") {
   // Collapsing the reads of one expression must not collapse the reads of
-  // two, so the second match reports where it stands.
+  // two: both match statements name the move as spans of the one finding,
+  // so the second still reports where it stands.
   constexpr std::string_view SOURCE =
       "enum E { A(String), B }\n\n"
       "fn take(e: E) -> i32 {\n  ret 1\n}\n\n"
@@ -296,9 +297,16 @@ TEST_CASE("Two statements that reach one moved place report twice") {
   CHECK(check_source(ctx, "main.al", SOURCE).is_err());
   u32 findings = 0;
   ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
-    findings += diagnostic.message.starts_with("Use of moved `e`") ? 1 : 0;
+    if (!diagnostic.message.starts_with("Use of moved `e`")) {
+      return;
+    }
+    ++findings;
+    CHECK(diagnostic.primary.message == "read");
+    CHECK(diagnostic.related_count == 2);
+    CHECK(diagnostic.related[0].message == "moved here");
+    CHECK(diagnostic.related[1].message == "read");
   });
-  CHECK(findings == 2);
+  CHECK(findings == 1);
 }
 
 TEST_CASE("A suite source checked alone is the member it is") {
