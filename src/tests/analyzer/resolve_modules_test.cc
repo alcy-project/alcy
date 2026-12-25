@@ -27,6 +27,7 @@
 #include "ir/symbol_table.h"
 #include "ir/type.h"
 #include "pipeline/parse.h"
+#include "pipeline/parsed_file.h"
 #include "pipeline/pipeline_context.h"
 #include "source/source.h"
 #include "tests/util/test_util.h"

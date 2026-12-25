@@ -41,6 +41,7 @@
 #include "pipeline/frontend.h"
 #include "pipeline/modules.h"
 #include "pipeline/parse.h"
+#include "pipeline/parsed_file.h"
 #include "pipeline/pipeline.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/std_select.h"

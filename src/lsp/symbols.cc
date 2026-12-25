@@ -20,6 +20,7 @@
 #include "lsp/document.h"
 #include "lsp/protocol.h"
 #include "pipeline/parse.h"
+#include "pipeline/parsed_file.h"
 #include "pipeline/pipeline_context.h"
 #include "source/source.h"
 #include "text/json.h"

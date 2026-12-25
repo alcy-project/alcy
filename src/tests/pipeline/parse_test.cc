@@ -18,6 +18,7 @@
 #include "fpag/mem/page_allocator.h"
 #include "i18n/language.h"
 #include "pipeline/diag_code.h"
+#include "pipeline/parsed_file.h"
 #include "pipeline/pipeline_context.h"
 #include "source/source.h"
 #include "tests/util/virtual_source.h"
