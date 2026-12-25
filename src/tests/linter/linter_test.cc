@@ -465,6 +465,54 @@ TEST_CASE("unused-mut flags a mut that is only read") {
   CHECK(finding_text(run.ctx, "unused-mut") == "x");
 }
 
+TEST_CASE("unused-variable groups several bindings into one finding") {
+  Run run;
+  run("fn main() -> i32 {\n  a := 1\n  b := 2\n  ret 0\n}\n",
+      default_config(run.ctx));
+  CHECK(findings_for(run.ctx.bag, "unused-variable") == 1);
+  run.ctx.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.check_name != "unused-variable") {
+      return;
+    }
+    CHECK(finding.message == "unused variables: a, b");
+    CHECK(finding.primary.message == "unused variable");
+    // One label for the second member, and the underscore advice
+    // beside the primary span.
+    CHECK(finding.related_count == 2);
+    CHECK(finding.related[0].message == "unused variable");
+    CHECK(finding.related[1].message ==
+          "if this is intentional, prefix the name with an underscore");
+  });
+}
+
+TEST_CASE("unused-variable keeps a parameter group its own") {
+  Run run;
+  run("fn f(a: i32, b: i32, c: i32) -> i32 {\n  ret a\n}\n\n"
+      "fn main() -> i32 {\n  ret f(1, 2, 3)\n}\n",
+      default_config(run.ctx));
+  CHECK(findings_for(run.ctx.bag, "unused-variable") == 1);
+  run.ctx.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.check_name != "unused-variable") {
+      return;
+    }
+    CHECK(finding.message == "unused parameters: b, c");
+  });
+}
+
+TEST_CASE("unused-mut groups several bindings into one finding") {
+  Run run;
+  run("fn main() -> i32 {\n  mut a := 1\n  mut b := 2\n"
+      "  println(\"{}{}\", a, b)\n  ret 0\n}\n",
+      default_config(run.ctx));
+  CHECK(findings_for(run.ctx.bag, "unused-mut") == 1);
+  run.ctx.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.check_name != "unused-mut") {
+      return;
+    }
+    CHECK(finding.message == "variables that need not be mutable: a, b");
+  });
+}
+
 TEST_CASE("unused-mut accepts a reassigned binding") {
   Run run;
   run("fn main() -> i32 {\n  mut x := 1\n  x = 2\n  println(\"{}\", x)\n"

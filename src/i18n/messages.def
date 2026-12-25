@@ -800,6 +800,12 @@
   F(LintRedundantImportFix, Warning, Lint, "remove the redundant imports") \
   F(LintUnusedVariable, Warning, Lint, "unused variable: {}") \
   F(LintUnusedVariableHelp, Warning, Lint, "if this is intentional, prefix the name with an underscore") \
+  F(LintUnusedVariableGroup, Warning, Lint, "unused variables: {}") \
+  F(LintUnusedVariableLabel, Warning, Lint, "unused variable") \
+  F(LintUnusedMutGroup, Warning, Lint, "variables that need not be mutable: {}") \
+  F(LintUnusedMutLabel, Warning, Lint, "does not need to be mutable") \
+  F(LintUnusedParameterGroup, Warning, Lint, "unused parameters: {}") \
+  F(LintUnusedParameterLabel, Warning, Lint, "unused parameter") \
   F(LintWhileTrue, Warning, Lint, "while true is a loop that never ends") \
   F(LintWhileTrueHelp, Warning, Lint, "use a loop expression instead") \
   /* diagnostic renderer */ \
