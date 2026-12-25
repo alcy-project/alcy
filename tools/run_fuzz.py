@@ -144,6 +144,17 @@ def describe(entry: dict) -> str:
     return f"{where}: {entry['summary']}"
 
 
+def show_output(label: str, text: str) -> None:
+    """Prints the tail of a fuzzer log so a failure says what happened."""
+    lines = text.strip().splitlines()
+    if not lines:
+        return
+    print(f"    --- {label} (last {len(lines)} line(s)) ---", file=sys.stderr)
+    tail = lines[-40:]
+    for line in tail:
+        print(f"    {line}", file=sys.stderr)
+
+
 def seed_corpus(name: str) -> int:
     """Copies the tree's own sources into the corpus, once per file.
 
@@ -193,6 +204,9 @@ def run_fuzzing(
         if seeded:
             print(f"    seeded {seeded} input(s) from the tree")
         corpus = CORPUS_DIR / name
+        # libFuzzer refuses a corpus directory that does not exist, even
+        # when it has no seeds from the tree (fuzz_path, fuzz_render).
+        corpus.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="alcy_fuzz_") as scratch:
             artifacts = Path(scratch)
             command = [
@@ -214,13 +228,26 @@ def run_fuzzing(
                 # scratch directory rather than the repository.
                 cwd=artifacts,
                 env=run_environment(),
-                stdout=subprocess.DEVNULL if not verbose else None,
+                stdout=subprocess.PIPE if not verbose else None,
                 stderr=subprocess.STDOUT if not verbose else None,
             )
             expected, unexpected = classify(artifacts, known)
             for artifact, entries in expected:
                 print(f"    known failure, not counted: {describe(entries[0])}")
                 print(f"      {artifact.name}")
+            failed = bool(unexpected) or completed.returncode != 0
+            if failed and not verbose:
+                # libFuzzer reports crashes and startup failures in the
+                # worker logs under -jobs, while the parent reports on
+                # stdout. Neither is useful once the scratch directory
+                # is removed, so print them before leaving.
+                if completed.stdout:
+                    show_output(
+                        f"{name} stdout",
+                        completed.stdout.decode("utf-8", errors="replace"),
+                    )
+                for log in sorted(artifacts.glob("fuzz-*.log")):
+                    show_output(log.name, log.read_text(errors="replace"))
             if unexpected:
                 failures += len(unexpected)
                 for artifact in unexpected:
@@ -237,14 +264,14 @@ def run_fuzzing(
                 )
             else:
                 print("    no unexpected crashes")
-        if completed.returncode != 0 and not unexpected:
-            # A non-zero status with no artifact is a target that could
-            # not start, or an out-of-memory kill.
-            failures += 1
-            print(
-                f"    target exited {completed.returncode} without an artifact",
-                file=sys.stderr,
-            )
+            if completed.returncode != 0 and not unexpected:
+                # A non-zero status with no artifact is a target that could
+                # not start, or an out-of-memory kill.
+                failures += 1
+                print(
+                    f"    target exited {completed.returncode} without an artifact",
+                    file=sys.stderr,
+                )
     return failures
 
 
