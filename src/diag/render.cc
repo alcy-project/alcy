@@ -587,9 +587,14 @@ class Renderer {
   }
 
   void write_marker_run(const Entry& entry, u32 carets) {
+    // The span the finding anchors on and the equal members of a grouped
+    // finding are the places the diagnostic is about; every other label
+    // is the context that explains them.
+    const bool emphasized =
+        entry.primary || entry.annotation->role == AnnotationRole::Peer;
     begin_style(out_, options_.color,
-                entry.primary ? severity_color(diag_.severity) : term::FG_CYAN);
-    const char marker = entry.primary ? '^' : '-';
+                emphasized ? severity_color(diag_.severity) : term::FG_CYAN);
+    const char marker = emphasized ? '^' : '-';
     for (u32 i = 0; i < carets; ++i) {
       out_.push_back(marker);
     }

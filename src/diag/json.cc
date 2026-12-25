@@ -333,6 +333,7 @@ const char* role_name(AnnotationRole role) {
   switch (role) {
     case AnnotationRole::Context: return "context";
     case AnnotationRole::Evaluation: return "evaluation";
+    case AnnotationRole::Peer: return "peer";
   }
   return "context";
 }

@@ -8,6 +8,8 @@
 #include <string_view>
 
 #include "ast/ast.h"
+#include "diag/builder.h"
+#include "diag/origin.h"
 #include "diag/span.h"
 #include "i18n/messages.h"
 #include "linter/context.h"
@@ -56,7 +58,10 @@ u32 report_group(LintContext& ctx,
       members.front().span, std::forward<HeaderArgs>(header_args)..., joined);
   (void)ctx.bag.label_primary(finding, i18n::text<LabelKey>(ctx.language));
   for (usize i = 1; i < members.size(); ++i) {
-    ctx.label<LabelKey>(finding, members[i].span);
+    (void)ctx.bag.relate(finding, [&](diag::DiagnosticBuilder& builder) {
+      builder.related(members[i].span, i18n::text<LabelKey>(ctx.language),
+                      diag::AnnotationRole::Peer);
+    });
   }
   return finding;
 }

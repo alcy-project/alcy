@@ -175,6 +175,10 @@ Origin process_origin(ProcessOrigin process);
 enum class AnnotationRole : u8 {
   Context,
   Evaluation,
+  // An equal member of a grouped finding: a finding that reports one
+  // problem at several places marks every place with this role, and the
+  // renderer draws each the way it draws the primary span.
+  Peer,
 };
 
 struct Annotation {

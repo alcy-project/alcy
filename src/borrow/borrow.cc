@@ -14,7 +14,6 @@
 
 #include "borrow/diag_code.h"
 #include "diag/bag.h"
-#include "diag/diagnostic.h"
 #include "diag/origin.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
@@ -2013,7 +2012,10 @@ class Checker {
       // again carries a new origin, which starts a finding of its own.
       for (const ReportedGroup& group : use_groups) {
         if (group.root == place.root && group.origin == gone.pos) {
-          (void)bag.label(group.finding, {diag::Label{span, action}});
+          (void)bag.relate(
+              group.finding, [&](diag::DiagnosticBuilder& builder) {
+                builder.related(span, action, diag::AnnotationRole::Peer);
+              });
           return;
         }
       }

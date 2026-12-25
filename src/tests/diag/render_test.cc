@@ -670,7 +670,8 @@ TEST_CASE("A grouped diagnostic renders one snippet with every span") {
   DiagnosticBuilder builder = f.bag.build_untranslated(
       Severity::Warning, Stage::Lint, 1,
       Span{.file = 3, .offset = 5, .length = 3}, "unused imports: foo, y");
-  builder.related(Span{.file = 3, .offset = 15, .length = 1}, "unused import");
+  builder.related(Span{.file = 3, .offset = 15, .length = 1}, "unused import",
+                  diag::AnnotationRole::Peer);
   builder.suggestion(
       Suggestion{.message = "remove the unused imports",
                  .kind = FixKind::QuickFix,
@@ -688,12 +689,12 @@ TEST_CASE("A grouped diagnostic renders one snippet with every span") {
   CHECK(rendered.find("unused imports: foo, y") != std::string::npos);
   CHECK(rendered.find("1 | x := foo(1, 2)") != std::string::npos);
   CHECK(rendered.find("  |      ^^^ unused import\n") != std::string::npos);
-  CHECK(rendered.find("2 | y := 2\n  | - unused import\n") !=
+  CHECK(rendered.find("2 | y := 2\n  | ^ unused import\n") !=
         std::string::npos);
   // No bare gutter between the lines: one opens the snippet, one
   // closes it.
   CHECK(rendered.find("unused import\n2 | ") != std::string::npos);
-  CHECK(rendered.find("- unused import\n  |\n") != std::string::npos);
+  CHECK(rendered.find("^ unused import\n  |\n") != std::string::npos);
   // Both edits remove whole lines inside the spans the snippet marks,
   // so a location list would only repeat what the reader has seen.
   CHECK(rendered.find(" = edit:") == std::string::npos);
