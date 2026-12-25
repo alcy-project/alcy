@@ -77,5 +77,7 @@ holds none.
   does not parse is laid out as it was read rather than dropped. No
   input crashes the formatter.
 
-`tools/check_fmt.py` asks both of every `.al` file in the repository,
-along with the layout the tree already has.
+The formatter's properties are the job of its own tests and the
+`fuzz_fmt` target; `tools/check_fmt.py` only asks whether the
+repository's sources are laid out as the current `alcy fmt` writes
+them.
