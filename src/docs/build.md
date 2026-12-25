@@ -59,6 +59,25 @@ To update the LLVM dependency, change `llvm_fork_tag` in `config.toml`. GN and
 Ninja will automatically detect the change and trigger `setup_llvm.py` to fetch
 the updated prebuilt release.
 
+### Linking the toolchain libraries dynamically
+
+The default configuration links the static LLVM archives and a static libc++,
+which is what the shipped toolchain requires (see `verify_static_linkage.py`).
+For local iteration, two build args switch to the shared libraries the glibc
+fork artifacts also carry:
+
+- `llvm_shared = true` links the install's `libLLVM.so` instead of the
+  component archives and rpaths the install, which is cache rather than a
+  system prefix. The lld drivers stay static; the dylib does not fold them in.
+- `libcxx_shared = true` links the shared libc++ that the dylib was built
+  against (`LIBCXX_INCLUDE_DIR` / `LIBCXX_LIB_DIR` name it; the artifact's
+  own `include/c++/v1` and `lib` when it ships one). A shared libLLVM
+  requires it - the dylib cannot resolve the C++ runtime from the
+  executable's static archive.
+
+Both args are off by default and are not what CI checks: `check.py` builds
+and verifies the static configurations.
+
 ## Platform notes
 
 - **Linux/macOS**: libc++ is used (`-stdlib=libc++`); the `LIBCXX_*`

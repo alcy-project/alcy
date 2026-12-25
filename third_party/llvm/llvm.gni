@@ -10,6 +10,12 @@ declare_args() {
   # The directory needs include/ and lib/ like an install; setup_llvm is
   # skipped when it is set, so nothing is downloaded.
   llvm_install_dir = ""
+
+  # Link the install's libLLVM shared library instead of the static
+  # component archives. The dylib carries every component, so the
+  # component lists below do not apply; lld stays static because the
+  # dylib does not fold the lld libraries in.
+  llvm_shared = false
 }
 
 declare_args() {

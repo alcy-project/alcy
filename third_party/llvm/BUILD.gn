@@ -44,6 +44,11 @@ config("llvm_config") {
     rebase_path("$install_dir/include", root_build_dir),
   ]
   lib_dirs = [ "$install_dir/lib" ]
+  if (llvm_shared) {
+    # The install is cache, not a system prefix, so the binary names the
+    # directory its dylib lives in.
+    ldflags = [ "-Wl,-rpath," + rebase_path("$install_dir/lib", "") ]
+  }
   if (alcy_embedded_lld) {
     defines = [ "ALCY_EMBEDDED_LLD=1" ]
   }
@@ -58,20 +63,34 @@ source_set("llvm") {
   # link inputs itself (see src/pipeline/embedded_lld.cc); naming all of
   # them costs each host no objects it does not reference.
   libs = []
-  if (alcy_embedded_lld) {
-    libs += [
-      "lldELF",
-      "lldCOFF",
-      "lldMachO",
-      "lldCommon",
-    ]
+  if (llvm_shared) {
+    # libLLVM.so carries every component; the lld drivers stay static
+    # because the dylib does not fold the lld libraries in.
+    libs += [ "LLVM" ]
+    if (alcy_embedded_lld) {
+      libs += [
+        "lldELF",
+        "lldCOFF",
+        "lldMachO",
+        "lldCommon",
+      ]
+    }
+  } else {
+    if (alcy_embedded_lld) {
+      libs += [
+        "lldELF",
+        "lldCOFF",
+        "lldMachO",
+        "lldCommon",
+      ]
 
-    # What the driver references beyond the compiler's own set; a
-    # duplicate name is harmless, and keeping both lists whole is what
-    # makes each one readable.
-    libs += llvm_lld_components
+      # What the driver references beyond the compiler's own set; a
+      # duplicate name is harmless, and keeping both lists whole is what
+      # makes each one readable.
+      libs += llvm_lld_components
+    }
+    libs += llvm_components
   }
-  libs += llvm_components
   if (llvm_install_dir == "") {
     deps = [ ":setup_llvm" ]
   }
