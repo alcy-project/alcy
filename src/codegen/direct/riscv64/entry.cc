@@ -48,13 +48,17 @@ EntryBody build_entry(const ir::Function& function,
         make_inst(MOp::Addi, 8, Operand{S1}, Operand{ZERO}, Operand{Imm{0}}));
   } else {
     // The C startup calls main(argc, argv, envp) in a0-a2. x21 and x22
-    // are callee-saved, so the runtime's pinned copies survive the call.
+    // are callee-saved, so the runtime's pinned copies survive the call,
+    // and so does ra: the wrapper's own jal overwrites it, and the C
+    // startup is what this wrapper has to return to.
     wrapper.push_back(
-        make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP}, Operand{Imm{-16}}));
+        make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP}, Operand{Imm{-32}}));
+    wrapper.push_back(
+        make_inst(MOp::Sd, 8, Operand{RA}, Operand{make_mem(RegRef{SP}, 0)}));
     wrapper.push_back(make_inst(MOp::Sd, 8, Operand{Reg::X21},
-                                Operand{make_mem(RegRef{SP}, 0)}));
-    wrapper.push_back(make_inst(MOp::Sd, 8, Operand{Reg::X22},
                                 Operand{make_mem(RegRef{SP}, 8)}));
+    wrapper.push_back(make_inst(MOp::Sd, 8, Operand{Reg::X22},
+                                Operand{make_mem(RegRef{SP}, 16)}));
     wrapper.push_back(make_inst(MOp::Addi, 8, Operand{Reg::X21},
                                 Operand{Reg::X10}, Operand{Imm{0}}));
     wrapper.push_back(make_inst(MOp::Addi, 8, Operand{Reg::X22},
@@ -129,12 +133,14 @@ EntryBody build_entry(const ir::Function& function,
             make_inst(MOp::Add, 8, Operand{SP}, Operand{SP}, Operand{T0}));
       }
     }
-    wrapper.push_back(make_inst(MOp::Ld, 8, Operand{Reg::X21},
-                                Operand{make_mem(RegRef{SP}, 0)}));
-    wrapper.push_back(make_inst(MOp::Ld, 8, Operand{Reg::X22},
-                                Operand{make_mem(RegRef{SP}, 8)}));
     wrapper.push_back(
-        make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP}, Operand{Imm{16}}));
+        make_inst(MOp::Ld, 8, Operand{RA}, Operand{make_mem(RegRef{SP}, 0)}));
+    wrapper.push_back(make_inst(MOp::Ld, 8, Operand{Reg::X21},
+                                Operand{make_mem(RegRef{SP}, 8)}));
+    wrapper.push_back(make_inst(MOp::Ld, 8, Operand{Reg::X22},
+                                Operand{make_mem(RegRef{SP}, 16)}));
+    wrapper.push_back(
+        make_inst(MOp::Addi, 8, Operand{SP}, Operand{SP}, Operand{Imm{32}}));
     wrapper.push_back(
         make_inst(MOp::Jalr, 8, Operand{ZERO}, Operand{RA}, Operand{Imm{0}}));
   }

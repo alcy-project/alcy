@@ -134,8 +134,12 @@ TEST_CASE("riscv64 entry: hosted main receives C args and returns") {
   CHECK(entry.insts[0].op == MOp::Addi);
   CHECK(entry.insts[1].op == MOp::Sd);
   CHECK(entry.insts[2].op == MOp::Sd);
-  CHECK(std::get<Reg>(entry.insts[1].at(0)) == Reg::X21);
-  CHECK(std::get<Reg>(entry.insts[2].at(0)) == Reg::X22);
+  CHECK(entry.insts[3].op == MOp::Sd);
+  // The wrapper's own jal overwrites ra, so ra is saved with the pinned
+  // registers and restored before the return to the C caller.
+  CHECK(std::get<Reg>(entry.insts[1].at(0)) == RA);
+  CHECK(std::get<Reg>(entry.insts[2].at(0)) == Reg::X21);
+  CHECK(std::get<Reg>(entry.insts[3].at(0)) == Reg::X22);
   CHECK(find_imm_addi(entry.insts, Reg::X21, A0, 0) != nullptr);
   CHECK(find_imm_addi(entry.insts, Reg::X22, A1, 0) != nullptr);
 
