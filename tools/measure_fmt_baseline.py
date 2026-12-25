@@ -36,6 +36,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from utils import fresh
 from utils.env import run_environment
 from utils.paths import project_root_dir
 
@@ -86,9 +87,8 @@ def benchmark_records(path: Path) -> list[dict]:
 
 
 def record(scratch: Path, full: bool) -> dict:
-    alcy = ROOT / "out" / "build" / "alcy"
-    if not alcy.is_file():
-        sys.exit("error: build out/build/alcy before taking a baseline")
+    fresh.ensure_fresh("build", "alcy")
+    alcy = fresh.binary_path("build", "alcy")
 
     jsonl = scratch / "benchmarks.jsonl"
     proc = run(

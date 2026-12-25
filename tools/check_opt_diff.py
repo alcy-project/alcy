@@ -41,16 +41,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cases.runner import case_environment, discover, stage  # noqa: E402
 
 CONFIG_PATH = Path(__file__).resolve().parent / "check_opt_diff.toml"
-from utils import log, table, timing  # noqa: E402
+from utils import fresh, log, table, timing  # noqa: E402
 from utils.measure import ProgramRun, compare_runs, run_program  # noqa: E402
 from utils.paths import project_root_dir  # noqa: E402
-
-
-def alcy_binary(build_subdir: str) -> Path:
-    binary = project_root_dir / "out" / build_subdir / "alcy"
-    if not binary.is_file():
-        binary = binary.with_suffix(".exe")
-    return binary
 
 
 def build_and_run(
@@ -195,6 +188,7 @@ def main() -> int:
         help="out subdirectory holding the alcy binary (default: build)",
     )
     parser.add_argument("--jobs", type=int, default=0, help="parallel cases")
+    fresh.add_no_build(parser)
     parser.add_argument(
         "--backend",
         default="llvm",
@@ -216,9 +210,9 @@ def main() -> int:
         if not root.is_dir():
             return log.die(f"case root not found: {root}")
 
-    alcy = alcy_binary(args.build_subdir)
-    if not alcy.is_file():
-        return log.die(f"alcy binary not found in out/{args.build_subdir}/")
+    if not args.no_build:
+        fresh.ensure_fresh(args.build_subdir, "alcy")
+    alcy = fresh.binary_path(args.build_subdir, "alcy")
 
     allowed: dict[str, str] = {}
     if CONFIG_PATH.is_file():

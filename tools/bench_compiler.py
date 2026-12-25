@@ -46,7 +46,7 @@ from bench_common import (
     run_once,
     summarize,
 )
-from utils import log, timing
+from utils import fresh, log, timing
 from utils.paths import project_root_dir
 
 
@@ -203,7 +203,9 @@ def print_micro(record: dict) -> None:
     )
 
 
-def run_micro(build_subdir: str, build_mode: str, output: str, cases: str) -> int:
+def run_micro(
+    build_subdir: str, build_mode: str, output: str, cases: str, no_build: bool
+) -> int:
     """Runs the engine over the cases it was compiled with.
 
     There is no suite file to read: a case is added to the driver, not to
@@ -211,7 +213,7 @@ def run_micro(build_subdir: str, build_mode: str, output: str, cases: str) -> in
     a command line. The filter narrows a run without a rebuild.
     """
     try:
-        driver = resolve_out_file(build_subdir, "benchmarks")
+        driver = resolve_out_file(build_subdir, "benchmarks", no_build=no_build)
     except SuiteError as e:
         print(f"error: {e}")
         return -1
@@ -307,7 +309,7 @@ def engine_run(
     }
 
 
-def run_smoke(build_subdir: str, verbose: bool = False) -> int:
+def run_smoke(build_subdir: str, verbose: bool = False, no_build: bool = False) -> int:
     """Checks that the engine produced a full, well-formed result.
 
     This is the part of checking the harness that survives a machine
@@ -326,8 +328,8 @@ def run_smoke(build_subdir: str, verbose: bool = False) -> int:
     measuring nothing and no shape check can see it.
     """
     try:
-        driver = resolve_out_file(build_subdir, "benchmarks")
-        binary = resolve_out_file(build_subdir, "alcy")
+        driver = resolve_out_file(build_subdir, "benchmarks", no_build=no_build)
+        binary = resolve_out_file(build_subdir, "alcy", no_build=no_build)
     except SuiteError as e:
         print(f"error: {e}")
         return -1
@@ -421,7 +423,9 @@ def run_smoke(build_subdir: str, verbose: bool = False) -> int:
     return 0
 
 
-def run_reconcile(build_subdir: str, build_mode: str, tolerance: float) -> int:
+def run_reconcile(
+    build_subdir: str, build_mode: str, tolerance: float, no_build: bool
+) -> int:
     """Checks that the engine measures what it claims, and shows the rest.
 
     Two things are worth knowing and only one of them can be a requirement.
@@ -441,8 +445,8 @@ def run_reconcile(build_subdir: str, build_mode: str, tolerance: float) -> int:
     engine ever produced is suspect. That is the check CI runs.
     """
     try:
-        driver = resolve_out_file(build_subdir, "benchmarks")
-        binary = resolve_out_file(build_subdir, "alcy")
+        driver = resolve_out_file(build_subdir, "benchmarks", no_build=no_build)
+        binary = resolve_out_file(build_subdir, "alcy", no_build=no_build)
     except SuiteError as e:
         print(f"error: {e}")
         return -1
@@ -549,7 +553,7 @@ def run_reconcile(build_subdir: str, build_mode: str, tolerance: float) -> int:
 def run_process(args) -> int:
     try:
         suite = load_suite(project_root_dir / args.suite)
-        binary = resolve_out_file(args.build_subdir, "alcy")
+        binary = resolve_out_file(args.build_subdir, "alcy", no_build=args.no_build)
     except SuiteError as e:
         print(f"error: {e}")
         return -1
@@ -628,6 +632,7 @@ def main() -> int:
             default="build",
             help="Subdirectory inside out/ holding the binary (default: build)",
         )
+        fresh.add_no_build(target)
         target.add_argument(
             "--cases", default="", help="Comma-separated case ids to run"
         )
@@ -654,6 +659,7 @@ def main() -> int:
             default="build",
             help="Subdirectory inside out/ holding both binaries (default: build)",
         )
+        fresh.add_no_build(target)
     rec.add_argument(
         "--build-mode",
         default="",
@@ -672,13 +678,15 @@ def main() -> int:
     timing.configure(args.timings)
     timing.mark("setup")
     if args.command == "smoke":
-        code = run_smoke(args.build_subdir, args.verbose)
+        code = run_smoke(args.build_subdir, args.verbose, no_build=args.no_build)
     elif args.command == "reconcile":
         mode = args.build_mode or infer_build_mode(args.build_subdir)
-        code = run_reconcile(args.build_subdir, mode, args.tolerance)
+        code = run_reconcile(args.build_subdir, mode, args.tolerance, args.no_build)
     elif args.command == "micro":
         mode = args.build_mode or infer_build_mode(args.build_subdir)
-        code = run_micro(args.build_subdir, mode, args.output, args.cases)
+        code = run_micro(
+            args.build_subdir, mode, args.output, args.cases, args.no_build
+        )
     else:
         code = run_process(args)
     timing.mark(args.command)

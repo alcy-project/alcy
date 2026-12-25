@@ -39,9 +39,8 @@ import tempfile
 from functools import partial
 from pathlib import Path
 
-from utils import timing
+from utils import fresh, timing
 from utils.env import run_environment
-from utils.paths import project_root_dir
 
 BOX = "struct Box { n: i32 }\nfn get(b: &Box) -> &i32 { ret &b.n }\n"
 PAIR = "struct P { a: i32, b: i32 }\n"
@@ -1846,16 +1845,14 @@ def main():
         action="store_true",
         help="List every case, not only the deviations",
     )
+    fresh.add_no_build(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
 
-    alcy = project_root_dir / "out" / args.build_subdir / "alcy"
-    if not alcy.is_file():
-        alcy = alcy.with_suffix(".exe")
-    if not alcy.is_file():
-        print(f"alcy binary not found in out/{args.build_subdir}/")
-        return 1
+    if not args.no_build:
+        fresh.ensure_fresh(args.build_subdir, "alcy")
+    alcy = fresh.binary_path(args.build_subdir, "alcy")
 
     unexpected = []
     broken = []

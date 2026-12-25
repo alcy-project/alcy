@@ -29,7 +29,7 @@ import tempfile
 from pathlib import Path
 from typing import NoReturn
 
-from utils import timing
+from utils import fresh, timing
 from utils.env import run_environment
 from utils.paths import project_root_dir
 
@@ -48,13 +48,6 @@ LAYOUT_FIXTURES = [
 CHUNK = 64
 
 FMT_NOT_CLEAN = 8
-
-
-def alcy_binary(build_subdir: str) -> Path:
-    alcy = project_root_dir / "out" / build_subdir / "alcy"
-    if not alcy.is_file():
-        alcy = alcy.with_suffix(".exe")
-    return alcy
 
 
 def sources() -> list[Path]:
@@ -184,14 +177,14 @@ def main() -> int:
         action="store_true",
         help="Write the canonical layout to the sources that would change",
     )
+    fresh.add_no_build(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
 
-    alcy = alcy_binary(args.build_subdir)
-    if not alcy.is_file():
-        print(f"alcy binary not found in out/{args.build_subdir}/")
-        return 1
+    if not args.no_build:
+        fresh.ensure_fresh(args.build_subdir, "alcy")
+    alcy = fresh.binary_path(args.build_subdir, "alcy")
     corpus = sources()
     if not corpus:
         print("no sources found under " + ", ".join(SOURCE_ROOTS))

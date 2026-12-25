@@ -71,6 +71,17 @@ uv run ./tools/build.py --target=tests --debug-info=full
 uv run ./tools/build.py --target=tests --sanitizer=thread --build-subdir=tsan
 ```
 
+The checks that read a binary from `out/` bring it up to date first:
+each tool runs ninja on its build subdirectory before it uses anything
+from it, so a run alone after an edit tests what the edit produced, not
+what the last build left. A no-op costs milliseconds. Ninja alone is
+safe here because it never changes a directory's recorded build
+arguments; configuring one is `build.py`'s job, and a subdirectory
+that was never configured is an error naming the `build.py` invocation
+that would create it. `--no-build` takes a directory as it stands,
+for a caller that has just built it or wants the stale binary on
+purpose.
+
 Acceptance cases live in `e2e/cases/<name>/` and `e2e/wasm/<name>/`.
 Each directory holds its sources and a `case.toml`: `[cli]` says how the
 compiler is called and what it should answer, and `[program]` says what

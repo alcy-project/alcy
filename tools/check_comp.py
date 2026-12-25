@@ -22,7 +22,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from utils import log, timing
+from utils import fresh, log, timing
 from utils.env import run_environment
 from utils.paths import project_root_dir
 
@@ -89,24 +89,18 @@ def main() -> int:
             "on each other."
         ),
     )
+    fresh.add_no_build(parser)
     log.add_verbose(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
 
-    out = project_root_dir / "out" / args.build_subdir
-    tools = {}
-    for name in ("alcy", "comp_census"):
-        binary = out / name
-        if not binary.is_file():
-            binary = binary.with_suffix(".exe")
-        if not binary.is_file():
-            return log.die(
-                f"{name} binary not found in out/{args.build_subdir}/; "
-                "run tools/build.py --target=all --mode=release "
-                f"--build-subdir={args.build_subdir} first"
-            )
-        tools[name] = binary
+    if not args.no_build:
+        fresh.ensure_fresh(args.build_subdir, "alcy", "comp_census")
+    tools = {
+        name: fresh.binary_path(args.build_subdir, name)
+        for name in ("alcy", "comp_census")
+    }
 
     case_dirs = collect_cases()
     jobs = args.jobs or min(os.cpu_count() or 2, 8)

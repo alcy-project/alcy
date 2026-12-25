@@ -35,7 +35,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from utils import log, timing
+from utils import fresh, log, timing
 from utils.paths import project_root_dir
 
 GRAMMAR_DIR = project_root_dir / "treesitter"
@@ -303,6 +303,7 @@ def main() -> int:
         default="build",
         help="Subdirectory inside out/ holding the alcy binary (default: build)",
     )
+    fresh.add_no_build(parser)
     log.add_verbose(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
@@ -333,16 +334,9 @@ def main() -> int:
         timing.mark("queries")
 
     if args.differential:
-        alcy = project_root_dir / "out" / args.build_subdir / "alcy"
-        if not alcy.is_file():
-            alcy = alcy.with_suffix(".exe")
-        if not alcy.is_file():
-            print(
-                f"error: alcy binary not found in out/{args.build_subdir}/; "
-                "build it first, or drop --differential",
-                file=sys.stderr,
-            )
-            return 1
+        if not args.no_build:
+            fresh.ensure_fresh(args.build_subdir, "alcy")
+        alcy = fresh.binary_path(args.build_subdir, "alcy")
         checks.append(check_differential(alcy, args.verbose))
         timing.mark("differential")
 

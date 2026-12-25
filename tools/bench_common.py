@@ -26,6 +26,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from utils import fresh
 from utils.paths import project_root_dir
 
 SCHEMA_VERSION = 1
@@ -122,8 +123,15 @@ def infer_build_mode(build_subdir: str) -> str:
     return "unknown"
 
 
-def resolve_out_file(build_subdir: str, name: str) -> Path:
-    """The named file in out/<build_subdir>, with the Windows suffix fallback."""
+def resolve_out_file(build_subdir: str, name: str, no_build: bool = False) -> Path:
+    """The named file in out/<build_subdir>, fresh, with the Windows fallback.
+
+    The file's name is also the ninja target that builds it, so asking
+    for the file asks for the build; --no-build takes the directory as
+    it stands instead.
+    """
+    if not no_build:
+        fresh.ensure_fresh(build_subdir, name)
     candidate = project_root_dir / "out" / build_subdir / name
     if not candidate.is_file():
         candidate = candidate.with_suffix(".exe")

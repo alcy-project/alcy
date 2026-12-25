@@ -14,18 +14,10 @@ answer should be.
 import argparse
 import os
 import sys
-from pathlib import Path
 
 from cases.runner import build_result, discover
-from utils import log, timing
+from utils import fresh, log, timing
 from utils.paths import project_root_dir
-
-
-def alcy_binary(build_subdir: str) -> Path:
-    binary = project_root_dir / "out" / build_subdir / "alcy"
-    if not binary.is_file():
-        binary = binary.with_suffix(".exe")
-    return binary
 
 
 def main() -> int:
@@ -58,6 +50,7 @@ def main() -> int:
         help="backend for native program builds (e.g. direct)",
     )
     parser.add_argument("--jobs", type=int, default=0, help="parallel cases")
+    fresh.add_no_build(parser)
     log.add_verbose(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
@@ -74,9 +67,9 @@ def main() -> int:
     if unknown:
         return log.die(f"unknown step(s): {', '.join(sorted(unknown))}")
 
-    alcy = alcy_binary(args.build_subdir)
-    if not alcy.is_file():
-        return log.die(f"alcy binary not found in out/{args.build_subdir}/")
+    if not args.no_build:
+        fresh.ensure_fresh(args.build_subdir, "alcy")
+    alcy = fresh.binary_path(args.build_subdir, "alcy")
     if args.mode == "sanitized" and not shutil_which("clang"):
         return log.die("a sanitized run needs clang on PATH")
     if args.mode == "wasm" and not shutil_which("wasmtime"):

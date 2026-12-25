@@ -40,7 +40,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from utils import log, timing
+from utils import fresh, log, timing
 from utils.env import run_environment
 from utils.paths import project_root_dir
 
@@ -72,13 +72,6 @@ HOSTED_ONLY = {
     "sync": "locks with pthread mutexes and semaphores",
     "process": "spawns with posix_spawn(3)",
 }
-
-
-def alcy_binary(build_subdir: str):
-    alcy = project_root_dir / "out" / build_subdir / "alcy"
-    if not alcy.is_file():
-        alcy = alcy.with_suffix(".exe")
-    return alcy
 
 
 def staged_std() -> Path:
@@ -215,14 +208,15 @@ def main():
         default=0,
         help="Packages to run concurrently (default: the core count)",
     )
+    fresh.add_no_build(parser)
     log.add_verbose(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
 
-    alcy = alcy_binary(args.build_subdir)
-    if not alcy.is_file():
-        sys.exit(log.die(f"alcy binary not found in out/{args.build_subdir}/"))
+    if not args.no_build:
+        fresh.ensure_fresh(args.build_subdir, "alcy")
+    alcy = fresh.binary_path(args.build_subdir, "alcy")
 
     selected = packages(staged_std())
     if args.package:

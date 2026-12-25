@@ -41,7 +41,7 @@ from bench_common import (
     resolve_out_file,
     summarize,
 )
-from utils import log, timing
+from utils import fresh, log, timing
 from utils.paths import project_root_dir
 
 
@@ -170,7 +170,7 @@ def measure(
 def run_case(args) -> int:
     try:
         suite = load_suite(project_root_dir / args.suite)
-        alcy = resolve_out_file(args.build_subdir, "alcy")
+        alcy = resolve_out_file(args.build_subdir, "alcy", no_build=args.no_build)
     except SuiteError as e:
         print(f"error: {e}")
         return -1
@@ -218,7 +218,7 @@ def run_smoke(args) -> int:
     """
     try:
         suite = load_suite(project_root_dir / args.suite)
-        alcy = resolve_out_file(args.build_subdir, "alcy")
+        alcy = resolve_out_file(args.build_subdir, "alcy", no_build=args.no_build)
     except SuiteError as e:
         print(f"error: {e}")
         return -1
@@ -267,6 +267,7 @@ def main() -> int:
             default="build",
             help="Subdirectory inside out/ holding the alcy binary (default: build)",
         )
+        fresh.add_no_build(target)
         target.add_argument(
             "--suite",
             default="benchmarks/suites/program.toml",

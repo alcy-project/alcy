@@ -32,7 +32,7 @@ from pathlib import Path
 
 from cases.config import Case, read_case
 from cases.runner import case_environment
-from utils import log
+from utils import fresh, log
 from utils.paths import project_root_dir
 
 # Cases whose point is a compiler warning or a frontend error, so
@@ -62,13 +62,6 @@ LINT_EXCEPTIONS: dict[str, str] = {
         "the case spells aarch64 inline asm, which lint on the host cannot accept"
     ),
 }
-
-
-def alcy_binary(build_subdir: str) -> Path:
-    binary = project_root_dir / "out" / build_subdir / "alcy"
-    if not binary.is_file():
-        binary = binary.with_suffix(".exe")
-    return binary
 
 
 def is_success_case(case: Case) -> bool:
@@ -232,14 +225,12 @@ def main() -> int:
     parser.add_argument(
         "-v", "--verbose", action="store_true", help="report every case"
     )
+    fresh.add_no_build(parser)
     args = parser.parse_args()
 
-    alcy = alcy_binary(args.build_subdir)
-    if not alcy.is_file():
-        print(
-            f"error: alcy binary not found in out/{args.build_subdir}/", file=sys.stderr
-        )
-        return 1
+    if not args.no_build:
+        fresh.ensure_fresh(args.build_subdir, "alcy")
+    alcy = fresh.binary_path(args.build_subdir, "alcy")
 
     env = case_environment()
     result = log.CheckResult("lint")

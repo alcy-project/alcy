@@ -24,7 +24,7 @@ import shutil
 import subprocess
 import sys
 
-from utils import timing
+from utils import fresh, timing
 from utils.paths import project_root_dir
 
 
@@ -36,10 +36,13 @@ def main():
         default="playground",
         help="Subdirectory inside out/ holding the playground build",
     )
+    fresh.add_no_build(parser)
     timing.add_argument(parser)
     args = parser.parse_args()
     timing.configure(args.timings)
 
+    if not args.no_build:
+        fresh.ensure_fresh(args.build_subdir, "playground")
     launcher = project_root_dir / "out" / args.build_subdir / "alcy_playground.js"
     if not launcher.is_file():
         print(f"playground launcher not found at {launcher}")
