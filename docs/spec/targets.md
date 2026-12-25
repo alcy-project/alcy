@@ -76,6 +76,9 @@ toolchain can emit code for, and the only ones `targets` accepts:
 | `wasm32-wasip2` | `wasi` | `wasm32` | `p2` | 32 |
 | `wasm32-unknown-emscripten` | `unknown` | `wasm32` | `none` | 32 |
 
+Two spellings name the same target: `aarch64-apple-darwin` and
+`arm64-apple-darwin`.
+
 `host` is accepted wherever a triple is accepted and means the target
 of the machine the compiler was built for.
 
