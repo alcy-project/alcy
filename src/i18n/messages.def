@@ -646,7 +646,7 @@
   F(CliTargetPlural, Note, Pipeline, "targets") \
   F(CliTargetSingular, Note, Pipeline, "target") \
   F(CliNewAbout, Note, Pipeline, "Create a new package or suite") \
-  F(CliAsmSyntaxHelp, Note, Pipeline, "The spelling --emit=asm writes: att (default) or intel") \
+  F(CliAsmSyntaxHelp, Note, Pipeline, "The spelling `--emit=asm` writes: `att` or `intel`") \
   F(CliFreestandingHelp, Note, Pipeline, "Link without the C runtime and enter at _start; overrides .alcy/toolchain.toml in a package build") \
   F(CliFullHelp, Note, Pipeline, "Write every configurable manifest key and the package's .alcy/ files in the scaffold") \
   F(CliNoStdHelp, Note, Pipeline, "Start with no standard library instead of the default suite. Add back with --deps.") \
@@ -662,7 +662,7 @@
   F(CliProfileNote, Note, Pipeline, "{} profile") \
   F(CliProfileHelp, Note, Pipeline, "Build profile to use: debug (the default), release, or one that .alcy/profile.toml defines.") \
   F(CliProgramArgsOnlyForRun, Note, Pipeline, "Program arguments are only accepted by `run`") \
-  F(CliReleaseHelp, Note, Pipeline, "Build with optimizations. The same as --profile release.") \
+  F(CliReleaseHelp, Note, Pipeline, "The built-in `release` profile; the same as `--profile release`.") \
   F(CliReleaseWithProfile, Note, Pipeline, "`--release` is the same as `--profile release`; give one or the other") \
   F(CliRunAbout, Note, Pipeline, "Build and run a package or suite directory") \
   F(CliRunSuiteSummary, Note, Pipeline, "{} programs run, {} failed") \
@@ -672,8 +672,8 @@
   F(CliStdinTakesNoInput, Note, Pipeline, "The `--stdin` flag takes no input") \
   F(CliFmtStdinTakesNoFiles, Note, Pipeline, "The `--stdin` flag takes no files") \
   F(CliSuiteHelp, Note, Pipeline, "Create a suite instead of a package. The value is <name> or <owner>/<name>.") \
-  F(CliCheckTargetHelp, Note, Pipeline, "Target to check against; repeatable. With --all-targets, the named targets are checked in addition to the set it selects") \
-  F(CliTargetHelp, Note, Pipeline, "The machine to build for: host (the default), riscv64-unknown-linux-gnu, aarch64-unknown-linux-gnu, or wasm32-unknown-emscripten.") \
+  F(CliCheckTargetHelp, Note, Pipeline, "Target to check against; repeatable. With --all-targets, the named targets are checked in addition to the set it selects.") \
+  F(CliTargetHelp, Note, Pipeline, "The machine to build for: `host` (the default) is the machine this compiler runs on; otherwise, a target triple the toolchain knows.") \
   F(CliTestAbout, Note, Pipeline, "Build a package or suite with its tests and run them") \
   F(CliTestCaseExitStatus, Note, Pipeline, "(exit status {})") \
   F(CliTestCaseSignal, Note, Pipeline, "(aborted by signal {})") \
