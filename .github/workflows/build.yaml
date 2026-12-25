@@ -48,7 +48,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(inputs.legs) }}
+      matrix: ${{ fromJSON(format('{{"include":{0}}}', inputs.legs)) }}
 
     env:
       COLORTERM: 256color
