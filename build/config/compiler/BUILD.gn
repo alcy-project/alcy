@@ -144,6 +144,13 @@ config("emscripten") {
   ]
 }
 
+declare_args() {
+  # Link the C++ standard library as a shared library (Linux). A shared
+  # libLLVM needs the shared libc++ it was built against, so this
+  # follows llvm_shared; the shippable configurations stay static.
+  libcxx_shared = false
+}
+
 config("libcxx") {
   cflags = []
   cflags_cc = []
@@ -182,7 +189,18 @@ config("libcxx") {
 
   # Static linking flags and symbol groups are Linux/ELF specific.
   # macOS/ld64 handles library lookups automatically without -Bstatic/-Bdynamic.
-  if (is_linux || is_chromeos) {
+  if (libcxx_shared) {
+    # The lib dir (fork install or LIBCXX_LIB_DIR) names the runtime the
+    # shared libLLVM was built against; the binary rpaths it.
+    if (lib_dir != "") {
+      lib_dirs += [ lib_dir ]
+      ldflags += [ "-Wl,-rpath," + rebase_path(lib_dir, "") ]
+    }
+    ldflags += [
+      "-lc++",
+      "-lc++abi",
+    ]
+  } else if (is_linux || is_chromeos) {
     ldflags += [
       "-static-libstdc++",
       "-Wl,-Bstatic",
