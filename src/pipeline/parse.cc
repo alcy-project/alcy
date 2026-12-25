@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -70,9 +71,26 @@ bool parse_one(PipelineContext& ctx,
   // dropped and the refusal is the one thing said about it.
   const auto refuse = [&] {
     bag.truncate(mark);
+    std::string detail;
+    for (const ast::AstArena::TablePressure& table :
+         ctx.ast.pressured_tables()) {
+      if (!detail.empty()) {
+        detail += ", ";
+      }
+      detail += table.name;
+      detail += " (";
+      detail += std::to_string(table.used_bytes);
+      detail += '/';
+      detail += std::to_string(table.capacity_bytes);
+      detail += table.exhausted ? " bytes, exhausted)" : " bytes)";
+    }
+    if (detail.empty()) {
+      // Either the reservation was spent between the check and here, or a
+      // racing append spent it; either way nothing is left to name.
+      detail = "reservation spent";
+    }
     const u32 index = bag.emit<i18n::Key::PipelineSpanArenaExhausted>(
-        DiagCode::SpanArenaExhausted, diag::Span{file.id, 0, 0},
-        ctx.ast.spans.capacity());
+        DiagCode::SpanArenaExhausted, diag::Span{file.id, 0, 0}, detail);
     (void)index;
     return false;
   };

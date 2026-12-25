@@ -225,6 +225,21 @@ class NodeVec {
     return end / sizeof(T);
   }
 
+  // What the table reserved, and what its appends have spent: with lanes,
+  // each lane's and the pool's, summed; without, what the shared cursor
+  // has handed out. Exact either way, unlike the reach `size()` sees.
+  [[nodiscard]] usize capacity_bytes() const { return arena_.capacity(); }
+  [[nodiscard]] usize used_bytes() const {
+    if (lanes_ == 0) {
+      return arena_.size();
+    }
+    usize used = arena_.pool_size();
+    for (u32 lane = 0; lane < lanes_; ++lane) {
+      used += arena_.lane_size(lane);
+    }
+    return used;
+  }
+
   // How much of the reservation is left, against how much must stay in hand
   // for the input a caller is about to read.
   [[nodiscard]] bool nearly_full() const {

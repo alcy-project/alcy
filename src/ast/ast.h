@@ -1321,6 +1321,54 @@ struct AstArena {
     items.share_exhaustion_with(&exhausted_any_);
   }
 
+  // One table that is out of room or nearly so, with what it spent and what
+  // it reserved. The diagnostic prints these rather than the one capacity
+  // figure it would otherwise name: the shared flag does not say which table
+  // raised it, and the answer is what the reader needs in order to do
+  // anything about the refusal.
+  struct TablePressure {
+    const char* name;
+    usize used_bytes;
+    usize capacity_bytes;
+    bool exhausted;
+  };
+
+  // Every table that is exhausted or nearly so, in member order. Empty when
+  // nothing is under pressure, which is also what a refusal for a table that
+  // fits reports when the caller raced the check - the caller asked not to
+  // read the file, not because one table had already refused an append.
+  [[nodiscard]] std::vector<TablePressure> pressured_tables() const {
+    std::vector<TablePressure> out;
+    const auto add = [&out](const char* name, bool exhausted, bool nearly,
+                            usize used, usize capacity) {
+      if (exhausted || nearly) {
+        out.push_back({name, used, capacity, exhausted});
+      }
+    };
+    add("spans", spans.exhausted(),
+        reservation_nearly_full(spans.capacity(), spans.size()), spans.size(),
+        spans.capacity());
+    add("literals", literals.exhausted(), literals.nearly_full(),
+        literals.used_bytes(), literals.capacity_bytes());
+    add("paths", paths.exhausted(), paths.nearly_full(), paths.used_bytes(),
+        paths.capacity_bytes());
+    add("conds", conds.exhausted(), conds.nearly_full(), conds.used_bytes(),
+        conds.capacity_bytes());
+    add("blocks", blocks.exhausted(), blocks.nearly_full(), blocks.used_bytes(),
+        blocks.capacity_bytes());
+    add("types", types.exhausted(), types.nearly_full(), types.used_bytes(),
+        types.capacity_bytes());
+    add("patterns", patterns.exhausted(), patterns.nearly_full(),
+        patterns.used_bytes(), patterns.capacity_bytes());
+    add("exprs", exprs.exhausted(), exprs.nearly_full(), exprs.used_bytes(),
+        exprs.capacity_bytes());
+    add("stmts", stmts.exhausted(), stmts.nearly_full(), stmts.used_bytes(),
+        stmts.capacity_bytes());
+    add("items", items.exhausted(), items.nearly_full(), items.used_bytes(),
+        items.capacity_bytes());
+    return out;
+  }
+
   // Whether the reservation is close enough to spent that the next file
   // should not be read. Every table answers for itself, and one of them
   // running out is enough.

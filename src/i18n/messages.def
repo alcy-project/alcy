@@ -555,7 +555,7 @@
   F(PipelineNoSourceFiles, Error, Pipeline, "No source files found under `{}`") \
   F(PipelineOptimizeFailed, Error, Pipeline, "Optimized IR failed verification") \
   F(PipelinePathExists, Error, Pipeline, "Path `{}` already exists; refusing to overwrite") \
-  F(PipelineSpanArenaExhausted, Error, Pipeline, "Parsing this input needs more than the {} bytes of arena the compiler reserves for syntax") \
+  F(PipelineSpanArenaExhausted, Error, Pipeline, "Parsing this input needs more arena than the compiler reserves for syntax: {}") \
   F(PipelineSourceDirectoryInaccessible, Error, Pipeline, "Source directory `{}` is not accessible") \
   F(PipelineSourceNotRegular, Error, Pipeline, "Source `{}` is not a regular file; a pipe reaches the compiler through `compile --stdin`") \
   F(PipelineStdIsASuite, Error, Pipeline, "The `alcy/std` path is a suite, not a package; write `alcy/std/*` for every member or `alcy/std/<package>` for one") \
