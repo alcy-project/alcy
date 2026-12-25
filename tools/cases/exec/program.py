@@ -571,7 +571,10 @@ def run(
                 cwd=work,
                 input=expected_input,
                 env=env,
-                timeout=30,
+                # The heaviest cases loop in the hundreds of thousands of
+                # iterations, deliberately past a stack-sized threshold;
+                # qemu executes them slowly under a loaded machine.
+                timeout=120,
             )
         except subprocess.TimeoutExpired:
             return False, f"qemu-{qemu_arch} timed out"
