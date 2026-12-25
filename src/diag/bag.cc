@@ -648,6 +648,51 @@ base::Result<void, BagError> DiagBag::attach_fix(u32 index,
   return base::make_ok();
 }
 
+base::Result<void, BagError> DiagBag::attach_suggestion(
+    u32 index,
+    const Suggestion& suggestion,
+    std::span<const TextEdit> edits) {
+  if (index >= size_) {
+    return base::make_err(BagError::InvalidIndex);
+  }
+  Diagnostic& diagnostic = entries_[index];
+  const u32 old_count = diagnostic.suggestion_count;
+  const u32 total = old_count + 1;
+  usize replacement_bytes = 0;
+  for (const TextEdit& edit : edits) {
+    replacement_bytes += edit.replacement.size();
+  }
+  const usize needed = sizeof(Suggestion) * total +
+                       sizeof(TextEdit) * edits.size() + replacement_bytes;
+  if (!has_room_for(needed, alignof(Suggestion))) {
+    diagnostic.incomplete = true;
+    return base::make_ok();
+  }
+  auto* const suggestions = static_cast<Suggestion*>(
+      arena_->alloc(sizeof(Suggestion) * total, alignof(Suggestion)));
+  auto* const edit_array = static_cast<TextEdit*>(
+      arena_->alloc(sizeof(TextEdit) * edits.size(), alignof(TextEdit)));
+  if (suggestions == nullptr || edit_array == nullptr) {
+    diagnostic.incomplete = true;
+    return base::make_ok();
+  }
+  for (u32 i = 0; i < old_count; ++i) {
+    suggestions[i] = diagnostic.suggestions[i];
+  }
+  for (usize i = 0; i < edits.size(); ++i) {
+    edit_array[i] = TextEdit{edits[i].span, intern(edits[i].replacement)};
+  }
+  suggestions[old_count] =
+      Suggestion{.message = intern(suggestion.message),
+                 .edits = edit_array,
+                 .edit_count = static_cast<u32>(edits.size()),
+                 .kind = suggestion.kind,
+                 .applicability = suggestion.applicability};
+  diagnostic.suggestions = suggestions;
+  diagnostic.suggestion_count = total;
+  return base::make_ok();
+}
+
 void DiagBag::truncate(u32 size) {
   if (size >= size_) {
     return;

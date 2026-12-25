@@ -186,6 +186,54 @@ TEST_CASE("unused-import reports an import no path names") {
   }
 }
 
+TEST_CASE("unused-import groups several imports into one finding") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_linter_import_group_");
+  CHECK(dir.write_file("proj/alcy.toml", IMPORT_MANIFEST));
+  CHECK(dir.write_file("proj/util.al",
+                       "pub fn helper() -> i32 {\n  ret 1\n}\npub fn helper2() "
+                       "-> i32 {\n  ret 2\n}\n"));
+  CHECK(dir.write_file("proj/main.al",
+                       "use self::util::helper\nuse self::util::helper2\n\nfn "
+                       "main() -> i32 {\n  ret 0\n}\n"));
+  pipeline::PipelineContext ctx{i18n::Language::EnUs};
+  base::Result<path::Path, path::PathError> root =
+      path::Path::from_native(dir.join("proj"));
+  CHECK(root.is_ok());
+  const path::Path root_path = std::move(root).unwrap();
+  base::Result<source::FileId, source::SourceError> manifest =
+      ctx.sources.load(root_path.join("alcy.toml").as_view());
+  CHECK(manifest.is_ok());
+  base::Result<LintOutcome, diag::Reported> result =
+      lint_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
+                   default_config(ctx));
+  CHECK(result.is_ok());
+  // One diagnostic carries both findings: the message names them, the
+  // snippet marks the second span as a related label, and the repair is
+  // one suggestion with one edit per import.
+  CHECK(findings_for(ctx.bag, "unused-import") == 1);
+  ctx.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.check_name != "unused-import") {
+      return;
+    }
+    CHECK(finding.message == "unused imports: helper, helper2");
+    CHECK(finding.related_count == 1);
+    CHECK(finding.related[0].message == "unused import");
+    CHECK(finding.suggestion_count == 1);
+    CHECK(finding.suggestions[0].edit_count == 2);
+    CHECK(finding.suggestions[0].edits[0].replacement.empty());
+    CHECK(finding.suggestions[0].edits[1].replacement.empty());
+  });
+  // The fixer applies the whole group: two edits, one per import.
+  const std::vector<FileEdits> files = collect_fixes(ctx);
+  CHECK(files.size() == 1);
+  if (files.size() == 1) {
+    // A package's sources carry their path from the file table, so the
+    // file names the temp root it was linted under.
+    CHECK(files[0].path.find("main.al") != std::string::npos);
+    CHECK(files[0].edits.size() == 2);
+  }
+}
+
 TEST_CASE("unused-import leaves an import a value path names") {
   io::TempDir dir = io::TempDir::create_unique("alcy_linter_import_used_");
   const std::optional<u32> unused = unused_imports(

@@ -4,11 +4,13 @@
 #include <algorithm>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "analyzer/resolve.h"
 #include "ast/ast.h"
+#include "diag/diagnostic.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "i18n/messages.h"
@@ -136,6 +138,16 @@ void UnusedImport::run(LintContext& ctx) {
     }
   }
 
+  // Findings are collected before anything is reported: imports left
+  // unused together read as one diagnostic whose snippet carries every
+  // span, not as one diagnostic per line repeating the header, the
+  // help and the fix note.
+  struct Finding {
+    diag::Span name_span;
+    diag::Span removal;
+    std::string_view name;
+  };
+  std::vector<Finding> findings;
   for (const Use& entry : uses) {
     const ast::ItemNode& node = ctx.ast.items[entry.item];
     // A public import re-exports what it names; the module's surface is
@@ -168,9 +180,12 @@ void UnusedImport::run(LintContext& ctx) {
     if (from_path || from_another_use) {
       continue;
     }
+    // The item's own #[allow] answers for its finding alone, so a
+    // group carries only the items whose scopes did not silence them.
     const LintContext::AllowScope scope = ctx.allow_scope_for_item(entry.item);
-    const u32 finding =
-        ctx.report<i18n::Key::LintUnusedImport>(name_span, name);
+    if (ctx.allows_rule("unused-import", name_span)) {
+      continue;
+    }
     // The repair removes the whole item and the newline that ends it
     // when it is alone on its line, so the fix leaves no blank line.
     diag::Span removal = node.span;
@@ -182,8 +197,44 @@ void UnusedImport::run(LintContext& ctx) {
         removal.length += 1;
       }
     }
-    ctx.fix(finding, removal, "");
+    findings.push_back(Finding{name_span, removal, name});
   }
+  if (findings.empty()) {
+    return;
+  }
+
+  if (findings.size() == 1) {
+    const Finding& only = findings.front();
+    const u32 finding =
+        ctx.report<i18n::Key::LintUnusedImport>(only.name_span, only.name);
+    ctx.fix(finding, only.removal, "");
+    return;
+  }
+
+  std::string joined;
+  for (const Finding& entry : findings) {
+    if (!joined.empty()) {
+      joined += ", ";
+    }
+    joined += entry.name;
+  }
+  const u32 finding = ctx.report<i18n::Key::LintUnusedImportGroup>(
+      findings.front().name_span, joined);
+  for (usize i = 1; i < findings.size(); ++i) {
+    ctx.label<i18n::Key::LintUnusedImportLabel>(finding, findings[i].name_span);
+  }
+  std::vector<diag::TextEdit> edits;
+  edits.reserve(findings.size());
+  for (const Finding& entry : findings) {
+    edits.push_back(diag::TextEdit{entry.removal, {}});
+  }
+  (void)ctx.bag.attach_suggestion(
+      finding,
+      diag::Suggestion{
+          .message = i18n::text<i18n::Key::LintUnusedImportFix>(ctx.language),
+          .kind = diag::FixKind::QuickFix,
+          .applicability = diag::Applicability::MachineApplicable},
+      edits);
 }
 
 }  // namespace linter::rules

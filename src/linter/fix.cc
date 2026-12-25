@@ -24,31 +24,34 @@ std::vector<FileEdits> collect_fixes(const pipeline::PipelineContext& ctx) {
     const diag::Suggestion* suggestion = diagnostic.first_suggestion();
     if (suggestion == nullptr ||
         suggestion->applicability != diag::Applicability::MachineApplicable ||
-        suggestion->edit_count != 1) {
+        suggestion->edit_count == 0) {
       return;
     }
-    const diag::TextEdit& replacement = suggestion->edits[0];
-    const std::optional<std::string_view> name =
-        ctx.sources.name(replacement.span.file);
-    if (!name.has_value()) {
-      return;
-    }
-    FileEdits* file = nullptr;
-    for (FileEdits& candidate : files) {
-      if (candidate.path == *name) {
-        file = &candidate;
-        break;
+    for (u32 edit_index = 0; edit_index < suggestion->edit_count;
+         ++edit_index) {
+      const diag::TextEdit& replacement = suggestion->edits[edit_index];
+      const std::optional<std::string_view> name =
+          ctx.sources.name(replacement.span.file);
+      if (!name.has_value()) {
+        continue;
       }
+      FileEdits* file = nullptr;
+      for (FileEdits& candidate : files) {
+        if (candidate.path == *name) {
+          file = &candidate;
+          break;
+        }
+      }
+      if (file == nullptr) {
+        files.push_back(FileEdits{.path = std::string(*name), .edits = {}});
+        file = &files.back();
+      }
+      file->edits.push_back(TextEdit{
+          .offset = replacement.span.offset,
+          .length = replacement.span.length,
+          .replacement = std::string(replacement.replacement),
+      });
     }
-    if (file == nullptr) {
-      files.push_back(FileEdits{.path = std::string(*name), .edits = {}});
-      file = &files.back();
-    }
-    file->edits.push_back(TextEdit{
-        .offset = replacement.span.offset,
-        .length = replacement.span.length,
-        .replacement = std::string(replacement.replacement),
-    });
   });
   return files;
 }

@@ -639,7 +639,7 @@ TEST_CASE("A maybe-incorrect fix does not advertise the fixer") {
   CHECK(rendered.find("alcy lint --fix") == std::string::npos);
 }
 
-TEST_CASE("A machine-applicable multi-edit fix does not advertise the fixer") {
+TEST_CASE("A machine-applicable multi-edit fix advertises the fixer") {
   BagFixture f;
   DiagnosticBuilder builder = f.bag.build_untranslated(
       Severity::Warning, Stage::Lint, 1,
@@ -652,7 +652,36 @@ TEST_CASE("A machine-applicable multi-edit fix does not advertise the fixer") {
        TextEdit{Span{.file = 3, .offset = 12, .length = 1}, "3"}});
   const u32 i = builder.emit();
   const std::string rendered = render_str(*f.bag.at(i));
-  CHECK(rendered.find("alcy lint --fix") == std::string::npos);
+  CHECK(rendered.find(" = note: apply with alcy lint --fix\n") !=
+        std::string::npos);
+}
+
+TEST_CASE("A grouped diagnostic renders one snippet with every span") {
+  BagFixture f;
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Warning, Stage::Lint, 1,
+      Span{.file = 3, .offset = 0, .length = 14}, "unused imports: foo, y");
+  builder.related(Span{.file = 3, .offset = 15, .length = 1}, "unused import");
+  builder.suggestion(
+      Suggestion{.message = "unused imports: foo, y",
+                 .kind = FixKind::QuickFix,
+                 .applicability = Applicability::MachineApplicable},
+      {TextEdit{Span{.file = 3, .offset = 0, .length = 15}, ""},
+       TextEdit{Span{.file = 3, .offset = 15, .length = 6}, ""}});
+  const u32 i = builder.emit();
+  const std::string rendered = render_str(*f.bag.at(i));
+  // The header names every finding once, and the two spans share the
+  // one snippet: both lines appear under a single --> marker.
+  CHECK(rendered.find("unused imports: foo, y") != std::string::npos);
+  CHECK(rendered.find("1 | x := foo(1, 2)") != std::string::npos);
+  CHECK(rendered.find("2 | y := 2") != std::string::npos);
+  CHECK(rendered.find("unused import") != std::string::npos);
+  // Both edits sink to the location list: the first crosses a newline,
+  // so no preview can carry the suggestion.
+  CHECK(rendered.find(" = edit: main.al:0+15") != std::string::npos);
+  CHECK(rendered.find(" = edit: main.al:15+6") != std::string::npos);
+  CHECK(rendered.find(" = note: apply with alcy lint --fix\n") !=
+        std::string::npos);
 }
 
 TEST_CASE("Inline markup is consumed without color") {

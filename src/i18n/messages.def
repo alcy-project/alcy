@@ -790,6 +790,9 @@
   F(LintUnusedMut, Warning, Lint, "variable does not need to be mutable: {}") \
   F(LintUnusedParameter, Warning, Lint, "unused parameter: {}") \
   F(LintUnusedImport, Warning, Lint, "unused import: {}") \
+  F(LintUnusedImportGroup, Warning, Lint, "unused imports: {}") \
+  F(LintUnusedImportLabel, Warning, Lint, "unused import") \
+  F(LintUnusedImportFix, Warning, Lint, "remove the unused imports") \
   F(LintRedundantImport, Warning, Lint, "redundant import: {} is already in scope from the prelude") \
   F(LintRedundantImportHelp, Warning, Lint, "the prelude puts this name in scope, so the import adds nothing") \
   F(LintUnusedVariable, Warning, Lint, "unused variable: {}") \

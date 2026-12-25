@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -263,6 +264,17 @@ class DiagBag {
       u32 index,
       Fix replacement,
       Applicability applicability = Applicability::MachineApplicable);
+
+  // Appends a suggestion whose repair groups several edits applied
+  // together, copying the message and every replacement into the arena.
+  // Fails when the index does not name an emitted entry; a suggestion
+  // that cannot fit is omitted as a whole and the diagnostic is marked
+  // incomplete. The applicability is the caller's promise: MachineApplicable
+  // only when every edit applies exactly, and the edits are disjoint.
+  base::Result<void, BagError> attach_suggestion(
+      u32 index,
+      const Suggestion& suggestion,
+      std::span<const TextEdit> edits);
   // Attaches structured details to the diagnostic at `index`. If the details
   // cannot fit, they are omitted and the diagnostic is marked incomplete.
   base::Result<void, BagError> attach_hint(u32 index, Hint hint);

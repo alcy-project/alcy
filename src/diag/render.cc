@@ -1204,10 +1204,10 @@ class Renderer {
           append_edit_location(suggestion.edits[j]);
         }
       }
-      // An applicable single-edit suggestion is what `alcy lint --fix`
-      // collects, so say so; a multi-part or advisory fix is not.
+      // An applicable suggestion is one repair `alcy lint --fix`
+      // applies, however many edits it groups; an advisory fix is not.
       if (suggestion.applicability == Applicability::MachineApplicable &&
-          suggestion.edit_count == 1) {
+          suggestion.edit_count >= 1) {
         append_note_line(
             i18n::text<i18n::Key::RenderSeverityNote>(options_.language),
             i18n::text<i18n::Key::RenderFixHint>(options_.language));
