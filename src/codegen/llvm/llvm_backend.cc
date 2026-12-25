@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -158,18 +159,44 @@ target_machine(const Target& target, ::llvm::CodeGenOptLevel level) {
   return base::make_ok(std::move(machine));
 }
 
-}  // namespace
-
-base::Result<void, ObjectEmitError> configure_target(::llvm::Module& module,
-                                                     const Target& target) {
-  // The layout is all this answer owes; the codegen level is inert here.
+// The layout a triple lays its values out by, asked of a target machine
+// once per triple. A machine carries a subtarget model and schedulers the
+// layout question never reads, and one optimized emit asked for the same
+// machine several times over - build, optimize, and emit each configured
+// the module again. The string is the form bitcode writes the layout in,
+// so it survives the round trip through `setDataLayout` unchanged.
+base::Result<std::string_view, ObjectEmitError> data_layout_for(
+    const Target& target) {
+  static std::mutex mutex;
+  static std::unordered_map<std::string, std::string> layouts;
+  std::lock_guard lock(mutex);
+  const auto found = layouts.find(target.triple);
+  if (found != layouts.end()) {
+    return base::make_ok(std::string_view{found->second});
+  }
   base::Result<std::unique_ptr<::llvm::TargetMachine>, ObjectEmitError>
       machine = target_machine(target, ::llvm::CodeGenOptLevel::Default);
   if (machine.is_err()) {
     return base::make_err(std::move(machine).unwrap_err());
   }
+  const std::string layout =
+      std::move(machine).unwrap()->createDataLayout().getStringRepresentation();
+  return base::make_ok(
+      std::string_view{layouts.emplace(target.triple, layout).first->second});
+}
+
+}  // namespace
+
+base::Result<void, ObjectEmitError> configure_target(::llvm::Module& module,
+                                                     const Target& target) {
+  // The layout is all this answer owes; the codegen level is inert here.
+  base::Result<std::string_view, ObjectEmitError> layout =
+      data_layout_for(target);
+  if (layout.is_err()) {
+    return base::make_err(std::move(layout).unwrap_err());
+  }
   module.setTargetTriple(::llvm::Triple(target.triple));
-  module.setDataLayout(std::move(machine).unwrap()->createDataLayout());
+  module.setDataLayout(std::move(layout).unwrap());
   return base::make_ok();
 }
 
