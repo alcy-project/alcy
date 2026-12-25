@@ -18,6 +18,7 @@
 #include "base/name.h"
 #include "diag/bag.h"
 #include "diag/span.h"
+#include "diag/suggest.h"
 #include "fpag/base/idx.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -27,6 +28,7 @@
 #include "ir/storage.h"
 #include "ir/storage_builder.h"
 #include "ir/type.h"
+#include "text/suggest.h"
 
 namespace analyzer {
 
@@ -1355,8 +1357,13 @@ void Checker::check_superspecs() {
       }
     }
     if (target == nullptr) {
-      const u32 index = bag.emit<i18n::Key::AnalyzerSpecSuperUnknown>(
-          DiagCode::SpecSuperBadTarget, super_node.span, spelling);
+      const u32 index =
+          diag::emit_did_you_mean<i18n::Key::AnalyzerSpecSuperUnknown,
+                                  i18n::Key::AnalyzerDidYouMean>(
+              bag, DiagCode::SpecSuperBadTarget, super_node.span,
+              spelling.empty() ? std::nullopt
+                               : spelling_spec_in_scope(entry.module, spelling),
+              super_node.span, spelling);
       (void)index;
       continue;
     }
@@ -1830,10 +1837,18 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
       break;
     }
     if (!declared) {
-      const u32 index = bag.emit<i18n::Key::AnalyzerSpecUnknownMethod>(
-          DiagCode::UnknownValue,
-          method_node.payload.get<ast::ItemFn>().name.span, name,
-          spec_entry->name);
+      std::vector<std::string_view> candidates;
+      for (const ast::SpecMethod& method : spec_declaration.methods) {
+        candidates.push_back(method.name.name);
+      }
+      const u32 index =
+          diag::emit_did_you_mean<i18n::Key::AnalyzerSpecUnknownMethod,
+                                  i18n::Key::AnalyzerDidYouMean>(
+              bag, DiagCode::UnknownValue,
+              method_node.payload.get<ast::ItemFn>().name.span,
+              text::best_match(name, candidates),
+              method_node.payload.get<ast::ItemFn>().name.span, name,
+              spec_entry->name);
       (void)index;
       return;
     }
@@ -1891,9 +1906,12 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
     if (!spec_method_sig(spec_index, method_fn.name.name, spec_args, self_type,
                          module, stand_ins, declared_params, declared_ret,
                          declared_receiver)) {
-      const u32 index = bag.emit<i18n::Key::AnalyzerSpecUnknownMethod>(
-          DiagCode::UnknownValue, method_fn.name.span, method_fn.name.name,
-          spec_entry->name);
+      const u32 index =
+          diag::emit_did_you_mean<i18n::Key::AnalyzerSpecUnknownMethod,
+                                  i18n::Key::AnalyzerDidYouMean>(
+              bag, DiagCode::UnknownValue, method_fn.name.span,
+              spelling_spec_method(spec_index, method_fn.name.name),
+              method_fn.name.span, method_fn.name.name, spec_entry->name);
       (void)index;
       return;
     }
@@ -1943,10 +1961,14 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
         CheckedModule::ReceiverKind::None;
     if (!spec_method_sig(spec_index, name, spec_args, self_type, module, {},
                          declared_params, declared_ret, declared_receiver)) {
-      const u32 index = bag.emit<i18n::Key::AnalyzerSpecUnknownMethod>(
-          DiagCode::UnknownValue,
-          method_node.payload.get<ast::ItemFn>().name.span, name,
-          spec_entry->name);
+      const u32 index =
+          diag::emit_did_you_mean<i18n::Key::AnalyzerSpecUnknownMethod,
+                                  i18n::Key::AnalyzerDidYouMean>(
+              bag, DiagCode::UnknownValue,
+              method_node.payload.get<ast::ItemFn>().name.span,
+              spelling_spec_method(spec_index, name),
+              method_node.payload.get<ast::ItemFn>().name.span, name,
+              spec_entry->name);
       (void)index;
       return;
     }

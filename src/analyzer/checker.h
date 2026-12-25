@@ -791,6 +791,32 @@ class Checker {
       u32 module,
       std::string_view name,
       bool include_roots) const;
+  // The closest type name `module` can answer to: the structs and
+  // enums it declares, its type-namespace imports, and the same of the
+  // facade it opens.
+  std::optional<std::string_view> spelling_type_in_module(
+      u32 module,
+      std::string_view name) const;
+  // The closest spec name in scope: the specs `module` declares and
+  // its spec-namespace imports.
+  std::optional<std::string_view> spelling_spec_in_scope(u32 module,
+                                                         std::string_view name);
+  // The closest spec method the spec at `spec_index` declares.
+  std::optional<std::string_view> spelling_spec_method(u32 spec_index,
+                                                       std::string_view name);
+  // The closest field name the struct `nominal` declares.
+  std::optional<std::string_view> spelling_field_in_struct(
+      const NominalEntry& nominal,
+      std::string_view name) const;
+  // The closest method name `self` could dispatch to: the methods its
+  // impl blocks register, and the blocks a generic instantiation
+  // instantiates.
+  std::optional<std::string_view> spelling_method_on(ir::TypeIdx self,
+                                                     std::string_view name);
+  // The closest intrinsic name, over the table `is_known_intrinsic`
+  // reads.
+  static std::optional<std::string_view> spelling_intrinsic(
+      std::string_view name);
   ir::TypeIdx primitive_type(ast::PrimitiveKind kind, diag::Span span);
   ir::TypeIdx error_type();
   // The static type bound to a `comp fn`'s variadic parameter. It is a

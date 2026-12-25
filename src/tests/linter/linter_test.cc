@@ -24,6 +24,7 @@
 #include "path/path.h"
 #include "pipeline/pipeline_context.h"
 #include "source/source.h"
+#include "tests/util/test_util.h"
 
 namespace linter {
 
@@ -685,6 +686,32 @@ TEST_CASE("an unknown rule is a config error") {
   CHECK(ctx.bag.has_errors());
 }
 
+TEST_CASE("an unknown rule in lint.toml suggests the closest rule") {
+  pipeline::PipelineContext ctx{i18n::Language::EnUs};
+  constexpr std::string_view BYTES = "[rules]\nunused-variabl = \"warn\"\n";
+  base::Result<LintConfig, diag::Reported> parsed =
+      parse_lint_config(BYTES, "lint.toml", /*file=*/1, ctx.bag, ctx.arena);
+  CHECK(parsed.is_err());
+  CHECK(tests::has_suggestion(
+      ctx.bag, "unknown lint rule `unused-variabl` in lint.toml",
+      "did you mean `unused-variable`?", "unused-variable",
+      diag::Span{1, static_cast<u32>(BYTES.find("unused-variabl")),
+                 static_cast<u32>(std::string_view("unused-variabl").size())}));
+}
+
+TEST_CASE("an unknown level in lint.toml suggests the closest level") {
+  pipeline::PipelineContext ctx{i18n::Language::EnUs};
+  constexpr std::string_view BYTES = "level = \"wran\"\n";
+  base::Result<LintConfig, diag::Reported> parsed =
+      parse_lint_config(BYTES, "lint.toml", /*file=*/1, ctx.bag, ctx.arena);
+  CHECK(parsed.is_err());
+  CHECK(tests::has_suggestion(
+      ctx.bag, "unknown lint level `wran` in lint.toml", "did you mean `warn`?",
+      "warn",
+      diag::Span{1, static_cast<u32>(BYTES.find("wran")),
+                 static_cast<u32>(std::string_view("wran").size())}));
+}
+
 TEST_CASE("an unknown level is a config error") {
   pipeline::PipelineContext ctx{i18n::Language::EnUs};
   base::Result<LintConfig, diag::Reported> parsed =
@@ -1135,6 +1162,16 @@ TEST_CASE("an allow naming an unknown rule is an error") {
       default_config(run.ctx));
   CHECK(run.ctx.bag.error_count() == 1);
   CHECK(findings_for(run.ctx.bag, "unused-allow") == 0);
+}
+
+TEST_CASE("an allow naming a close rule suggests it") {
+  Run run;
+  run("#[allow(\"unused-variabl\", reason = \"kept\")]\n"
+      "fn main() -> i32 {\n  ret 0\n}\n",
+      default_config(run.ctx));
+  CHECK(tests::has_suggestion(
+      run.ctx.bag, "unknown lint rule `unused-variabl` in #[allow]",
+      "did you mean `unused-variable`?", "unused-variable"));
 }
 
 TEST_CASE("a line comment no longer silences anything") {

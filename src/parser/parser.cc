@@ -16,6 +16,7 @@
 #include "base/nesting.h"
 #include "diag/bag.h"
 #include "diag/span.h"
+#include "diag/suggest.h"
 #include "fpag/base/limits.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -25,6 +26,7 @@
 #include "parser/attribute.h"
 #include "parser/diag_code.h"
 #include "source/source.h"
+#include "text/suggest.h"
 
 namespace parser {
 
@@ -268,8 +270,12 @@ Parser::Attributes Parser::parse_attribute() {
     return parse_allow_attribute(name.span);
   }
   if (attr_name != "when") {
-    const u32 index = bag_.emit<i18n::Key::ParserUnknownAttribute>(
-        DiagCode::UnknownAttribute, name.span, attr_name);
+    constexpr std::string_view KNOWN_ATTRIBUTES[] = {"when",   "repr", "layout",
+                                                     "inline", "test", "allow"};
+    const u32 index = diag::emit_did_you_mean<i18n::Key::ParserUnknownAttribute,
+                                              i18n::Key::ParserDidYouMean>(
+        bag_, DiagCode::UnknownAttribute, name.span,
+        text::best_match(attr_name, KNOWN_ATTRIBUTES), name.span, attr_name);
     (void)index;
     synchronize_attribute();
     return nothing;
@@ -452,8 +458,14 @@ Parser::Attributes Parser::parse_layout_attribute(diag::Span name_span) {
       slot = &out.layout.tag_size;
       seen = &saw_tag;
     } else {
-      const u32 index = bag_.emit<i18n::Key::ParserLayoutUnknownKey>(
-          DiagCode::UnknownAttribute, key.span, spelling);
+      constexpr std::string_view KNOWN_LAYOUT_KEYS[] = {
+          "min_align", "max_align", "tag_size"};
+      const u32 index =
+          diag::emit_did_you_mean<i18n::Key::ParserLayoutUnknownKey,
+                                  i18n::Key::ParserDidYouMean>(
+              bag_, DiagCode::UnknownAttribute, key.span,
+              text::best_match(spelling, KNOWN_LAYOUT_KEYS), key.span,
+              spelling);
       (void)index;
       if (!match(lexer::TokenKind::Comma)) {
         break;
@@ -510,8 +522,13 @@ Parser::Attributes Parser::parse_inline_attribute(diag::Span name_span) {
   } else if (spelling == "never") {
     out.inline_kind = ast::InlineKind::Never;
   } else {
-    const u32 index = bag_.emit<i18n::Key::ParserInlineUnknown>(
-        DiagCode::InlineUnknown, setting.span, spelling);
+    constexpr std::string_view KNOWN_INLINE_SETTINGS[] = {"always", "hint",
+                                                          "never"};
+    const u32 index = diag::emit_did_you_mean<i18n::Key::ParserInlineUnknown,
+                                              i18n::Key::ParserDidYouMean>(
+        bag_, DiagCode::InlineUnknown, setting.span,
+        text::best_match(spelling, KNOWN_INLINE_SETTINGS), setting.span,
+        spelling);
     (void)index;
   }
   if (!expect(lexer::TokenKind::RParen, "`)` after `inline`")) {

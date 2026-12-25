@@ -9,6 +9,8 @@
 #include <string_view>
 
 #include "diag/bag.h"
+#include "diag/span.h"
+#include "diag/suggest.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -16,7 +18,9 @@
 #include "linter/diag_code.h"
 #include "linter/level.h"
 #include "linter/rule.h"
+#include "pkg/toml_span.h"
 #include "source/source.h"
+#include "text/suggest.h"
 
 // clang-format off
 // Umbrella header provides the .inl implementations; keep it whole.
@@ -60,6 +64,16 @@ std::string_view copy_string(mem::Arena& arena, std::string_view text) {
   return {mem, text.size()};
 }
 
+// The text a quoted literal's span covers between its quotes; a fix
+// rewrites the word, not the quotes around it.
+diag::Span quoted_inner(diag::Span span) {
+  if (span.length < 2) {
+    return span;
+  }
+  return diag::Span{
+      .file = span.file, .offset = span.offset + 1, .length = span.length - 2};
+}
+
 // Reads an ignore array into the arena. Nullopt for a value that is not
 // an array of strings, which the caller reports.
 std::optional<std::span<const std::string_view>> read_ignore(
@@ -94,7 +108,7 @@ std::optional<std::span<const std::string_view>> read_ignore(
 base::Result<LintConfig, diag::Reported> parse_lint_config(
     std::string_view bytes,
     std::string_view filename,
-    source::FileId /*file*/,
+    source::FileId file,
     diag::DiagBag& bag,
     mem::Arena& arena) {
   toml::parse_result result = toml::parse(bytes, filename);
@@ -107,6 +121,10 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
     (void)index;
     return base::make_err(diag::Reported{});
   }
+  // A parse of bytes read from a file knows where each key and value
+  // sat; a synthetic one reports without spans, so nothing points at
+  // text a quick-fix could rewrite.
+  const bool spanned = file != source::UNKNOWN_FILE;
 
   const std::span<const Rule> registered = all_rules();
   RuleSetting* const settings = static_cast<RuleSetting*>(arena.alloc(
@@ -130,10 +148,26 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
     if (name == "level") {
       LintLevel level = LintLevel::Warn;
       if (!read_level(node, level)) {
-        const u32 index = bag.emit<i18n::Key::LintConfigUnknownLevel>(
-            LintCode::ConfigSemanticError,
-            node.value<std::string_view>().value_or(""), filename);
-        (void)index;
+        const std::optional<std::string_view> candidate =
+            spanned && node.is_string()
+                ? text::best_match(node.value<std::string_view>().value_or(""),
+                                   lint_level_names())
+                : std::nullopt;
+        if (candidate.has_value()) {
+          const u32 index =
+              diag::emit_did_you_mean<i18n::Key::LintConfigUnknownLevel,
+                                      i18n::Key::LintDidYouMean>(
+                  bag, LintCode::ConfigSemanticError,
+                  pkg::toml_span(bytes, file, node.source()), candidate,
+                  quoted_inner(pkg::toml_span(bytes, file, node.source())),
+                  node.value<std::string_view>().value_or(""), filename);
+          (void)index;
+        } else {
+          const u32 index = bag.emit<i18n::Key::LintConfigUnknownLevel>(
+              LintCode::ConfigSemanticError,
+              node.value<std::string_view>().value_or(""), filename);
+          (void)index;
+        }
         return base::make_err(diag::Reported{});
       }
       // The top-level level is what a rule not named below uses, so it
@@ -173,8 +207,21 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
       overrides = node.as_table();
       continue;
     } else {
-      bag.emit<i18n::Key::LintConfigUnknownKey>(LintCode::ConfigSemanticError,
-                                                name, filename);
+      constexpr std::string_view KNOWN_CONFIG_KEYS[] = {
+          "level", "borrow-checks", "deny-warnings", "rules"};
+      if (spanned) {
+        const diag::Span key_span = pkg::toml_key_span(bytes, file, key, node);
+        const u32 index =
+            diag::emit_did_you_mean<i18n::Key::LintConfigUnknownKey,
+                                    i18n::Key::LintDidYouMean>(
+                bag, LintCode::ConfigSemanticError, key_span,
+                text::best_match(name, KNOWN_CONFIG_KEYS), key_span, name,
+                filename);
+        (void)index;
+      } else {
+        bag.emit<i18n::Key::LintConfigUnknownKey>(LintCode::ConfigSemanticError,
+                                                  name, filename);
+      }
       return base::make_err(diag::Reported{});
     }
   }
@@ -186,18 +233,42 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
   for (const auto& [key, node] : *overrides) {
     const u32 index = rule_index(key.str());
     if (index == NO_RULE) {
-      const u32 emitted = bag.emit<i18n::Key::LintConfigUnknownRule>(
-          LintCode::ConfigSemanticError, key.str(), filename);
-      (void)emitted;
+      const std::string_view name = key.str();
+      if (spanned) {
+        const diag::Span key_span = pkg::toml_key_span(bytes, file, key, node);
+        const u32 emitted =
+            diag::emit_did_you_mean<i18n::Key::LintConfigUnknownRule,
+                                    i18n::Key::LintDidYouMean>(
+                bag, LintCode::ConfigSemanticError, key_span,
+                text::best_match(name, rule_ids()), key_span, name, filename);
+        (void)emitted;
+      } else {
+        const u32 emitted = bag.emit<i18n::Key::LintConfigUnknownRule>(
+            LintCode::ConfigSemanticError, name, filename);
+        (void)emitted;
+      }
       return base::make_err(diag::Reported{});
     }
     if (node.is_string()) {
       LintLevel level = settings[index].level;
       if (!read_level(node, level)) {
-        const u32 emitted = bag.emit<i18n::Key::LintConfigUnknownLevel>(
-            LintCode::ConfigSemanticError,
-            node.value<std::string_view>().value_or(""), filename);
-        (void)emitted;
+        const std::optional<std::string_view> candidate = text::best_match(
+            node.value<std::string_view>().value_or(""), lint_level_names());
+        if (spanned && candidate.has_value()) {
+          const u32 emitted =
+              diag::emit_did_you_mean<i18n::Key::LintConfigUnknownLevel,
+                                      i18n::Key::LintDidYouMean>(
+                  bag, LintCode::ConfigSemanticError,
+                  pkg::toml_span(bytes, file, node.source()), candidate,
+                  quoted_inner(pkg::toml_span(bytes, file, node.source())),
+                  node.value<std::string_view>().value_or(""), filename);
+          (void)emitted;
+        } else {
+          const u32 emitted = bag.emit<i18n::Key::LintConfigUnknownLevel>(
+              LintCode::ConfigSemanticError,
+              node.value<std::string_view>().value_or(""), filename);
+          (void)emitted;
+        }
         return base::make_err(diag::Reported{});
       }
       settings[index].level = level;
@@ -215,10 +286,27 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
       if (option_name == "level") {
         LintLevel level = settings[index].level;
         if (!option.is_string() || !read_level(option, level)) {
-          const u32 emitted = bag.emit<i18n::Key::LintConfigUnknownLevel>(
-              LintCode::ConfigSemanticError,
-              option.value<std::string_view>().value_or(""), filename);
-          (void)emitted;
+          const std::optional<std::string_view> candidate =
+              spanned && option.is_string()
+                  ? text::best_match(
+                        option.value<std::string_view>().value_or(""),
+                        lint_level_names())
+                  : std::nullopt;
+          if (candidate.has_value()) {
+            const u32 emitted =
+                diag::emit_did_you_mean<i18n::Key::LintConfigUnknownLevel,
+                                        i18n::Key::LintDidYouMean>(
+                    bag, LintCode::ConfigSemanticError,
+                    pkg::toml_span(bytes, file, option.source()), candidate,
+                    quoted_inner(pkg::toml_span(bytes, file, option.source())),
+                    option.value<std::string_view>().value_or(""), filename);
+            (void)emitted;
+          } else {
+            const u32 emitted = bag.emit<i18n::Key::LintConfigUnknownLevel>(
+                LintCode::ConfigSemanticError,
+                option.value<std::string_view>().value_or(""), filename);
+            (void)emitted;
+          }
           return base::make_err(diag::Reported{});
         }
         settings[index].level = level;
@@ -245,8 +333,22 @@ base::Result<LintConfig, diag::Reported> parse_lint_config(
         settings[index].ignore = *names;
         continue;
       } else {
-        bag.emit<i18n::Key::LintConfigUnknownKey>(LintCode::ConfigSemanticError,
-                                                  option_name, filename);
+        constexpr std::string_view KNOWN_RULE_OPTIONS[] = {"level", "max-args",
+                                                           "ignore"};
+        if (spanned) {
+          const diag::Span option_span =
+              pkg::toml_key_span(bytes, file, option_key, option);
+          const u32 emitted =
+              diag::emit_did_you_mean<i18n::Key::LintConfigUnknownKey,
+                                      i18n::Key::LintDidYouMean>(
+                  bag, LintCode::ConfigSemanticError, option_span,
+                  text::best_match(option_name, KNOWN_RULE_OPTIONS),
+                  option_span, option_name, filename);
+          (void)emitted;
+        } else {
+          bag.emit<i18n::Key::LintConfigUnknownKey>(
+              LintCode::ConfigSemanticError, option_name, filename);
+        }
         return base::make_err(diag::Reported{});
       }
     }

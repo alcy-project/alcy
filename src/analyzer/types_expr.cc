@@ -20,6 +20,7 @@
 #include "comp/comp_value.h"
 #include "diag/bag.h"
 #include "diag/span.h"
+#include "diag/suggest.h"
 #include "fpag/base/numeric.h"
 #include "i18n/messages.h"
 #include "ir/common.h"
@@ -30,6 +31,7 @@
 #include "ir/type.h"
 #include "ir/type_util.h"
 #include "source/source.h"
+#include "text/suggest.h"
 
 namespace analyzer {
 
@@ -370,8 +372,12 @@ bool Checker::bind_pattern(u32 module,
           ++index;
         }
         if (!found) {
-          const u32 diag = bag.emit<i18n::Key::AnalyzerUnknownField>(
-              DiagCode::UnknownValue, field.name.span, field.name.name);
+          const u32 diag =
+              diag::emit_did_you_mean<i18n::Key::AnalyzerUnknownField,
+                                      i18n::Key::AnalyzerDidYouMean>(
+                  bag, DiagCode::UnknownValue, field.name.span,
+                  spelling_field_in_struct(*nominal, field.name.name),
+                  field.name.span, field.name.name);
           (void)diag;
           bind_error_idents(module, field.pattern);
           continue;
@@ -1642,8 +1648,22 @@ ir::TypeIdx Checker::check_closure(u32 module,
       const u32 index =
           nested ? bag.emit<i18n::Key::AnalyzerCaptureNotVisible>(
                        DiagCode::InvalidCapture, capture.name.span, name)
-                 : bag.emit<i18n::Key::AnalyzerCaptureUnknown>(
-                       DiagCode::InvalidCapture, capture.name.span, name);
+                 : [&] {
+                     // The bindings in scope are the names a
+                     // typo could have meant.
+                     std::vector<std::string_view> candidates;
+                     for (const LocalScope& scope : scopes) {
+                       for (usize i = 0; i < scope.size(); ++i) {
+                         candidates.push_back(scope[i].name);
+                       }
+                     }
+                     return diag::emit_did_you_mean<
+                         i18n::Key::AnalyzerCaptureUnknown,
+                         i18n::Key::AnalyzerDidYouMean>(
+                         bag, DiagCode::InvalidCapture, capture.name.span,
+                         text::best_match(name, candidates), capture.name.span,
+                         name);
+                   }();
       (void)index;
       continue;
     }
@@ -2338,9 +2358,13 @@ ir::TypeIdx Checker::check_method_call(u32 module,
     } else if (!bound_failure_) {
       // A bound that refused the instantiation already named the type;
       // a second "no method" would only repeat it.
-      const u32 index = bag.emit<i18n::Key::AnalyzerUnknownMethod>(
-          DiagCode::UnknownValue,
-          node.payload.get<ast::ExprMethodCall>().name.span, name);
+      const u32 index =
+          diag::emit_did_you_mean<i18n::Key::AnalyzerUnknownMethod,
+                                  i18n::Key::AnalyzerDidYouMean>(
+              bag, DiagCode::UnknownValue,
+              node.payload.get<ast::ExprMethodCall>().name.span,
+              spelling_method_on(nominal, name),
+              node.payload.get<ast::ExprMethodCall>().name.span, name);
       (void)index;
     }
     for (ast::ExprIdx arg : node.payload.get<ast::ExprMethodCall>().args) {
@@ -2500,8 +2524,11 @@ ir::TypeIdx Checker::check_field(u32 module,
     }
     // A missing name on a resolved owner must not index past the end.
     if (!named) {
-      const u32 index = bag.emit<i18n::Key::AnalyzerUnknownField>(
-          DiagCode::UnknownValue, field_name.span, field_name.name);
+      const u32 index = diag::emit_did_you_mean<i18n::Key::AnalyzerUnknownField,
+                                                i18n::Key::AnalyzerDidYouMean>(
+          bag, DiagCode::UnknownValue, field_name.span,
+          spelling_field_in_struct(*owner, field_name.name), field_name.span,
+          field_name.name);
       (void)index;
       return error_type();
     }
@@ -2633,8 +2660,20 @@ ir::TypeIdx Checker::check_struct_expr(u32 module,
     bool is_pub = false;
     diag::Span declaration{};
     if (!find_field(*nominal, field.name.name, index, is_pub, declaration)) {
-      const u32 diag = bag.emit<i18n::Key::AnalyzerUnknownField>(
-          DiagCode::UnknownValue, field.name.span, field.name.name);
+      // A field this literal already initialized is not a useful
+      // suggestion: applying it would turn the typo into a duplicate.
+      std::vector<std::string_view> candidates;
+      const auto& decl_fields = decl.payload.get<ast::ItemStruct>().fields;
+      for (usize i = 0; i < seen.size(); ++i) {
+        if (!seen[i] && !decl_fields[i].name.name.empty()) {
+          candidates.push_back(decl_fields[i].name.name);
+        }
+      }
+      const u32 diag = diag::emit_did_you_mean<i18n::Key::AnalyzerUnknownField,
+                                               i18n::Key::AnalyzerDidYouMean>(
+          bag, DiagCode::UnknownValue, field.name.span,
+          text::best_match(field.name.name, candidates), field.name.span,
+          field.name.name);
       (void)diag;
       check_expr(module, field.value, nullptr);
       continue;

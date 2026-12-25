@@ -17,6 +17,11 @@ namespace linter {
 
 struct LintContext;
 
+// The ids every registered rule answers to, in registry order. The
+// pool a did-you-mean suggestion reads, so the pool cannot drift from
+// the registry.
+std::span<const std::string_view> rule_ids();
+
 // A rule that reads the module's binding table declares the fact, so the
 // engine builds the table once and the three rules over a name share it.
 // A rule without the member does not read the table.

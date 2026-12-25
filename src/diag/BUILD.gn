@@ -20,6 +20,7 @@ source_set("diag") {
     "span.h",
     "stage.cc",
     "stage.h",
+    "suggest.h",
     "worker_bags.cc",
     "worker_bags.h",
   ]

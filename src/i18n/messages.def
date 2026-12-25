@@ -125,6 +125,7 @@
   F(ParserTestMalformed, Error, Parser, "`test` takes no arguments; write `#[test]` alone") \
   F(ParserInlineMalformed, Error, Parser, "`inline` takes one setting: `always`, `hint`, or `never`") \
   F(ParserInlineUnknown, Error, Parser, "Unknown inline setting `{}`; the known settings are `always`, `hint`, and `never`") \
+  F(ParserDidYouMean, Note, Parser, "did you mean `{}`?") \
   F(ParserInlineNotOnFunction, Error, Parser, "Inline settings apply to functions and methods") \
   F(ParserAllowMalformed, Error, Parser, "`allow` takes rule-id strings and one `reason = \"...\"`") \
   F(ParserAllowReasonRequired, Error, Parser, "`allow` requires a reason that says why the rule is silenced") \
@@ -474,6 +475,7 @@
   F(PkgToolchainNotLoaded, Error, Pipeline, "Toolchain `{}` is not a loaded file") \
   F(PkgToolchainTomlSyntaxError, Error, Pkg, "Toolchain `{}`: TOML syntax error: {}") \
   F(PkgToolchainUnknownKey, Error, Pkg, "Toolchain `{}`: unknown key `{}`") \
+  F(PkgDidYouMean, Note, Pkg, "did you mean `{}`?") \
   /* pipeline */ \
   F(PipelineBackendNoOptimizer, Error, Pipeline, "The `{}` backend does not optimize; build with a profile that does not") \
   F(PipelineBackendNotBuilt, Error, Pipeline, "The `{}` backend is not part of this build of the compiler") \
@@ -572,6 +574,7 @@
   F(PipelineTestReturns, Error, Pipeline, "Test `{}::{}` writes a return type; a run reports whether a test returned, so write a helper `fn` beside it") \
   F(PipelineNoBackend, Error, Pipeline, "This build of the compiler has no code generation backend") \
   F(PipelineUnknownProfile, Error, Pipeline, "Unknown profile `{}`; the built-in profiles are debug and release, and .alcy/profile.toml defines the rest") \
+  F(PipelineDidYouMean, Note, Pipeline, "did you mean `{}`?") \
   F(PipelineUnknownTarget, Error, Pipeline, "Cannot build for target `{}`; the compiler was not built with that backend") \
   F(PipelineUnknownSourceFile, Error, Pipeline, "Unknown file id for a source input") \
   F(PipelineWasmExecutableNeedsModule, Error, Pipeline, "A wasm executable is one final module; the `{}` backend writes an object instead. Use --emit=object, or --backend=direct") \
@@ -749,6 +752,7 @@
   F(LintConfigUnknownRule, Error, Lint, "unknown lint rule `{}` in {}") \
   F(LintAllowUnknownRule, Error, Lint, "unknown lint rule `{}` in #[allow]") \
   F(LintCliUnknownRule, Error, Lint, "unknown lint rule `{}` on the command line") \
+  F(LintDidYouMean, Note, Lint, "did you mean `{}`?") \
   F(LintFixWriteFailed, Error, Lint, "cannot write the repair to {}") \
   F(LintBoolComparison, Warning, Lint, "this comparison can be simplified") \
   F(LintUnusedField, Warning, Lint, "field {} of {} is never read") \

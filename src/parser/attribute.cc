@@ -11,11 +11,13 @@
 
 #include "diag/bag.h"
 #include "diag/span.h"
+#include "diag/suggest.h"
 #include "i18n/messages.h"
 #include "lexer/token.h"
 #include "parser/diag_code.h"
 #include "source/source.h"
 #include "target/target.h"
+#include "text/suggest.h"
 #include "text/unescape.h"
 
 namespace parser {
@@ -26,16 +28,16 @@ constexpr std::string_view TARGET = "target";
 constexpr std::string_view TESTING = "testing";
 constexpr std::string_view FREESTANDING = "freestanding";
 constexpr std::string_view FREESTANDING_KEY = "target.freestanding";
-constexpr std::string_view KNOWN_OS_VALUES =
-    "linux, darwin, windows, wasi, unknown";
-constexpr std::string_view KNOWN_ARCH_VALUES =
-    "x86, x86_64, arm, aarch64, riscv64, wasm32, unknown";
-constexpr std::string_view KNOWN_ENV_VALUES =
-    "gnu, musl, msvc, gnullvm, android, gnueabihf, musleabihf, p1, p2, sim, "
-    "none, unknown";
-constexpr std::string_view KNOWN_WIDTH_VALUES = "32, 64";
+constexpr std::string_view KNOWN_OS_VALUES[] = {"linux", "darwin", "windows",
+                                                "wasi", "unknown"};
+constexpr std::string_view KNOWN_ARCH_VALUES[] = {
+    "x86", "x86_64", "arm", "aarch64", "riscv64", "wasm32", "unknown"};
+constexpr std::string_view KNOWN_ENV_VALUES[] = {
+    "gnu",        "musl", "msvc", "gnullvm", "android", "gnueabihf",
+    "musleabihf", "p1",   "p2",   "sim",     "none",    "unknown"};
+constexpr std::string_view KNOWN_WIDTH_VALUES[] = {"32", "64"};
 
-constexpr std::string_view known_values(std::string_view key) {
+constexpr std::span<const std::string_view> known_values(std::string_view key) {
   if (key == "os") {
     return KNOWN_OS_VALUES;
   }
@@ -43,6 +45,19 @@ constexpr std::string_view known_values(std::string_view key) {
     return KNOWN_ARCH_VALUES;
   }
   return KNOWN_ENV_VALUES;
+}
+
+// The `known values are {}` clause the diagnostic prints, from the
+// array the spelling matcher reads.
+std::string joined_values(std::span<const std::string_view> values) {
+  std::string out;
+  for (usize i = 0; i < values.size(); ++i) {
+    if (i != 0) {
+      out += ", ";
+    }
+    out += values[i];
+  }
+  return out;
 }
 
 BuildFacts facts_for(std::string_view triple,
@@ -61,20 +76,12 @@ BuildFacts facts_for(std::string_view triple,
   return facts;
 }
 
-bool list_contains(std::string_view list, std::string_view word) {
-  usize start = 0;
-  while (start <= list.size()) {
-    const usize end = list.find(", ", start);
-    const std::string_view entry = list.substr(
-        start,
-        end == std::string_view::npos ? std::string_view::npos : end - start);
-    if (entry == word) {
+bool list_contains(std::span<const std::string_view> values,
+                   std::string_view word) {
+  for (const std::string_view value : values) {
+    if (value == word) {
       return true;
     }
-    if (end == std::string_view::npos) {
-      return false;
-    }
-    start = end + 2;
   }
   return false;
 }
@@ -161,8 +168,13 @@ std::string spelling_of(const lexer::Token& token, std::string_view bytes) {
 void emit_unknown_target(diag::DiagBag& bag,
                          const lexer::Token& token,
                          std::string_view bytes) {
-  const u32 index = bag.emit<i18n::Key::ParserWhenUnknownTarget>(
-      DiagCode::WhenUnknownTarget, token.span, spelling_of(token, bytes));
+  constexpr std::string_view KNOWN_TARGET_KEYS[] = {
+      "target", "os", "arch", "env", "width", "freestanding"};
+  const std::string spelling = spelling_of(token, bytes);
+  const u32 index = diag::emit_did_you_mean<i18n::Key::ParserWhenUnknownTarget,
+                                            i18n::Key::ParserDidYouMean>(
+      bag, DiagCode::WhenUnknownTarget, token.span,
+      text::best_match(spelling, KNOWN_TARGET_KEYS), token.span, spelling);
   (void)index;
 }
 
@@ -170,9 +182,18 @@ void emit_unknown_value(diag::DiagBag& bag,
                         diag::Span span,
                         std::string_view literal,
                         std::string_view key,
-                        std::string_view known) {
-  const u32 index = bag.emit<i18n::Key::ParserWhenUnknownValue>(
-      DiagCode::WhenUnknownValue, span, literal, key, known);
+                        std::span<const std::string_view> known) {
+  // The span of a quoted literal covers its quotes; the fix rewrites
+  // the text between them. A `width` literal is bare digits.
+  const bool quoted = key != "width" && span.length >= 2;
+  const diag::Span inner{.file = span.file,
+                         .offset = quoted ? span.offset + 1 : span.offset,
+                         .length = quoted ? span.length - 2 : span.length};
+  const std::string values = joined_values(known);
+  const u32 index = diag::emit_did_you_mean<i18n::Key::ParserWhenUnknownValue,
+                                            i18n::Key::ParserDidYouMean>(
+      bag, DiagCode::WhenUnknownValue, span, text::best_match(literal, known),
+      inner, literal, key, values);
   (void)index;
 }
 
@@ -354,7 +375,8 @@ struct Evaluator {
     if (literal_side.kind != Value::Kind::String) {
       return;
     }
-    const std::string_view known = known_values(target_side.target_key);
+    const std::span<const std::string_view> known =
+        known_values(target_side.target_key);
     if (list_contains(known, literal_side.string)) {
       return;
     }

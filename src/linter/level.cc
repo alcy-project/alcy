@@ -4,6 +4,7 @@
 #include "linter/level.h"
 
 #include <optional>
+#include <span>
 #include <string_view>
 
 namespace linter {
@@ -28,6 +29,11 @@ std::string_view lint_level_name(LintLevel level) {
     case LintLevel::Deny: return "deny";
   }
   return "allow";
+}
+
+std::span<const std::string_view> lint_level_names() {
+  static constexpr std::string_view NAMES[] = {"allow", "warn", "deny"};
+  return NAMES;
 }
 
 }  // namespace linter

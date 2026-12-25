@@ -136,6 +136,24 @@ TEST_CASE("Profile refuses a name nothing declares") {
       "and release, and .alcy/profile.toml defines the rest"));
 }
 
+TEST_CASE("Profile unknown name notes the closest profile") {
+  Fixture f;
+  CHECK(resolve_profile(ProfileRequest{.name = "debg", .opt_overrides = {}},
+                        pkg::Profiles{}, f.bag)
+            .is_err());
+  bool noted = false;
+  f.bag.for_each([&](const diag::Diagnostic& diagnostic) {
+    if (diagnostic.message.starts_with("Unknown profile `debg`")) {
+      CHECK(diagnostic.note_count == 1);
+      if (diagnostic.note_count == 1) {
+        CHECK(diagnostic.notes[0].message == "did you mean `debug`?");
+      }
+      noted = true;
+    }
+  });
+  CHECK(noted);
+}
+
 TEST_CASE("Profile unknown name points at the selecting argument") {
   Fixture f;
   diag::Origin origin = diag::argument_origin(3, "--profile");

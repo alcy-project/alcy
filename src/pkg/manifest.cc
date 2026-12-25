@@ -11,9 +11,13 @@
 #include <string_view>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
 #include "diag/origin.h"
+#include "diag/span.h"
+#include "diag/suggest.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -23,6 +27,7 @@
 #include "pkg/version.h"
 #include "pkg/version_req.h"
 #include "source/source.h"
+#include "text/suggest.h"
 
 // clang-format off
 // Umbrella header provides the .inl implementations; keep it whole.
@@ -92,13 +97,19 @@ bool known_keys(const toml::table& table,
     }
     if (!found) {
       unknown = true;
-      diag::DiagnosticBuilder builder =
-          bag.build<i18n::Key::PkgManifestUnknownKey>(
-              DiagCode::ManifestSemanticError, filename, name);
-      if (file != source::UNKNOWN_FILE) {
-        builder.primary(toml_key_span(bytes, file, key, node));
+      if (file == source::UNKNOWN_FILE) {
+        const u32 index = bag.emit<i18n::Key::PkgManifestUnknownKey>(
+            DiagCode::ManifestSemanticError, filename, name);
+        (void)index;
+        continue;
       }
-      (void)builder.emit();
+      const diag::Span key_span = toml_key_span(bytes, file, key, node);
+      const u32 index =
+          diag::emit_did_you_mean<i18n::Key::PkgManifestUnknownKey,
+                                  i18n::Key::PkgDidYouMean>(
+              bag, DiagCode::ManifestSemanticError, key_span,
+              text::best_match(name, known), key_span, filename, name);
+      (void)index;
     }
   }
   return !unknown;
@@ -410,12 +421,30 @@ base::Result<Dependency, diag::Reported> parse_dependency(
   const std::string_view registry_text = std::move(registry).unwrap();
   for (const auto& [key, node] : table) {
     const std::string_view field = key.str();
-    if (field != "path" && field != "version" && field != "git" &&
-        field != "branch" && field != "tag" && field != "rev" &&
-        field != "registry") {
-      emit_dependency<i18n::Key::PkgDependencyUnknownField>(
-          bag, bytes, file, key, node, DiagCode::ManifestSemanticError,
-          filename, spec, field);
+    constexpr std::string_view DEPENDENCY_FIELDS[] = {
+        "path", "version", "git", "branch", "tag", "rev", "registry"};
+    bool known_field = false;
+    for (const std::string_view candidate : DEPENDENCY_FIELDS) {
+      if (candidate == field) {
+        known_field = true;
+        break;
+      }
+    }
+    if (!known_field) {
+      if (file == source::UNKNOWN_FILE) {
+        const u32 index = bag.emit<i18n::Key::PkgDependencyUnknownField>(
+            DiagCode::ManifestSemanticError, filename, spec, field);
+        (void)index;
+      } else {
+        const diag::Span key_span = toml_key_span(bytes, file, key, node);
+        const u32 index =
+            diag::emit_did_you_mean<i18n::Key::PkgDependencyUnknownField,
+                                    i18n::Key::PkgDidYouMean>(
+                bag, DiagCode::ManifestSemanticError, key_span,
+                text::best_match(field, DEPENDENCY_FIELDS), key_span, filename,
+                spec, field);
+        (void)index;
+      }
       return base::make_err(diag::Reported{});
     }
     (void)node;
@@ -1001,18 +1030,44 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       }
       if (target::find(*triple) == nullptr) {
         std::string known;
+        std::vector<std::string_view> triples;
         for (const target::Descriptor& d : target::KNOWN_TARGETS) {
           if (!known.empty()) {
             known += ", ";
           }
           known += d.triple;
+          triples.push_back(d.triple);
         }
-        return semantic_error(
-            bag, bytes, file, filename,
+        const std::string message =
             std::string("[package] targets: entry '") + std::string(*triple) +
-                "' is not a target the toolchain knows; known targets: " +
-                known,
-            &entry);
+            "' is not a target the toolchain knows; known targets: " + known;
+        // The candidate is one known triple away; a manifest parsed
+        // without a file has no span to rewrite, so it reads the
+        // message alone.
+        const std::optional<std::string_view> candidate =
+            file != source::UNKNOWN_FILE ? text::best_match(*triple, triples)
+                                         : std::nullopt;
+        if (!candidate.has_value()) {
+          return semantic_error(bag, bytes, file, filename, message, &entry);
+        }
+        const diag::Span value_span = toml_span(bytes, file, entry.source());
+        // The region covers the quoted literal; the fix rewrites the
+        // text between the quotes.
+        const diag::Span inner{.file = value_span.file,
+                               .offset = value_span.offset + 1,
+                               .length = value_span.length >= 2
+                                             ? value_span.length - 2
+                                             : value_span.length};
+        diag::DiagnosticBuilder builder =
+            bag.build<i18n::Key::PkgManifestInvalid>(
+                DiagCode::ManifestSemanticError, filename, message);
+        const diag::TextEdit edit{.span = inner, .replacement = *candidate};
+        builder.primary(value_span)
+            .suggestion<i18n::Key::PkgDidYouMean>(
+                diag::FixKind::QuickFix, diag::Applicability::MaybeIncorrect,
+                std::span<const diag::TextEdit>{&edit, 1}, *candidate);
+        (void)builder.emit();
+        return base::make_err(diag::Reported{});
       }
       ++target_count;
     }
@@ -1393,12 +1448,19 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
         implement_count = filled;
         continue;
       }
-      diag::DiagnosticBuilder builder = bag.build<i18n::Key::PkgSpecUnknownKey>(
-          DiagCode::ManifestSemanticError, filename, field);
-      if (file != source::UNKNOWN_FILE) {
-        builder.primary(toml_span(bytes, file, node.source(), &spans));
+      constexpr std::string_view SPEC_KEYS[] = {"suite-only", "implement"};
+      if (file == source::UNKNOWN_FILE) {
+        const u32 index = bag.emit<i18n::Key::PkgSpecUnknownKey>(
+            DiagCode::ManifestSemanticError, filename, field);
+        (void)index;
+        return base::make_err(diag::Reported{});
       }
-      (void)builder.emit();
+      const diag::Span key_span = toml_key_span(bytes, file, key, node, &spans);
+      const u32 index = diag::emit_did_you_mean<i18n::Key::PkgSpecUnknownKey,
+                                                i18n::Key::PkgDidYouMean>(
+          bag, DiagCode::ManifestSemanticError, key_span,
+          text::best_match(field, SPEC_KEYS), key_span, filename, field);
+      (void)index;
       return base::make_err(diag::Reported{});
     }
   }

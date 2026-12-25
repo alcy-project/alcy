@@ -18,6 +18,7 @@
 #include "ast/ast.h"
 #include "diag/bag.h"
 #include "diag/span.h"
+#include "diag/suggest.h"
 #include "fpag/base/idx.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -30,8 +31,53 @@
 #include "ir/storage_builder.h"
 #include "ir/type.h"
 #include "ir/type_util.h"
+#include "text/suggest.h"
 
 namespace analyzer {
+
+std::optional<std::string_view> Checker::spelling_method_on(
+    ir::TypeIdx self,
+    std::string_view name) {
+  self = type_origin(self);
+  std::vector<std::string_view> candidates;
+  const auto collect = [this, &candidates](u32 self_idx) {
+    const auto own = methods_by_self_.find(self_idx);
+    if (own == methods_by_self_.end()) {
+      return;
+    }
+    for (const auto& [owner, position] : own->second.entries) {
+      const CheckedModule::MethodInfo& method =
+          modules[owner].methods[position];
+      // An entry keyed by spelled arguments is one call's
+      // instantiation, not an impl's registration.
+      if (!method.method_args.empty()) {
+        continue;
+      }
+      candidates.push_back(method.name);
+    }
+  };
+  collect(self.idx);
+  // A generic impl registers nothing eagerly: its methods are the ones
+  // its blocks declare, indexed by the nominal they target.
+  if (const GenericInstance* instance = generic_find(self)) {
+    if (!generic_impls_indexed_ || indexed_nominals_ != nominals.size()) {
+      index_generic_impls();
+    }
+    const u32 nominal = instance->nominal;
+    if (nominal < generic_impls_by_nominal_.size()) {
+      for (const auto& [impl_module, impl_item] :
+           generic_impls_by_nominal_[nominal]) {
+        (void)impl_module;
+        for (ast::ItemIdx method_item :
+             ast.items[impl_item].payload.get<ast::ItemImpl>().methods) {
+          candidates.push_back(
+              ast.items[method_item].payload.get<ast::ItemFn>().name.name);
+        }
+      }
+    }
+  }
+  return text::best_match(name, candidates);
+}
 
 void Checker::validate_generic_annotations() {
   // A parameter's annotation is a value type (`N: usize`) or a bound
@@ -75,8 +121,15 @@ void Checker::validate_generic_annotations() {
         const std::string_view name =
             segments.empty() ? std::string_view{} : segments.back().name;
         if (segments.empty() || bound_spec(module, name) == U32_MAX) {
-          const u32 index = bag.emit<i18n::Key::AnalyzerBoundUnknownSpec>(
-              DiagCode::SpecSuperBadTarget, ast.types[annotation].span, name);
+          const u32 index =
+              diag::emit_did_you_mean<i18n::Key::AnalyzerBoundUnknownSpec,
+                                      i18n::Key::AnalyzerDidYouMean>(
+                  bag, DiagCode::SpecSuperBadTarget, ast.types[annotation].span,
+                  segments.empty() ? std::nullopt
+                                   : spelling_spec_in_scope(module, name),
+                  segments.empty() ? ast.types[annotation].span
+                                   : segments.back().span,
+                  name);
           (void)index;
         }
       }

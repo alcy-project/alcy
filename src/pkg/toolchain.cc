@@ -8,6 +8,8 @@
 
 #include "diag/bag.h"
 #include "diag/origin.h"
+#include "diag/span.h"
+#include "diag/suggest.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -15,6 +17,7 @@
 #include "pkg/arena_copy.h"
 #include "pkg/toml_span.h"
 #include "source/source.h"
+#include "text/suggest.h"
 
 // clang-format off
 // Umbrella header provides the .inl implementations; keep it whole.
@@ -134,9 +137,21 @@ base::Result<Toolchain, diag::Reported> parse_toolchain(
       }
       link_args = node.as_array();
     } else {
-      (void)emit_toolchain<i18n::Key::PkgToolchainUnknownKey>(
-          bag, bytes, file, key, node, DiagCode::ToolchainSemanticError,
-          filename, name);
+      constexpr std::string_view TOOLCHAIN_KEYS[] = {"freestanding", "linker",
+                                                     "link-args"};
+      if (file == source::UNKNOWN_FILE) {
+        const u32 index = bag.emit<i18n::Key::PkgToolchainUnknownKey>(
+            DiagCode::ToolchainSemanticError, filename, name);
+        (void)index;
+        return base::make_err(diag::Reported{});
+      }
+      const diag::Span key_span = toml_key_span(bytes, file, key, node);
+      const u32 index =
+          diag::emit_did_you_mean<i18n::Key::PkgToolchainUnknownKey,
+                                  i18n::Key::PkgDidYouMean>(
+              bag, DiagCode::ToolchainSemanticError, key_span,
+              text::best_match(name, TOOLCHAIN_KEYS), key_span, filename, name);
+      (void)index;
       return base::make_err(diag::Reported{});
     }
   }

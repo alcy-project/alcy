@@ -4,6 +4,7 @@
 #pragma once
 
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include "fpag/base/numeric.h"
@@ -26,5 +27,10 @@ std::optional<LintLevel> lint_level_from_name(std::string_view name);
 
 // The same spelling, so a diagnostic and the file it came from agree.
 std::string_view lint_level_name(LintLevel level);
+
+// The spellings every level takes, in enum order. The pool a
+// did-you-mean suggestion reads, so the pool cannot drift from the
+// words `lint_level_name` prints.
+std::span<const std::string_view> lint_level_names();
 
 }  // namespace linter

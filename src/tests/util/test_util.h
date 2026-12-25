@@ -4,10 +4,12 @@
 #pragma once
 
 #include <initializer_list>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
 
+#include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 
@@ -53,6 +55,15 @@ bool is_bitcode_bytes(std::string_view bytes);
 
 // Whether the bag holds a diagnostic with exactly this text.
 bool has_message(const diag::DiagBag& bag, std::string_view message);
+
+// Whether the bag holds `message` with one quick-fix suggestion
+// worded `suggestion` whose single edit replaces `span` (when given)
+// with `replacement`.
+bool has_suggestion(const diag::DiagBag& bag,
+                    std::string_view message,
+                    std::string_view suggestion,
+                    std::string_view replacement,
+                    std::optional<diag::Span> span = std::nullopt);
 
 // Declares every (name, bytes) pair into the virtual directory.
 bool write_all(

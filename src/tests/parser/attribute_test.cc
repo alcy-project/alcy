@@ -12,6 +12,7 @@
 
 #include "ast/ast.h"
 #include "diag/bag.h"
+#include "diag/diagnostic.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -252,6 +253,70 @@ TEST_CASE("An unknown attribute is refused with guidance") {
                          "Unknown attribute `blorch`; the known attributes are "
                          "`when`, `repr`, `layout`, `inline`, `test`, and "
                          "`allow`"));
+}
+
+TEST_CASE("Unknown attribute spellings suggest the closest known word") {
+  struct Case {
+    std::string_view source;
+    std::string_view message;
+    std::string_view replacement;
+  };
+  const Case cases[] = {
+      {"#[whe(testing)]\nfn f() {}\n", "Unknown attribute `whe`", "when"},
+      {"#[when(targt.os == \"linux\")]\nfn f() {}\n",
+       "Unknown `target` argument `targt`", "target"},
+      {"#[when(target.o == \"linux\")]\nfn f() {}\n",
+       "Unknown `target` argument `o`", "os"},
+      {"#[when(target.os == \"linx\")]\nfn f() {}\n",
+       "Unknown value `linx` for `target.os`", "linux"},
+      {"#[when(target.width == 33)]\nfn f() {}\n",
+       "Unknown value `33` for `target.width`", "32"},
+      {"#[inline(alwys)]\nfn f() {}\n", "Unknown inline setting `alwys`",
+       "always"},
+      {"#[layout(min_algn = 2)]\nstruct S { a: u8 }\n",
+       "Unknown layout setting `min_algn`", "min_align"},
+  };
+  const auto suggests = [](const diag::DiagBag& bag,
+                           std::string_view message_prefix,
+                           std::string_view replacement) {
+    bool found = false;
+    bag.for_each([&](const diag::Diagnostic& d) {
+      if (d.message.starts_with(message_prefix) && d.suggestion_count == 1 &&
+          d.suggestions[0].edit_count == 1 &&
+          d.suggestions[0].edits[0].replacement == replacement &&
+          d.suggestions[0].message ==
+              "did you mean `" + std::string(replacement) + "`?") {
+        found = true;
+      }
+    });
+    return found;
+  };
+  for (const Case& c : cases) {
+    Fixture f;
+    ParseResult r =
+        parse_with(std::string(c.source) + "fn main() -> i32 { ret 0 }\n",
+                   LINUX_X86_64, f);
+    (void)r;
+    INFO(std::string(c.message));
+    CHECK(suggests(f.bag, c.message, c.replacement));
+  }
+  // A string literal's fix rewrites the text between its quotes, not
+  // the quotes themselves.
+  constexpr std::string_view SOURCE =
+      "#[when(target.os == \"linx\")]\nfn f() {}\n";
+  Fixture f;
+  (void)parse_with(SOURCE, LINUX_X86_64, f);
+  bool checked = false;
+  f.bag.for_each([&](const diag::Diagnostic& d) {
+    if (d.message.starts_with("Unknown value `linx`") &&
+        d.suggestion_count == 1 && d.suggestions[0].edit_count == 1) {
+      const diag::TextEdit& edit = d.suggestions[0].edits[0];
+      CHECK(edit.span.offset == SOURCE.find("linx"));
+      CHECK(edit.span.length == 4);
+      checked = true;
+    }
+  });
+  CHECK(checked);
 }
 
 TEST_CASE("An allow attribute carries its rules and reason to the item") {

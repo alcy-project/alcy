@@ -26,6 +26,7 @@
 #include "i18n/messages.h"
 #include "path/path.h"
 #include "source/source.h"
+#include "text/suggest.h"
 
 namespace analyzer {
 
@@ -220,6 +221,56 @@ class Resolver {
   u32 find_child_module(u32 module, std::string_view name) const {
     const auto found = children_by_name_[module].find(name);
     return found == children_by_name_[module].end() ? NO_MODULE : found->second;
+  }
+
+  // The names a `use` path head could have meant: the child modules
+  // of `module`, the package roots the tree carries, and the package's
+  // own name.
+  std::vector<std::string_view> head_candidates(u32 module) const {
+    std::vector<std::string_view> out;
+    for (const auto& [name, child] : children_by_name_[module]) {
+      (void)child;
+      out.push_back(name);
+    }
+    for (const PackageRoot& root : package_roots_) {
+      out.push_back(root.identity);
+    }
+    if (!package_name.empty()) {
+      out.push_back(package_name);
+    }
+    return out;
+  }
+
+  // The names a member segment could have meant: what `module`
+  // declares, its public re-exports, and its facade's surface. A name
+  // a facade offers is as good a candidate as a declared one.
+  std::vector<std::string_view> member_candidates(u32 module) const {
+    std::vector<std::string_view> out;
+    const auto add = [this, &out](u32 m) {
+      for (const NameEntry& entry : local_types[m]) {
+        out.push_back(entry.name);
+      }
+      for (const NameEntry& entry : local_specs[m]) {
+        out.push_back(entry.name);
+      }
+      for (const NameEntry& entry : local_values[m]) {
+        out.push_back(entry.name);
+      }
+      for (const NameEntry& entry : local_modules[m]) {
+        out.push_back(entry.name);
+      }
+      for (const Import& import : module_imports[m]) {
+        if (import.is_pub) {
+          out.push_back(import.name);
+        }
+      }
+    };
+    add(module);
+    const u32 facade = modules[module]->facade_module;
+    if (facade != NO_MODULE && facade != module) {
+      add(facade);
+    }
+    return out;
   }
 
   void build_tree() {
@@ -925,16 +976,27 @@ class Resolver {
           (void)index;
           return;
         }
+        const std::vector<std::string_view> candidates =
+            head_candidates(module);
         emit_unresolved(bag, DiagCode::UnresolvedImport, node.span, std_hints_,
-                        "import", head);
+                        "import", head, text::best_match(head, candidates),
+                        path.segments[0].span);
         return;
       }
     }
     for (usize i = 1; i + 1 < segments.size(); ++i) {
+      const u32 parent = current;
       current = find_child_module(current, segments[i]);
       if (current == NO_MODULE) {
+        std::vector<std::string_view> candidates;
+        for (const auto& [name, child] : children_by_name_[parent]) {
+          (void)child;
+          candidates.push_back(name);
+        }
         emit_unresolved(bag, DiagCode::UnresolvedImport, node.span, std_hints_,
-                        "import", segments[i]);
+                        "import", segments[i],
+                        text::best_match(segments[i], candidates),
+                        path.segments[i].span);
         return;
       }
     }
@@ -1045,8 +1107,11 @@ class Resolver {
         (void)index;
         return;
       }
+      const std::vector<std::string_view> candidates =
+          member_candidates(current);
       emit_unresolved(bag, DiagCode::UnresolvedImport, node.span, std_hints_,
-                      "import", member);
+                      "import", member, text::best_match(member, candidates),
+                      path.segments.back().span);
     }
   }
 

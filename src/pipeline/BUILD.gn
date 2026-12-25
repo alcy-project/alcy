@@ -201,6 +201,7 @@ source_set("pipeline") {
     "//src/source",
     "//src/symbol",
     "//src/testgen",
+    "//src/text",
   ]
 
   # The dispatch reaches only the implementations this build carries, so

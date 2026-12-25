@@ -1557,6 +1557,94 @@ TEST_CASE("Check unresolved value suggests the closest in-scope name") {
   }
 }
 
+TEST_CASE("Check unresolved import suggests the closest name at each segment") {
+  constexpr std::string_view HELPER = "pub fn ball() -> i32 { ret 1 }\n";
+  const auto check_import = [&](std::string_view use_line,
+                                std::string_view message,
+                                std::string_view replacement) {
+    VirtualDir dir;
+    const std::string source = std::string(use_line) + "fn main() {}\n";
+    const bool setup =
+        tests::write_all(dir, {{"main.al", source}, {"foo/bar.al", HELPER}});
+    CHECK(setup);
+    if (!setup) {
+      return;
+    }
+    Fixture f;
+    const CheckOutcome result =
+        check_case(dir, "main.al", {"main.al", "foo/bar.al"}, f);
+    CHECK(!result.package.has_value());
+    CHECK(tests::has_suggestion(
+        f.bag, message, "did you mean `" + std::string(replacement) + "`?",
+        replacement));
+  };
+  check_import("use fo::bar::ball;\n", "Unresolved import `fo`", "foo");
+  check_import("use foo::ba::ball;\n", "Unresolved import `ba`", "bar");
+  check_import("use foo::bar::bll;\n", "Unresolved import `bll`", "ball");
+}
+
+TEST_CASE("Check unknown field suggests an unused field of the struct") {
+  VirtualDir dir;
+  constexpr std::string_view SOURCE =
+      "struct Point { x: i32, y: i32 }\n"
+      "fn main() -> i32 {\n"
+      "  p := Point { x: 1, z: 2 };\n"
+      "  ret p.x;\n"
+      "}\n";
+  const bool setup = tests::write_all(dir, {{"main.al", SOURCE}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  CHECK(tests::has_suggestion(f.bag, "Unknown field `z`", "did you mean `y`?",
+                              "y"));
+}
+
+TEST_CASE("Check unknown method and type suggest the closest declaration") {
+  VirtualDir dir;
+  constexpr std::string_view SOURCE =
+      "struct Widget { count: i32 }\n"
+      "impl Widget { pub fn increment(self: &mut Self) -> i32 { ret 1 } }\n"
+      "fn take(w: &Wdget) -> i32 { ret w.count }\n"
+      "fn main() -> i32 {\n"
+      "  w := Widget { count: 0 };\n"
+      "  ret w.incremnt();\n"
+      "}\n";
+  const bool setup = tests::write_all(dir, {{"main.al", SOURCE}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  CHECK(tests::has_suggestion(f.bag, "Unknown type `Wdget`",
+                              "did you mean `Widget`?", "Widget"));
+  CHECK(tests::has_suggestion(f.bag, "No method `incremnt`",
+                              "did you mean `increment`?", "increment"));
+}
+
+TEST_CASE("Check unknown intrinsic suggests the closest known intrinsic") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "intrinsic fn memccpy_bytes(x: i32);\n"
+                              "fn main() {}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  CHECK(tests::has_suggestion(f.bag, "Unknown intrinsic `memccpy_bytes`",
+                              "did you mean `memcopy_bytes`?",
+                              "memcopy_bytes"));
+}
+
 TEST_CASE("Check type mismatch relates the expected type declaration") {
   const auto related_offset = [](const diag::Diagnostic* diagnostic) {
     if (diagnostic == nullptr || diagnostic->related_count != 1) {

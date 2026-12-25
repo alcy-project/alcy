@@ -5,6 +5,7 @@
 
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include "fpag/base/numeric.h"
 #include "linter/rules/rules.h"
@@ -48,6 +49,18 @@ constexpr auto RULES = rule_table<rules::UnusedVariable,
 
 std::span<const Rule> all_rules() {
   return RULES;
+}
+
+std::span<const std::string_view> rule_ids() {
+  static const std::vector<std::string_view> ids = [] {
+    std::vector<std::string_view> out;
+    out.reserve(all_rules().size());
+    for (const Rule& rule : all_rules()) {
+      out.push_back(rule.id);
+    }
+    return out;
+  }();
+  return ids;
 }
 
 u32 rule_index(std::string_view id) {

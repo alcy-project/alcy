@@ -32,6 +32,7 @@
 #include "pipeline/artifact.h"
 #include "pipeline/pipeline_context.h"
 #include "pkg/manifest.h"
+#include "text/suggest.h"
 
 namespace cli {
 
@@ -226,9 +227,16 @@ bool apply_overrides(const CliConfig& config,
                          linter::LintLevel level) {
     for (const std::string_view name : names) {
       if (!linter::apply_override(lint_config, name, level)) {
-        const u32 index = bag.emit<i18n::Key::LintCliUnknownRule>(
-            linter::LintCode::ConfigSemanticError, name);
-        (void)index;
+        diag::DiagnosticBuilder builder =
+            bag.build<i18n::Key::LintCliUnknownRule>(
+                linter::LintCode::ConfigSemanticError, name);
+        // A flag names no file, so the closest rule rides a note.
+        if (const std::optional<std::string_view> candidate =
+                text::best_match(name, linter::rule_ids());
+            candidate.has_value()) {
+          builder.note<i18n::Key::LintDidYouMean>(*candidate);
+        }
+        (void)builder.emit();
         return false;
       }
     }

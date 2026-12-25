@@ -6,6 +6,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "diag/bag.h"
 #include "diag/origin.h"
@@ -21,6 +22,7 @@
 #include "pkg/config.h"
 #include "pkg/profile.h"
 #include "source/source.h"
+#include "text/suggest.h"
 
 namespace pipeline {
 
@@ -40,6 +42,19 @@ pkg::ProfileSettings builtin_base(std::string_view name) {
 
 bool is_builtin(std::string_view name) {
   return name == "debug" || name == "release";
+}
+
+// The profile the requested name could have meant: the built-ins and
+// every table the profile file declares.
+std::optional<std::string_view> closest_profile(std::string_view name,
+                                                const pkg::Profiles& profiles) {
+  std::vector<std::string_view> candidates;
+  candidates.push_back("debug");
+  candidates.push_back("release");
+  for (const pkg::ProfileTable& table : profiles.tables) {
+    candidates.push_back(table.name);
+  }
+  return text::best_match(name, candidates);
 }
 
 }  // namespace
@@ -94,6 +109,12 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
                                                      name);
     if (request.name_origin.has_value()) {
       builder.primary(*request.name_origin);
+    }
+    // A profile is selected on the command line, so a quick-fix has no
+    // file to rewrite; the closest name rides a note instead.
+    if (const std::optional<std::string_view> candidate =
+            closest_profile(name, profiles)) {
+      builder.note<i18n::Key::PipelineDidYouMean>(*candidate);
     }
     (void)builder.emit();
     return base::make_err(diag::Reported{});

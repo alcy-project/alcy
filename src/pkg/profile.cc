@@ -11,6 +11,8 @@
 
 #include "diag/bag.h"
 #include "diag/origin.h"
+#include "diag/span.h"
+#include "diag/suggest.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
@@ -20,6 +22,7 @@
 #include "pkg/arena_copy.h"
 #include "pkg/toml_span.h"
 #include "source/source.h"
+#include "text/suggest.h"
 
 // clang-format off
 // Umbrella header provides the .inl implementations; keep it whole.
@@ -67,6 +70,25 @@ u32 emit_profile_key(diag::DiagBag& bag,
     builder.primary(toml_key_span(bytes, file, key, node));
   }
   return builder.emit();
+}
+
+// The same key diagnostic, with a quick-fix rewriting the key to the
+// closest entry of `known` when one is close enough.
+template <i18n::Key K, typename Id, typename... Args>
+u32 emit_profile_key_suggestion(diag::DiagBag& bag,
+                                std::string_view bytes,
+                                source::FileId file,
+                                const toml::key& key,
+                                const toml::node& node,
+                                std::optional<std::string_view> candidate,
+                                Id id,
+                                Args&&... args) {
+  if (file == source::UNKNOWN_FILE) {
+    return bag.emit<K>(id, std::forward<Args>(args)...);
+  }
+  const diag::Span key_span = toml_key_span(bytes, file, key, node);
+  return diag::emit_did_you_mean<K, i18n::Key::PkgDidYouMean>(
+      bag, id, key_span, candidate, key_span, std::forward<Args>(args)...);
 }
 
 // Reads one table's keys. Unknown keys and mistyped known keys are both
@@ -124,8 +146,14 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
         const std::optional<opt::Feature> feature =
             opt::feature_from_name(feature_name);
         if (!feature.has_value()) {
-          (void)emit_profile_key<i18n::Key::PkgProfileUnknownKey>(
+          std::vector<std::string_view> feature_names;
+          feature_names.reserve(opt::FEATURES.size());
+          for (const opt::FeatureInfo& entry : opt::FEATURES) {
+            feature_names.push_back(entry.spelling);
+          }
+          (void)emit_profile_key_suggestion<i18n::Key::PkgProfileUnknownKey>(
               bag, bytes, file, feature_key, feature_node,
+              text::best_match(feature_name, feature_names),
               DiagCode::ProfileSemanticError, filename, feature_name);
           return base::make_err(diag::Reported{});
         }
@@ -140,9 +168,11 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
             opt::OptOverride{.feature = *feature, .on = *flag});
       }
     } else {
-      (void)emit_profile_key<i18n::Key::PkgProfileUnknownKey>(
-          bag, bytes, file, key, node, DiagCode::ProfileSemanticError, filename,
-          name);
+      constexpr std::string_view PROFILE_KEYS[] = {"optimize", "on-panic",
+                                                   "overflow-checks", "opt"};
+      (void)emit_profile_key_suggestion<i18n::Key::PkgProfileUnknownKey>(
+          bag, bytes, file, key, node, text::best_match(name, PROFILE_KEYS),
+          DiagCode::ProfileSemanticError, filename, name);
       return base::make_err(diag::Reported{});
     }
   }

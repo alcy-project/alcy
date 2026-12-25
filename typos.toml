@@ -57,6 +57,15 @@ fals = "fals"
 Som = "Som"
 # The workspace_symbols subsequence test queries "pn" ("Point").
 pn = "pn"
+# The spelling-suggestion tests feed truncated and garbled names:
+# attribute keys, a manifest key, a lint rule, and import segments.
+whe = "whe"
+targt = "targt"
+alwys = "alwys"
+versoin = "versoin"
+variabl = "variabl"
+fo = "fo"
+ba = "ba"
 
 # The same truncated strings also appear in #[test] blocks in the standard
 # library and in .al acceptance cases, so allow them only in .al sources.

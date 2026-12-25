@@ -20,6 +20,7 @@
 #include "pkg/version.h"
 #include "pkg/version_req.h"
 #include "source/source.h"
+#include "tests/util/test_util.h"
 
 namespace pkg {
 
@@ -969,6 +970,47 @@ TEST_CASE("Manifest unknown keys point at the key") {
   }
   CHECK(primary->offset == BYTES.find("frobnicator"));
   CHECK(primary->length == std::string_view("frobnicator").size());
+}
+
+TEST_CASE("Manifest unknown keys suggest the closest known spelling") {
+  Fixture f;
+  constexpr std::string_view BYTES =
+      "[package]\nname = \"app\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
+      "versoin = \"0.2.0\"\n";
+  CHECK(
+      parse_with_modules(BYTES, "alcy.toml", source::FileId{1}, f.bag, f.arena)
+          .is_err());
+  CHECK(tests::has_suggestion(
+      f.bag, "Manifest `alcy.toml`: unknown key `versoin`",
+      "did you mean `version`?", "version",
+      diag::Span{source::FileId{1}, static_cast<u32>(BYTES.find("versoin")),
+                 7}));
+}
+
+TEST_CASE("Manifest unknown target triple suggests the closest known triple") {
+  Fixture f;
+  constexpr std::string_view BYTES =
+      "[package]\nname = \"app\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
+      "targets = [\"x86_64-unknown-linux-gmu\"]\n";
+  CHECK(
+      parse_with_modules(BYTES, "alcy.toml", source::FileId{1}, f.bag, f.arena)
+          .is_err());
+  bool checked = false;
+  f.bag.for_each([&](const diag::Diagnostic& d) {
+    if (d.message.starts_with("Manifest `alcy.toml`: [package] targets: entry "
+                              "'x86_64-unknown-linux-gmu'") &&
+        d.suggestion_count == 1 && d.suggestions[0].edit_count == 1) {
+      const diag::TextEdit& edit = d.suggestions[0].edits[0];
+      CHECK(d.suggestions[0].message ==
+            "did you mean `x86_64-unknown-linux-gnu`?");
+      CHECK(edit.replacement == "x86_64-unknown-linux-gnu");
+      CHECK(edit.span.offset == BYTES.find("x86_64-unknown-linux-gmu"));
+      CHECK(edit.span.length ==
+            std::string_view("x86_64-unknown-linux-gmu").size());
+      checked = true;
+    }
+  });
+  CHECK(checked);
 }
 
 TEST_CASE("Manifest missing names point at the package table") {

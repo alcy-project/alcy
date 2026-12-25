@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -12,6 +13,7 @@
 #include "config/build_config.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
+#include "diag/span.h"
 #include "doctest/doctest.h"
 #include "fpag/debug/logger.h"
 #include "fpag/io/temp_dir.h"
@@ -73,6 +75,30 @@ bool has_message(const diag::DiagBag& bag, std::string_view message) {
   bool found = false;
   bag.for_each([&](const diag::Diagnostic& diagnostic) {
     found = found || diagnostic.message == message;
+  });
+  return found;
+}
+
+bool has_suggestion(const diag::DiagBag& bag,
+                    std::string_view message,
+                    std::string_view suggestion,
+                    std::string_view replacement,
+                    std::optional<diag::Span> span) {
+  bool found = false;
+  bag.for_each([&](const diag::Diagnostic& diagnostic) {
+    if (diagnostic.message != message || diagnostic.suggestion_count != 1) {
+      return;
+    }
+    const diag::Suggestion& fix = diagnostic.suggestions[0];
+    if (fix.message != suggestion || fix.edit_count != 1) {
+      return;
+    }
+    const diag::TextEdit& edit = fix.edits[0];
+    if (edit.replacement != replacement ||
+        (span.has_value() && edit.span != *span)) {
+      return;
+    }
+    found = true;
   });
   return found;
 }

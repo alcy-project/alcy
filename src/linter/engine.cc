@@ -13,6 +13,8 @@
 #include "analyzer/types.h"
 #include "ast/ast.h"
 #include "diag/bag.h"
+#include "diag/span.h"
+#include "diag/suggest.h"
 #include "fpag/base/numeric.h"
 #include "fpag/debug/profiler/profile_scope.h"
 #include "i18n/messages.h"
@@ -25,6 +27,7 @@
 #include "linter/usage.h"
 #include "linter/walk.h"
 #include "pipeline/pipeline_context.h"
+#include "text/suggest.h"
 
 namespace linter {
 
@@ -101,8 +104,18 @@ void validate_allows(LintContext& ctx) {
   const auto check = [&](std::span<const ast::LintAllow> entries) {
     for (const ast::LintAllow& entry : entries) {
       if (find_rule(entry.rule) == nullptr) {
-        const u32 emitted = ctx.bag.emit<i18n::Key::LintAllowUnknownRule>(
-            LintCode::ConfigSemanticError, entry.span, entry.rule);
+        // The span covers the quoted rule id; the fix rewrites the
+        // text between the quotes.
+        const diag::Span inner =
+            entry.span.length >= 2 ? diag::Span{.file = entry.span.file,
+                                                .offset = entry.span.offset + 1,
+                                                .length = entry.span.length - 2}
+                                   : entry.span;
+        const u32 emitted =
+            diag::emit_did_you_mean<i18n::Key::LintAllowUnknownRule,
+                                    i18n::Key::LintDidYouMean>(
+                ctx.bag, LintCode::ConfigSemanticError, entry.span,
+                text::best_match(entry.rule, rule_ids()), inner, entry.rule);
         (void)emitted;
       }
     }

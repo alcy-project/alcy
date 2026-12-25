@@ -71,6 +71,7 @@ source_set("linter") {
     "//src/pipeline",
     "//src/pkg",
     "//src/source",
+    "//src/text",
     "//third_party/toml",
   ]
 }

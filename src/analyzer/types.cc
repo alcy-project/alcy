@@ -29,6 +29,7 @@
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
 #include "diag/span.h"
+#include "diag/suggest.h"
 #include "fpag/base/idx.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -557,6 +558,70 @@ std::optional<std::string_view> Checker::spelling_child_module(
   if (include_roots) {
     for (const auto& entry : root_by_identity_) {
       candidates.push_back(entry.first);
+    }
+  }
+  return text::best_match(name, candidates);
+}
+
+std::optional<std::string_view> Checker::spelling_type_in_module(
+    u32 module,
+    std::string_view name) const {
+  std::vector<std::string_view> candidates;
+  const auto add = [this, &candidates](u32 m) {
+    if (m >= nominals_of_module.size() || m >= tree.modules.size()) {
+      return;
+    }
+    for (const u32 pos : nominals_of_module[m]) {
+      candidates.push_back(nominals[pos].name);
+    }
+    for (const Import& import : tree.modules[m]->imports) {
+      if (import.ns == Namespace::Type) {
+        candidates.push_back(import.name);
+      }
+    }
+  };
+  add(module);
+  const u32 facade = facade_of(module);
+  if (facade != analyzer::NO_MODULE && facade != module) {
+    add(facade);
+  }
+  return text::best_match(name, candidates);
+}
+
+std::optional<std::string_view> Checker::spelling_spec_in_scope(
+    u32 module,
+    std::string_view name) {
+  std::vector<std::string_view> candidates;
+  for (const SpecEntry& spec : specs) {
+    if (spec.module == module || spec_in_scope(module, spec)) {
+      candidates.push_back(spec.name);
+    }
+  }
+  return text::best_match(name, candidates);
+}
+
+std::optional<std::string_view> Checker::spelling_spec_method(
+    u32 spec_index,
+    std::string_view name) {
+  if (spec_index >= specs.size()) {
+    return std::nullopt;
+  }
+  std::vector<std::string_view> candidates;
+  for (const ast::SpecMethod& method :
+       ast.items[specs[spec_index].item].payload.get<ast::ItemSpec>().methods) {
+    candidates.push_back(method.name.name);
+  }
+  return text::best_match(name, candidates);
+}
+
+std::optional<std::string_view> Checker::spelling_field_in_struct(
+    const NominalEntry& nominal,
+    std::string_view name) const {
+  std::vector<std::string_view> candidates;
+  for (const ast::ItemStructField& field :
+       ast.items[nominal.item].payload.get<ast::ItemStruct>().fields) {
+    if (!field.name.name.empty()) {
+      candidates.push_back(field.name.name);
     }
   }
   return text::best_match(name, candidates);
@@ -1581,8 +1646,12 @@ ir::TypeIdx Checker::resolve_type(u32 module,
                                 {diag::Hint::Kind::StdDependency, package});
           return error_type();
         }
-        const u32 index = bag.emit<i18n::Key::AnalyzerUnknownType>(
-            DiagCode::UnknownType, node.span, target_name);
+        const u32 index =
+            diag::emit_did_you_mean<i18n::Key::AnalyzerUnknownType,
+                                    i18n::Key::AnalyzerDidYouMean>(
+                bag, DiagCode::UnknownType, node.span,
+                spelling_type_in_module(target_module, target_name), node.span,
+                target_name);
         (void)index;
         return error_type();
       }
@@ -1639,22 +1708,61 @@ ir::TypeIdx Checker::resolve_type(u32 module,
 // `panic` stays callable without a declaration; `print`/`println` are
 // declared by io and expanded by package ; `memcopy_bytes`
 // requires a declaration.
+// The intrinsics a declaration may name. The membership check and the
+// did-you-mean candidate pool read the same table, so the two cannot
+// drift.
+constexpr std::string_view KNOWN_INTRINSICS[] = {
+    "memcopy_bytes",
+    "memset",
+    "panic",
+    "comp_pieces",
+    "str_len",
+    "str_byte",
+    "str_bytes",
+    "str_slice",
+    "sys_write",
+    "sys_read",
+    "str_from_parts",
+    "slice_len",
+    "slice_from_parts",
+    "slice_from_parts_mut",
+    "alloc",
+    "dealloc",
+    "elem_ptr",
+    "elem_ref",
+    "size_of",
+    "align_of",
+    "uninit_write",
+    "uninit_assume",
+    "uninit_ref",
+    "ptr_offset",
+    "ptr_offset_mut",
+    "drop_in_place",
+    "slice_at",
+    "slice_at_mut",
+    "read",
+    "wrapping_add",
+    "wrapping_sub",
+    "wrapping_mul",
+    "environ_exists",
+    "environ_value",
+    "char_from_u8_unchecked",
+    "rune_from_u32_unchecked",
+};
+
 bool Checker::is_known_intrinsic(std::string_view name) {
-  return name == "memcopy_bytes" || name == "memset" || name == "panic" ||
-         name == "comp_pieces" || name == "str_len" || name == "str_byte" ||
-         name == "str_bytes" || name == "str_slice" || name == "sys_write" ||
-         name == "sys_read" || name == "str_from_parts" ||
-         name == "slice_len" || name == "slice_from_parts" ||
-         name == "slice_from_parts_mut" || name == "alloc" ||
-         name == "dealloc" || name == "elem_ptr" || name == "elem_ref" ||
-         name == "size_of" || name == "align_of" || name == "uninit_write" ||
-         name == "uninit_assume" || name == "uninit_ref" ||
-         name == "ptr_offset" || name == "ptr_offset_mut" ||
-         name == "drop_in_place" || name == "slice_at" ||
-         name == "slice_at_mut" || name == "read" || name == "wrapping_add" ||
-         name == "wrapping_sub" || name == "wrapping_mul" ||
-         name == "environ_exists" || name == "environ_value" ||
-         name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked";
+  for (const std::string_view intrinsic : KNOWN_INTRINSICS) {
+    if (intrinsic == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::optional<std::string_view> Checker::spelling_intrinsic(
+    std::string_view name) {
+  const std::span<const std::string_view> candidates{KNOWN_INTRINSICS};
+  return text::best_match(name, candidates);
 }
 
 // The intrinsics whose preconditions the compiler cannot check
@@ -2222,9 +2330,12 @@ void Checker::process_module(u32 module) {
           break;
         }
         if (!is_known_intrinsic(intrinsic.name.name)) {
-          const u32 index = bag.emit<i18n::Key::AnalyzerUnknownIntrinsic>(
-              DiagCode::UnknownIntrinsic, intrinsic.name.span,
-              intrinsic.name.name);
+          const u32 index =
+              diag::emit_did_you_mean<i18n::Key::AnalyzerUnknownIntrinsic,
+                                      i18n::Key::AnalyzerDidYouMean>(
+                  bag, DiagCode::UnknownIntrinsic, intrinsic.name.span,
+                  spelling_intrinsic(intrinsic.name.name), intrinsic.name.span,
+                  intrinsic.name.name);
           (void)index;
           break;
         }
