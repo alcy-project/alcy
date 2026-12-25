@@ -2041,13 +2041,15 @@ class Checker {
     state.push_back(entry);
   }
 
-  // A later move supersedes the provenance of an earlier one.
+  // Records where a place was successfully moved. A move of a place
+  // that is already moved cannot happen - that is the use-after-move
+  // the walk reports - so the provenance stays at the first move
+  // rather than following the erroneous one.
   void add_moved(std::vector<MovedPlace>& state,
                  const Place& place,
                  u32 pos) const {
-    for (MovedPlace& prior : state) {
+    for (const MovedPlace& prior : state) {
       if (same_place(prior.place, place)) {
-        prior.pos = pos;
         return;
       }
     }

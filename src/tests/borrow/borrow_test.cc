@@ -263,6 +263,65 @@ TEST_CASE("Borrow rejects use after move") {
   CHECK(has_origin_label(f.bag, "moved here"));
 }
 
+TEST_CASE("Borrow move origin stays at the first move") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "struct H { r: &mut i32 }\n"
+                                             "fn main() {\n"
+                                             "  x := 1\n"
+                                             "  h := H { r: &mut x }\n"
+                                             "  a := h\n"
+                                             "  b := h\n"
+                                             "  c := h\n"
+                                             "  _ := a\n"
+                                             "  _ := b\n"
+                                             "  _ := c\n"
+                                             "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  CHECK(!check_case(dir, "main.al", {"main.al"}, f));
+  CHECK(f.bag.has_errors());
+  // Two reads of the one moved value, one diagnostic each. The
+  // `b := h` read a moved value and never moved anything, so every
+  // "moved here" label names the first move rather than following
+  // the erroneous one.
+  std::vector<diag::Span> origins;
+  for (u32 i = 0; i < f.bag.size(); ++i) {
+    const diag::Diagnostic* diag = f.bag.at(i);
+    for (u32 j = 0; diag != nullptr && j < diag->related_count; ++j) {
+      const diag::Annotation& label = diag->related[j];
+      if (label.message != "moved here" ||
+          label.origin.kind != diag::OriginKind::Text ||
+          !label.origin.storage.text.has_range) {
+        continue;
+      }
+      const diag::TextOrigin& text = label.origin.storage.text;
+      origins.push_back(diag::Span{text.file, text.offset, text.length});
+    }
+  }
+  CHECK(origins.size() == 2);
+  if (origins.size() == 2) {
+    CHECK(origins[0] == origins[1]);
+    const std::optional<std::string_view> bytes =
+        f.sources.bytes(origins[0].file);
+    CHECK(bytes.has_value());
+    if (bytes.has_value()) {
+      // The shared origin is the span of the first move's statement,
+      // `a := h`, which is what a move label names.
+      const usize name = bytes->find("a := h");
+      CHECK(name != std::string_view::npos);
+      if (name != std::string_view::npos) {
+        CHECK(origins[0].offset == name);
+        CHECK(origins[0].length == 6);
+      }
+    }
+  }
+}
+
 TEST_CASE("Borrow move label survives branch joins") {
   VirtualDir dir;
   const bool setup = tests::write_all(dir, {{"main.al",
