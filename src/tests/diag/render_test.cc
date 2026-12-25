@@ -169,7 +169,8 @@ TEST_CASE("Render with source snippet") {
         " --> main.al:1:6\n"
         "  |\n"
         "1 | x := foo(1, 2)\n"
-        "  |      ^^^\n");
+        "  |      ^^^\n"
+        "  |\n");
 }
 
 TEST_CASE("Render clips multi-line spans and rejects out-of-range offsets") {
@@ -183,7 +184,8 @@ TEST_CASE("Render clips multi-line spans and rejects out-of-range offsets") {
         " --> main.al:1:6\n"
         "  |\n"
         "1 | x := foo(1, 2)\n"
-        "  |      ^^^^^^^^^\n");
+        "  |      ^^^^^^^^^\n"
+        "  |\n");
 
   // An offset past the end of the file is an invalid span: render the
   // raw offset rather than a fabricated line/column.
@@ -208,9 +210,9 @@ TEST_CASE("Render secondary labels") {
         "  |\n"
         "1 | x := foo(1, 2)\n"
         "  |      ^^^\n"
-        "  |\n"
         "2 | y := 2\n"
-        "  | - used here\n");
+        "  | - used here\n"
+        "  |\n");
 }
 
 TEST_CASE("Label rejects an index that names no diagnostic") {
@@ -288,7 +290,8 @@ TEST_CASE("Render counts columns in characters, not bytes") {
         " --> wide.al:1:13\n"
         "  |\n"
         "1 |   s := \"\xe6\x97\xa5\xe6\x9c\xac\" @\n"
-        "  |               ^\n");
+        "  |               ^\n"
+        "  |\n");
 }
 
 TEST_CASE("Render expands tabs so the caret lands under its character") {
@@ -302,7 +305,8 @@ TEST_CASE("Render expands tabs so the caret lands under its character") {
         " --> tabbed.al:2:7\n"
         "  |\n"
         "2 |     x := @\n"
-        "  |          ^\n");
+        "  |          ^\n"
+        "  |\n");
 }
 
 TEST_CASE("Render expands a mid-line tab by the distance to its stop") {
@@ -317,7 +321,8 @@ TEST_CASE("Render expands a mid-line tab by the distance to its stop") {
         " --> midtab.al:1:4\n"
         "  |\n"
         "1 | ab  @\n"
-        "  |     ^\n");
+        "  |     ^\n"
+        "  |\n");
 }
 
 TEST_CASE("Render expands a tab after a multibyte character") {
@@ -334,7 +339,8 @@ TEST_CASE("Render expands a tab after a multibyte character") {
         " --> widetab.al:1:12\n"
         "  |\n"
         "1 |   s := \"\xC3\xA9\"  @\n"
-        "  |             ^\n");
+        "  |             ^\n"
+        "  |\n");
 }
 
 TEST_CASE("Render windows a line too long to print whole") {
@@ -498,7 +504,8 @@ TEST_CASE("Same-line labels share one marker row") {
         " --> main.al:1:6\n"
         "  |\n"
         "1 | x := foo(1, 2)\n"
-        "  |      ^^^    - used\n");
+        "  |      ^^^    - used\n"
+        "  |\n");
 }
 
 TEST_CASE("An overlapping same-line label goes on its own row") {
@@ -514,7 +521,8 @@ TEST_CASE("An overlapping same-line label goes on its own row") {
         "  |\n"
         "1 | x := foo(1, 2)\n"
         "  |      ^^^^\n"
-        "  |        -- inside\n");
+        "  |        -- inside\n"
+        "  |\n");
 }
 
 TEST_CASE("Labels sort by source position, not by role") {
@@ -532,7 +540,8 @@ TEST_CASE("Labels sort by source position, not by role") {
         " --> main.al:1:13\n"
         "  |\n"
         "1 | x := foo(1, 2)\n"
-        "  |      ---    ^ earlier\n");
+        "  |      ---    ^ earlier\n"
+        "  |\n");
 }
 
 TEST_CASE("A suggestion with edits on one line previews them together") {
@@ -581,11 +590,11 @@ TEST_CASE(
   builder.suggestion(
       Suggestion{.message = "split the call",
                  .kind = FixKind::QuickFix,
-                 .applicability = Applicability::MachineApplicable},
+                 .applicability = Applicability::MaybeIncorrect},
       {TextEdit{Span{.file = 3, .offset = 5, .length = 3}, "bar(\n  1\n)"}});
   const u32 i = builder.emit();
   const std::string rendered = render_str(*f.bag.at(i));
-  CHECK(rendered.find(" = edit: main.al:5+3") != std::string::npos);
+  CHECK(rendered.find(" = edit: main.al:1:6") != std::string::npos);
   CHECK(rendered.find("1 | x := bar(") == std::string::npos);
 }
 
@@ -598,13 +607,13 @@ TEST_CASE("A suggestion with two oversized edits falls back to locations") {
   builder.suggestion(
       Suggestion{.message = "rewrite",
                  .kind = FixKind::QuickFix,
-                 .applicability = Applicability::MachineApplicable},
+                 .applicability = Applicability::MaybeIncorrect},
       {TextEdit{Span{.file = 3, .offset = 5, .length = 3}, long_replacement},
        TextEdit{Span{.file = 3, .offset = 15, .length = 1}, "q"}});
   const u32 i = builder.emit();
   const std::string rendered = render_str(*f.bag.at(i));
-  CHECK(rendered.find(" = edit: main.al:5+3") != std::string::npos);
-  CHECK(rendered.find(" = edit: main.al:15+1") != std::string::npos);
+  CHECK(rendered.find(" = edit: main.al:1:6") != std::string::npos);
+  CHECK(rendered.find(" = edit: main.al:2:1") != std::string::npos);
   CHECK(rendered.find(long_replacement) == std::string::npos);
 }
 
@@ -660,26 +669,30 @@ TEST_CASE("A grouped diagnostic renders one snippet with every span") {
   BagFixture f;
   DiagnosticBuilder builder = f.bag.build_untranslated(
       Severity::Warning, Stage::Lint, 1,
-      Span{.file = 3, .offset = 0, .length = 14}, "unused imports: foo, y");
+      Span{.file = 3, .offset = 5, .length = 3}, "unused imports: foo, y");
   builder.related(Span{.file = 3, .offset = 15, .length = 1}, "unused import");
   builder.suggestion(
-      Suggestion{.message = "unused imports: foo, y",
+      Suggestion{.message = "remove the unused imports",
                  .kind = FixKind::QuickFix,
                  .applicability = Applicability::MachineApplicable},
       {TextEdit{Span{.file = 3, .offset = 0, .length = 15}, ""},
-       TextEdit{Span{.file = 3, .offset = 15, .length = 6}, ""}});
+       TextEdit{Span{.file = 3, .offset = 15, .length = 7}, ""}});
   const u32 i = builder.emit();
   const std::string rendered = render_str(*f.bag.at(i));
   // The header names every finding once, and the two spans share the
-  // one snippet: both lines appear under a single --> marker.
+  // one snippet: both lines stand inside one gutter box.
   CHECK(rendered.find("unused imports: foo, y") != std::string::npos);
   CHECK(rendered.find("1 | x := foo(1, 2)") != std::string::npos);
-  CHECK(rendered.find("2 | y := 2") != std::string::npos);
-  CHECK(rendered.find("unused import") != std::string::npos);
-  // Both edits sink to the location list: the first crosses a newline,
-  // so no preview can carry the suggestion.
-  CHECK(rendered.find(" = edit: main.al:0+15") != std::string::npos);
-  CHECK(rendered.find(" = edit: main.al:15+6") != std::string::npos);
+  CHECK(rendered.find("2 | y := 2\n  | - unused import\n") !=
+        std::string::npos);
+  // No bare gutter between the lines: one opens the snippet, one
+  // closes it.
+  CHECK(rendered.find("- unused import\n  |\n") != std::string::npos);
+  // Both edits remove whole lines inside the spans the snippet marks,
+  // so a location list would only repeat what the reader has seen.
+  CHECK(rendered.find(" = edit:") == std::string::npos);
+  CHECK(rendered.find(" = help: remove the unused imports\n") !=
+        std::string::npos);
   CHECK(rendered.find(" = note: apply with alcy lint --fix\n") !=
         std::string::npos);
 }

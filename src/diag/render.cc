@@ -658,11 +658,12 @@ class Renderer {
   void append_single_line(const SourceText& text,
                           const SourceLine& info,
                           const std::vector<Entry>& entries,
-                          u32 gutter) {
+                          u32 gutter,
+                          bool leading_bare) {
     if (entries.size() > 1 &&
         snippet_cells_capped(info.text) - 1 > SNIPPET_MAX_CELLS) {
       for (const Entry& entry : entries) {
-        append_single_line(text, info, {entry}, gutter);
+        append_single_line(text, info, {entry}, gutter, leading_bare);
       }
       return;
     }
@@ -673,8 +674,10 @@ class Renderer {
     const usize caret =
         first_offset > info.start ? first_offset - info.start : 0;
     const SnippetWindow window = snippet_window(info.text, caret);
-    write_gutter(out_, gutter);
-    out_.push_back('\n');
+    if (leading_bare) {
+      write_gutter(out_, gutter);
+      out_.push_back('\n');
+    }
     begin_style(out_, options_.color, term::FG_BLUE);
     append_number(out_, info.number);
     end_style(out_, options_.color);
@@ -716,7 +719,8 @@ class Renderer {
                         const Entry& entry,
                         u32 first_line,
                         u32 last_line,
-                        u32 gutter) {
+                        u32 gutter,
+                        bool leading_bare) {
     const u32 count = last_line - first_line + 1;
     std::vector<u32> numbers;
     if (count <= MAX_MULTILINE_LINES) {
@@ -743,7 +747,7 @@ class Renderer {
       if (i + 1 != numbers.size()) {
         line_entry.annotation = &empty_annotation_;
       }
-      append_single_line(text, info, {line_entry}, gutter);
+      append_single_line(text, info, {line_entry}, gutter, leading_bare);
       previous = number;
     }
   }
@@ -784,6 +788,11 @@ class Renderer {
     }
     const u32 gutter = decimal_width(max_line);
 
+    // One bare gutter opens the snippet and one closes it: the lines
+    // between stand inside the box the notes below end.
+    write_gutter(out_, gutter);
+    out_.push_back('\n');
+
     usize at = 0;
     while (at < group.entries.size()) {
       const Entry& entry = group.entries[at];
@@ -797,7 +806,7 @@ class Renderer {
           lines_.line_at(group.file, text.bytes, end_offset);
       if (first_line.number != last_line.number) {
         append_multiline(text, entry, first_line.number, last_line.number,
-                         gutter);
+                         gutter, false);
         ++at;
         continue;
       }
@@ -820,8 +829,10 @@ class Renderer {
         same_line.push_back(next);
         ++at;
       }
-      append_single_line(text, first_line, same_line, gutter);
+      append_single_line(text, first_line, same_line, gutter, false);
     }
+    write_gutter(out_, gutter);
+    out_.push_back('\n');
   }
 
   std::string_view configuration_field(ConfigurationField field) {
@@ -1060,13 +1071,40 @@ class Renderer {
     append_text(out_, " = ");
     append_text(out_, i18n::text<i18n::Key::RenderEdit>(options_.language));
     append_text(out_, ": ");
-    const SourceText text = source(edit.span.file);
-    append_colored(out_, options_.color, term::FG_CYAN, source_name(text));
-    out_.push_back(':');
-    append_number(out_, edit.span.offset);
-    out_.push_back('+');
-    append_number(out_, edit.span.length);
-    out_.push_back('\n');
+    append_file_location(edit.span.file, edit.span.offset);
+  }
+
+  // Whether the snippet the diagnostic draws already marks the bytes an
+  // edit touches: the edit covers the whole primary or related span on
+  // its file, so a location line would repeat a place the reader has
+  // seen.
+  bool edit_is_marked(const Diagnostic& diag, const TextEdit& edit) const {
+    const auto covers = [&](source::FileId file, u32 offset, u32 length) {
+      if (file != edit.span.file) {
+        return false;
+      }
+      const u64 begin = offset;
+      const u64 end = begin + length;
+      return edit.span.offset <= begin &&
+             end <= static_cast<u64>(edit.span.offset) + edit.span.length;
+    };
+    if (diag.has_primary && diag.primary.origin.kind == OriginKind::Text) {
+      const TextOrigin& text = diag.primary.origin.storage.text;
+      if (text.has_range && covers(text.file, text.offset, text.length)) {
+        return true;
+      }
+    }
+    for (u32 i = 0; i < diag.related_count; ++i) {
+      const Annotation& annotation = diag.related[i];
+      if (annotation.origin.kind != OriginKind::Text) {
+        continue;
+      }
+      const TextOrigin& text = annotation.origin.storage.text;
+      if (text.has_range && covers(text.file, text.offset, text.length)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // A preview of one line with every edit in one group applied.
@@ -1200,8 +1238,19 @@ class Renderer {
         }
       }
       if (!previewable) {
-        for (u32 j = 0; j < suggestion.edit_count; ++j) {
-          append_edit_location(suggestion.edits[j]);
+        // Locations repeat the snippet when every edit sits inside a
+        // span the reader has already seen, and an applicable repair of
+        // that kind needs no byte list - the note below says how it is
+        // applied. Anything else prints where it edits.
+        bool marked =
+            suggestion.applicability == Applicability::MachineApplicable;
+        for (u32 j = 0; marked && j < suggestion.edit_count; ++j) {
+          marked = edit_is_marked(diag, suggestion.edits[j]);
+        }
+        if (!marked) {
+          for (u32 j = 0; j < suggestion.edit_count; ++j) {
+            append_edit_location(suggestion.edits[j]);
+          }
         }
       }
       // An applicable suggestion is one repair `alcy lint --fix`
