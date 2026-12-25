@@ -95,7 +95,7 @@ std::string symbol_name(const SymbolRef symbol, const Body& body) {
   if (symbol.id < body.symbols.size()) {
     return body.symbols[symbol.id];
   }
-  return "alcy.str." + std::to_string(symbol.id);
+  return ".Lstr." + std::to_string(symbol.id);
 }
 
 // Decode an FMOV immediate back to the value it spells, for printing:
