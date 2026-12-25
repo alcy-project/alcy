@@ -618,6 +618,10 @@
   F(CliFmtAbout, Note, Pipeline, "Format source files") \
   F(CliFmtFileHelp, Note, Pipeline, "Format one source file instead of a package or suite directory.") \
   F(CliFmtCheckHelp, Note, Pipeline, "Report the files whose layout would change, without writing them.") \
+  F(CliFmtDiffHelp, Note, Pipeline, "Show a unified diff instead of writing. A change set too scattered to line up is shown as a wholesale replacement.") \
+  F(CliFmtExcludeHelp, Note, Pipeline, "Skip files whose path ends with this suffix.") \
+  F(CliFmtStdinHelp, Note, Pipeline, "Read the program from standard input.") \
+  F(CliFmtStdoutHelp, Note, Pipeline, "Write one file's result to standard output.") \
   F(CliFmtNotFormatted, Note, Pipeline, "`{}` needs formatting") \
   F(CliFmtReadFailed, Note, Pipeline, "Cannot read `{}`") \
   F(CliFmtWriteFailed, Note, Pipeline, "Cannot write `{}`") \

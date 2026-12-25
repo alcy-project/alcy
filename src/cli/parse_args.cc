@@ -763,11 +763,11 @@ arg::Parser build_parser(i18n::Language language) {
                      .default_value("")
                      .build())
         .add_arg(arg::ArgBuilder("stdin")
-                     .help("Read the program from standard input.")
+                     .help(usage.text(i18n::Key::CliFmtStdinHelp))
                      .is_flag(true)
                      .build())
         .add_arg(arg::ArgBuilder("stdout")
-                     .help("Write one file's result to standard output.")
+                     .help(usage.text(i18n::Key::CliFmtStdoutHelp))
                      .is_flag(true)
                      .build())
         .add_arg(arg::ArgBuilder("check")
@@ -775,13 +775,11 @@ arg::Parser build_parser(i18n::Language language) {
                      .is_flag(true)
                      .build())
         .add_arg(arg::ArgBuilder("diff")
-                     .help("Show a unified diff instead of writing. A change "
-                           "set too scattered to line up is shown as a "
-                           "wholesale replacement.")
+                     .help(usage.text(i18n::Key::CliFmtDiffHelp))
                      .is_flag(true)
                      .build())
         .add_arg(arg::ArgBuilder("exclude")
-                     .help("Skip files whose path ends with this suffix.")
+                     .help(usage.text(i18n::Key::CliFmtExcludeHelp))
                      .default_value("")
                      .build());
     add_quiet_arg(fmt_cmd, usage);
