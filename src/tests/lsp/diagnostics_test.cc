@@ -12,6 +12,62 @@
 
 namespace lsp {
 
+TEST_CASE("A finding whose repair is deletion carries the Unnecessary tag") {
+  const Document document(
+      "file:///main.al", "alcy", 1,
+      "use core::all\nuse core::all\n\nfn main() -> i32 {\n  unused := 7\n"
+      "  ret 0\n}\n");
+  const text::JsonValue report = document_diagnostic_report(document);
+  const text::JsonValue* items = report.find("items");
+  CHECK(items != nullptr);
+  if (items == nullptr) {
+    return;
+  }
+  bool repeated = false;
+  bool unused_variable = false;
+  for (const text::JsonValue& item : items->as_array()) {
+    const text::JsonValue* code = item.find("code");
+    const text::JsonValue* tags = item.find("tags");
+    if (code == nullptr || tags == nullptr) {
+      continue;
+    }
+    const text::JsonValue& tag = tags->as_array().front();
+    if (code->as_string() == "WC056") {
+      repeated = tag.as_number() == 1.0;
+    } else if (code->as_string() == "WL010") {
+      unused_variable = tag.as_number() == 1.0;
+    }
+  }
+  CHECK(repeated);
+  CHECK(unused_variable);
+}
+
+TEST_CASE("A finding that is not a deletion carries no tag") {
+  const Document document(
+      "file:///main.al", "alcy", 1,
+      "fn main() -> i32 {\n  ret all([1i32], [](x: &i32) -> *x > 0i32)\n}\n");
+  const text::JsonValue report = document_diagnostic_report(document);
+  const text::JsonValue* items = report.find("items");
+  CHECK(items != nullptr);
+  if (items == nullptr) {
+    return;
+  }
+  bool tagged = false;
+  bool inference_error = false;
+  for (const text::JsonValue& item : items->as_array()) {
+    const text::JsonValue* code = item.find("code");
+    if (code == nullptr) {
+      continue;
+    }
+    if (code->as_string() == "EC018") {
+      inference_error = true;
+      tagged = item.find("tags") != nullptr;
+    }
+  }
+  CHECK(inference_error);
+  CHECK(!tagged);
+}
+
 TEST_CASE("The pull report wraps the same diagnostics") {
   const Document document("file:///main.al", "alcy", 1,
                           "fn main( -> i32 {\n}\n");

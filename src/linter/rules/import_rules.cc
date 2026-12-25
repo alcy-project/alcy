@@ -57,9 +57,13 @@ std::string_view referenced_head(const LintContext& ctx,
   return path.segments.front().name;
 }
 
-// One import either rule may report: the span the snippet marks, the
-// span a removal repair replaces, and the name the header lists.
+// One import either rule may report: the span the finding marks, the
+// span the name's help points at, the span a removal repair replaces,
+// and the name the header lists. The marked span covers the whole use
+// item: an editor grays the range a diagnostic names, and the
+// removable thing is the import, not the name alone.
 struct Finding {
+  diag::Span item_span;
   diag::Span name_span;
   diag::Span removal;
   std::string_view name;
@@ -131,7 +135,8 @@ void RedundantImport::run(LintContext& ctx) {
     if (ctx.allows_rule("redundant-import", name_span)) {
       continue;
     }
-    findings.push_back(Finding{name_span, removal_span(ctx, node.span), name});
+    findings.push_back(
+        Finding{node.span, name_span, removal_span(ctx, node.span), name});
   }
   if (findings.empty()) {
     return;
@@ -140,7 +145,7 @@ void RedundantImport::run(LintContext& ctx) {
   if (findings.size() == 1) {
     const Finding& only = findings.front();
     const u32 finding =
-        ctx.report<i18n::Key::LintRedundantImport>(only.name_span, only.name);
+        ctx.report<i18n::Key::LintRedundantImport>(only.item_span, only.name);
     ctx.label<i18n::Key::LintRedundantImportHelp>(finding, only.name_span);
     ctx.fix(finding, only.removal, "");
     return;
@@ -149,14 +154,15 @@ void RedundantImport::run(LintContext& ctx) {
   std::vector<GroupMember> members;
   members.reserve(findings.size());
   for (const Finding& entry : findings) {
-    members.push_back(GroupMember{entry.name_span, entry.name});
+    members.push_back(GroupMember{entry.item_span, entry.name});
   }
   const u32 finding =
       report_group<i18n::Key::LintRedundantImportGroup,
                    i18n::Key::LintRedundantImportLabel>(ctx, members);
   // The prelude note is the same for every member, so it sits beside
-  // the primary span once.
-  ctx.label<i18n::Key::LintRedundantImportHelp>(finding, members.front().span);
+  // the first member's name once.
+  ctx.label<i18n::Key::LintRedundantImportHelp>(finding,
+                                                findings.front().name_span);
   std::vector<diag::TextEdit> edits;
   edits.reserve(findings.size());
   for (const Finding& entry : findings) {
@@ -246,7 +252,7 @@ void UnusedImport::run(LintContext& ctx) {
         removal.length += 1;
       }
     }
-    findings.push_back(Finding{name_span, removal, name});
+    findings.push_back(Finding{node.span, name_span, removal, name});
   }
   if (findings.empty()) {
     return;
@@ -255,7 +261,7 @@ void UnusedImport::run(LintContext& ctx) {
   if (findings.size() == 1) {
     const Finding& only = findings.front();
     const u32 finding =
-        ctx.report<i18n::Key::LintUnusedImport>(only.name_span, only.name);
+        ctx.report<i18n::Key::LintUnusedImport>(only.item_span, only.name);
     ctx.fix(finding, only.removal, "");
     return;
   }
@@ -263,7 +269,7 @@ void UnusedImport::run(LintContext& ctx) {
   std::vector<GroupMember> members;
   members.reserve(findings.size());
   for (const Finding& entry : findings) {
-    members.push_back(GroupMember{entry.name_span, entry.name});
+    members.push_back(GroupMember{entry.item_span, entry.name});
   }
   const u32 finding =
       report_group<i18n::Key::LintUnusedImportGroup,

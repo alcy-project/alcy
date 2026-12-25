@@ -297,7 +297,9 @@ TEST_CASE("redundant-import reports an import the prelude already provides") {
     return;
   }
   CHECK(findings_for(ctx.bag, "redundant-import") == 1);
-  CHECK(finding_text(ctx, "redundant-import") == "all");
+  // The finding covers the whole use item, which is what an editor
+  // grays and what the fix removes; the message still names `all`.
+  CHECK(finding_text(ctx, "redundant-import") == "use core::all");
   const diag::TextEdit* fix = fix_for(ctx.bag, "redundant-import");
   CHECK(fix != nullptr);
   if (fix != nullptr) {

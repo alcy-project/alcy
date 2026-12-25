@@ -8,6 +8,7 @@
 #include <string_view>
 #include <utility>
 
+#include "analyzer/diag_code.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
 #include "diag/origin.h"
@@ -15,6 +16,7 @@
 #include "diag/stage.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
+#include "linter/diag_code.h"
 #include "lsp/analysis.h"
 #include "lsp/analysis_cache.h"
 #include "lsp/document.h"
@@ -60,6 +62,27 @@ std::string code_string(diag::Severity severity, diag::Code code) {
   return out;
 }
 
+// The findings whose range an editor may gray: everything whose repair
+// is deletion. A finding outside the table renders like any other.
+bool unnecessary(diag::Code code) {
+  switch (code.stage) {
+    case diag::Stage::Analyzer:
+      return code.id == static_cast<u8>(analyzer::DiagCode::DuplicateImport);
+    case diag::Stage::Lint:
+      switch (static_cast<linter::LintCode>(code.id)) {
+        case linter::LintCode::UnusedVariable:
+        case linter::LintCode::UnusedMut:
+        case linter::LintCode::UnusedImport:
+        case linter::LintCode::DeadCode:
+        case linter::LintCode::UnusedField:
+        case linter::LintCode::UnusedVariant:
+        case linter::LintCode::RedundantImport: return true;
+        default: return false;
+      }
+    default: return false;
+  }
+}
+
 text::JsonValue diagnostics_for(const Document& document,
                                 AnalysisCache& cache) {
   const DocumentAnalysis& analysis = cache.analysis_for(document);
@@ -94,6 +117,12 @@ text::JsonValue diagnostics_for(const Document& document,
     }
     entry.set("message",
               text::JsonValue::make_string(std::string(diagnostic->message)));
+    if (diagnostic->code.has_value() && unnecessary(*diagnostic->code)) {
+      text::JsonValue tags = text::JsonValue::make_array();
+      tags.push(text::JsonValue::make_number(
+          static_cast<f64>(DiagnosticTag::Unnecessary)));
+      entry.set("tags", std::move(tags));
+    }
     if (diagnostic->details != nullptr) {
       text::JsonValue data = text::JsonValue::make_object();
       data.set("kind", text::JsonValue::make_string("std-dependency"));

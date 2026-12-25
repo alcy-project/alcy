@@ -147,6 +147,10 @@ enum class DiagnosticSeverity : u8 {
   Hint = 4,
 };
 
+// The wire values the LSP's DiagnosticTag defines: an editor grays the
+// range a diagnostic tagged Unnecessary names.
+enum class DiagnosticTag : u8 { Unnecessary = 1 };
+
 enum class DocumentHighlightKind : u8 { Text = 1, Read = 2, Write = 3 };
 
 enum class InlayHintKind : u8 { Type = 1, Parameter = 2 };
