@@ -33,8 +33,7 @@ uv run ./tools/check_stdlib_tests.py
 # The compile-time evaluator over the acceptance corpus: every
 # case that compiles is also evaluated function by function:
 uv run ./tools/check_comp.py
-# The .al sources are the formatter's own check: laid out as alcy fmt
-# writes them, idempotent under a second pass, unchanged in verdict.
+# The .al sources are laid out as alcy fmt writes them:
 uv run ./tools/check_fmt.py
 # lint.py also runs the format dry run, the license headers, and the
 # tree's TOML, Markdown, rule, and Python checks.

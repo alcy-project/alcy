@@ -121,8 +121,9 @@ what implements it lives in `src/`.
   the dependency direction is the boundary, and gn check holds it -
   and both lean on the compiler's lexer alone. `alcy fmt` reaches the
   formatter from the command line,
-  and `tools/check_fmt.py` asks its properties of every source in the
-  tree. Its blank-line rule keeps consecutive `use` declarations and
+  and `tools/check_fmt.py` asks whether the tree is laid out the way
+  the formatter writes it, which is all the CI gate asks of it. Its
+  blank-line rule keeps consecutive `use` declarations and
   consecutive `const`/`static` declarations together, while separating
   every other module-level item with one blank line; an attribute stays
   glued to the item it marks. `src/linter/` is the static analyzer, `alcy lint`,
