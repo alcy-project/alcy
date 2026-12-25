@@ -656,6 +656,40 @@ TEST_CASE("Parser refuses two statements on one line without a semicolon") {
   CHECK(g.ast.blocks[fn.body].statements.size() == 2);
 }
 
+TEST_CASE("A member access with no name does not hide the rest of the block") {
+  Fixture f;
+  const ParseResult result = parse(
+      "fn f() {\n"
+      "  v := Vec::<i32>::new()\n"
+      "  v.\n"
+      "}\n",
+      f);
+  CHECK(!result.ok);
+  CHECK(f.bag.error_count() == 1);
+  CHECK(tests::has_message(f.bag, "Expected field name, found `}`"));
+  if (result.ok || result.items.size() != 1) {
+    return;
+  }
+  const ast::ItemFn& fn = as_fn(result.items[0], f);
+  CHECK(f.ast.blocks[fn.body].statements.size() == 1);
+}
+
+TEST_CASE("A block the buffer ends inside still holds its statements") {
+  Fixture f;
+  const ParseResult result = parse(
+      "fn f() {\n"
+      "  v := Vec::<i32>::new()\n"
+      "  v.\n",
+      f);
+  CHECK(!result.ok);
+  CHECK(tests::has_message(f.bag, "Expected `}`, found end of file"));
+  if (result.ok || result.items.size() != 1) {
+    return;
+  }
+  const ast::ItemFn& fn = as_fn(result.items[0], f);
+  CHECK(f.ast.blocks[fn.body].statements.size() == 1);
+}
+
 TEST_CASE("Parser reads bodyless items ended by newlines") {
   Fixture f;
   const ParseResult result = parse(

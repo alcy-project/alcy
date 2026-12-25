@@ -339,6 +339,38 @@ TEST_CASE("Completion survives an unfinished member access") {
   CHECK(find_item(list, "bar") != nullptr);
 }
 
+TEST_CASE("Completion after a dot before a block's closer offers methods") {
+  // The buffer an editor holds while choosing a method: the dot is the
+  // line's last character and the block closes after a blank line. The
+  // failed member access must not cost the block its earlier
+  // statements, or the receiver's type is gone and the answer is an
+  // empty list.
+  const Document document("file:///main.al", "alcy", 1,
+                          "fn main() {\n"
+                          "  n: usize := 50\n"
+                          "  mut fib := Vec::<u64>::new()\n"
+                          "  fib.\n"
+                          "\n"
+                          "}\n");
+  const DocumentAnalysis analysis(document);
+  const text::JsonValue list =
+      completion_items(document, analysis, Position{3, 6});
+  CHECK(find_item(list, "push") != nullptr);
+  CHECK(find_item(list, "clear") != nullptr);
+  CHECK(find_item(list, "fib") == nullptr);
+}
+
+TEST_CASE("Completion after a dot in an unclosed block offers methods") {
+  const Document document("file:///main.al", "alcy", 1,
+                          "fn main() {\n"
+                          "  mut fib := Vec::<u64>::new()\n"
+                          "  fib.\n");
+  const DocumentAnalysis analysis(document);
+  const text::JsonValue list =
+      completion_items(document, analysis, Position{2, 6});
+  CHECK(find_item(list, "push") != nullptr);
+}
+
 TEST_CASE("Qualified variant completion replaces the whole path") {
   const Document document("file:///main.al", "alcy", 1,
                           "enum Option {\n  Some,\n  None,\n}\n"

@@ -1056,7 +1056,7 @@ ast::ExprIdx Parser::parse_match() {
     }
     const ast::PatternIdx pattern = parse_pattern();
     if (!pattern.is_valid()) {
-      synchronize();
+      synchronize(true);
       continue;
     }
     // A guard follows the pattern and sees its bindings:
@@ -1065,17 +1065,17 @@ ast::ExprIdx Parser::parse_match() {
     if (match(lexer::TokenKind::If)) {
       guard = parse_expr();
       if (!guard.is_valid()) {
-        synchronize();
+        synchronize(true);
         continue;
       }
     }
     if (!expect(lexer::TokenKind::FatArrow, "`=>`")) {
-      synchronize();
+      synchronize(true);
       continue;
     }
     const ast::ExprIdx body = parse_expr();
     if (!body.is_valid()) {
-      synchronize();
+      synchronize(true);
       continue;
     }
     arms.push_back(ast::ExprMatchArm{pattern, body, guard});

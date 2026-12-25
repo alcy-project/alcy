@@ -341,8 +341,11 @@ class Parser {
 
   // Error recovery: skips to a boundary token, tracking nesting so
   // inner closers never terminate the skip. Always consumes at least
-  // one token, so recovery loops terminate.
-  void synchronize();
+  // one token, so recovery loops terminate -- except a `}` a caller
+  // with `keep_closer` owns: that loop ends on the closer itself, and
+  // stealing it would leave the enclosing block unclosed, dropping
+  // every construct before the failed one.
+  void synchronize(bool keep_closer = false);
 
   // Declaration vs reassignment vs expression disambiguation: scans for
   // ":="/"=" at bracket depth zero. Stops at block opens and

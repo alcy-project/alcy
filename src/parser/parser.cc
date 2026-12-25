@@ -647,7 +647,7 @@ void Parser::report_unexpected(std::string_view what) {
   (void)index;
 }
 
-void Parser::synchronize() {
+void Parser::synchronize(bool keep_closer) {
   const usize start = pos_;
   i32 depth = 0;
   while (!at_end()) {
@@ -672,9 +672,13 @@ void Parser::synchronize() {
     advance();
   }
   // Boundary tokens are left for the enclosing construct, but recovery
-  // must always make progress: stealing one closer beats looping forever
-  // on pathological input.
-  if (pos_ == start && !at_end()) {
+  // must always make progress: stealing one token beats looping forever
+  // on pathological input. A `}` the caller's own loop ends on is left
+  // alone when asked: the loop consumes it, which is progress enough,
+  // and stealing it would report the block unclosed and drop the
+  // constructs before the failed one.
+  if (pos_ == start && !at_end() &&
+      !(keep_closer && peek_kind() == lexer::TokenKind::RBrace)) {
     advance();
   } else if (!at_end() && (peek_kind() == lexer::TokenKind::Semicolon ||
                            peek_kind() == lexer::TokenKind::Comma)) {
@@ -903,7 +907,7 @@ void Parser::parse_items_until(std::optional<lexer::TokenKind> terminator,
       if (ast_.exhausted()) {
         break;
       }
-      synchronize();
+      synchronize(terminator.has_value());
       continue;
     }
     // An item the gate dropped exists nowhere. The module loop sees
@@ -1633,12 +1637,12 @@ ast::ItemIdx Parser::parse_extern(bool is_pub, bool is_unsafe, bool is_comp) {
     }
     FnSignature signature;
     if (!parse_fn_signature(signature)) {
-      synchronize();
+      synchronize(true);
       continue;
     }
     // A declaration carries no body: the signature ends here.
     if (!expect_separator()) {
-      synchronize();
+      synchronize(true);
       continue;
     }
     fns.push_back(ast::ItemExternFn{
@@ -1959,7 +1963,7 @@ ast::ItemIdx Parser::parse_impl(bool is_pub) {
     ast::ItemIdx member =
         is_const ? parse_const(is_pub) : parse_fn(is_pub, is_unsafe, false);
     if (!member.is_valid()) {
-      synchronize();
+      synchronize(true);
       continue;
     }
     ast::ItemNode& node = ast_.items[member];
@@ -2063,7 +2067,7 @@ ast::ItemIdx Parser::parse_spec(bool is_pub,
     }
     ast::SpecMethod method;
     if (!parse_spec_method(method)) {
-      synchronize();
+      synchronize(true);
       continue;
     }
     methods.push_back(method);
@@ -2347,7 +2351,7 @@ ast::BlockIdx Parser::parse_block() {
       if (ast_.exhausted()) {
         break;
       }
-      synchronize();
+      synchronize(true);
       continue;
     }
     if (ast_.stmts[stmt].kind == ast::StmtKind::Expr &&
@@ -2365,12 +2369,15 @@ ast::BlockIdx Parser::parse_block() {
       const u32 index = bag_.emit<i18n::Key::ParserExpectedSemicolon>(
           DiagCode::UnexpectedToken, peek().span);
       (void)index;
-      synchronize();
+      synchronize(true);
     }
   }
-  if (!expect(lexer::TokenKind::RBrace, "`}`")) {
+  if (!expect(lexer::TokenKind::RBrace, "`}`") && !at_end()) {
     return ast::BlockIdx::invalid();
   }
+  // A buffer that ends mid-block is an editor typing the body: the
+  // statements parsed so far still name their declarations, so the
+  // block stands and the missing closer stays the one report.
   ast::Block block;
   block.span = span_from(mark);
   block.statements = ast::copy_to_arena(ast_.spans, statements);
