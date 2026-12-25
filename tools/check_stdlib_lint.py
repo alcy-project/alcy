@@ -92,7 +92,9 @@ def stage(case: Case, label: str) -> Path:
     if target.exists():
         shutil.rmtree(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(case.path, target)
+    # A case dir can carry the out/ tree a manual build left behind; the
+    # sweep stages sources and lets alcy rebuild its own cache.
+    shutil.copytree(case.path, target, ignore=shutil.ignore_patterns("out"))
     return target
 
 
