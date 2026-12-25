@@ -3,9 +3,13 @@
 
 #pragma once
 
+#include <span>
+#include <string>
 #include <string_view>
 
 #include "ast/ast.h"
+#include "diag/span.h"
+#include "i18n/messages.h"
 #include "linter/context.h"
 #include "linter/diag_code.h"
 #include "linter/level.h"
@@ -24,6 +28,38 @@ namespace linter::rules {
 // match, or a closure does not, so those keep the wrapping operator and
 // the finding is reported without a repair.
 bool binds_tightly(ast::ExprKind kind);
+
+// One finding a rule collected for a group: the span the snippet marks
+// and the name the header lists.
+struct GroupMember {
+  diag::Span span;
+  std::string_view name;
+};
+
+// Reports findings a rule collected as one diagnostic: the header ends
+// with the member names, the snippet marks every span with the label,
+// and the first member's span is the primary one. Rules that repair
+// the group attach their suggestion to the returned index; a rule with
+// a per-finding help attaches it beside the primary span itself.
+template <i18n::Key GroupKey, i18n::Key LabelKey, typename... HeaderArgs>
+u32 report_group(LintContext& ctx,
+                 std::span<const GroupMember> members,
+                 HeaderArgs&&... header_args) {
+  std::string joined;
+  for (const GroupMember& member : members) {
+    if (!joined.empty()) {
+      joined += ", ";
+    }
+    joined += member.name;
+  }
+  const u32 finding = ctx.report<GroupKey>(
+      members.front().span, std::forward<HeaderArgs>(header_args)..., joined);
+  (void)ctx.bag.label_primary(finding, i18n::text<LabelKey>(ctx.language));
+  for (usize i = 1; i < members.size(); ++i) {
+    ctx.label<LabelKey>(finding, members[i].span);
+  }
+  return finding;
+}
 
 // Rules over the binding analysis: a name and what its scope does with it.
 struct UnusedVariable {

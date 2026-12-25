@@ -211,23 +211,14 @@ void UnusedImport::run(LintContext& ctx) {
     return;
   }
 
-  std::string joined;
+  std::vector<GroupMember> members;
+  members.reserve(findings.size());
   for (const Finding& entry : findings) {
-    if (!joined.empty()) {
-      joined += ", ";
-    }
-    joined += entry.name;
+    members.push_back(GroupMember{entry.name_span, entry.name});
   }
-  const u32 finding = ctx.report<i18n::Key::LintUnusedImportGroup>(
-      findings.front().name_span, joined);
-  // Every span in the group reads the same way: the caret line carries
-  // the label the related spans carry, so no line depends on the header
-  // above it.
-  (void)ctx.bag.label_primary(
-      finding, i18n::text<i18n::Key::LintUnusedImportLabel>(ctx.language));
-  for (usize i = 1; i < findings.size(); ++i) {
-    ctx.label<i18n::Key::LintUnusedImportLabel>(finding, findings[i].name_span);
-  }
+  const u32 finding =
+      report_group<i18n::Key::LintUnusedImportGroup,
+                   i18n::Key::LintUnusedImportLabel>(ctx, members);
   std::vector<diag::TextEdit> edits;
   edits.reserve(findings.size());
   for (const Finding& entry : findings) {
