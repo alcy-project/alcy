@@ -306,6 +306,49 @@ TEST_CASE("redundant-import reports an import the prelude already provides") {
   }
 }
 
+TEST_CASE("redundant-import groups several imports into one finding") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_linter_redundant_grp_");
+  CHECK(dir.write_file("proj/alcy.toml", STD_MANIFEST));
+  CHECK(dir.write_file("proj/main.al",
+                       "use core::all\nuse core::any\n\nfn main() -> i32 {\n"
+                       "  a := all([2i32].iter(), [](x: &i32) -> *x > 1i32)\n"
+                       "  b := any([3i32].iter(), [](x: &i32) -> *x > 2i32)\n"
+                       "  ret if a { 1 } else if b { 2 } else { 0 }\n}\n"));
+  pipeline::PipelineContext ctx{i18n::Language::EnUs};
+  base::Result<path::Path, path::PathError> root =
+      path::Path::from_native(dir.join("proj"));
+  CHECK(root.is_ok());
+  const path::Path root_path = std::move(root).unwrap();
+  base::Result<source::FileId, source::SourceError> manifest =
+      ctx.sources.load(root_path.join("alcy.toml").as_view());
+  CHECK(manifest.is_ok());
+  base::Result<LintOutcome, diag::Reported> result =
+      lint_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
+                   default_config(ctx));
+  CHECK(result.is_ok());
+  CHECK(findings_for(ctx.bag, "redundant-import") == 1);
+  ctx.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.check_name != "redundant-import") {
+      return;
+    }
+    CHECK(finding.message == "redundant imports: all, any");
+    CHECK(finding.primary.message == "redundant import");
+    // One label for the second member, and the prelude note beside the
+    // primary span.
+    CHECK(finding.related_count == 2);
+    CHECK(finding.related[0].message == "redundant import");
+    CHECK(finding.related[1].message ==
+          "the prelude puts this name in scope, so the import adds nothing");
+    CHECK(finding.suggestion_count == 1);
+    CHECK(finding.suggestions[0].edit_count == 2);
+  });
+  const std::vector<FileEdits> files = collect_fixes(ctx);
+  CHECK(files.size() == 1);
+  if (files.size() == 1) {
+    CHECK(files[0].edits.size() == 2);
+  }
+}
+
 TEST_CASE("redundant-import leaves an aliased use alone") {
   io::TempDir dir = io::TempDir::create_unique("alcy_linter_redundant_alias_");
   if (!dir.write_file("proj/alcy.toml", STD_MANIFEST) ||

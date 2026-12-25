@@ -57,6 +57,29 @@ std::string_view referenced_head(const LintContext& ctx,
   return path.segments.front().name;
 }
 
+// One import either rule may report: the span the snippet marks, the
+// span a removal repair replaces, and the name the header lists.
+struct Finding {
+  diag::Span name_span;
+  diag::Span removal;
+  std::string_view name;
+};
+
+// The span a removal repair replaces: the whole item and the newline
+// that ends it when it is alone on its line, so the fix leaves no
+// blank line.
+diag::Span removal_span(LintContext& ctx, diag::Span item) {
+  diag::Span removal = item;
+  const std::optional<std::string_view> bytes = ctx.sources.bytes(item.file);
+  if (bytes.has_value()) {
+    const usize end = item.offset + item.length;
+    if (end < bytes->size() && (*bytes)[end] == '\n') {
+      removal.length += 1;
+    }
+  }
+  return removal;
+}
+
 }  // namespace
 
 void RedundantImport::run(LintContext& ctx) {
@@ -71,6 +94,10 @@ void RedundantImport::run(LintContext& ctx) {
   const std::span<const std::string_view> used = ctx.usage_index->names;
   const std::span<const std::string_view> ignore = ctx.setting().ignore;
   const analyzer::ModuleNode& module = ctx.module_node();
+  // Findings are collected before anything is reported: imports left
+  // redundant together read as one diagnostic, the way unused-import
+  // reports its group.
+  std::vector<Finding> findings;
   for (const ast::ItemIdx item : module.items) {
     const ast::ItemNode& node = ctx.ast.items[item];
     if (node.kind != ast::ItemKind::Use || node.is_pub) {
@@ -98,23 +125,50 @@ void RedundantImport::run(LintContext& ctx) {
     if (!redundant) {
       continue;
     }
+    // The item's own #[allow] answers for its finding alone, so a
+    // group carries only the items whose scopes did not silence them.
     const LintContext::AllowScope scope = ctx.allow_scope_for_item(item);
-    const u32 finding =
-        ctx.report<i18n::Key::LintRedundantImport>(name_span, name);
-    ctx.label<i18n::Key::LintRedundantImportHelp>(finding, name_span);
-    // The repair removes the whole item and the newline that ends it
-    // when it is alone on its line, so the fix leaves no blank line.
-    diag::Span removal = node.span;
-    const std::optional<std::string_view> bytes =
-        ctx.sources.bytes(node.span.file);
-    if (bytes.has_value()) {
-      const usize end = node.span.offset + node.span.length;
-      if (end < bytes->size() && (*bytes)[end] == '\n') {
-        removal.length += 1;
-      }
+    if (ctx.allows_rule("redundant-import", name_span)) {
+      continue;
     }
-    ctx.fix(finding, removal, "");
+    findings.push_back(Finding{name_span, removal_span(ctx, node.span), name});
   }
+  if (findings.empty()) {
+    return;
+  }
+
+  if (findings.size() == 1) {
+    const Finding& only = findings.front();
+    const u32 finding =
+        ctx.report<i18n::Key::LintRedundantImport>(only.name_span, only.name);
+    ctx.label<i18n::Key::LintRedundantImportHelp>(finding, only.name_span);
+    ctx.fix(finding, only.removal, "");
+    return;
+  }
+
+  std::vector<GroupMember> members;
+  members.reserve(findings.size());
+  for (const Finding& entry : findings) {
+    members.push_back(GroupMember{entry.name_span, entry.name});
+  }
+  const u32 finding =
+      report_group<i18n::Key::LintRedundantImportGroup,
+                   i18n::Key::LintRedundantImportLabel>(ctx, members);
+  // The prelude note is the same for every member, so it sits beside
+  // the primary span once.
+  ctx.label<i18n::Key::LintRedundantImportHelp>(finding, members.front().span);
+  std::vector<diag::TextEdit> edits;
+  edits.reserve(findings.size());
+  for (const Finding& entry : findings) {
+    edits.push_back(diag::TextEdit{entry.removal, {}});
+  }
+  (void)ctx.bag.attach_suggestion(
+      finding,
+      diag::Suggestion{.message = i18n::text<i18n::Key::LintRedundantImportFix>(
+                           ctx.language),
+                       .kind = diag::FixKind::QuickFix,
+                       .applicability = diag::Applicability::MachineApplicable},
+      edits);
 }
 
 void UnusedImport::run(LintContext& ctx) {
@@ -142,11 +196,6 @@ void UnusedImport::run(LintContext& ctx) {
   // unused together read as one diagnostic whose snippet carries every
   // span, not as one diagnostic per line repeating the header, the
   // help and the fix note.
-  struct Finding {
-    diag::Span name_span;
-    diag::Span removal;
-    std::string_view name;
-  };
   std::vector<Finding> findings;
   for (const Use& entry : uses) {
     const ast::ItemNode& node = ctx.ast.items[entry.item];

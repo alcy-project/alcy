@@ -795,6 +795,9 @@
   F(LintUnusedImportFix, Warning, Lint, "remove the unused imports") \
   F(LintRedundantImport, Warning, Lint, "redundant import: {} is already in scope from the prelude") \
   F(LintRedundantImportHelp, Warning, Lint, "the prelude puts this name in scope, so the import adds nothing") \
+  F(LintRedundantImportGroup, Warning, Lint, "redundant imports: {}") \
+  F(LintRedundantImportLabel, Warning, Lint, "redundant import") \
+  F(LintRedundantImportFix, Warning, Lint, "remove the redundant imports") \
   F(LintUnusedVariable, Warning, Lint, "unused variable: {}") \
   F(LintUnusedVariableHelp, Warning, Lint, "if this is intentional, prefix the name with an underscore") \
   F(LintWhileTrue, Warning, Lint, "while true is a loop that never ends") \
