@@ -79,11 +79,16 @@ std::optional<std::string_view> best_match(
         continue;
       }
     }
+    // Distance ranks first: a candidate that merely extends or trims
+    // the input can sit many edits away, and the word one edit off is
+    // almost always the one the writer meant (`ptimize` names
+    // `optimize`, not its prefix `opt`). The affix breaks ties, for
+    // the truncated and over-specified names.
     const bool better =
-        !best.has_value() || (affix && !best_affix) ||
-        (affix == best_affix &&
-         (distance < best_distance ||
-          (distance == best_distance &&
+        !best.has_value() || distance < best_distance ||
+        (distance == best_distance &&
+         ((affix && !best_affix) ||
+          (affix == best_affix &&
            (candidate.size() < best->size() ||
             (candidate.size() == best->size() && candidate < *best)))));
     if (better) {

@@ -15,12 +15,13 @@ namespace text {
 // no I/O and no configuration, so a caller computes a candidate on an
 // error path and renders it.
 //
-// Matching is two mechanisms in one ranking. An affix match - the input
-// is a prefix or a suffix of the candidate, or the other way round -
-// catches a truncated or over-specified name (`trace` for `time-trace`,
-// `output-file` for `output`). Anything else needs a small
-// Damerau-Levenshtein distance, which catches a transposition along with
-// the usual substitutions and edits.
+// Matching is two mechanisms in one ranking. The Damerau-Levenshtein
+// distance ranks first, which catches a transposition along with the
+// usual substitutions and edits. An affix match - the input is a
+// prefix or a suffix of the candidate, or the other way round - ranks
+// second and stands outside the distance threshold, so it catches a
+// truncated or over-specified name (`trace` for `time-trace`,
+// `output-file` for `output`) when nothing sits closer.
 bool is_affix_match(std::string_view input, std::string_view candidate);
 
 // Damerau-Levenshtein distance with adjacent transposition, over bytes.
@@ -29,9 +30,9 @@ bool is_affix_match(std::string_view input, std::string_view candidate);
 usize edit_distance(std::string_view a, std::string_view b);
 
 // The closest candidate to the input, or nothing when every candidate
-// is an affix miss beyond the distance threshold. Deterministic: affix
-// matches first, then smaller distance, then shorter name, then lexical
-// order. Borrows the candidates.
+// is an affix miss beyond the distance threshold. Deterministic:
+// smaller distance, then an affix match over a plain one, then shorter
+// name, then lexical order. Borrows the candidates.
 std::optional<std::string_view> best_match(
     std::string_view input,
     std::span<const std::string_view> candidates);

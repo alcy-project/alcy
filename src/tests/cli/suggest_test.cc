@@ -37,7 +37,7 @@ TEST_CASE("Edit distance counts substitutions and transpositions") {
   CHECK(edit_distance("frobnicate", "build") > 3);
 }
 
-TEST_CASE("Best match prefers affix, then distance, then order") {
+TEST_CASE("Best match prefers distance, then affix, then order") {
   const std::string_view commands[] = {"build", "compile", "run",
                                        "new",   "init",    "check"};
   CHECK(best_match("buid", commands) == std::string_view("build"));
@@ -52,6 +52,11 @@ TEST_CASE("Best match prefers affix, then distance, then order") {
   CHECK(best_match("args", flags) == std::string_view("link-args"));
   const std::string_view traced[] = {"time-trace", "trace-check"};
   CHECK(best_match("trace", traced) == std::string_view("time-trace"));
+
+  // A prefix of the input loses to the word one edit away, however
+  // short it is: `optmize` names `optimize`, not its prefix `opt`.
+  const std::string_view profiles[] = {"opt", "optimize"};
+  CHECK(best_match("optmize", profiles) == std::string_view("optimize"));
 
   // A tie breaks lexically, so the answer never depends on order.
   const std::string_view tied[] = {"abd", "abc"};

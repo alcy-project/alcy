@@ -66,6 +66,8 @@ versoin = "versoin"
 variabl = "variabl"
 fo = "fo"
 ba = "ba"
+# The ranking example in the suggestion engine and its CLI tests.
+optmize = "optmize"
 
 # The same truncated strings also appear in #[test] blocks in the standard
 # library and in .al acceptance cases, so allow them only in .al sources.
