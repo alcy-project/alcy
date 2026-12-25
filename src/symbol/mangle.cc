@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "base/nesting.h"
+#include "debug/dcheck.h"
 #include "fpag/base/limits.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -150,6 +151,7 @@ char kind_tag(Signature::Kind kind) {
     case Signature::Kind::Free: return 'f';
     case Signature::Kind::Assoc: return 'a';
     case Signature::Kind::Method: return 'm';
+    case Signature::Kind::Runtime: return 'r';
     case Signature::Kind::Foreign: return '\0';
   }
   return '\0';
@@ -193,6 +195,29 @@ void append_path(std::string& out, std::string_view path) {
       break;
     }
     start = split + SEPARATOR.size();
+  }
+  out.push_back(LIST_END);
+}
+
+// The runtime kind encodes its module path the same way, except that an
+// empty path is zero segments rather than one empty one. A runtime item
+// at the root (the panic handler) is the common case.
+void append_runtime_path(std::string& out, std::string_view path) {
+  usize start = 0;
+  if (!path.empty()) {
+    while (true) {
+      const usize split = path.find("::", start);
+      const std::string_view segment = split == std::string_view::npos
+                                           ? path.substr(start)
+                                           : path.substr(start, split - start);
+      DCHECK(!segment.empty());
+      append_length(out, segment.size());
+      out.append(segment);
+      if (split == std::string_view::npos) {
+        break;
+      }
+      start = split + 2;
+    }
   }
   out.push_back(LIST_END);
 }
@@ -550,6 +575,10 @@ class Decoder {
 std::string mangle(const Signature& signature,
                    const ir::Storage& types,
                    const ir::SymbolTable& strings) {
+  // The runtime kind has its own encoder; it carries no type
+  // information, and letting it fall through here would emit a
+  // symbol the decoder rejects.
+  DCHECK(signature.kind != Signature::Kind::Runtime);
   if (signature.kind == Signature::Kind::Foreign) {
     return signature.name;
   }
@@ -575,6 +604,26 @@ std::string mangle(const Signature& signature,
   return out;
 }
 
+std::string runtime_symbol(std::string_view path) {
+  const usize split = path.rfind("::");
+  DCHECK(split != 0);
+  const std::string_view ns = split == std::string_view::npos
+                                  ? std::string_view{}
+                                  : path.substr(0, split);
+  const std::string_view name =
+      split == std::string_view::npos ? path : path.substr(split + 2);
+  DCHECK(!name.empty());
+  std::string out;
+  out.reserve(PREFIX.size() + 2 + path.size() + 8);
+  out.append(PREFIX);
+  out.append(VERSION);
+  out.push_back('r');
+  append_runtime_path(out, ns);
+  append_length(out, name.size());
+  out.append(name);
+  return out;
+}
+
 base::Result<Demangled, DemangleError> demangle(std::string_view text) {
   if (!text.starts_with(PREFIX)) {
     return base::make_err(DemangleError::NotAlcySymbol);
@@ -593,10 +642,18 @@ base::Result<Demangled, DemangleError> demangle(std::string_view text) {
     case 'f': out.kind = Signature::Kind::Free; break;
     case 'a': out.kind = Signature::Kind::Assoc; break;
     case 'm': out.kind = Signature::Kind::Method; break;
+    case 'r': out.kind = Signature::Kind::Runtime; break;
     default: return base::make_err(DemangleError::Malformed);
   }
   if (!decoder.read_segments(out.path) || !decoder.read_name(out.name)) {
     return base::make_err(DemangleError::Malformed);
+  }
+  // A runtime symbol carries a path and a name and nothing else.
+  if (out.kind == Signature::Kind::Runtime) {
+    if (!decoder.at_end()) {
+      return base::make_err(DemangleError::Malformed);
+    }
+    return base::make_ok(std::move(out));
   }
   // A member's owner comes before its own type arguments.
   if (out.kind == Signature::Kind::Assoc ||

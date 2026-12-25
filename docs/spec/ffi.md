@@ -313,3 +313,14 @@ In one place, what the opt-in covers and what it leaves intact:
 
 - Alcy-convention symbols are mangled per signature and start `_A`;
   `extern "C"` names are unmangled (see `modules.md`).
+  The compiler's own runtime entries (the panic handler, the
+  allocator, the syscall shim, the process accessors, the backtrace
+  tables) carry the same `_A` scheme with the kind byte `r`: `_A1r`,
+  then the module path's segments (each `length:bytes`; an empty list
+  for the root), then `.`, then the item's `length:bytes` name. It
+  carries no type information. No source item can produce that kind,
+  so a runtime symbol can never masquerade as one, and `demangle`
+  reports it as `<rt>::<path>` (for example, `_A1r3:sys.5:write`
+  decodes to `<rt>::sys::write`). These symbols are an implementation
+  detail of the compiler and may change between compiler versions;
+  source never declares them.

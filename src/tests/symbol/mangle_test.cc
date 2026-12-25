@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
@@ -422,4 +423,44 @@ TEST_CASE("Display renders source spelling") {
   tuple.parts[1].kind = symbol::DecodedType::Kind::Prim;
   tuple.parts[1].spelling = "bool";
   CHECK(symbol::display(tuple) == "(str,bool)");
+}
+
+TEST_CASE("Runtime symbols round-trip through the r kind") {
+  const std::string sys_write = symbol::runtime_symbol("sys::write");
+  CHECK(sys_write == "_A1r3:sys.5:write");
+  const std::string panic = symbol::runtime_symbol("panic");
+  CHECK(panic == "_A1r.5:panic");
+
+  base::Result<symbol::Demangled, symbol::DemangleError> decoded =
+      symbol::demangle(sys_write);
+  CHECK(decoded.is_ok());
+  if (decoded.is_err()) {
+    return;
+  }
+  const symbol::Demangled out = std::move(decoded).unwrap();
+  CHECK(out.kind == symbol::Signature::Kind::Runtime);
+  CHECK(out.path == std::vector<std::string>{"sys"});
+  CHECK(out.name == "write");
+  CHECK(out.generics.empty());
+  CHECK(!out.has_owner);
+
+  base::Result<symbol::Demangled, symbol::DemangleError> root =
+      symbol::demangle(panic);
+  CHECK(root.is_ok());
+  if (root.is_err()) {
+    return;
+  }
+  CHECK(std::move(root).unwrap().path.empty());
+}
+
+TEST_CASE("Runtime symbols carry no trailing data") {
+  // A type argument after a runtime name is not a runtime symbol.
+  CHECK(symbol::demangle("_A1r.5:panic1b").is_err());
+  CHECK(symbol::demangle("_A1r3:sys.5:write0:").is_err());
+  // The runtime kind never collides with a source kind of the same
+  // bytes: the decoder reads the kind, not the shape.
+  const std::string source =
+      symbol::mangle(signature("sys", "write", symbol::Signature::Kind::Free),
+                     Fixture{}.build(), Fixture{}.strings);
+  CHECK(source != symbol::runtime_symbol("sys::write"));
 }

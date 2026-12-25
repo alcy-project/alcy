@@ -41,6 +41,10 @@ struct Signature {
     Assoc,
     // An inherent method, which takes a receiver.
     Method,
+    // The compiler's own runtime entries: never produced from a
+    // source item, so it can never collide with one. Encoded without
+    // a version bump; see runtime_symbol.
+    Runtime,
   };
   Kind kind = Kind::Foreign;
   // Type arguments of the instantiation, empty for a non-generic item.
@@ -111,6 +115,14 @@ struct Demangled {
 std::string mangle(const Signature& signature,
                    const ir::Storage& types,
                    const ir::SymbolTable& strings);
+
+// Encodes a runtime symbol: the panic handler, the allocator, the
+// syscall shim, the process accessors, the backtrace tables. The kind
+// byte distinguishes these from source symbols by construction, and
+// they carry no type information, so the decoder reports the path and
+// name only. '::'-separated, last segment is the item name, e.g.
+// runtime_symbol("sys::write") or runtime_symbol("panic").
+std::string runtime_symbol(std::string_view path);
 
 // Recovers a signature. A symbol that is truncated, carries an
 // unknown version, or is not Alcy's becomes a structured error

@@ -12,6 +12,8 @@ package's symbol. Foreign names pass through untouched.
 - `mangle(signature, types, strings)` -> encoded name. Inputs always
   come from lowering; the encoding is total over well-formed
   signatures.
+- `runtime_symbol(path)` -> encoded name for the compiler's own runtime
+  entries (kind `r`, no type information). Never produced from source.
 - `demangle(text)` ->
   `base::Result<Demangled, DemangleError>`: `NotAlcySymbol` for a
   missing prefix, `UnknownVersion` for a version mismatch,
