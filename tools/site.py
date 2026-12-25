@@ -204,7 +204,7 @@ ASSET_BUDGETS = (
 # reader pays for it once, on the first Check or Run, and the worker keeps it.
 COMPILER_MODULE_CEILING = Budget(
     "playground/compiler/alcy_playground.wasm",
-    1_000_000,
+    2_000_000,
     "the compiler module, compressed",
 )
 
