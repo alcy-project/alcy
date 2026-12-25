@@ -40,6 +40,25 @@ BUILD_SUBDIR = "fuzz"
 CORPUS_DIR = fuzz_dir / "corpus"
 KNOWN_DIR = fuzz_dir / "known"
 
+# The targets that eat a whole source or manifest file, and where their
+# seeds live in the tree. Each seeded corpus starts from real sources the
+# compiler accepts, so the fuzzer spends its time mutating real programs
+# instead of rediscovering `fn` from random bytes.
+SEED_SOURCES = {
+    "fuzz_lexer": ["*.al"],
+    "fuzz_parser": ["*.al"],
+    "fuzz_fmt": ["*.al"],
+    "fuzz_pipeline": ["*.al"],
+    "fuzz_manifest": ["*.toml"],
+}
+SEED_ROOTS = ["lib", "e2e", "samples", "benchmarks"]
+
+# Seeds a target must not inherit, keyed by target name. The named case's
+# whole point is to exhaust the compile-time evaluation budget, so every
+# iteration of the pipeline target would spend its whole run on one input.
+# The e2e suite covers it there.
+SEED_DENY = {"fuzz_pipeline": ["e2e/cases/err-comp-budget/main.al"]}
+
 # Kept in step with //src/fuzz/BUILD.gn. Each entry names the
 # byte-level boundary a target drives; see the comment at the top of that
 # file for what the oracle is in each case.
@@ -125,6 +144,34 @@ def describe(entry: dict) -> str:
     return f"{where}: {entry['summary']}"
 
 
+def seed_corpus(name: str) -> int:
+    """Copies the tree's own sources into the corpus, once per file.
+
+    libFuzzer prefers short inputs it can mutate into new ones; the tree
+    holds thousands of real ones, and seeding costs a directory scan.
+    Files are keyed by content hash so reseeding is a no-op and a stale
+    entry is never mistaken for a fresh find.
+    """
+    patterns = SEED_SOURCES.get(name)
+    if not patterns:
+        return 0
+    corpus = CORPUS_DIR / name
+    corpus.mkdir(parents=True, exist_ok=True)
+    denied = {(project_root_dir / path) for path in SEED_DENY.get(name, [])}
+    seeded = 0
+    for root in SEED_ROOTS:
+        for pattern in patterns:
+            for source in (project_root_dir / root).rglob(pattern):
+                if not source.is_file() or source in denied:
+                    continue
+                data = source.read_bytes()
+                target = corpus / hashlib.sha256(data).hexdigest()[:16]
+                if not target.exists():
+                    shutil.copyfile(source, target)
+                    seeded += 1
+    return seeded
+
+
 def run_fuzzing(
     names: list[str], seconds: int, rss_mb: int, jobs: int, verbose: bool
 ) -> int:
@@ -142,8 +189,10 @@ def run_fuzzing(
                 "fuzz/known/README.md"
             )
             continue
+        seeded = seed_corpus(name)
+        if seeded:
+            print(f"    seeded {seeded} input(s) from the tree")
         corpus = CORPUS_DIR / name
-        corpus.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="alcy_fuzz_") as scratch:
             artifacts = Path(scratch)
             command = [
