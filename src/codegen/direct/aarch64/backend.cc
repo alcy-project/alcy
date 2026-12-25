@@ -222,7 +222,10 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
     std::vector<MInst> expanded;
     for (MInst& inst : body.insts) {
       if (inst.op == MOp::LoadAddr) {
-        MInst hi = make_inst(MOp::Adrp, 8, inst.ops[0], Operand{Imm{0}});
+        // The pair halves resolve independently: a symbol this object
+        // defines turns both into immediates, and one another object
+        // defines leaves a relocation on each half.
+        MInst hi = make_inst(MOp::Adrp, 8, inst.ops[0], inst.ops[1]);
         hi.label = inst.label;
         expanded.push_back(hi);
         expanded.push_back(
