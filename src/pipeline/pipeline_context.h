@@ -22,6 +22,7 @@
 #include "i18n/language.h"
 #include "ir/symbol_table.h"
 #include "pipeline/cache.h"
+#include "pipeline/parsed_file.h"
 #include "source/source.h"
 
 namespace pipeline {
@@ -47,6 +48,11 @@ struct PipelineContext {
   // many parsers.
   u32 parse_lanes = 0;
   source::SourceManager sources;
+  // The files this run has already parsed, kept so a second call — the
+  // next member of a suite, say — does not parse them again. Nodes live
+  // in `ast`, which outlives every caller, so an entry stays valid for
+  // the rest of the run. Keyed by FileId; source files are added once.
+  ParsedFiles parsed_cache;
   diag::DiagBag bag;
   // Long-lived string pool for lowering and codegen (function names,
   // string literals). Must outlive every phase that reads its ids.

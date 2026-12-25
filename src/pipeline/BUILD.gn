@@ -155,6 +155,7 @@ source_set("pipeline") {
     "new.h",
     "parse.cc",
     "parse.h",
+    "parsed_file.h",
     "pipeline.cc",
     "pipeline.h",
     "pipeline_context.cc",

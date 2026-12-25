@@ -36,6 +36,7 @@
 #include "parser/parser.h"
 #include "path/path.h"
 #include "pipeline/diag_code.h"
+#include "pipeline/parsed_file.h"
 #include "pipeline/pipeline_context.h"
 #include "source/source.h"
 
@@ -142,6 +143,32 @@ base::Result<ParsedFiles, diag::Reported> parse_files(
   ParsedFiles parsed;
   parsed.by_id.assign(ctx.sources.file_count(), ParsedFiles::NOT_PARSED);
   parsed.files.reserve(files.size());
+  if (ctx.parsed_cache.by_id.size() < ctx.sources.file_count()) {
+    ctx.parsed_cache.by_id.resize(ctx.sources.file_count(),
+                                  ParsedFiles::NOT_PARSED);
+  }
+
+  // Every file the run has parsed before is the same arena nodes now;
+  // parsing it again would append a second copy of everything it holds.
+  // A suite pays that once per dependent otherwise. Files already parsed
+  // are copied out of the cache; the rest are admitted and parsed below.
+  // One slot per requested file, in the request's order; files the cache
+  // holds are filled here and the rest by the admission loop below, so a
+  // slot is engaged exactly when the file is ready to parse (or was
+  // parsed before).
+  std::vector<std::optional<ParsedFile>> slots(files.size());
+  std::vector<usize> fresh;
+  fresh.reserve(files.size());
+  for (usize i = 0; i < files.size(); ++i) {
+    const u32 cached = files[i] < ctx.parsed_cache.by_id.size()
+                           ? ctx.parsed_cache.by_id[files[i]]
+                           : ParsedFiles::NOT_PARSED;
+    if (cached != ParsedFiles::NOT_PARSED) {
+      slots[i] = ctx.parsed_cache.files[cached];
+      continue;
+    }
+    fresh.push_back(i);
+  }
 
   // Every file is admitted before any is parsed: its name is what a
   // diagnostic calls it, and its path is what the module tree reports a
@@ -149,8 +176,9 @@ base::Result<ParsedFiles, diag::Reported> parse_files(
   // bug rather than an input, so it ends the run here instead of
   // becoming a file some later stage trips over.
   std::vector<std::string_view> bytes;
-  bytes.reserve(files.size());
-  for (source::FileId id : files) {
+  bytes.reserve(fresh.size());
+  for (usize i : fresh) {
+    const source::FileId id = files[i];
     const std::optional<std::string_view> name = ctx.sources.name(id);
     const std::optional<std::string_view> content = ctx.sources.bytes(id);
     if (!name.has_value() || !content.has_value()) {
@@ -167,8 +195,7 @@ base::Result<ParsedFiles, diag::Reported> parse_files(
       (void)index;
       return base::make_err(diag::Reported{});
     }
-    parsed.by_id[id] = static_cast<u32>(parsed.files.size());
-    parsed.files.push_back({id, std::move(canonical).unwrap(), {}});
+    slots[i] = ParsedFile{id, std::move(canonical).unwrap(), {}};
     bytes.push_back(*content);
   }
 
@@ -178,13 +205,15 @@ base::Result<ParsedFiles, diag::Reported> parse_files(
   // for eight parsers would cut eight lanes and use one, and that one reads a
   // third of the table.
   const u32 wanted =
-      std::min(ctx.requested_jobs(), static_cast<u32>(parsed.files.size()));
-  if (ctx.parse_lanes == 0) {
-    // Every append leaves room for the appends that may race with it,
-    // so the slot count is what the arena is told before parsing
-    // begins, and only the first parse gets to cut it.
-    ctx.parse_lanes = wanted;
-    ctx.ast.set_parallel_slots(wanted);
+      std::min(ctx.requested_jobs(), static_cast<u32>(fresh.size()));
+  if (!fresh.empty()) {
+    if (ctx.parse_lanes == 0) {
+      // Every append leaves room for the appends that may race with it,
+      // so the slot count is what the arena is told before parsing
+      // begins, and only the first parse gets to cut it.
+      ctx.parse_lanes = wanted;
+      ctx.ast.set_parallel_slots(wanted);
+    }
   }
   const u32 workers = std::min(wanted, ctx.parse_lanes);
 
@@ -194,16 +223,19 @@ base::Result<ParsedFiles, diag::Reported> parse_files(
   // own, and which lane that is comes from the loop below rather than from a
   // count, because which file a thread takes is not knowable until it takes
   // one.
-  if (workers < 2) {
+  if (!fresh.empty() && workers < 2) {
     // The phases are named when one thread does the work: a region over
     // the whole parse would say nothing the phases do not.
     ast::set_current_lane(0);
-    for (usize i = 0; i < parsed.files.size(); ++i) {
-      if (!parse_one(ctx, parsed.files[i], bytes[i], ctx.bag, ctx.profiler)) {
+    for (usize at = 0; at < fresh.size(); ++at) {
+      // Fresh slots were filled above; the rest came from the cache.
+      // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
+      if (!parse_one(ctx, *slots[fresh[at]], bytes[at], ctx.bag,
+                     ctx.profiler)) {
         return base::make_err(diag::Reported{});
       }
     }
-  } else {
+  } else if (!fresh.empty()) {
     // One arena per worker rather than one per file, and one bag per file
     // built by the thread that reads it, over the arena of the worker that
     // thread is. Which thread reads a file is not knowable until it takes
@@ -213,8 +245,8 @@ base::Result<ParsedFiles, diag::Reported> parse_files(
     // reports in and is not the order the work finished in.
     // One bag per file over one arena per worker, merged in file order:
     // which thread reads a file is not knowable until it takes one.
-    diag::WorkerBags bags{ctx.bag.language(), workers, parsed.files.size()};
-    std::vector<PerFileOutcome> per_file(parsed.files.size());
+    diag::WorkerBags bags{ctx.bag.language(), workers, fresh.size()};
+    std::vector<PerFileOutcome> per_file(fresh.size());
     {
       // The region is named when several threads do the work, and the
       // phases are not: under several threads a phase's duration is its
@@ -222,31 +254,45 @@ base::Result<ParsedFiles, diag::Reported> parse_files(
       // as though one file took as many threads as there are.
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "parse-files",
                                                "frontend");
-      base::for_each(
-          0, parsed.files.size(), workers, [&](usize at, usize worker) {
-            ast::set_current_lane(static_cast<u32>(worker));
-            diag::DiagBag& file_bag = bags.bag_for(at, worker);
-            const bool ok =
-                parse_one(ctx, parsed.files[at], bytes[at], file_bag, nullptr);
-            per_file[at].ok.store(ok, std::memory_order_relaxed);
-          });
+      base::for_each(0, fresh.size(), workers, [&](usize at, usize worker) {
+        ast::set_current_lane(static_cast<u32>(worker));
+        diag::DiagBag& file_bag = bags.bag_for(at, worker);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
+        const bool ok =
+            parse_one(ctx, *slots[fresh[at]], bytes[at], file_bag, nullptr);
+        per_file[at].ok.store(ok, std::memory_order_relaxed);
+      });
     }
 
     // The lowest failing file ends the run; the header says why the
     // index and not the schedule decides.
-    for (usize i = 0; i < per_file.size(); ++i) {
-      if (!per_file[i].ok.load(std::memory_order_relaxed)) {
-        bags.merge_into(ctx.bag, i + 1);
+    for (usize at = 0; at < per_file.size(); ++at) {
+      if (!per_file[at].ok.load(std::memory_order_relaxed)) {
+        bags.merge_into(ctx.bag, at + 1);
         return base::make_err(diag::Reported{});
       }
     }
     bags.merge_into(ctx.bag, per_file.size());
   }
 
+  for (usize i = 0; i < files.size(); ++i) {
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
+    parsed.files.push_back(std::move(*slots[i]));
+    parsed.by_id[files[i]] = static_cast<u32>(parsed.files.size() - 1);
+  }
+  // What this call parsed is the answer for the calls after it: the arena
+  // outlives them all, and a file that parsed once is the same tree now.
+  for (usize i : fresh) {
+    const ParsedFile& stored = parsed.files[parsed.by_id[files[i]]];
+    ctx.parsed_cache.by_id[files[i]] =
+        static_cast<u32>(ctx.parsed_cache.files.size());
+    ctx.parsed_cache.files.push_back(stored);
+  }
+
   // Once, here, rather than after each file: see `verify_trees`. A file's
   // nodes are not a range of the arena once files are parsed on several
   // threads, so the whole arena is walked once every file is in it.
-  if (parser::verify_trees(ctx.ast, ctx.bag).is_err()) {
+  if (!fresh.empty() && parser::verify_trees(ctx.ast, ctx.bag).is_err()) {
     return base::make_err(diag::Reported{});
   }
   return base::make_ok(std::move(parsed));
