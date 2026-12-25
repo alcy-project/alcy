@@ -51,6 +51,12 @@ enum class ConfigError : u8 {
   // `--all-targets` needs a package's `targets` to read; a bare file
   // has neither a manifest nor a target list.
   CheckAllTargetsNeedPackage,
+  // `build --file` compiles one source for one target; the per-target
+  // loop reads a package's manifest, which a bare file has not.
+  BuildFileSingleTarget,
+  // `--output` names one artifact, so it cannot serve a run that
+  // selects several targets.
+  BuildOutputWithTargets,
 };
 
 // Semantic validation of a parsed config, kept separate from grammar

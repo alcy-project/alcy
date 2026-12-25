@@ -1,0 +1,8 @@
+[cli]
+subcommand = "build"
+args = ["--file", "main.al", "--all-targets"]
+
+[cli.expect]
+exit = "non-zero"
+contains = ["--file builds one source for one target"]
+not_contains = ["Summary"]

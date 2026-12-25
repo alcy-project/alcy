@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/target.h"
 #include "config/build_config.h"
 #include "diag/bag.h"
 #include "diag/diagnostic.h"
@@ -1064,7 +1065,8 @@ TEST_CASE("A generic item a summary cannot spell is named for what it is") {
         build_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
                       "", BuildPlan{}, EmitMode::IrBinary);
     CHECK(built.is_ok());
-    CHECK(io::is_file(dir.join("dep/out/dep.summary")));
+    CHECK(io::is_file(dir.join(
+        "dep/out/" + std::string(codegen::host_triple()) + "/dep.summary")));
   }
   // The library's sources are gone, so the summary answers for it.
   CHECK(io::remove_file(dir.join("dep/lib.al")));
@@ -1127,7 +1129,8 @@ TEST_CASE("A summary carries a generic body the dependent instantiates") {
         build_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
                       "", BuildPlan{}, EmitMode::IrBinary);
     CHECK(built.is_ok());
-    CHECK(io::is_file(dir.join("dep/out/dep.summary")));
+    CHECK(io::is_file(dir.join(
+        "dep/out/" + std::string(codegen::host_triple()) + "/dep.summary")));
   }
 #if !BUILD_FLAG(IS_OS_ASMJS)
   // The object a dependent links comes from the same build.
@@ -1151,7 +1154,8 @@ TEST_CASE("A summary carries a generic body the dependent instantiates") {
         build_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
                       "", BuildPlan{}, EmitMode::Object);
     CHECK(built.is_ok());
-    CHECK(io::is_file(dir.join("dep/out/dep.o")));
+    CHECK(io::is_file(
+        dir.join("dep/out/" + std::string(codegen::host_triple()) + "/dep.o")));
   }
 #endif  // !BUILD_FLAG(IS_OS_ASMJS)
   // The library's sources are gone, so the summary answers for it.
@@ -1216,7 +1220,8 @@ TEST_CASE("A summary carries a generic body the dependent instantiates") {
     CHECK(built.is_ok());
     CHECK(!ctx.bag.has_errors());
     const std::string exe =
-        dir.join("proj/out/app" + std::string(path::executable_suffix()));
+        dir.join("proj/out/" + std::string(codegen::host_triple()) + "/app" +
+                 std::string(path::executable_suffix()));
     CHECK(io::is_file(exe));
     base::Result<SpawnOutcome, SpawnError> ran = run_command({exe});
     CHECK(ran.is_ok());
@@ -1272,7 +1277,8 @@ TEST_CASE("A summary's generic declaration and impl cross whole") {
         build_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
                       "", BuildPlan{}, EmitMode::IrBinary);
     CHECK(built.is_ok());
-    CHECK(io::is_file(dir.join("dep/out/dep.summary")));
+    CHECK(io::is_file(dir.join(
+        "dep/out/" + std::string(codegen::host_triple()) + "/dep.summary")));
   }
 #if !BUILD_FLAG(IS_OS_ASMJS)
   {
@@ -1295,7 +1301,8 @@ TEST_CASE("A summary's generic declaration and impl cross whole") {
         build_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
                       "", BuildPlan{}, EmitMode::Object);
     CHECK(built.is_ok());
-    CHECK(io::is_file(dir.join("dep/out/dep.o")));
+    CHECK(io::is_file(
+        dir.join("dep/out/" + std::string(codegen::host_triple()) + "/dep.o")));
   }
 #endif  // !BUILD_FLAG(IS_OS_ASMJS)
   CHECK(io::remove_file(dir.join("dep/lib.al")));
@@ -1340,7 +1347,8 @@ TEST_CASE("A summary's generic declaration and impl cross whole") {
     CHECK(built.is_ok());
     CHECK(!ctx.bag.has_errors());
     const std::string exe =
-        dir.join("proj/out/app" + std::string(path::executable_suffix()));
+        dir.join("proj/out/" + std::string(codegen::host_triple()) + "/app" +
+                 std::string(path::executable_suffix()));
     CHECK(io::is_file(exe));
     base::Result<SpawnOutcome, SpawnError> ran = run_command({exe});
     CHECK(ran.is_ok());
@@ -1406,7 +1414,9 @@ TEST_CASE("Two libraries that reach one std function link into one image") {
         build_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
                       "", BuildPlan{}, EmitMode::Object);
     CHECK(built.is_ok());
-    const std::string stem = std::string(name) + "/out/" + std::string(name);
+    const std::string stem = std::string(name) + "/out/" +
+                             std::string(codegen::host_triple()) + "/" +
+                             std::string(name);
     CHECK(io::is_file(dir.join(stem + ".o")));
     CHECK(io::is_file(dir.join(stem + ".summary")));
   }
@@ -1453,7 +1463,8 @@ TEST_CASE("Two libraries that reach one std function link into one image") {
     CHECK(built.is_ok());
     CHECK(!ctx.bag.has_errors());
     const std::string exe =
-        dir.join("proj/out/app" + std::string(path::executable_suffix()));
+        dir.join("proj/out/" + std::string(codegen::host_triple()) + "/app" +
+                 std::string(path::executable_suffix()));
     CHECK(io::is_file(exe));
     base::Result<SpawnOutcome, SpawnError> ran = run_command({exe});
     CHECK(ran.is_ok());
@@ -1520,7 +1531,8 @@ TEST_CASE("A dependency a summary answers for is not read") {
         build_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
                       "", BuildPlan{}, EmitMode::IrBinary);
     CHECK(built.is_ok());
-    CHECK(io::is_file(dir.join("dep/out/dep.summary")));
+    CHECK(io::is_file(dir.join(
+        "dep/out/" + std::string(codegen::host_triple()) + "/dep.summary")));
   }
 #if !BUILD_FLAG(IS_OS_ASMJS)
   // The object a dependent links comes from the same build.
@@ -1544,7 +1556,8 @@ TEST_CASE("A dependency a summary answers for is not read") {
         build_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
                       "", BuildPlan{}, EmitMode::Object);
     CHECK(built.is_ok());
-    CHECK(io::is_file(dir.join("dep/out/dep.o")));
+    CHECK(io::is_file(
+        dir.join("dep/out/" + std::string(codegen::host_triple()) + "/dep.o")));
   }
 #endif  // !BUILD_FLAG(IS_OS_ASMJS)
   const bool app_written = write_package(
@@ -1618,7 +1631,8 @@ TEST_CASE("A dependency a summary answers for is not read") {
     CHECK(built.is_ok());
     CHECK(!ctx.bag.has_errors());
     const std::string exe =
-        dir.join("proj/out/app" + std::string(path::executable_suffix()));
+        dir.join("proj/out/" + std::string(codegen::host_triple()) + "/app" +
+                 std::string(path::executable_suffix()));
     CHECK(io::is_file(exe));
     // The linked program runs the dependency's code.
     base::Result<SpawnOutcome, SpawnError> ran = run_command({exe});
@@ -1710,8 +1724,8 @@ TEST_CASE("A summary import carries what a carried body reaches") {
                       "", BuildPlan{}, EmitMode::IrBinary);
     CHECK(built.is_ok());
   }
-  const std::optional<std::string> bytes =
-      io::read_file(dir.join("proj/out/app.irb"));
+  const std::optional<std::string> bytes = io::read_file(
+      dir.join("proj/out/" + std::string(codegen::host_triple()) + "/app.irb"));
   CHECK(bytes.has_value());
   if (!bytes.has_value() || bytes->size() < 4) {
     return;
@@ -1835,8 +1849,8 @@ TEST_CASE("A package's storage merges once for all of its modules") {
                       "", BuildPlan{}, EmitMode::IrBinary);
     CHECK(built.is_ok());
   }
-  const std::optional<std::string> bytes =
-      io::read_file(dir.join("proj/out/app.irb"));
+  const std::optional<std::string> bytes = io::read_file(
+      dir.join("proj/out/" + std::string(codegen::host_triple()) + "/app.irb"));
   CHECK(bytes.has_value());
   if (!bytes.has_value() || bytes->size() < 4) {
     return;
@@ -2150,8 +2164,8 @@ TEST_CASE("A carried body ends a generic aggregate once per element") {
     CHECK(built.is_ok());
     CHECK(!ctx.bag.has_errors());
   }
-  const std::optional<std::string> bytes =
-      io::read_file(dir.join("proj/out/app.irb"));
+  const std::optional<std::string> bytes = io::read_file(
+      dir.join("proj/out/" + std::string(codegen::host_triple()) + "/app.irb"));
   CHECK(bytes.has_value());
   if (!bytes.has_value() || bytes->size() < 4) {
     return;

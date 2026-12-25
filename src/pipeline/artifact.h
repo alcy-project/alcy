@@ -47,9 +47,13 @@ struct Artifact {
   std::string_view name;
   ArtifactKind kind = ArtifactKind::Bin;
   // Where a default build writes: the suite member's directory under
-  // the suite's `out/`, or the package's own `out/`. Set by
-  // resolve_artifacts.
+  // the suite's `out/<target>/`, or the package's `out/<target>/`. Set
+  // by resolve_artifacts.
   std::optional<path::Path> output_dir;
+  // The `out/` directory the build cache sits under: the package's own,
+  // or the enclosing suite's. The cache keys on the triple, so every
+  // target stores into the one shared directory.
+  std::optional<path::Path> cache_dir;
   // The objects a link needs beside this package's own: the
   // dependencies a summary answered for.
   std::vector<std::string> linked_objects;

@@ -224,8 +224,8 @@ TEST_CASE("A dot in a directory name is not an extension") {
 }
 
 TEST_CASE("A package build honours the mode too") {
-  // A package puts an executable in out/ and an object beside the
-  // manifest, so the two modes do not land in the same place.
+  // A package puts each mode's artifact in out/<triple>/, named after
+  // the mode's suffix.
   io::TempDir dir = io::TempDir::create_unique("alcy_emit_package_test_");
   const bool setup =
       dir.write_file(
@@ -242,15 +242,17 @@ TEST_CASE("A package build honours the mode too") {
 
   struct Case {
     EmitMode mode;
-    const char* relative;
+    const char* suffix;
   };
   const Case cases[] = {
-      {EmitMode::LlvmIr, "proj/out/app.ll"},
-      {EmitMode::LlvmBitcode, "proj/out/app.bc"},
+      {EmitMode::LlvmIr, "app.ll"},
+      {EmitMode::LlvmBitcode, "app.bc"},
 #if !BUILD_FLAG(IS_OS_ASMJS)
-      {EmitMode::Object, "proj/out/app.o"},
+      {EmitMode::Object, "app.o"},
 #endif  // !BUILD_FLAG(IS_OS_ASMJS
   };
+  const std::string out_dir =
+      "proj/out/" + std::string(codegen::host_triple()) + "/";
   for (const Case& one : cases) {
     INFO("mode " << static_cast<u32>(one.mode));
     PipelineContext ctx{i18n::Language::EnUs};
@@ -272,7 +274,7 @@ TEST_CASE("A package build honours the mode too") {
         build_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
                       "", BuildPlan{}, one.mode);
     CHECK(built.is_ok());
-    CHECK(io::is_file(dir.join(one.relative)));
+    CHECK(io::is_file(dir.join(out_dir + one.suffix)));
     // Every mode lands in the directory the scaffold's own `.gitignore`
     // names, so a build never drops an artifact where git can see it.
     CHECK(!io::is_file(dir.join("proj/app.ll")));
@@ -362,7 +364,8 @@ TEST_CASE("A package's module does not depend on how many jobs read it") {
         MESSAGE("the build said: " << said);
         return;
       }
-      const std::string ir = read_file(dir.join("proj/out/app.ll"));
+      const std::string ir = read_file(dir.join(
+          "proj/out/" + std::string(codegen::host_triple()) + "/app.ll"));
       CHECK(!ir.empty());
       seen.push_back(ir);
       CHECK(ir == seen.front());
@@ -508,7 +511,8 @@ TEST_CASE("A package build refuses targets sharing one output") {
                       "", BuildPlan{}, EmitMode::Object);
     CHECK(built.is_err());
     CHECK(ctx.bag.has_errors());
-    CHECK(!io::is_file(dir.join("proj/out/app.o")));
+    CHECK(!io::is_file(dir.join(
+        "proj/out/" + std::string(codegen::host_triple()) + "/app.o")));
   }
 
   // The refusal happens before either target compiles, so it needs no
@@ -530,9 +534,11 @@ TEST_CASE("A package build refuses targets sharing one output") {
                       "", BuildPlan{}, EmitMode::Executable);
     CHECK(built.is_ok());
     CHECK(!ctx.bag.has_errors());
+    const std::string out_dir =
+        "proj/out/" + std::string(codegen::host_triple());
     CHECK(io::is_file(
-        dir.join("proj/out/app" + std::string(path::executable_suffix()))));
-    CHECK(io::is_file(dir.join("proj/out/app.o")));
+        dir.join(out_dir + "/app" + std::string(path::executable_suffix()))));
+    CHECK(io::is_file(dir.join(out_dir + "/app.o")));
   }
 #endif  // !BUILD_FLAG(IS_OS_ASMJS
 }
@@ -581,12 +587,14 @@ TEST_CASE("A suite builds every member into its own out/") {
                   "", BuildPlan{}, EmitMode::LlvmIr);
   CHECK(built.is_ok());
   CHECK(!ctx.bag.has_errors());
-  // One out/ for the suite, one directory per member, and the member's
-  // path under the suite is the directory's.
-  CHECK(io::is_file(dir.join("tools/out/cli/cli.ll")));
-  CHECK(io::is_file(dir.join("tools/out/first-party/other/other.ll")));
+  // One out/<triple>/ for the suite, one directory per member, and the
+  // member's path under the suite is the directory's.
+  const std::string out_dir =
+      "tools/out/" + std::string(codegen::host_triple());
+  CHECK(io::is_file(dir.join(out_dir + "/cli/cli.ll")));
+  CHECK(io::is_file(dir.join(out_dir + "/first-party/other/other.ll")));
   if (built.is_ok()) {
-    CHECK(std::move(built).unwrap().output_path == dir.join("tools/out"));
+    CHECK(std::move(built).unwrap().output_path == dir.join(out_dir));
   }
 }
 

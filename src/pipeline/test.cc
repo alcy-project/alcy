@@ -180,7 +180,9 @@ base::Result<TestSummary, diag::Reported> run_tests(
   std::optional<io::TempDir> scratch;
   std::string exe_path;
   if (options.build_only) {
-    const path::Path out_dir = build.root.join("out");
+    // The same directory a build of this package would write to, so a
+    // `--no-run` executable sits where a later build finds its cache.
+    const path::Path out_dir = build.root.join("out").join(ctx.target.triple);
     if (ensure_directories(ctx, out_dir.as_view()).is_err()) {
       return base::make_err(diag::Reported{});
     }

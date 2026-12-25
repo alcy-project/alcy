@@ -183,7 +183,10 @@ bool load_summary_dependency(PipelineContext& ctx,
   const std::string_view lib_name =
       manifest.lib->name.empty() ? manifest.name : manifest.lib->name;
   const std::string file_name = std::string(lib_name) + ".summary";
-  const path::Path sidecar = dir.join(path::DEFAULT_OUT_DIR).join(file_name);
+  // The summary sits beside the artifact, under the target's directory:
+  // a dependent building for another triple reads nothing this one wrote.
+  const path::Path sidecar =
+      dir.join(path::DEFAULT_OUT_DIR).join(ctx.target.triple).join(file_name);
   const std::string sidecar_path(sidecar.as_view());
   if (!io::is_file(sidecar_path)) {
     return false;
@@ -273,8 +276,9 @@ bool load_summary_dependency(PipelineContext& ctx,
   // The object the same build wrote, for the link a build performs; the
   // path is copied into the interner so the target that links it can
   // name it.
-  const path::Path object_path =
-      dir.join(path::DEFAULT_OUT_DIR).join(std::string(lib_name) + ".o");
+  const path::Path object_path = dir.join(path::DEFAULT_OUT_DIR)
+                                     .join(ctx.target.triple)
+                                     .join(std::string(lib_name) + ".o");
   const std::optional<str::StringPoolId> object_id =
       ctx.strings.intern_copied(object_path.as_view());
   if (object_id.has_value()) {

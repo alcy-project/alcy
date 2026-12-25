@@ -31,6 +31,14 @@ The semantics of the declaration:
   targets in the list. Asking for another target is an error before
   compilation starts. A package that declares nothing is built for any
   target the toolchain can emit; declaring nothing is not an error.
+  `build` selects several targets the way `check` does: `--target
+  <triple>` builds the targets named, one per flag, and `--all-targets`
+  builds the package once per target in `targets`, or, if none is
+  declared, once per target in the default set below. Given both, the
+  named targets are built in addition to the set `--all-targets`
+  selects; duplicates are built once. Every artifact lands under the
+  target's own directory: `out/<triple>/` for a package, and
+  `out/<triple>/<member>/` for a suite member.
 - **check**: `check --all-targets` checks the package once per target in
   `targets`, or, if none is declared, once per target in the default
   set below. `--target <triple>` checks exactly the targets named, one

@@ -70,6 +70,8 @@ source_set("cli") {
     "stdin.h",
     "suggest.cc",
     "suggest.h",
+    "targets.cc",
+    "targets.h",
     "test_command.cc",
     "test_command.h",
     "test_output.cc",

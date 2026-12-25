@@ -12,6 +12,7 @@
 
 #include "cli/fmt_command.h"
 #include "cli/result_code.h"
+#include "codegen/target.h"
 #include "config/build_config.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
@@ -884,13 +885,15 @@ TEST_CASE("Build reports a cache hit on a second build") {
   const BuiltWithOutput first = run_build_captured(dir, "proj", emit);
   CHECK(first.code == 0);
   CHECK(first.out.find("cache miss") != std::string::npos);
-  const std::string first_bytes = io::read_file(dir.join("proj/out/app.irb"));
+  const std::string artifact =
+      "proj/out/" + std::string(codegen::host_triple()) + "/app.irb";
+  const std::string first_bytes = io::read_file(dir.join(artifact));
   CHECK(!first_bytes.empty());
   const BuiltWithOutput second = run_build_captured(dir, "proj", emit);
   CHECK(second.code == 0);
   CHECK(second.out.find("cache hit") != std::string::npos);
   // A hit answers the same bytes the miss wrote.
-  CHECK(io::read_file(dir.join("proj/out/app.irb")) == first_bytes);
+  CHECK(io::read_file(dir.join(artifact)) == first_bytes);
 }
 
 TEST_CASE("Build with --no-cache consults nothing") {

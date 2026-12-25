@@ -10,9 +10,10 @@ it beside the manifest, and tells you where it went.
 
 ```console
 $ alcy build [--release | --profile <NAME>] [--emit MODE]
-             [--asm-syntax att|intel] [--backend NAME] [--target TRIPLE]
-             [--output PATH] [--linker DRIVER] [--link-args ARG]...
-             [--file FILE] [--no-cache] [--freestanding] [DIR]
+             [--asm-syntax att|intel] [--backend NAME] [--target TRIPLE]...
+             [--all-targets] [--output PATH] [--linker DRIVER]
+             [--link-args ARG]... [--file FILE] [--no-cache]
+             [--freestanding] [DIR]
 ```
 
 `DIR` defaults to the current directory; it names a package or a
@@ -34,19 +35,53 @@ manifest and its `.alcy/` directory are not consulted.
 
 ## Output placement
 
-Unless you name one, the artifact lands beside the manifest it was
-built from and is named after the target that produced it:
+Unless you name one, the artifact lands under the directory named after
+the target triple it was built for, in the `out/` the scaffold's
+`.gitignore` ignores:
 
 | Case | Artifact location |
 | --- | --- |
-| Package with one `[[bin]]` | `<package>/out/<name>` |
-| Package with `[lib]` | `<package>/out/<name>.o` |
-| Suite | `<suite>/out/<member>/<name>` per member |
+| Package with one `[[bin]]` | `<package>/out/<triple>/<name>` |
+| Package with `[lib]` | `<package>/out/<triple>/<name>.o` |
+| Suite | `<suite>/out/<triple>/<member>/<name>` per member |
+
+The triple is the one the build resolved: a `--target host` build
+writes under the host's real triple, never the word `host`. The build
+cache stays in the shared `out/.cache`; its entries key on the triple,
+so the targets never meet inside it.
 
 `--output` names one artifact, so it is rejected for a suite and
-rejected for a package with more than one target. `-o -` means stop
+rejected for a package with more than one target. A run that selects
+several targets - repeated `--target`, or `--all-targets` - is such a
+run, and `--output` is refused beside either. `-o -` means stop
 and fail like any other invalid value - the compiler never streams an
 artifact it cannot verify.
+
+## Targets
+
+`build` reads the same target selection `alcy check` does:
+
+| Flag | Meaning |
+| --- | --- |
+| `--target <triple>` | Build for the given target instead of the host. Repeatable; each triple is built in turn. |
+| `--all-targets` | Build every target the package declares in `[package] targets`, or, if none, the toolchain's default set. |
+| `--target` with `--all-targets` | Built in addition to the set `--all-targets` selects; the named targets are built first. |
+| `--allow-unsupported-targets` | Downgrade the "dependency does not declare support" error to a warning and still run the build. See [targets.md](../spec/targets.md) for the contract. |
+
+The run opens with a `Building` line naming the package, suite, or
+file - with the target count when there are several - and closes each
+configuration with a line naming its triple and its time, `FAILED`
+appended when it failed, followed by its own diagnostics. With several
+configurations the run builds every one of them, in the order the
+manifest (or the command line) names them, even when one fails, and one
+`Summary` line closes the run and names the targets that failed. With
+one configuration the same lines print, without the target count on
+the first. Exit code is 3 if any configuration failed to build, else 0.
+
+`--file` builds one source for one target: repeated `--target` and
+`--all-targets` are both refused beside it, because a bare file has no
+manifest to read a target list from and no `out/` to sort its
+artifacts into.
 
 ## Flags
 
@@ -72,7 +107,7 @@ artifact it cannot verify.
 | `--emit` | `executable`, `object`, `asm`, `llvm-ir`, `llvm-bc`, `ir`, `ir-bc` | `executable` | What to write. An unnamed file replaces the suffix: `foo.al` -> `foo.o`, `foo.s`, `foo.ir`, `foo.bc`, `foo.ll`, `foo.irb`; the executable keeps its platform's suffix (none on POSIX, `.exe` on Windows; `.wasm` for a wasm target) |
 | `--asm-syntax` | `att`, `intel` | `att` | The spelling `--emit=asm` writes. LLVM and the riscv64/aarch64 backends print their own assembly and ignore it |
 | `--backend` | `llvm`, `direct` | native x86_64/riscv64/aarch64 Linux debug and wasm targets: `direct`; otherwise `llvm` | Which backend writes the code. `--emit=ir`/`--emit=ir-bc` need no backend at all and ignore the flag. See [Backends and output formats](backends.md) |
-| `--target` | `<triple>` | `host` | The machine to build for (`wasm32-unknown-emscripten` is a real target). `--emit` chooses the artifact kind, not this |
+| `--target` | `<triple>` | `host` | The machine to build for (`wasm32-unknown-emscripten` is a real target). Repeatable; see [Targets](#targets) above |
 | `--no-cache` | flag | off | Neither read nor write the build cache for this invocation |
 | `--allow-unsupported-targets` | flag | off | Warn instead of failing when this package or a dependency does not declare the target being built |
 
@@ -186,15 +221,28 @@ Building  package hello (1 target)
 Summary   1 package built  (debug profile, 4.3 KiB, 28.6 ms, 96.9 MiB peak, cache miss)
 
 $ alcy build --json
-{"version":2,"command":"build","status":"ok","outcome":"built","cache":"miss","configuration":{"target":"host","backend":"direct","output_kind":"executable","profile":"debug","linker":null,"output":null},"summary":"Summary   1 package built  (debug profile, 4.3 KiB, 23.4 ms, 96.6 MiB peak, cache miss)","output_path":"out/hello","subject":"1 package built","stats":{"files":0,"modules":0,"functions":120,"findings":0,"fixes":0,"tests":0,"test_failures":0,"test_ended_early":false,"output_bytes":4416,"wall_ns":23438168,"peak_memory_bytes":101269504},"diagnostics":[]}
+{"version":2,"command":"build","status":"ok","outcome":"built","cache":"miss","configuration":{"target":"host","backend":"direct","output_kind":"executable","profile":"debug","linker":null,"output":null},"summary":"Summary   1 package built  (debug profile, 4.3 KiB, 23.4 ms, 96.6 MiB peak, cache miss)","output_path":"out/x86_64-unknown-linux-gnu/hello","subject":"1 package built","stats":{"files":0,"modules":0,"functions":120,"findings":0,"fixes":0,"tests":0,"test_failures":0,"test_ended_early":false,"output_bytes":4416,"wall_ns":23438168,"peak_memory_bytes":101269504},"diagnostics":[]}
 
-$ ls out/
+$ ls out/x86_64-unknown-linux-gnu/
 hello
 ```
 
+With several configurations the JSON document carries a
+`configurations` array instead of the single-run fields: one element
+per built target, each with `target`, `status`, `outcome`, `cache`,
+`output_path`, `stats` (`files`, `modules`, `functions`,
+`output_bytes`) and its own `diagnostics`. The top-level `diagnostics`
+is not emitted in that mode, and there is no top-level `summary`;
+the array is the whole report.
+
+```console
+$ alcy build --all-targets --json
+{"version":2,"command":"build","status":"ok","outcome":"built","configurations":[{"target":"x86_64-unknown-linux-gnu","status":"ok","outcome":"built","cache":"miss","output_path":"out/x86_64-unknown-linux-gnu/hello","stats":{"files":0,"modules":0,"functions":120,"output_bytes":4416},"configuration":{"target":"x86_64-unknown-linux-gnu","backend":"direct","output_kind":"executable","profile":"debug","linker":null,"output":null},"diagnostics":[]},{"target":"aarch64-unknown-linux-gnu","status":"ok","outcome":"built","cache":"miss","output_path":"out/aarch64-unknown-linux-gnu/hello","stats":{"files":0,"modules":0,"functions":120,"output_bytes":4352},"configuration":{"target":"aarch64-unknown-linux-gnu","backend":"direct","output_kind":"executable","profile":"debug","linker":null,"output":null},"diagnostics":[]}]}
+```
+
 `alcy build` borrows no target name between the file it produces and
-the report it gives; exit code `3` means the build failed and the bag
-says why.
+the report it gives; exit code `3` means at least one configuration
+failed to build and the bag says why.
 
 ## Exit codes
 

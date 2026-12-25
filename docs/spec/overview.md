@@ -50,10 +50,10 @@ checkable contracts here.
   and one graph serves each binary; a boolean axis in which every
   package declares its own flags would make every consumer a different
   program. Optional capability is selected as separate packages, or
-  paid for always. `check` may still verify one package under several
-  target configurations in one invocation (see `targets.md`); that is a
-  checking-time matter and does not change how a build is configured or
-  what one build means.
+  paid for always. `check` and `build` may each run one package under
+  several target configurations in one invocation (see `targets.md`);
+  each configuration is an independent run of the same pipeline with
+  its own target descriptor, and artifacts land under `out/<triple>/`.
 - Unsafe code, raw pointers, FFI (shipped through the Bootstrap path;
   see `ffi.md`). The typed
   heap intrinsics are the one place pointers exist: they are checked

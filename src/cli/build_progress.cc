@@ -40,6 +40,9 @@ void BuildProgress::begin(std::string_view name,
                    : i18n::text<i18n::Key::CliTargetPlural>(options_.language);
   }
   subject += ')';
+  if (!announce_begin_) {
+    return;
+  }
   std::string line;
   render_labelled(line,
                   i18n::text<i18n::Key::CliVerbBuilding>(options_.language),

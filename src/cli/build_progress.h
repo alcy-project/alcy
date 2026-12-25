@@ -18,13 +18,19 @@ namespace cli {
 // Standard error only: the result line on standard output and --json's
 // single document stay exactly what they were. A member the build cache
 // answered from is not announced, so a fully cached suite prints two
-// lines and nothing else.
+// lines and nothing else. A multi-configuration run announces the run
+// once and lets each configuration's unit line carry its own progress,
+// so it passes `announce_begin = false` and keeps the member lines.
 class BuildProgress {
  public:
   BuildProgress(const Logger& err,
                 bool enabled,
-                const diag::RenderOptions& options) noexcept
-      : err_(err), enabled_(enabled), options_(options) {}
+                const diag::RenderOptions& options,
+                bool announce_begin = true) noexcept
+      : err_(err),
+        enabled_(enabled),
+        options_(options),
+        announce_begin_(announce_begin) {}
 
   BuildProgress(const BuildProgress&) = delete;
   BuildProgress& operator=(const BuildProgress&) = delete;
@@ -43,6 +49,7 @@ class BuildProgress {
   const Logger& err_;
   bool enabled_;
   diag::RenderOptions options_;
+  bool announce_begin_;
   mutable usize done_ = 0;
   mutable std::string name_;
   mutable std::string failed_;

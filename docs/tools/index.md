@@ -97,7 +97,7 @@ document to `PATH`:
   "status": "ok",
   "outcome": "built",
   "args": ["--release"],
-  "output_path": "out/app",
+  "output_path": "out/x86_64-unknown-linux-gnu/app",
   "link_sdk": null,
   "subject": "package app (1 target)",
   "cache": "miss",

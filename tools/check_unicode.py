@@ -21,6 +21,7 @@ writes one verdict line per case, so the whole suite is one process.
 
 import argparse
 import hashlib
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -298,8 +299,9 @@ def build_runner(alcy: Path) -> Path:
     SCRATCH.mkdir(parents=True, exist_ok=True)
     (SCRATCH / "alcy.toml").write_text(RUNNER_TOML, encoding="utf-8")
     (SCRATCH / "main.al").write_text(RUNNER_AL, encoding="utf-8")
+    exe_name = "conform.exe" if os.name == "nt" else "conform"
     result = subprocess.run(
-        [str(alcy), "build"],
+        [str(alcy), "build", "-o", exe_name],
         cwd=SCRATCH,
         capture_output=True,
         text=True,
@@ -308,10 +310,7 @@ def build_runner(alcy: Path) -> Path:
         sys.exit(
             f"building the conformance runner failed:\n{result.stdout}{result.stderr}"
         )
-    exe = SCRATCH / "out" / "conform"
-    if not exe.is_file():
-        exe = SCRATCH / "out" / "conform.exe"
-    return exe
+    return SCRATCH / exe_name
 
 
 def parse_hex_list(field: str) -> list[int]:

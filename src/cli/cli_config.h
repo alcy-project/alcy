@@ -100,10 +100,10 @@ struct CliConfig {
   // on different machines.
   i18n::Language language = i18n::Language::EnUs;
   Subcommand subcommand = Subcommand::None;
-  // `check` only: the targets to check, in the order given. Empty
-  // means the host alone; the order matters to the report.
+  // The targets to run over, in the order given (`check` and `build`).
+  // Empty means the host alone; the order matters to the report.
   std::vector<std::string> target_list;
-  // `--all-targets`: check the manifest's `targets`, or the toolchain
+  // `--all-targets`: run over the manifest's `targets`, or the toolchain
   // default set when the manifest declares none.
   bool all_targets = false;
   // `--allow-unsupported-targets`: downgrade the dependency target

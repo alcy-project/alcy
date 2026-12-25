@@ -65,6 +65,17 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config) {
       !config.file.empty()) {
     return base::make_err(ConfigError::CheckAllTargetsNeedPackage);
   }
+  // `build --file` is one source for one target, and `--output` names one
+  // artifact: a run that selects several targets can carry neither.
+  if (config.subcommand == Subcommand::Build &&
+      (config.all_targets || config.target_list.size() > 1)) {
+    if (!config.file.empty()) {
+      return base::make_err(ConfigError::BuildFileSingleTarget);
+    }
+    if (!config.output.empty()) {
+      return base::make_err(ConfigError::BuildOutputWithTargets);
+    }
+  }
   if (config.subcommand != Subcommand::Compile &&
       (config.no_std || !config.deps.empty())) {
     return base::make_err(ConfigError::DepsWithoutCompile);
@@ -135,6 +146,12 @@ void append_config_error_diagnostic_impl(
     case ConfigError::CheckAllTargetsNeedPackage:
       origin = &config.provenance.all_targets;
       break;
+    case ConfigError::BuildFileSingleTarget:
+      origin = &config.provenance.file;
+      break;
+    case ConfigError::BuildOutputWithTargets:
+      origin = &config.provenance.output;
+      break;
     case ConfigError::ReleaseWithProfile: break;
     case ConfigError::MissingSubcommand:
     case ConfigError::UnexpectedProgramArgs:
@@ -192,6 +209,10 @@ std::string describe_config_error(ConfigError error, i18n::Language language) {
       return i18n::format<Key::CliFmtStdinTakesNoFiles>(language);
     case ConfigError::CheckAllTargetsNeedPackage:
       return i18n::format<Key::CliCheckAllTargetsNeedPackage>(language);
+    case ConfigError::BuildFileSingleTarget:
+      return i18n::format<Key::CliBuildFileSingleTarget>(language);
+    case ConfigError::BuildOutputWithTargets:
+      return i18n::format<Key::CliBuildOutputWithTargets>(language);
   }
   return i18n::format<Key::CliInvalidConfiguration>(language);
 }

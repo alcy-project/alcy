@@ -1072,8 +1072,11 @@ std::optional<FrontCache> front_cache_location(PipelineContext& ctx,
   if (ctx.no_cache) {
     return std::nullopt;
   }
-  const path::Path out_dir = target.output_dir.has_value()
-                                 ? *target.output_dir
+  // The cache sits in the shared `out/.cache`, whatever target writes
+  // artifacts beside it: the key names the triple, so the entries of two
+  // targets never meet.
+  const path::Path out_dir = target.cache_dir.has_value()
+                                 ? *target.cache_dir
                                  : root.join(path::DEFAULT_OUT_DIR);
   const SourceFiles sources = source_file_table(ctx, target.closure_ids);
   const ir::FileTable files{.names = sources.names, .hashes = sources.hashes};
@@ -1182,7 +1185,8 @@ base::Result<lowering::LoweredPackage, diag::Reported> lower_target(
     const std::vector<u8> bytes =
         serialize_package_ir(ctx, lowered, true, target.closure_ids);
     const std::span<const u8> view(bytes.data(), bytes.size());
-    if (write_output(ctx, "summary", std::string(sidecar.as_view()), view)
+    if (ensure_directories(ctx, sidecar.parent().as_view()).is_err() ||
+        write_output(ctx, "summary", std::string(sidecar.as_view()), view)
             .is_err()) {
       return base::make_err(diag::Reported{});
     }
@@ -1500,7 +1504,8 @@ base::Result<BuildResult, diag::Reported> build_suite(
   // reports the one directory its artifacts share, and names the suite
   // rather than any member's output.
   return base::make_ok(BuildResult{
-      .output_path = std::string(root.join(path::DEFAULT_OUT_DIR).as_view()),
+      .output_path = std::string(
+          root.join(path::DEFAULT_OUT_DIR).join(ctx.target.triple).as_view()),
       .name = std::move(suite_name),
       .suite = true,
       .count = suite.package_count,

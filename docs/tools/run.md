@@ -35,8 +35,8 @@ package's directory.
 ```console
 $ alcy run
 Building  package hello (1 target)
-Built     out/hello (1.20 s, cache miss)
-Running   out/hello
+Built     out/x86_64-unknown-linux-gnu/hello (1.20 s, cache miss)
+Running   out/x86_64-unknown-linux-gnu/hello
 ```
 
 The `Built ...` and `Running ...` lines go to standard error before the

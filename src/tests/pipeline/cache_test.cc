@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "base/hash.h"
+#include "codegen/target.h"
 #include "diag/bag.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
@@ -380,9 +381,10 @@ TEST_CASE("The targets of one package do not answer from one entry") {
   CHECK(built.ok);
   // The library lowered from its own tree, so it carries a surface; a
   // library answered from the binary's entry would carry none.
-  CHECK(io::is_file(dir.join("proj/out/math.summary")));
+  const std::string out_dir = "proj/out/" + std::string(codegen::host_triple());
+  CHECK(io::is_file(dir.join(out_dir + "/math.summary")));
   // And the two artifacts are not one file written twice.
-  CHECK(built.bytes != io::read_file(dir.join("proj/out/math.irb")));
+  CHECK(built.bytes != io::read_file(dir.join(out_dir + "/math.irb")));
 }
 
 TEST_CASE("A dependency's summary steers the dependent's entry") {

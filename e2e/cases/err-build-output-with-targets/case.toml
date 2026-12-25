@@ -1,0 +1,8 @@
+[cli]
+subcommand = "build"
+args = ["--all-targets", "--emit=object", "-o", "out/demo.o"]
+
+[cli.expect]
+exit = "non-zero"
+contains = ["--output names one artifact and cannot serve several targets"]
+not_contains = ["Summary"]

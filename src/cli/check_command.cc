@@ -15,6 +15,7 @@
 #include "cli/logger.h"
 #include "cli/output.h"
 #include "cli/result_code.h"
+#include "cli/targets.h"
 #include "cli/trace.h"
 #include "codegen/target.h"
 #include "diag/bag.h"
@@ -25,13 +26,11 @@
 #include "fpag/term/console.h"
 #include "i18n/messages.h"
 #include "ir/type.h"
-#include "path/path.h"
 #include "pipeline/artifact.h"
 #include "pipeline/check.h"
 #include "pipeline/pipeline_context.h"
 #include "pkg/manifest.h"
 #include "source/source.h"
-#include "target/target.h"
 
 namespace cli {
 
@@ -50,110 +49,6 @@ ResultCode finish(const pipeline::CheckOutcome& result,
   envelope.module_count = result.module_count;
   envelope.function_count = result.function_count;
   return ResultCode::Success;
-}
-
-// One configuration of the check. `target` is the triple spelled on the
-// command line (or that the manifest names), not the host fallback.
-struct ConfigSpec {
-  std::string triple;
-  u32 width = 64;
-};
-
-ConfigSpec host_spec() {
-  const codegen::Target host = codegen::host_target();
-  const u32 width = host.width == ir::PointerWidth::W32 ? 32 : 64;
-  return ConfigSpec{std::string(host.triple), width};
-}
-
-// Resolve the triples to check for this invocation, in the order the
-// run reports them. An explicit `--target` list comes first, in the
-// order given; `--all-targets` appends the targets the manifest
-// declares (or the toolchain default set when it declares none),
-// dropping duplicates. With neither, the host alone is checked.
-//
-// A manifest that is missing, unreadable, or rejected contributes
-// nothing: an explicit `--target` list still stands on its own, and
-// with no explicit targets the configuration falls back to the host,
-// so the run reports the failure through the ordinary diagnostic path.
-std::vector<ConfigSpec> resolve_check_targets(const CliConfig& config,
-                                              pipeline::PipelineContext& host) {
-  std::vector<ConfigSpec> out;
-  const auto push = [&out](std::string_view triple) {
-    ConfigSpec spec;
-    if (triple == "host") {
-      spec = host_spec();
-    } else if (const target::Descriptor* d = target::find(triple)) {
-      spec.triple = d->triple;
-      spec.width = d->width_bits;
-    } else {
-      return;
-    }
-    for (const ConfigSpec& existing : out) {
-      if (existing.triple == spec.triple) {
-        return;
-      }
-    }
-    out.push_back(std::move(spec));
-  };
-  for (const std::string& triple : config.target_list) {
-    push(triple);
-  }
-  if (config.all_targets) {
-    const std::string_view raw = config.input.empty()
-                                     ? std::string_view{"."}
-                                     : std::string_view{config.input};
-    base::Result<path::Path, path::PathError> root_result =
-        path::Path::from_native(raw);
-    if (root_result.is_ok()) {
-      const path::Path manifest_path =
-          std::move(root_result).unwrap().join(pkg::MANIFEST_FILE_NAME);
-      base::Result<source::FileId, source::SourceError> loaded =
-          host.sources.load(manifest_path.as_view());
-      if (loaded.is_ok()) {
-        const source::FileId file = std::move(loaded).unwrap();
-        const std::optional<std::string_view> bytes = host.sources.bytes(file);
-        if (bytes.has_value()) {
-          if (pkg::probe_manifest_kind(*bytes) == pkg::ManifestKind::Suite) {
-            // A suite declares nothing; the default set is what it gets.
-            for (const std::string_view triple :
-                 target::DEFAULT_CHECK_TARGETS) {
-              push(triple);
-            }
-            return out;
-          }
-          mem::Arena arena;
-          arena.reserve(1u << 20);
-          diag::DiagBag throwaway(arena, host.bag.language());
-          base::Result<pkg::PackageManifest, diag::Reported> parsed =
-              pkg::parse_manifest(*bytes, pkg::MANIFEST_FILE_NAME, file,
-                                  throwaway, arena);
-          if (parsed.is_ok()) {
-            const pkg::PackageManifest manifest = std::move(parsed).unwrap();
-            if (manifest.target_count == 0) {
-              // The manifest named nothing; the toolchain default set is
-              // what `--all-targets` means in that case.
-              for (const std::string_view triple :
-                   target::DEFAULT_CHECK_TARGETS) {
-                push(triple);
-              }
-            } else {
-              for (u32 i = 0; i < manifest.target_count; ++i) {
-                push(manifest.targets[i]);
-              }
-            }
-            return out;
-          }
-        }
-      }
-    }
-    // Broken or missing manifest: nothing to add. With no explicit
-    // `--target`, the fallback below yields the host alone, so the
-    // diagnostic the pipeline reports is not repeated once per target.
-  }
-  if (out.empty()) {
-    out.push_back(host_spec());
-  }
-  return out;
 }
 
 // Run the frontend over one configuration with a fresh context. The
@@ -235,7 +130,8 @@ ResultCode run_check(const CliConfig& config,
   TraceSession trace(ctx, config.records_trace());
   const ResultCode failed = ResultCode::CheckFailed;
 
-  const std::vector<ConfigSpec> configs = resolve_check_targets(config, ctx);
+  const std::vector<TargetSpec> configs =
+      resolve_invocation_targets(config, ctx);
   // The announce and the per-configuration unit lines are narration:
   // quiet drops them. Diagnostics still stream to standard error while
   // they are produced; a JSON invocation carries them inside its
@@ -279,7 +175,7 @@ ResultCode run_check(const CliConfig& config,
     // context on success, same diagnostics on failure.
     std::string triple;
     if (!configs.empty()) {
-      const ConfigSpec& only = configs.front();
+      const TargetSpec& only = configs.front();
       ctx.target = codegen::Target{only.triple, only.width == 32
                                                     ? ir::PointerWidth::W32
                                                     : ir::PointerWidth::W64};
@@ -383,7 +279,7 @@ ResultCode run_check(const CliConfig& config,
   std::vector<ConfigReport> reports;
   reports.reserve(configs.size());
   bool any_failed = false;
-  for (const ConfigSpec& spec : configs) {
+  for (const TargetSpec& spec : configs) {
     ConfigReport report = run_config(config, spec.triple, spec.width,
                                      envelope.owned_contexts, &merged);
     if (report.status == Status::Error) {

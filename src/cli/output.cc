@@ -431,6 +431,33 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
                            join_names(envelope.failed_units), language);
     }
     case ReceiptKind::Build: {
+      // A multi-configuration run reports like a check's: one unit per
+      // target, named when it failed.
+      if (!envelope.configs.empty()) {
+        usize failed = 0;
+        std::string names;
+        for (const ConfigReport& config : envelope.configs) {
+          if (config.status == Status::Ok) {
+            continue;
+          }
+          ++failed;
+          if (!names.empty()) {
+            names += ", ";
+          }
+          names += config.target;
+        }
+        const std::string_view one =
+            i18n::text<Key::CliTargetSingular>(language);
+        const std::string_view many =
+            i18n::text<Key::CliTargetPlural>(language);
+        if (failed == 0) {
+          return i18n::format<Key::CliUnitsBuilt>(
+              language, envelope.configs.size(),
+              noun_for(envelope.configs.size(), one, many));
+        }
+        return failed_phrase(failed, envelope.configs.size(), many, names,
+                             language);
+      }
       const std::string_view one =
           i18n::text<Key::CliPackageSingular>(language);
       const std::string_view many = i18n::text<Key::CliPackagePlural>(language);
@@ -1118,12 +1145,18 @@ void append_command_json(std::string& out,
 
 std::string render_configs_json(const Envelope& envelope,
                                 i18n::Language language) {
+  // The verb decides the outcome a configuration names and whether the
+  // entry carries what the run wrote (`build`) or only what it read
+  // (`check`).
+  const bool built = envelope.outcome == Outcome::Built;
   std::string out;
   out += R"({"version":2,"command":)";
   append_command_json(out, envelope.command);
   out += R"(,"status":)";
   append_json_string(out, envelope.status == Status::Ok ? "ok" : "error");
-  out += R"(,"outcome":"checked","configurations":[)";
+  out += R"(,"outcome":)";
+  append_json_string(out, outcome_name(envelope.outcome));
+  out += R"(,"configurations":[)";
   bool first = true;
   for (const ConfigReport& config : envelope.configs) {
     if (!first) {
@@ -1134,12 +1167,34 @@ std::string render_configs_json(const Envelope& envelope,
     append_json_string(out, config.target);
     out += R"(,"status":")";
     out += config.status == Status::Ok ? "ok" : "error";
-    out += R"(","outcome":"checked","stats":{"files":)";
+    out += R"(","outcome":)";
+    append_json_string(out, outcome_name(envelope.outcome));
+    if (built) {
+      out += R"(,"cache":)";
+      switch (config.cache) {
+        case pipeline::CacheOutcome::Hit: append_json_string(out, "hit"); break;
+        case pipeline::CacheOutcome::Miss:
+          append_json_string(out, "miss");
+          break;
+        case pipeline::CacheOutcome::Off: append_json_string(out, "off"); break;
+      }
+      out += R"(,"output_path":)";
+      if (config.output_path.empty()) {
+        out += "null";
+      } else {
+        append_json_string(out, config.output_path);
+      }
+    }
+    out += R"(,"stats":{"files":)";
     append_json_number(out, config.file_count);
     out += R"(,"modules":)";
     append_json_number(out, config.module_count);
     out += R"(,"functions":)";
     append_json_number(out, config.function_count);
+    if (built) {
+      out += R"(,"output_bytes":)";
+      append_json_number(out, config.output_bytes);
+    }
     out += R"(},"configuration":)";
     diag::ConfigurationView configuration = envelope.configuration;
     configuration.target = config.target;

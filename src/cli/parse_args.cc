@@ -43,9 +43,9 @@ namespace cli {
 
 namespace {
 
-// The choices for `check --target`: the host plus every target the
-// toolchain knows. Built once.
-const std::vector<std::string>& check_target_choices() {
+// The choices for `--target`: the host plus every target the toolchain
+// knows. Built once.
+const std::vector<std::string>& target_choices() {
   static const std::vector<std::string> choices = [] {
     std::vector<std::string> list = {"host"};
     for (const target::Descriptor& d : target::KNOWN_TARGETS) {
@@ -584,7 +584,15 @@ arg::Parser build_parser(i18n::Language language) {
                           .choices({"att", "intel"})
                           .default_value("att")
                           .build());
-    add_target_arg(build_cmd, usage);
+    build_cmd.add_arg(arg::ArgBuilder("target")
+                          .help(usage.text(i18n::Key::CliBuildTargetHelp))
+                          .choices(target_choices())
+                          .value_name("TRIPLE")
+                          .build());
+    build_cmd.add_arg(arg::ArgBuilder("all-targets")
+                          .help(usage.text(i18n::Key::CliAllTargetsHelp))
+                          .is_flag(true)
+                          .build());
     build_cmd.add_arg(
         arg::ArgBuilder("allow-unsupported-targets")
             .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
@@ -700,7 +708,7 @@ arg::Parser build_parser(i18n::Language language) {
                      .build())
         .add_arg(arg::ArgBuilder("target")
                      .help(usage.text(i18n::Key::CliCheckTargetHelp))
-                     .choices(check_target_choices())
+                     .choices(target_choices())
                      .value_name("TRIPLE")
                      .build())
         .add_arg(arg::ArgBuilder("all-targets")

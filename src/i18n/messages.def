@@ -587,13 +587,16 @@
   F(CliBuildFileHelp, Note, Pipeline, "Build one source file instead of a package or suite directory.") \
   F(CliBuildOutputHelp, Note, Pipeline, "Where the output goes. Empty picks the package's out/ directory.") \
   F(CliBuildTakesDirectory, Note, Pipeline, "The `build` command takes a package or suite directory; use `compile` for a file") \
+  F(CliBuildTargetHelp, Note, Pipeline, "Target to build for; repeatable. With --all-targets, the named targets are built in addition to the set it selects") \
+  F(CliBuildFileSingleTarget, Note, Pipeline, "`--file` builds one source for one target; name targets only without `--file`") \
+  F(CliBuildOutputWithTargets, Note, Pipeline, "`--output` names one artifact and cannot serve several targets") \
   F(CliCacheHit, Note, Pipeline, "cache hit") \
   F(CliCacheMiss, Note, Pipeline, "cache miss") \
   F(CliBytePlural, Note, Pipeline, "bytes") \
   F(CliByteSingular, Note, Pipeline, "byte") \
   F(CliCheckAbout, Note, Pipeline, "Check a package or suite without emitting code") \
   F(CliCheckFileHelp, Note, Pipeline, "Check one source file instead of a package or suite directory.") \
-  F(CliAllTargetsHelp, Note, Pipeline, "Check every target the package declares, or the toolchain default set. With --target, those targets are checked as well.") \
+  F(CliAllTargetsHelp, Note, Pipeline, "Every target the package declares, or the toolchain default set. With --target, the named targets are selected in addition.") \
   F(CliAllowUnsupportedTargetsHelp, Note, Pipeline, "Warn instead of failing when the package or a dependency does not declare the target") \
   F(CliVerbChecking, Note, Pipeline, "Checking") \
   F(CliConfigurationPlural, Note, Pipeline, "configurations") \

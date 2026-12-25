@@ -334,8 +334,8 @@ TEST_CASE("An ir-binary build carries the summary only for a library") {
       build_package(ctx, root_path, std::move(manifest).unwrap(), "alcy.toml",
                     "", BuildPlan{}, EmitMode::IrBinary);
   CHECK(built.is_ok());
-  const std::optional<std::string> bytes =
-      io::read_file(dir.join("proj/out/app.irb"));
+  const std::optional<std::string> bytes = io::read_file(
+      dir.join("proj/out/" + std::string(codegen::host_triple()) + "/app.irb"));
   CHECK(bytes.has_value());
   if (!bytes.has_value() || bytes->size() < 4) {
     return;

@@ -84,13 +84,13 @@ enum class ReceiptKind : u8 {
   Lint,
 };
 
-// One target the command checked, with the diagnostics its run produced.
-// Owned by the envelope that produced it; the bag and the sources are
-// kept alive by the per-configuration contexts the caller stores in
-// `owned_contexts`.
+// One target the command checked or built, with the diagnostics its run
+// produced. Owned by the envelope that produced it; the bag and the
+// sources are kept alive by the per-configuration contexts the caller
+// stores in `owned_contexts`.
 struct ConfigReport {
-  // The triple that was checked, as given on the command line (or taken
-  // from the manifest for `--all-targets`).
+  // The triple that was checked or built, as given on the command line
+  // (or taken from the manifest for `--all-targets`).
   std::string target;
   Status status = Status::Error;
   usize file_count = 0;
@@ -98,6 +98,14 @@ struct ConfigReport {
   usize function_count = 0;
   // Wall time of this configuration alone, for its unit line.
   u64 duration_ns = 0;
+  // What the configuration wrote (`build`): the first artifact's path
+  // and its size. Empty and zero for a configuration that reported
+  // neither, and for every `check`.
+  std::string output_path;
+  u64 output_bytes = 0;
+  // What the build cache did for this configuration (`build`); `check`
+  // never consults it.
+  pipeline::CacheOutcome cache = pipeline::CacheOutcome::Off;
   const diag::DiagBag* bag = nullptr;
   const source::SourceManager* sources = nullptr;
 };
@@ -303,8 +311,8 @@ void announce(const Logger& err,
               std::string_view subject,
               const diag::RenderOptions& options);
 
-// One finished unit -- a checked configuration -- as a dim line on
-// standard error, with `FAILED` in red appended when it failed, so a
+// One finished unit -- a checked or built configuration -- as a dim line
+// on standard error, with `FAILED` in red appended when it failed, so a
 // failure is findable even where it produced no diagnostic.
 void report_unit(const Logger& err,
                  std::string_view name,

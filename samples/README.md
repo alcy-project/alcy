@@ -23,7 +23,7 @@ Three shapes, in the order a project grows into them:
   spell out.
 - A suite: a suite manifest over member packages, each with a manifest
   of its own. One command builds every member, and the artifacts share
-  the suite's `out/`, one directory per member.
+  the suite's `out/<triple>/`, one directory per member.
 
 | Sample | Shape | What it shows |
 | --- | --- | --- |
