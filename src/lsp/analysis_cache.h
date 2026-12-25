@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "fpag/base/numeric.h"
 #include "lsp/analysis.h"
 #include "lsp/document.h"
 #include "lsp/workspace.h"
@@ -77,18 +78,26 @@ class AnalysisCache {
     std::string cache_key;
   };
 
+  // A package reading plus how many entries name it. The count replaces
+  // a whole-cache sweep: a package dies when its last entry goes, and
+  // erasing a document is one decrement instead of a pass over every
+  // entry for every package.
+  struct PackageSlot {
+    std::shared_ptr<PackageAnalysis> analysis;
+    usize refs = 0;
+  };
+
   std::vector<workspace::BufferView> buffers_for(const Document& focus) const;
   std::string compute_package_key(const Document& focus) const;
   const std::string& package_key(const Document& focus) const;
   u64 stamp_for(const Document& focus, const std::string& pkg_key) const;
-  // Drops package readings no open document's entry still names.
-  void prune_packages();
+  void release(const std::string& cache_key);
 
   const DocumentStore* documents_ = nullptr;
   PositionEncoding encoding_ = PositionEncoding::Utf16;
   bool watched_files_ = false;
   std::unordered_map<std::string, Entry> entries_;
-  std::unordered_map<std::string, std::shared_ptr<PackageAnalysis>> packages_;
+  std::unordered_map<std::string, PackageSlot> packages_;
   struct SignatureEntry {
     u64 stamp = 0;
     std::string value;

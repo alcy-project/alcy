@@ -123,18 +123,16 @@ const DocumentAnalysis& AnalysisCache::analysis_for(const Document& document) {
   const std::string& signature = signatures_.at(pkg_key).value;
   const std::string cache_key = pkg_key + "\0" + signature;
 
-  bool removed = false;
+  // A signature change retires every entry that named the old one, not
+  // just this document's: a sibling's entry holds the same stale reading.
   for (auto it = entries_.begin(); it != entries_.end();) {
     if (it->second.package_key == pkg_key &&
         it->second.cache_key != cache_key) {
+      release(it->second.cache_key);
       it = entries_.erase(it);
-      removed = true;
     } else {
       ++it;
     }
-  }
-  if (removed) {
-    prune_packages();
   }
 
   const auto found = entries_.find(uri);
@@ -148,9 +146,10 @@ const DocumentAnalysis& AnalysisCache::analysis_for(const Document& document) {
     std::shared_ptr<PackageAnalysis> owner = build_analysis(
         buffers, document.uri(), i18n::Language::EnUs, encoding_);
     owner->fingerprint = signature;
-    inserted = packages_.emplace(cache_key, std::move(owner)).first;
+    inserted =
+        packages_.emplace(cache_key, PackageSlot{std::move(owner), 0}).first;
   }
-  const PackageAnalysis& owner = *inserted->second;
+  const PackageAnalysis& owner = *inserted->second.analysis;
 
   const auto file = owner.files_by_uri.find(uri);
   source::FileId root = source::UNKNOWN_FILE;
@@ -162,33 +161,38 @@ const DocumentAnalysis& AnalysisCache::analysis_for(const Document& document) {
       package_index = package->second;
     }
   }
-  auto analysis =
-      std::make_unique<DocumentAnalysis>(inserted->second, root, package_index);
+  auto analysis = std::make_unique<DocumentAnalysis>(inserted->second.analysis,
+                                                     root, package_index);
   const DocumentAnalysis& result = *analysis;
+  // An entry still in this slot is stale: one carrying this cache key
+  // returned above, and the retirement loop dropped the ones under the
+  // package's old signature. Whatever it named is released here, or its
+  // count would keep the reading alive after nothing names it.
+  if (const auto existing = entries_.find(uri); existing != entries_.end()) {
+    release(existing->second.cache_key);
+  }
+  ++inserted->second.refs;
   entries_.insert_or_assign(uri,
                             Entry{std::move(analysis), pkg_key, cache_key});
   return result;
 }
 
 void AnalysisCache::erase(std::string_view uri) {
-  entries_.erase(std::string(uri));
-  prune_packages();
+  const auto found = entries_.find(std::string(uri));
+  if (found == entries_.end()) {
+    return;
+  }
+  release(found->second.cache_key);
+  entries_.erase(found);
 }
 
-void AnalysisCache::prune_packages() {
-  for (auto it = packages_.begin(); it != packages_.end();) {
-    bool used = false;
-    for (const auto& entry : entries_) {
-      if (entry.second.cache_key == it->first) {
-        used = true;
-        break;
-      }
-    }
-    if (!used) {
-      it = packages_.erase(it);
-    } else {
-      ++it;
-    }
+void AnalysisCache::release(const std::string& cache_key) {
+  const auto found = packages_.find(cache_key);
+  if (found == packages_.end()) {
+    return;
+  }
+  if (--found->second.refs == 0) {
+    packages_.erase(found);
   }
 }
 
