@@ -58,6 +58,9 @@ LINT_EXCEPTIONS: dict[str, str] = {
         "case exercises `{:.2}` sugar and intentionally triggers WC045 (analyzer:45)"
     ),
     "ok-closure-ret": ("case expects an unreachable-expression warning (lowering:3)"),
+    "exe-aarch64-asm": (
+        "the case spells aarch64 inline asm, which lint on the host cannot accept"
+    ),
 }
 
 
