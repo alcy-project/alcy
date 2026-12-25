@@ -633,7 +633,7 @@ TEST_CASE("A summary section reads back the package's surface") {
       SummaryEntry{.function = FunctionIdx(0),
                    .name = strings.intern("main"),
                    .path = strings.intern(""),
-                   .symbol = strings.intern("_A1f0:main"),
+                   .symbol = strings.intern("_A1f.4main"),
                    .kind = SummaryKind::Free},
       SummaryEntry{.function = FunctionIdx(base::INVALID_IDX),
                    .name = strings.intern("make"),
@@ -648,7 +648,7 @@ TEST_CASE("A summary section reads back the package's surface") {
       SummaryEntry{.function = FunctionIdx(0),
                    .name = strings.intern("push"),
                    .path = strings.intern("string"),
-                   .symbol = strings.intern("_A1m3:string4:push"),
+                   .symbol = strings.intern("_A1m6string4push"),
                    .owner = TypeIdx(3),
                    .kind = SummaryKind::Method},
   };
@@ -682,7 +682,7 @@ TEST_CASE("A summary section reads back the package's surface") {
   CHECK(package.summary[0].function.idx == 0);
   CHECK(package.strings->get(package.summary[0].name) == "main");
   CHECK(package.strings->get(package.summary[0].path).empty());
-  CHECK(package.strings->get(package.summary[0].symbol) == "_A1f0:main");
+  CHECK(package.strings->get(package.summary[0].symbol) == "_A1f.4main");
   CHECK(package.summary[0].kind == SummaryKind::Free);
   CHECK_FALSE(package.summary[0].needs_body);
   CHECK_FALSE(package.summary[1].function.is_valid());

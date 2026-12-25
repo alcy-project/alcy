@@ -80,17 +80,6 @@ const char* cond_suffix(const Cond cond) {
   return "eq";
 }
 
-// Mangled names may carry ':' which GNU as reads as a label suffix.
-std::string asm_name(const std::string& name) {
-  std::string out = name;
-  for (char& c : out) {
-    if (c == ':') {
-      c = '_';
-    }
-  }
-  return out;
-}
-
 std::string symbol_name(const SymbolRef symbol, const Body& body) {
   if (symbol.id < body.symbols.size()) {
     return body.symbols[symbol.id];
@@ -304,7 +293,7 @@ std::string instruction(const MInst& inst,
       if (const SymbolRef* symbol = std::get_if<SymbolRef>(&inst.at(2));
           symbol != nullptr && symbol->id < body.symbols.size()) {
         return "add " + a(0) + ", " + a(1) + ", :lo12:(" +
-               asm_name(body.symbols[symbol->id]) + ")";
+               (body.symbols[symbol->id]) + ")";
       }
       return std::string(inst.op == MOp::Addi ? "add " : "sub ") + a(0) + ", " +
              a(1) + ", #" + std::to_string(std::get<Imm>(inst.at(2)).value);
@@ -518,8 +507,8 @@ std::string instruction(const MInst& inst,
     case MOp::Adrp: {
       if (const SymbolRef* symbol = std::get_if<SymbolRef>(&inst.at(1));
           symbol != nullptr && symbol->id < body.symbols.size()) {
-        return "adrp " + a(0) + ", :pg_hi21:(" +
-               asm_name(body.symbols[symbol->id]) + ")";
+        return "adrp " + a(0) + ", :pg_hi21:(" + (body.symbols[symbol->id]) +
+               ")";
       }
       return "adrp " + a(0) + ", " + a(1);
     }
@@ -599,10 +588,10 @@ std::string print_assembly(const object::Object& object,
       continue;
     }
     if (symbol.bind == object::SymbolBind::Global) {
-      out += "\t.globl " + asm_name(symbol.name) + "\n";
+      out += "\t.globl " + (symbol.name) + "\n";
     }
     if (symbol.type == object::SymbolType::Func) {
-      out += "\t.type " + asm_name(symbol.name) + ",@function\n";
+      out += "\t.type " + (symbol.name) + ",@function\n";
     }
   }
 
@@ -642,13 +631,13 @@ std::string print_assembly(const object::Object& object,
     for (const object::Symbol& symbol : object.symbols) {
       if (symbol.section == 0 && symbol.offset == at &&
           !(symbol.type == object::SymbolType::Func && is_body)) {
-        label(asm_name(symbol.name));
+        label(symbol.name);
       }
     }
     if (is_body) {
       const PrintedBody& printed = *ordered[body_at];
-      const std::string prefix = asm_name(printed.symbol) + ".";
-      label(asm_name(printed.symbol));
+      const std::string prefix = (printed.symbol) + ".";
+      label(printed.symbol);
       for (u32 inst_index = 0; inst_index < printed.body.insts.size();
            ++inst_index) {
         const MInst& inst = printed.body.insts[inst_index];
@@ -660,8 +649,7 @@ std::string print_assembly(const object::Object& object,
                            printed.offset + static_cast<u64>(inst_index) * 4) +
                "\n";
       }
-      out += "\t.size " + asm_name(printed.symbol) + ", .-" +
-             asm_name(printed.symbol) + "\n";
+      out += "\t.size " + (printed.symbol) + ", .-" + (printed.symbol) + "\n";
     } else {
       const usize end = std::min(next, text.size());
       emit_bytes(out, std::vector<u8>(text.begin() + at, text.begin() + end));

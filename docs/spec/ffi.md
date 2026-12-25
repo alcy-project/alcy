@@ -312,16 +312,21 @@ In one place, what the opt-in covers and what it leaves intact:
 ## Mangling
 
 - Alcy-convention symbols are mangled per signature and start `_A`;
-  `extern "C"` names are unmangled (see `modules.md`).
+  `extern "C"` names are unmangled (see `modules.md`). A length is a
+  maximal digit run naming the bytes that follow it, and the rule is
+  unambiguous because everything a length prefixes is an identifier
+  the lexer's own rule spelled: never empty and never opening with a
+  digit (a count is always followed by a type tag or the end of the
+  symbol). An empty module path is zero segments.
   The compiler's own runtime entries (the panic handler, the
   allocator, the syscall shim, the process accessors, the backtrace
   tables) carry the same `_A` scheme with the kind byte `r`: `_A1r`,
-  then the module path's segments (each `length:bytes`; an empty list
-  for the root), then `.`, then the item's `length:bytes` name. It
+  then the module path's segments (zero for the root), then `.`, then
+  the item's length and name. It
   carries no type information. No source item can produce that kind,
   so a runtime symbol can never masquerade as one; `demangle` reports
   it as a runtime symbol carrying the item's path and name (for
-  example, `_A1r3:sys.5:write` decodes to the item `sys::write`), and
+  example, `_A1r3sys.5write` decodes to the item `sys::write`), and
   `runtime_symbol` spells one from an item. These symbols are an
   implementation detail of the compiler and may change between
   compiler versions; source never declares them.

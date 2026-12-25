@@ -60,29 +60,25 @@ constexpr symbol::Signature::Kind KINDS[] = {
     symbol::Signature::Kind::Method,
 };
 
-// Paths chosen to break a naive `::` split: empty segments, separators
-// inside a segment, leading and trailing separators, and non-ASCII.
+// The shapes lowering can hand over: an empty root, otherwise
+// `::`-joined identifiers the lexer's own rule spelled, non-ASCII
+// included. The shapes it cannot spell - empty segments, digit-
+// leading segments, a separator inside one - are not inputs here;
+// the decoder pins them as rejections.
 constexpr const char* PATHS[] = {
     "",
     "a",
     "a::b",
     "a::b::c",
-    "a::::b",  // an empty segment between two separators
-    "::::",    // only empty segments
-    "::a",     // leading separator
-    "a::",     // trailing separator
-    "a::b::",  // trailing separator
-    "a:::b",   // three separators in a row
-    "a::b:c",  // a colon inside a segment
-    ":::",     // only empty segments
     "core::mem::io",
     "\xc3\xa9",        // a non-ASCII segment
     "a::\xc3\xa9::b",  // non-ASCII segment
+    "_x",              // the underscore the identifier rule admits
     "very::deep::nested::module::path",
 };
 
 constexpr const char* NAMES[] = {
-    "f", "ff", "fff", "", "a::b", "a:b", "\xc3\xa9", "_ZN", "1abc",
+    "f", "ff", "fff", "_ZN", "_x", "x2", "\xc3\xa9",
 };
 
 }  // namespace

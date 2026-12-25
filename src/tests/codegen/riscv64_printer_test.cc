@@ -145,16 +145,16 @@ TEST_CASE("The riscv64 printer replaces colons in symbol names") {
   Body body;
   body.insts.push_back(make_inst(MOp::Nop, 8));
   object::Object object = text_object(4);
-  object.symbols.push_back(object::Symbol{.name = "_A1f0:4:main",
+  object.symbols.push_back(object::Symbol{.name = "_A1f.4main",
                                           .section = 0,
                                           .offset = 0,
                                           .size = 4,
                                           .bind = object::SymbolBind::Local,
                                           .type = object::SymbolType::Func});
   std::vector<PrintedBody> bodies{
-      PrintedBody{"_A1f0:4:main", body, object::SymbolBind::Local, 0, 4}};
+      PrintedBody{"_A1f.4main", body, object::SymbolBind::Local, 0, 4}};
   const std::string text = print_assembly(object, bodies);
-  CHECK(contains(text, "_A1f0_4_main:\n"));
+  CHECK(contains(text, "_A1f.4main:\n"));
 }
 
 TEST_CASE("The riscv64 printer writes data sections and every branch") {

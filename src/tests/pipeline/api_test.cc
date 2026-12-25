@@ -220,12 +220,12 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
   const std::string released_ir = io::read_file(released);
 
   // Plain LLVM-IR should be like:
-  // define i32 @"_A1f0:.3:add"(i32 %0, i32 %1) local_unnamed_addr #1 {
+  // define i32 @_A1f.3add(i32 %0, i32 %1) local_unnamed_addr #1 {
   //   %3 = add i32 %1, %0
   //   ret i32 %3
   // }
   // // or:
-  // define i32 @"_A1f0:.3:add"(i32 %0, i32 %1) {
+  // define i32 @_A1f.3add(i32 %0, i32 %1) {
   //   %3 = alloca i32, align 4
   //   store i32 %0, ptr %3, align 4
   //   %4 = load i32, ptr %3, align 4
@@ -243,7 +243,7 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
   // }
   //
   // define i32 @main() {
-  //   %1 = call i32 @"_A1f0:.3:add"(i32 1, i32 2)
+  //   %1 = call i32 @_A1f.3add(i32 1, i32 2)
   //   ret i32 0
   // }
 
@@ -271,8 +271,8 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
     CHECK(released_ir.find("ret i32 0") != std::string::npos);
   }
 
-  CHECK(plain_ir.find("call i32 @\"_A1f0:.3:add\"(") != std::string::npos);
-  CHECK(released_ir.find("_A1f0:.3:add") == std::string::npos);
+  CHECK(plain_ir.find("call i32 @_A1f.3add(") != std::string::npos);
+  CHECK(released_ir.find("_A1f.3add") == std::string::npos);
   CHECK(plain_ir.find("i32 1, i32 2") != std::string::npos);
 
   CHECK(plain_ir != released_ir);

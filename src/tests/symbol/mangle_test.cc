@@ -145,26 +145,40 @@ TEST_CASE("Mangle distinguishes instantiations of one item") {
         symbol::mangle(b, types, f.strings));
 }
 
-TEST_CASE("Mangle round-trips a name beginning with a digit") {
-  // The lexer never produces such an identifier, but the encoder takes
-  // a plain string, so a length that ran into the name's first digit
-  // would make the decoder read a length of 41 for a four-byte name and
-  // fail. Pinned here because the property test that found it lives in
-  // another directory.
+TEST_CASE("Demangle refuses a length that swallows its payload") {
+  // Every payload a length prefixes is an identifier the lexer's own
+  // rule spelled, which never opens with a digit; a body where the run
+  // runs into one is not a symbol this encoder wrote, and the reads
+  // after it fail rather than decode to something else.
+  // `4` + `1abc`, read as a bare run, claims forty-one bytes.
+  CHECK(symbol::demangle("_A1f.41abc").is_err());
+  CHECK(symbol::demangle("_A1f.1:abc").is_err());
+  // An empty segment mid-list is the same class of body.
+  CHECK(symbol::demangle("_A1f1a01b.").is_err());
+}
+
+TEST_CASE("Mangle round-trips identifier shapes the lexer can spell") {
+  // The underscore the identifier rule admits, digits inside a name,
+  // and the non-ASCII scalars UAX #31 grants: none opens with a digit,
+  // so a bare run reads each back.
   Fixture f;
   const ir::Storage types = f.build();
-  const symbol::Signature original =
-      signature("a::1b", "1name", symbol::Signature::Kind::Free);
-  const std::string encoded = symbol::mangle(original, types, f.strings);
-  base::Result<symbol::Demangled, symbol::DemangleError> decoded =
-      symbol::demangle(encoded);
-  CHECK(decoded.is_ok());
-  if (decoded.is_err()) {
-    return;
+  const std::string_view names[] = {"_x", "x2", "x_2",
+                                    "\xE5\xA4\x89\xE6\x95\xB0"};
+  for (const std::string_view name : names) {
+    const symbol::Signature original =
+        signature("a::b", std::string(name), symbol::Signature::Kind::Free);
+    const std::string encoded = symbol::mangle(original, types, f.strings);
+    base::Result<symbol::Demangled, symbol::DemangleError> decoded =
+        symbol::demangle(encoded);
+    CHECK(decoded.is_ok());
+    if (decoded.is_err()) {
+      continue;
+    }
+    const symbol::Demangled back = std::move(decoded).unwrap();
+    CHECK(back.name == std::string(name));
+    CHECK(back.path.size() == 2);
   }
-  const symbol::Demangled back = std::move(decoded).unwrap();
-  CHECK(back.name == "1name");
-  CHECK(back.path.size() == 2);
 }
 
 TEST_CASE("Mangle is deterministic") {
@@ -427,9 +441,9 @@ TEST_CASE("Display renders source spelling") {
 
 TEST_CASE("Runtime symbols round-trip through the r kind") {
   const std::string sys_write = symbol::runtime_symbol("sys::write");
-  CHECK(sys_write == "_A1r3:sys.5:write");
+  CHECK(sys_write == "_A1r3sys.5write");
   const std::string panic = symbol::runtime_symbol("panic");
-  CHECK(panic == "_A1r.5:panic");
+  CHECK(panic == "_A1r.5panic");
 
   base::Result<symbol::Demangled, symbol::DemangleError> decoded =
       symbol::demangle(sys_write);
@@ -455,8 +469,8 @@ TEST_CASE("Runtime symbols round-trip through the r kind") {
 
 TEST_CASE("Runtime symbols carry no trailing data") {
   // A type argument after a runtime name is not a runtime symbol.
-  CHECK(symbol::demangle("_A1r.5:panic1b").is_err());
-  CHECK(symbol::demangle("_A1r3:sys.5:write0:").is_err());
+  CHECK(symbol::demangle("_A1r.5panic1b").is_err());
+  CHECK(symbol::demangle("_A1r3sys.5write0").is_err());
   // The runtime kind never collides with a source kind of the same
   // bytes: the decoder reads the kind, not the shape.
   const std::string source =

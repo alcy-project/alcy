@@ -27,10 +27,10 @@ namespace {
 // so a decoder rejects what it does not understand instead of guessing.
 //
 //   symbol   = "_A" version kind seglist name generics
-//   kind     = "f" | "a" | "m"
+//   kind     = "f" | "a" | "m" | "r"
 //   seglist  = { segment } "."
-//   segment  = DIGITS name            DIGITS is the byte length of name
-//   name     = DIGITS name
+//   segment  = LENGTH identifier
+//   name     = LENGTH identifier
 //   generics = { type }
 //   type     = prim | "z" | "p" | "o" | "x" | "e" | "k"
 //            | "v" type
@@ -39,9 +39,18 @@ namespace {
 //            | "y" DIGITS type
 //            | "u" DIGITS { type }
 //            | "n" seglist DIGITS { type }
-//            | "g" DIGITS { type } type
-//            | "c" LENGTH
+//            | "g" convention DIGITS { type } type
+//            | "c" DIGITS
+//   LENGTH   = DIGIT { DIGIT }      a maximal digit run
 //   prim     = one character from the table below
+//
+// A length is a maximal digit run, and the count of bytes that follow
+// it. The rule is unambiguous because everything a length prefixes
+// opens with a non-digit: a length-prefixed payload is an identifier
+// the lexer's own rule spelled, which is never empty and never opens
+// with a digit, and a count is always followed by a type tag or the
+// end of the string. The encoder asserts the payload shape where it
+// appends one.
 //
 // A list of segments ends at a ".", because the item that follows a
 // segment list is itself length-prefixed and would otherwise be read as
@@ -53,13 +62,6 @@ constexpr std::string_view PREFIX = "_A";
 constexpr std::string_view VERSION = "1";
 // Ends a list of length-prefixed segments.
 constexpr char LIST_END = '.';
-// Ends a length. Without it a length is only delimited by the first
-// non-digit byte, so a name beginning with a digit is read as part of
-// the length: `1abc` is four bytes, encodes as `4` + `1abc`, and a
-// reader greedily takes `41` and runs off the end. Terminating every
-// length keeps the decoding unambiguous for any byte a name can hold,
-// not just for the identifiers this compiler happens to produce.
-constexpr char LENGTH_END = ':';
 
 // Primitives, one character each. The letters are chosen to be
 // memorable; `display` turns them back into source spelling, which is
@@ -170,55 +172,40 @@ void append_u64(std::string& out, u64 value) {
   }
 }
 
-// A length and its terminator. Every length goes through here, so the
-// "a length ends at LENGTH_END" rule holds by construction rather than
-// per call site.
+// A maximal digit run. Every length goes through here, so the "a
+// length is a digit run" rule holds by construction rather than per
+// call site.
 void append_length(std::string& out, u64 value) {
   append_u64(out, value);
-  out.push_back(LENGTH_END);
+}
+
+// A length and the bytes it counts. The payload is an identifier the
+// lexer's own rule spelled - non-empty, never opening with a digit -
+// which is what keeps a bare digit run unambiguous; the runtime
+// vocabulary the compiler chooses is held to the same shape.
+void append_payload(std::string& out, std::string_view bytes) {
+  DCHECK(!bytes.empty());
+  DCHECK(bytes[0] < '0' || bytes[0] > '9');
+  append_length(out, bytes.size());
+  out.append(bytes);
 }
 
 // A module path arrives as one `::`-separated string, matching how the
-// module tree spells it. Every segment is length-prefixed, including an
-// empty one, so the encoding stays injective: dropping empties would
-// map `a::::b` and `a::b` to the same bytes.
+// module tree spells it. An empty path is zero segments: the root, in
+// the source and the runtime kinds alike.
 void append_path(std::string& out, std::string_view path) {
   constexpr std::string_view SEPARATOR = "::";
   usize start = 0;
-  while (start <= path.size()) {
+  while (!path.empty() && start <= path.size()) {
     const usize split = path.find(SEPARATOR, start);
     const std::string_view segment = split == std::string_view::npos
                                          ? path.substr(start)
                                          : path.substr(start, split - start);
-    append_length(out, segment.size());
-    out.append(segment);
+    append_payload(out, segment);
     if (split == std::string_view::npos) {
       break;
     }
     start = split + SEPARATOR.size();
-  }
-  out.push_back(LIST_END);
-}
-
-// The runtime kind encodes its module path the same way, except that an
-// empty path is zero segments rather than one empty one. A runtime item
-// at the root (the panic handler) is the common case.
-void append_runtime_path(std::string& out, std::string_view path) {
-  usize start = 0;
-  if (!path.empty()) {
-    while (true) {
-      const usize split = path.find("::", start);
-      const std::string_view segment = split == std::string_view::npos
-                                           ? path.substr(start)
-                                           : path.substr(start, split - start);
-      DCHECK(!segment.empty());
-      append_length(out, segment.size());
-      out.append(segment);
-      if (split == std::string_view::npos) {
-        break;
-      }
-      start = split + 2;
-    }
   }
   out.push_back(LIST_END);
 }
@@ -378,12 +365,10 @@ class Decoder {
     return true;
   }
 
-  // Reads a length and its terminator. The terminator is what makes the
-  // field self-delimiting; see LENGTH_END.
-  bool read_length(u64& out) {
-    char end = '\0';
-    return read_u64(out) && read_char(end) && end == LENGTH_END;
-  }
+  // Reads a length: a maximal digit run. The run ends at the first
+  // non-digit, which in a symbol this encoder wrote is always the
+  // payload's own first byte or the field that follows the count.
+  bool read_length(u64& out) { return read_u64(out); }
 
   bool read_u64(u64& out) {
     const usize start = at_;
@@ -590,8 +575,7 @@ std::string mangle(const Signature& signature,
     out.push_back(kind);
   }
   append_path(out, signature.path);
-  append_length(out, signature.name.size());
-  out.append(signature.name);
+  append_payload(out, signature.name);
   Encoder encoder(types, strings, out);
   // A member's identity includes the nominal it is declared on, which a
   // name and a module path cannot express.
@@ -619,9 +603,8 @@ std::string runtime_symbol(std::string_view path) {
   out.append(PREFIX);
   out.append(VERSION);
   out.push_back('r');
-  append_runtime_path(out, ns);
-  append_length(out, name.size());
-  out.append(name);
+  append_path(out, ns);
+  append_payload(out, name);
   return out;
 }
 
