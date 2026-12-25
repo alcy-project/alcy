@@ -29,8 +29,11 @@
   specs and values in that order, importing a name found in each. The
   segments before the last open modules only: a type is no module, and
   a variant follows its enum, so `use core::Result::Ok` names nothing
-  any import can carry - `use core::Result` puts `Ok` in scope. Two
-  explicit imports under one name in one namespace remain ambiguous.
+  any import can carry - `use core::Result` puts `Ok` in scope. An
+  import naming exactly what an earlier import in the module already
+  names changes nothing: the first binding stands and the repeat is
+  reported, not refused. Two explicit imports under one name that
+  resolve differently remain ambiguous.
   Glob imports (`::*`) are deferred.
 - Default visibility is private: a declaration is reachable only from the module
   that declares it. `pub` opens it to every module of the package; reaching it
@@ -46,15 +49,14 @@
   spec name occupies its own namespace, so a capability and a
   concrete type may share a spelling: a type position names the type,
   and a bound (`M: Name`) names the spec.
-- Resolution order is lexical scope, then module, then the core
-  prelude. Ambiguity is a compile-time error. An explicit `use`
-  shadows the implicit surface's name, so a name the prelude already
-  offers is still reachable explicitly; two explicit imports under
-  one name remain an ambiguity. A member rides on the type a module
-  prefix names (`module::Type::member`), reading variants, associated
-  functions, and associated constants the way `Type::member` does, and
-  a name the prelude offers resolves through the package root
-  (`core::Option`).
+- Resolution order is lexical scope, then module, then the core prelude.
+  Ambiguity is a compile-time error. An explicit `use` shadows the implicit
+  surface's name, so a name the prelude already offers is still reachable
+  explicitly; two explicit imports under one name that resolve differently
+  remain an ambiguity. A member rides on the type a module prefix names
+  (`module::Type::member`), reading variants, associated functions, and
+  associated constants the way `Type::member` does, and a name the prelude
+  offers resolves through the package root (`core::Option`).
 
 ## Suites
 

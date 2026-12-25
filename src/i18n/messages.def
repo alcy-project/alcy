@@ -226,6 +226,7 @@
   F(AnalyzerPreviouslyImportedHere, Note, Analyzer, "previously imported here") \
   F(AnalyzerDuplicateField, Error, Analyzer, "Field `{}` is initialized more than once") \
   F(AnalyzerDuplicateImport, Error, Analyzer, "Module `{}` is imported more than once") \
+  F(AnalyzerRepeatedImport, Warning, Analyzer, "Module `{}` is imported more than once; the first import stands") \
   F(AnalyzerDuplicateModule, Error, Analyzer, "Module `{}` is declared more than once") \
   F(AnalyzerDuplicatePreludeModule, Error, Analyzer, "Prelude module `{}` is declared more than once") \
   F(AnalyzerExpectedValueFoundType, Error, Analyzer, "Expected a value, found a type") \

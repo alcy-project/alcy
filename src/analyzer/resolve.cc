@@ -835,12 +835,30 @@ class Resolver {
       // under one name are still an ambiguity (two
       // surfaces: the facade is a default, not a lock).
       if (!prior.injected) {
+        const auto prior_span =
+            use_spans_by_module_[module].find(NameKey{name, ns});
+        // An import naming exactly what an earlier import already names
+        // changes nothing: the first binding stands, the repeat is a
+        // warning, and the editor grays it. Two imports under one name
+        // that resolve differently keep the ambiguity error.
+        if (prior.target_module == target && prior.member == member) {
+          diag::DiagnosticBuilder builder =
+              bag.build<i18n::Key::AnalyzerRepeatedImport>(
+                  DiagCode::DuplicateImport, name);
+          builder.primary(use_node.span);
+          if (prior_span != use_spans_by_module_[module].end()) {
+            builder.related(
+                prior_span->second,
+                i18n::text<i18n::Key::AnalyzerPreviouslyImportedHere>(
+                    bag.language()));
+          }
+          (void)builder.emit();
+          return;
+        }
         diag::DiagnosticBuilder builder =
             bag.build<i18n::Key::AnalyzerDuplicateImport>(
                 DiagCode::AmbiguousImport, name);
         builder.primary(use_node.span);
-        const auto prior_span =
-            use_spans_by_module_[module].find(NameKey{name, ns});
         if (prior_span != use_spans_by_module_[module].end()) {
           builder.related(prior_span->second,
                           i18n::text<i18n::Key::AnalyzerPreviouslyImportedHere>(

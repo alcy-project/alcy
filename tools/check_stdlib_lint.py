@@ -50,6 +50,7 @@ LINT_EXCEPTIONS: dict[str, str] = {
         "case expects a format conversion warning (analyzer:45)"
     ),
     "warn-must-use": "case expects a must-use warning (analyzer:21)",
+    "warn-duplicate-import": ("case expects a repeated-import warning (analyzer:55)"),
     "warn-unreachable": "case expects an unreachable warning (lowering:3)",
     "exe-discard-end": (
         "case exercises bare discard and intentionally triggers must-use (analyzer:21)"

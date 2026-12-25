@@ -125,6 +125,11 @@ enum class DiagCode : u8 {
   // A `use` path names a type where only a module can stand: the
   // segments before the last open modules, and a type is no module.
   ImportRidesOnType = 55,
+  // An import naming exactly what an earlier import already names: the
+  // first binding stands and the repeat changes nothing. Two imports
+  // under one name that resolve differently are AmbiguousImport, which
+  // stays an error.
+  DuplicateImport = 56,
 };
 
 }  // namespace analyzer

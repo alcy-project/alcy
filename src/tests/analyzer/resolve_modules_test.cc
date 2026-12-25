@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "analyzer/diag_code.h"
 #include "analyzer/resolve.h"
 #include "analyzer/types.h"
 #include "ast/ast.h"
@@ -440,6 +441,38 @@ TEST_CASE("Resolve reports conflicting imports") {
       resolve_case(dir, "main.al", {"main.al", "a.al", "b.al"}, f);
   CHECK(!result.ok);
   CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Resolve warns on an import that repeats an earlier import") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {
+               {"main.al", "use a::Thing;\nuse a::Thing;\nfn main() {}\n"},
+               {"a.al", "pub struct Thing { x: i32 }\n"},
+           });
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  const ResolveCase result =
+      resolve_case(dir, "main.al", {"main.al", "a.al"}, f);
+  CHECK(result.ok);
+  CHECK(!f.bag.has_errors());
+  const diag::Diagnostic* repeat = nullptr;
+  f.bag.for_each([&](const diag::Diagnostic& finding) {
+    if (finding.code.has_value() &&
+        *finding.code ==
+            diag::Code{diag::Stage::Analyzer,
+                       static_cast<u8>(analyzer::DiagCode::DuplicateImport)}) {
+      repeat = &finding;
+    }
+  });
+  CHECK(repeat != nullptr);
+  if (repeat != nullptr) {
+    CHECK(repeat->severity == diag::Severity::Warning);
+  }
 }
 
 TEST_CASE("Resolve follows public re-exports") {
