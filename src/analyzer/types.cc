@@ -1437,7 +1437,8 @@ ir::TypeIdx Checker::resolve_type(u32 module,
     case ast::TypeKind::OwnFunc: {
       const ast::TypeFunc& func = node.payload.get<ast::TypeFunc>();
       const bool is_c = func.convention == ast::FnConvention::C;
-      ir::TypeSeq seq;
+      std::vector<ir::TypeIdx> params;
+      params.reserve(func.params.size());
       bool abi_ok = true;
       for (ast::TypeIdx param : func.params) {
         const ir::TypeIdx resolved = resolve_type(module, param, self);
@@ -1451,7 +1452,13 @@ ir::TypeIdx Checker::resolve_type(u32 module,
           (void)index;
           abi_ok = false;
         }
-        seq.push(storage_copy(resolved));
+        params.push_back(resolved);
+      }
+      // The copies must be adjacent, so every parameter resolves before
+      // any copy is appended: resolution can create types of its own.
+      ir::TypeSeq seq;
+      for (ir::TypeIdx param : params) {
+        seq.push(storage_copy(param));
       }
       const ir::TypeIdx ret = resolve_type(module, func.ret, self);
       if (is_c && !is_error(ret) &&
