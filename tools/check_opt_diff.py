@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -172,6 +173,11 @@ def check_case(
             f"\n  release: exit={after.exit} stdout={after.stdout!r}"
             f" stderr={after.stderr!r}"
         )
+    else:
+        # A case both profiles agree on keeps no tree; a difference keeps
+        # both stagings for reproduction.
+        shutil.rmtree(off.parent, ignore_errors=True)
+        shutil.rmtree(on.parent, ignore_errors=True)
     return not problems, detail, debug_ms, release_ms, True
 
 

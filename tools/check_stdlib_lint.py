@@ -164,6 +164,9 @@ def lint_one_case(
         return case.name, False, f"lint did not emit JSON (rc={rc}):\n{err}"
     diags = doc.get("diagnostics", [])
     if rc == 0 and not diags and doc.get("status") == "ok":
+        # A passing lint keeps no tree; a failing one keeps its staging
+        # for reproduction.
+        shutil.rmtree(work.parent, ignore_errors=True)
         return case.name, True, ""
     detail = format_diagnostics(doc)
     if not detail:

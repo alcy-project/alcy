@@ -75,6 +75,10 @@ def build_result(
             outcomes.append(
                 ("program", *program.run(alcy, case, work, env, mode, backend))
             )
+        if not any(ok is False for _, ok, _ in outcomes):
+            # A failed step keeps its tree for diagnosis; a passing one
+            # leaves only artifacts the next sweep rebuilds.
+            shutil.rmtree(work.parent, ignore_errors=True)
         return case.name, outcomes
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
