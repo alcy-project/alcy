@@ -78,6 +78,14 @@ u32 flags_of(const Section& section) {
   return flags;
 }
 
+u32 flags_of(const Machine machine) {
+  // The riscv64 backend uses the floating-point registers, so its objects
+  // carry the double-float ABI that the platform's C runtime expects.
+  // Zero would mark them soft-float and no system CRT would link them.
+  constexpr u32 EF_RISCV_FLOAT_ABI_DOUBLE = 0x4;
+  return machine == Machine::Riscv64 ? EF_RISCV_FLOAT_ABI_DOUBLE : 0;
+}
+
 u8 symbol_info(const Symbol& symbol) {
   const u8 bind = symbol.bind == SymbolBind::Global ? 1 : 0;
   const u8 type = static_cast<u8>(symbol.type);
@@ -260,7 +268,7 @@ std::vector<u8> write_elf64(const Object& object, const Machine machine) {
   put64(out, 0);
   put64(out, 0);
   put64(out, shoff);
-  put32(out, 0);
+  put32(out, flags_of(machine));
   put16(out, EH_SIZE);
   put16(out, 0);
   put16(out, 0);

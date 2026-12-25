@@ -33,6 +33,9 @@ constexpr u64 SHF_EXECINSTR = 0x4;
 // The CALL_PLT relocation a call to an external definition asks for.
 constexpr u32 R_RISCV_CALL_PLT = 19;
 constexpr u32 AUIPC_OPCODE = 0x17;
+// EF_RISCV_FLOAT_ABI_DOUBLE: the C runtime is LP64D, and the linker
+// refuses soft-float objects against it.
+constexpr u32 EF_RISCV_FLOAT_ABI_DOUBLE = 0x4;
 
 u16 read16(const std::string& bytes, const u64 at) {
   return static_cast<u16>(static_cast<u8>(bytes[at]) |
@@ -247,6 +250,29 @@ TEST_CASE("An external call resolves to the external's own name") {
   }
   const std::vector<std::string> undefined = undefined_symbol_names(*bytes);
   CHECK(undefined == std::vector<std::string>{"puts"});
+}
+
+TEST_CASE("A riscv64 object declares the double-float ABI") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_riscv64_abi_test_");
+  CHECK(dir.write_file("main.al", "fn main() -> i32 {\n  ret 0\n}\n"));
+
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = codegen::Backend::Direct;
+  ctx.target =
+      codegen::Target{"riscv64-unknown-linux-gnu", ir::PointerWidth::W64};
+  const base::Result<std::string, diag::Reported> built =
+      build_single_file(ctx, dir.join("main.al"), dir.join("main.o"),
+                        BuildPlan{}, EmitMode::Object, StdSelection{});
+  CHECK(built.is_ok());
+  if (built.is_err()) {
+    return;
+  }
+  const std::optional<std::string> bytes = io::read_file(dir.join("main.o"));
+  CHECK(bytes.has_value());
+  if (!bytes.has_value()) {
+    return;
+  }
+  CHECK(read32(*bytes, 0x30) == EF_RISCV_FLOAT_ABI_DOUBLE);
 }
 
 }  // namespace pipeline
