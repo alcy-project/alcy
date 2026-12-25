@@ -10,6 +10,7 @@
 #include "codegen/llvm/target.h"
 #include "doctest/doctest.h"
 #include "ir/type.h"
+#include "symbol/mangle.h"
 
 namespace codegen::llvm {
 
@@ -81,7 +82,7 @@ bool builds_panic_walk(const codegen::llvm::Target& target) {
   const auto usize = ::llvm::Type::getInt64Ty(context);
   const auto void_ty = ::llvm::Type::getVoidTy(context);
   const auto pointer = opaque_pointer(context);
-  declare(module, "alcy_panic",
+  declare(module, symbol::runtime_symbol("panic"),
           signature(void_ty, {pointer, usize, pointer, usize}));
   add_runtime_definitions(module, target,
                           /*freestanding=*/false, /*backtrace=*/true);
@@ -97,7 +98,7 @@ TEST_CASE("A COFF runtime dedups its discardables by comdat") {
   const auto void_ty = ::llvm::Type::getVoidTy(context);
   const auto pointer = opaque_pointer(context);
 
-  declare(module, "alcy_panic",
+  declare(module, symbol::runtime_symbol("panic"),
           signature(void_ty, {pointer, usize, pointer, usize}));
   const codegen::llvm::Target coff{"x86_64-pc-windows-msvc",
                                    ir::PointerWidth::W64};
@@ -107,18 +108,19 @@ TEST_CASE("A COFF runtime dedups its discardables by comdat") {
   // a weak external through a `.weak.<name>.default.<tag>` copy whose
   // tag names the object's own first caller, so the definitions dedup
   // only when a comdat names them (LNK1227 otherwise).
-  ::llvm::Function* panic = module.getFunction("alcy_panic");
+  ::llvm::Function* panic = module.getFunction(symbol::runtime_symbol("panic"));
   CHECK(panic != nullptr);
   if (panic != nullptr) {
     CHECK(panic->getComdat() != nullptr);
-    CHECK(panic->getComdat()->getName() == "alcy_panic");
+    CHECK(panic->getComdat()->getName() == symbol::runtime_symbol("panic"));
     CHECK(panic->getComdat()->getSelectionKind() == ::llvm::Comdat::Any);
   }
-  ::llvm::GlobalVariable* argc = module.getGlobalVariable("alcy_argc");
+  ::llvm::GlobalVariable* argc =
+      module.getGlobalVariable(symbol::runtime_symbol("sys::argc"));
   CHECK(argc != nullptr);
   if (argc != nullptr) {
     CHECK(argc->getComdat() != nullptr);
-    CHECK(argc->getComdat()->getName() == "alcy_argc");
+    CHECK(argc->getComdat()->getName() == symbol::runtime_symbol("sys::argc"));
   }
 
   // The other object formats dedup the plain linkage by symbol, and
@@ -128,13 +130,13 @@ TEST_CASE("A COFF runtime dedups its discardables by comdat") {
   const auto other_usize = ::llvm::Type::getInt64Ty(other_context);
   const auto other_void = ::llvm::Type::getVoidTy(other_context);
   const auto other_pointer = opaque_pointer(other_context);
-  declare(other, "alcy_panic",
+  declare(other, symbol::runtime_symbol("panic"),
           signature(other_void,
                     {other_pointer, other_usize, other_pointer, other_usize}));
   const codegen::llvm::Target macho{"arm64-apple-macosx",
                                     ir::PointerWidth::W64};
   add_runtime_definitions(other, macho);
-  ::llvm::Function* bare = other.getFunction("alcy_panic");
+  ::llvm::Function* bare = other.getFunction(symbol::runtime_symbol("panic"));
   CHECK(bare != nullptr);
   if (bare != nullptr) {
     CHECK(bare->getComdat() == nullptr);
@@ -151,14 +153,19 @@ TEST_CASE("Runtime defines every entry point") {
 
   // The program's call sites hold the declarations; the runtime
   // defines only what was declared, so this case declares them all.
-  declare(module, "alcy_panic",
+  declare(module, symbol::runtime_symbol("panic"),
           signature(void_ty, {pointer, usize, pointer, usize}));
-  declare(module, "alcy_sys_write", signature(usize, {i32, pointer, usize}));
-  declare(module, "alcy_sys_read", signature(usize, {i32, pointer, usize}));
-  declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
-  declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
-  declare(module, "alcy_arg_count", signature(usize, {}));
-  declare(module, "alcy_arg_ptr",
+  declare(module, symbol::runtime_symbol("sys::write"),
+          signature(usize, {i32, pointer, usize}));
+  declare(module, symbol::runtime_symbol("sys::read"),
+          signature(usize, {i32, pointer, usize}));
+  declare(module, symbol::runtime_symbol("alloc"),
+          signature(pointer, {usize, usize}));
+  declare(module, symbol::runtime_symbol("dealloc"),
+          signature(void_ty, {pointer, usize, usize}));
+  declare(module, symbol::runtime_symbol("sys::arg_count"),
+          signature(usize, {}));
+  declare(module, symbol::runtime_symbol("sys::arg_ptr"),
           signature(pointer, {::llvm::Type::getInt64Ty(context)}));
   const codegen::llvm::Target target = target_of(ir::PointerWidth::W64);
   // A Windows target answers the environment through the wide-block
@@ -169,10 +176,12 @@ TEST_CASE("Runtime defines every entry point") {
   ::llvm::StructType* env_view =
       windows ? ::llvm::StructType::get(context, {pointer, usize}) : nullptr;
   if (env_view != nullptr) {
-    declare(module, "alcy_env_exists", signature(i32, {env_view}));
-    declare(module, "alcy_env_get", signature(env_view, {env_view}));
+    declare(module, symbol::runtime_symbol("sys::environ_exists"),
+            signature(i32, {env_view}));
+    declare(module, symbol::runtime_symbol("sys::environ_value"),
+            signature(env_view, {env_view}));
   } else {
-    declare(module, "alcy_environ_entry",
+    declare(module, symbol::runtime_symbol("sys::environ_entry"),
             signature(pointer, {::llvm::Type::getInt64Ty(context)}));
   }
 
@@ -180,29 +189,33 @@ TEST_CASE("Runtime defines every entry point") {
 
   CHECK(!::llvm::verifyModule(module));
 
-  check_definition(module, target, "alcy_panic",
+  check_definition(module, target, symbol::runtime_symbol("panic"),
                    signature(void_ty, {pointer, usize, pointer, usize}));
-  check_definition(module, target, "alcy_sys_write",
+  check_definition(module, target, symbol::runtime_symbol("sys::write"),
                    signature(usize, {i32, pointer, usize}));
-  check_definition(module, target, "alcy_sys_read",
+  check_definition(module, target, symbol::runtime_symbol("sys::read"),
                    signature(usize, {i32, pointer, usize}));
-  check_definition(module, target, "alcy_arg_ptr",
+  check_definition(module, target, symbol::runtime_symbol("sys::arg_ptr"),
                    signature(pointer, {::llvm::Type::getInt64Ty(context)}));
   if (env_view != nullptr) {
-    check_definition(module, target, "alcy_env_exists",
+    check_definition(module, target,
+                     symbol::runtime_symbol("sys::environ_exists"),
                      signature(i32, {env_view}));
-    check_definition(module, target, "alcy_env_get",
+    check_definition(module, target,
+                     symbol::runtime_symbol("sys::environ_value"),
                      signature(env_view, {env_view}));
   } else {
-    check_definition(module, target, "alcy_environ_entry",
+    check_definition(module, target,
+                     symbol::runtime_symbol("sys::environ_entry"),
                      signature(pointer, {::llvm::Type::getInt64Ty(context)}));
   }
-  check_definition(module, target, "alcy_alloc",
+  check_definition(module, target, symbol::runtime_symbol("alloc"),
                    signature(pointer, {usize, usize}));
-  check_definition(module, target, "alcy_dealloc",
+  check_definition(module, target, symbol::runtime_symbol("dealloc"),
                    signature(void_ty, {pointer, usize, usize}));
 
-  ::llvm::Function* write_all = module.getFunction("alcy_write_all");
+  ::llvm::Function* write_all =
+      module.getFunction(symbol::runtime_symbol("write_all"));
   CHECK(write_all != nullptr);
   if (write_all != nullptr) {
     CHECK(write_all->hasLocalLinkage());
@@ -217,15 +230,15 @@ TEST_CASE("Runtime defines only what the program declares") {
   const auto pointer = opaque_pointer(context);
 
   ::llvm::Function* panic =
-      declare(module, "alcy_panic",
+      declare(module, symbol::runtime_symbol("panic"),
               signature(void_ty, {pointer, usize, pointer, usize}));
   add_runtime_definitions(module, target_of(ir::PointerWidth::W64));
 
   CHECK(!panic->isDeclaration());
   // No allocator is declared, so none is defined: a freestanding
   // program that never allocates carries no libc call.
-  CHECK(module.getFunction("alcy_alloc") == nullptr);
-  CHECK(module.getFunction("alcy_dealloc") == nullptr);
+  CHECK(module.getFunction(symbol::runtime_symbol("alloc")) == nullptr);
+  CHECK(module.getFunction(symbol::runtime_symbol("dealloc")) == nullptr);
   CHECK(!::llvm::verifyModule(module));
 }
 
@@ -236,10 +249,10 @@ TEST_CASE("Runtime fills in the program's declarations") {
   const auto void_ty = ::llvm::Type::getVoidTy(context);
   const auto pointer = opaque_pointer(context);
 
-  ::llvm::Function* alloc =
-      declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
+  ::llvm::Function* alloc = declare(module, symbol::runtime_symbol("alloc"),
+                                    signature(pointer, {usize, usize}));
   ::llvm::Function* panic =
-      declare(module, "alcy_panic",
+      declare(module, symbol::runtime_symbol("panic"),
               signature(void_ty, {pointer, usize, pointer, usize}));
 
   add_runtime_definitions(module, target_of(ir::PointerWidth::W64));
@@ -247,8 +260,8 @@ TEST_CASE("Runtime fills in the program's declarations") {
   // The program's call sites hold these functions, so the definitions
   // must land in place rather than in a second symbol, carrying the
   // linkage the runtime defines everything else with.
-  CHECK(module.getFunction("alcy_panic") == panic);
-  CHECK(module.getFunction("alcy_alloc") == alloc);
+  CHECK(module.getFunction(symbol::runtime_symbol("panic")) == panic);
+  CHECK(module.getFunction(symbol::runtime_symbol("alloc")) == alloc);
   CHECK(!panic->isDeclaration());
   CHECK(!alloc->isDeclaration());
   CHECK(panic->hasLinkOnceODRLinkage());
@@ -256,7 +269,7 @@ TEST_CASE("Runtime fills in the program's declarations") {
   CHECK(!::llvm::verifyModule(module));
 
   const std::string text = module_text(module);
-  CHECK(text.find("call void @alcy_write_all") != std::string::npos);
+  CHECK(text.find(symbol::runtime_symbol("write_all")) != std::string::npos);
   // A hosted abort is libc's; a Windows target carries none and exits
   // with the status an abort reports.
   CHECK(text.find(host_triple().find("windows") == std::string::npos
@@ -271,18 +284,19 @@ TEST_CASE("Runtime follows the target width") {
   const auto void_ty = ::llvm::Type::getVoidTy(context);
   const auto pointer = opaque_pointer(context);
 
-  declare(module, "alcy_panic",
+  declare(module, symbol::runtime_symbol("panic"),
           signature(void_ty, {pointer, usize, pointer, usize}));
-  declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
+  declare(module, symbol::runtime_symbol("alloc"),
+          signature(pointer, {usize, usize}));
 
   const codegen::llvm::Target target = target_of(ir::PointerWidth::W32);
   add_runtime_definitions(module, target);
 
   CHECK(!::llvm::verifyModule(module));
 
-  check_definition(module, target, "alcy_panic",
+  check_definition(module, target, symbol::runtime_symbol("panic"),
                    signature(void_ty, {pointer, usize, pointer, usize}));
-  check_definition(module, target, "alcy_alloc",
+  check_definition(module, target, symbol::runtime_symbol("alloc"),
                    signature(pointer, {usize, usize}));
 }
 
@@ -295,13 +309,15 @@ TEST_CASE("A freestanding runtime calls no libc") {
 
   // Every piece a program could use, so the whole runtime is built
   // and any libc reference would show.
-  declare(module, "alcy_panic",
+  declare(module, symbol::runtime_symbol("panic"),
           signature(void_ty, {pointer, usize, pointer, usize}));
   declare(
-      module, "alcy_sys_write",
+      module, symbol::runtime_symbol("sys::write"),
       signature(usize, {::llvm::Type::getInt32Ty(context), pointer, usize}));
-  declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
-  declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
+  declare(module, symbol::runtime_symbol("alloc"),
+          signature(pointer, {usize, usize}));
+  declare(module, symbol::runtime_symbol("dealloc"),
+          signature(void_ty, {pointer, usize, usize}));
 
   // The syscall sequence belongs to an architecture, and a wasm test
   // build's host is not one of them; the case names the x86-64 Linux
@@ -316,7 +332,7 @@ TEST_CASE("A freestanding runtime calls no libc") {
   CHECK(module.getFunction("free") == nullptr);
   CHECK(module.getFunction("abort") == nullptr);
   // The pieces reach the kernel through the syscall helper instead.
-  CHECK(module.getFunction("alcy_syscall") != nullptr);
+  CHECK(module.getFunction(symbol::runtime_symbol("syscall")) != nullptr);
   const std::string text = module_text(module);
   CHECK(text.find("asm sideeffect") != std::string::npos);
 }
@@ -374,21 +390,22 @@ TEST_CASE("A failed allocation panics instead of returning null") {
   // The program asks for the allocator; a failed allocation has to
   // abort, because every caller writes through the pointer it gets back
   // and safe code has no null to check.
-  declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
+  declare(module, symbol::runtime_symbol("alloc"),
+          signature(pointer, {usize, usize}));
 
   add_runtime_definitions(module, target_of(ir::PointerWidth::W64));
 
   CHECK(!::llvm::verifyModule(module));
 
   // Asking for the allocator asks for the panic path it aborts through.
-  ::llvm::Function* panic = module.getFunction("alcy_panic");
+  ::llvm::Function* panic = module.getFunction(symbol::runtime_symbol("panic"));
   CHECK(panic != nullptr);
   if (panic != nullptr) {
     CHECK(!panic->isDeclaration());
   }
   const std::string text = module_text(module);
   CHECK(text.find("allocation failed") != std::string::npos);
-  CHECK(text.find("call void @alcy_panic") != std::string::npos);
+  CHECK(text.find(symbol::runtime_symbol("panic")) != std::string::npos);
   // The old failure path returned null, which a safe write followed.
   CHECK(text.find("ret ptr null") == std::string::npos);
 }
@@ -400,7 +417,7 @@ TEST_CASE("A panic writes the site it was handed") {
   const auto void_ty = ::llvm::Type::getVoidTy(context);
   const auto pointer = opaque_pointer(context);
 
-  declare(module, "alcy_panic",
+  declare(module, symbol::runtime_symbol("panic"),
           signature(void_ty, {pointer, usize, pointer, usize}));
   add_runtime_definitions(module, target_of(ir::PointerWidth::W64));
 
@@ -430,7 +447,7 @@ TEST_CASE("A panic with backtrace walks the frame chain") {
   // is not a machine with frames to walk.
   const codegen::llvm::Target target{"x86_64-unknown-linux-gnu",
                                      ir::PointerWidth::W64};
-  declare(module, "alcy_panic",
+  declare(module, symbol::runtime_symbol("panic"),
           signature(void_ty, {pointer, usize, pointer, usize}));
   add_runtime_definitions(module, target,
                           /*freestanding=*/false, /*backtrace=*/true);
@@ -446,7 +463,7 @@ TEST_CASE("A panic with backtrace walks the frame chain") {
   CHECK(text.find("c\")\\00\"") != std::string::npos);
   // The walk starts from the panic's own frame, so the panic stays a
   // function of its own rather than folding into its caller.
-  ::llvm::Function* panic = module.getFunction("alcy_panic");
+  ::llvm::Function* panic = module.getFunction(symbol::runtime_symbol("panic"));
   CHECK(panic != nullptr);
   if (panic != nullptr) {
     CHECK(panic->hasFnAttribute(::llvm::Attribute::NoInline));
@@ -468,7 +485,7 @@ TEST_CASE("A panic without walkable frames carries no walk") {
   // backtrace on still means the message and its site only.
   const codegen::llvm::Target target{"wasm32-unknown-emscripten",
                                      ir::PointerWidth::W32};
-  declare(module, "alcy_panic",
+  declare(module, symbol::runtime_symbol("panic"),
           signature(void_ty, {pointer, usize, pointer, usize}));
   add_runtime_definitions(module, target,
                           /*freestanding=*/false, /*backtrace=*/true);
@@ -496,9 +513,11 @@ TEST_CASE("Runtime reaches libc the way the platform expects") {
 
   // The allocator, the free path, and the panic path are the pieces
   // that reach libc, so all of them are declared here.
-  declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
-  declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
-  declare(module, "alcy_panic",
+  declare(module, symbol::runtime_symbol("alloc"),
+          signature(pointer, {usize, usize}));
+  declare(module, symbol::runtime_symbol("dealloc"),
+          signature(void_ty, {pointer, usize, usize}));
+  declare(module, symbol::runtime_symbol("panic"),
           signature(void_ty, {pointer, usize, pointer, usize}));
 
   const codegen::llvm::Target target = target_of(ir::PointerWidth::W64);
@@ -529,17 +548,24 @@ TEST_CASE("A Windows COFF runtime carries the kernel and nothing else") {
   const auto pointer = opaque_pointer(context);
   const auto view = ::llvm::StructType::get(context, {pointer, usize});
 
-  declare(module, "alcy_panic",
+  declare(module, symbol::runtime_symbol("panic"),
           signature(void_ty, {pointer, usize, pointer, usize}));
-  declare(module, "alcy_sys_write", signature(usize, {i32, pointer, usize}));
-  declare(module, "alcy_sys_read", signature(usize, {i32, pointer, usize}));
-  declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
-  declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
-  declare(module, "alcy_arg_count", signature(usize, {}));
-  declare(module, "alcy_arg_ptr",
+  declare(module, symbol::runtime_symbol("sys::write"),
+          signature(usize, {i32, pointer, usize}));
+  declare(module, symbol::runtime_symbol("sys::read"),
+          signature(usize, {i32, pointer, usize}));
+  declare(module, symbol::runtime_symbol("alloc"),
+          signature(pointer, {usize, usize}));
+  declare(module, symbol::runtime_symbol("dealloc"),
+          signature(void_ty, {pointer, usize, usize}));
+  declare(module, symbol::runtime_symbol("sys::arg_count"),
+          signature(usize, {}));
+  declare(module, symbol::runtime_symbol("sys::arg_ptr"),
           signature(pointer, {::llvm::Type::getInt64Ty(context)}));
-  declare(module, "alcy_env_exists", signature(i32, {view}));
-  declare(module, "alcy_env_get", signature(view, {view}));
+  declare(module, symbol::runtime_symbol("sys::environ_exists"),
+          signature(i32, {view}));
+  declare(module, symbol::runtime_symbol("sys::environ_value"),
+          signature(view, {view}));
 
   const codegen::llvm::Target windows{"x86_64-pc-windows-msvc",
                                       ir::PointerWidth::W64};
@@ -547,21 +573,45 @@ TEST_CASE("A Windows COFF runtime carries the kernel and nothing else") {
 
   CHECK(!::llvm::verifyModule(module, &::llvm::errs()));
   const std::string text = module_text(module);
-  for (const char* needle :
-       {"GetStdHandle", "WriteFile", "ReadFile", "VirtualAlloc", "VirtualFree",
-        "ExitProcess", "GetLastError", "SetLastError", "GetCommandLineW",
-        "WideCharToMultiByte", "MultiByteToWideChar", "GetEnvironmentStringsW",
-        "alcy_env_exists", "alcy_env_get", "__chkstk", "_fltused",
-        "alcy_init_args"}) {
+  const std::string needles[] = {"GetStdHandle",
+                                 "WriteFile",
+                                 "ReadFile",
+                                 "VirtualAlloc",
+                                 "VirtualFree",
+                                 "ExitProcess",
+                                 "GetLastError",
+                                 "SetLastError",
+                                 "GetCommandLineW",
+                                 "WideCharToMultiByte",
+                                 "MultiByteToWideChar",
+                                 "GetEnvironmentStringsW",
+                                 symbol::runtime_symbol("sys::environ_exists"),
+                                 symbol::runtime_symbol("sys::environ_value"),
+                                 "__chkstk",
+                                 "_fltused",
+                                 symbol::runtime_symbol("sys::init_args")};
+  for (const std::string& needle : needles) {
     CHECK(text.find(needle) != std::string::npos);
   }
   // Nothing from the C runtime, and nothing from the Linux syscall ABI
   // either; the check names whole symbols, not substrings.
-  for (const char* forbidden :
-       {"fopen", "fclose", "fseek", "ftell", "fwrite", "fread",
-        "posix_memalign", "_aligned_malloc", "_aligned_free", "free", "_write",
-        "_read", "_setmode", "_set_thread_local_invalid_parameter_handler",
-        "alcy_syscall"}) {
+  const std::string forbiddens[] = {
+      "fopen",
+      "fclose",
+      "fseek",
+      "ftell",
+      "fwrite",
+      "fread",
+      "posix_memalign",
+      "_aligned_malloc",
+      "_aligned_free",
+      "free",
+      "_write",
+      "_read",
+      "_setmode",
+      "_set_thread_local_invalid_parameter_handler",
+      symbol::runtime_symbol("syscall")};
+  for (const std::string& forbidden : forbiddens) {
     CHECK(module.getFunction(forbidden) == nullptr);
   }
   // The ELF entry is never built for a Windows target.
@@ -571,8 +621,11 @@ TEST_CASE("A Windows COFF runtime carries the kernel and nothing else") {
   // discardable definition answers through a comdat: the format
   // resolves a weak definition without one into a conflicting pair the
   // linker refuses.
-  for (const char* name : {"alcy_env_buf", "alcy_env_name", "alcy_args_arena",
-                           "alcy_args_table", "alcy_args_temp"}) {
+  for (const std::string& name : {symbol::runtime_symbol("sys::env_buf"),
+                                  symbol::runtime_symbol("sys::env_name"),
+                                  symbol::runtime_symbol("sys::args_arena"),
+                                  symbol::runtime_symbol("sys::args_table"),
+                                  symbol::runtime_symbol("sys::args_temp")}) {
     const ::llvm::GlobalVariable* global = module.getNamedGlobal(name);
     CHECK(global != nullptr);
     if (global != nullptr) {
@@ -608,16 +661,23 @@ TEST_CASE("A 32-bit Windows runtime carries the same kernel set") {
   // The same declarations the 64-bit case makes, with the shapes the
   // helpers keep on a 32-bit target: the io answers stay i64 and the
   // argument index is an i64 on both widths.
-  declare(module, "alcy_panic",
+  declare(module, symbol::runtime_symbol("panic"),
           signature(void_ty, {pointer, usize, pointer, usize}));
-  declare(module, "alcy_sys_write", signature(i64, {i32, pointer, usize}));
-  declare(module, "alcy_sys_read", signature(i64, {i32, pointer, usize}));
-  declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
-  declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
-  declare(module, "alcy_arg_count", signature(i64, {}));
-  declare(module, "alcy_arg_ptr", signature(pointer, {i64}));
-  declare(module, "alcy_env_exists", signature(i32, {view}));
-  declare(module, "alcy_env_get", signature(view, {view}));
+  declare(module, symbol::runtime_symbol("sys::write"),
+          signature(i64, {i32, pointer, usize}));
+  declare(module, symbol::runtime_symbol("sys::read"),
+          signature(i64, {i32, pointer, usize}));
+  declare(module, symbol::runtime_symbol("alloc"),
+          signature(pointer, {usize, usize}));
+  declare(module, symbol::runtime_symbol("dealloc"),
+          signature(void_ty, {pointer, usize, usize}));
+  declare(module, symbol::runtime_symbol("sys::arg_count"), signature(i64, {}));
+  declare(module, symbol::runtime_symbol("sys::arg_ptr"),
+          signature(pointer, {i64}));
+  declare(module, symbol::runtime_symbol("sys::environ_exists"),
+          signature(i32, {view}));
+  declare(module, symbol::runtime_symbol("sys::environ_value"),
+          signature(view, {view}));
 
   const codegen::llvm::Target windows{"x86_64-pc-windows-msvc",
                                       ir::PointerWidth::W32};
@@ -625,16 +685,27 @@ TEST_CASE("A 32-bit Windows runtime carries the same kernel set") {
 
   CHECK(!::llvm::verifyModule(module, &::llvm::errs()));
   const std::string text = module_text(module);
-  for (const char* needle :
-       {"GetStdHandle", "WriteFile", "ReadFile", "VirtualAlloc", "VirtualFree",
-        "ExitProcess", "GetCommandLineW", "WideCharToMultiByte",
-        "MultiByteToWideChar", "GetEnvironmentStringsW", "__chkstk", "_fltused",
-        "alcy_init_args"}) {
+  const std::string needles[] = {"GetStdHandle",
+                                 "WriteFile",
+                                 "ReadFile",
+                                 "VirtualAlloc",
+                                 "VirtualFree",
+                                 "ExitProcess",
+                                 "GetCommandLineW",
+                                 "WideCharToMultiByte",
+                                 "MultiByteToWideChar",
+                                 "GetEnvironmentStringsW",
+                                 "__chkstk",
+                                 "_fltused",
+                                 symbol::runtime_symbol("sys::init_args")};
+  for (const std::string& needle : needles) {
     CHECK(text.find(needle) != std::string::npos);
   }
-  for (const char* forbidden :
-       {"fopen", "fwrite", "fread", "posix_memalign", "_aligned_malloc", "free",
-        "_write", "_read", "alcy_syscall"}) {
+  const std::string forbiddens[] = {
+      "fopen",          "fwrite",          "fread",
+      "posix_memalign", "_aligned_malloc", "free",
+      "_write",         "_read",           symbol::runtime_symbol("syscall")};
+  for (const std::string& forbidden : forbiddens) {
     CHECK(module.getFunction(forbidden) == nullptr);
   }
 }
@@ -647,9 +718,12 @@ TEST_CASE("A Windows target with freestanding still carries kernel32") {
   const auto void_ty = ::llvm::Type::getVoidTy(context);
   const auto pointer = opaque_pointer(context);
 
-  declare(module, "alcy_alloc", signature(pointer, {usize, usize}));
-  declare(module, "alcy_dealloc", signature(void_ty, {pointer, usize, usize}));
-  declare(module, "alcy_sys_write", signature(usize, {i32, pointer, usize}));
+  declare(module, symbol::runtime_symbol("alloc"),
+          signature(pointer, {usize, usize}));
+  declare(module, symbol::runtime_symbol("dealloc"),
+          signature(void_ty, {pointer, usize, usize}));
+  declare(module, symbol::runtime_symbol("sys::write"),
+          signature(usize, {i32, pointer, usize}));
 
   const codegen::llvm::Target windows{"x86_64-pc-windows-msvc",
                                       ir::PointerWidth::W64};
@@ -662,7 +736,7 @@ TEST_CASE("A Windows target with freestanding still carries kernel32") {
   const std::string text = module_text(module);
   CHECK(text.find("VirtualAlloc") != std::string::npos);
   CHECK(text.find("WriteFile") != std::string::npos);
-  CHECK(module.getFunction("alcy_syscall") == nullptr);
+  CHECK(module.getFunction(symbol::runtime_symbol("syscall")) == nullptr);
 }
 
 }  // namespace codegen::llvm

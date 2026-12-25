@@ -27,6 +27,7 @@ source_set("wasm32") {
     "//src/i18n",
     "//src/ir",
     "//src/overlay",
+    "//src/symbol",
   ]
   configs += [ "//src:alcy_config" ]
 }

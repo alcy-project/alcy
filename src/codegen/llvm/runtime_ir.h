@@ -11,8 +11,9 @@ class Module;
 
 namespace codegen::llvm {
 
-// Defines the program runtime in `module`: `alcy_panic`, `alcy_sys_write`,
-// `alcy_sys_read`, `alcy_alloc`, and `alcy_dealloc`,
+// Defines the program runtime in `module`: the panic handler,
+// `sys::write`, `sys::read`, `alloc`, and `dealloc`, each under its
+// runtime symbol,
 // along with the internal helper they share. A declaration the program
 // already made for one of them is filled in rather than duplicated, and
 // a piece the program never declared is not defined at all.
@@ -27,7 +28,7 @@ namespace codegen::llvm {
 // whoever is building it. A freestanding runtime reaches the kernel through raw
 // syscalls instead, so its pieces carry no libc call at all.
 //
-// With `backtrace`, `alcy_panic` also walks the frame chain and names
+// With `backtrace`, the panic handler also walks the frame chain and names
 // the program functions `define_backtrace_table` listed, before it
 // aborts. The walk reads the x86-64 and AArch64 frame
 // layout; on any other target the panic carries its message and site

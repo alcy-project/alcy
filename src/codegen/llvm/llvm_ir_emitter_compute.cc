@@ -17,6 +17,7 @@
 #include "ir/type.h"
 #include "ir/type_util.h"
 #include "overlay/overlay.h"
+#include "symbol/mangle.h"
 
 #if BUILD_FLAG(IS_DEBUG)
 #include "ir/formatter.h"  // IWYU pragma: keep
@@ -444,7 +445,7 @@ void LlvmIrEmitter::emit_checked_arith(const ir::Instruction& instr,
       builder_->CreateIntrinsic(id, {left->getType()}, {left, right});
   ::llvm::Value* value = builder_->CreateExtractValue(pair, {0u});
   ::llvm::Value* overflow = builder_->CreateExtractValue(pair, {1u});
-  emit_check(entry, overflow, "alcy_check_overflow");
+  emit_check(entry, overflow, symbol::runtime_symbol("check_overflow"));
   if (instr.dst.is_valid()) {
     values_.add_register(instr.dst, value);
   }

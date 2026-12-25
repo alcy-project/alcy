@@ -11,6 +11,7 @@ source_set("comp") {
   deps = [
     "//src:base_modules",
     "//src/ir",
+    "//src/symbol",
     "//src/text",
   ]
   configs += [ "//src:alcy_config" ]

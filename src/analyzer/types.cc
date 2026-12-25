@@ -1722,6 +1722,9 @@ constexpr std::string_view KNOWN_INTRINSICS[] = {
     "str_slice",
     "sys_write",
     "sys_read",
+    "arg_count",
+    "arg_ptr",
+    "environ_entry",
     "str_from_parts",
     "slice_len",
     "slice_from_parts",
@@ -1776,9 +1779,9 @@ static bool intrinsic_is_unsafe(std::string_view name) {
          name == "slice_from_parts_mut" || name == "ptr_offset" ||
          name == "ptr_offset_mut" || name == "drop_in_place" ||
          name == "slice_at" || name == "slice_at_mut" || name == "read" ||
-         name == "sys_read" || name == "environ_exists" ||
-         name == "environ_value" || name == "char_from_u8_unchecked" ||
-         name == "rune_from_u32_unchecked";
+         name == "sys_read" || name == "arg_ptr" || name == "environ_entry" ||
+         name == "environ_exists" || name == "environ_value" ||
+         name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked";
 }
 
 // Verifies the parameter and return types of an `extern "C" fn`
@@ -2131,6 +2134,19 @@ bool Checker::check_intrinsic_signature(u32 module,
   } else if (name == "rune_from_u32_unchecked") {
     expected.push_back(builder.primitive(ir::TypeTag::U32));
     expected_ret = builder.primitive(ir::TypeTag::Rune);
+  } else if (name == "arg_count") {
+    // `arg_count() -> i64`, the process argument count.
+    expected_ret = builder.primitive(ir::TypeTag::I64);
+  } else if (name == "arg_ptr") {
+    // `arg_ptr(index: i64) -> *u8`, the bytes of one argument, or null
+    // past the end. The bytes belong to the process.
+    expected.push_back(builder.primitive(ir::TypeTag::I64));
+    expected_ret = builder.raw_pointer_type(u8, false);
+  } else if (name == "environ_entry") {
+    // `environ_entry(index: i64) -> *u8`, the bytes of one `NAME=VALUE`
+    // entry, or null past the end.
+    expected.push_back(builder.primitive(ir::TypeTag::I64));
+    expected_ret = builder.raw_pointer_type(u8, false);
   } else if (name == "environ_exists") {
     // `environ_exists(name: &[u8]) -> i32`, 1 when the variable is
     // set, whatever its value.

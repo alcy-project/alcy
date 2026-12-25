@@ -47,6 +47,7 @@
 #include "lowering/immediate.h"
 #include "lowering/lowerer.h"
 #include "source/source.h"
+#include "symbol/mangle.h"
 #include "text/unescape.h"
 
 namespace {
@@ -1037,8 +1038,10 @@ ir::ExternalFunctionIdx Lowerer::declare_external(
   for (ir::TypeIdx param : params) {
     seq.push(storage_copy(param));
   }
-  // A C entry point keeps its own name: it is not ours to encode.
-  const str::StringPoolId interned = intern_name(name);
+  // A C entry point keeps its own name: it is not ours to encode. The
+  // name may be a caller's temporary (a runtime symbol is built per
+  // call), so the table copies it.
+  const str::StringPoolId interned = intern_copied(name);
   if (interned == str::INVALID_STRING_POOL_ID) {
     return ir::ExternalFunctionIdx(base::INVALID_IDX);
   }
@@ -1050,7 +1053,7 @@ ir::ExternalFunctionIdx Lowerer::declare_external(
                                           .kind = ir::SymbolKind::Foreign,
                                           .generics = ir::TypeIdxRange{}},
                                  .calling_conv = ir::CallingConvention::C});
-  exts.push_back({name, idx});
+  exts.push_back({std::string(name), idx});
   return idx;
 }
 
@@ -1940,8 +1943,8 @@ ir::RegisterIdx Lowerer::emit_heap_alloc(ir::TypeIdx elem,
       return ir::RegisterIdx(base::INVALID_IDX);
     }
   }
-  const ir::ExternalFunctionIdx ext =
-      declare_external("alcy_alloc", ptr_ty, {usize_ty, usize_ty});
+  const ir::ExternalFunctionIdx ext = declare_external(
+      symbol::runtime_symbol("alloc"), ptr_ty, {usize_ty, usize_ty});
   const ir::RegisterIdx result =
       emit(ir::Opcode::Call, ptr_ty,
            {builder.operand(ir::Operand::from_external_function(
@@ -2163,6 +2166,14 @@ Val Lowerer::lower_intrinsic_call(ast::ExprIdx expr,
   if (name == "environ_exists" || name == "environ_value") {
     return lower_environ_intrinsic(expr, sig, type_args);
   }
+  if (name == "arg_count" || name == "arg_ptr" || name == "environ_entry") {
+    // The intrinsic name is the source spelling; the runtime item it
+    // answers lives in the sys namespace.
+    const std::string_view item = name == "arg_count" ? "sys::arg_count"
+                                  : name == "arg_ptr" ? "sys::arg_ptr"
+                                                      : "sys::environ_entry";
+    return lower_runtime_access_intrinsic(expr, sig, item);
+  }
   if (name == "str_len" || name == "str_byte" || name == "str_slice") {
     return lower_str_intrinsic(expr, name);
   }
@@ -2232,7 +2243,7 @@ Val Lowerer::lower_sys_write_intrinsic(
   }
   const ir::TypeIdx i64_ty = builder.primitive(ir::TypeTag::I64);
   const ir::ExternalFunctionIdx ext =
-      declare_external("alcy_sys_write", i64_ty,
+      declare_external(symbol::runtime_symbol("sys::write"), i64_ty,
                        {builder.primitive(ir::TypeTag::I32), ptr_ty, usize_ty});
   const ir::RegisterIdx dst =
       emit(ir::Opcode::Call, i64_ty,
@@ -2271,7 +2282,7 @@ Val Lowerer::lower_sys_read_intrinsic(
   const ir::TypeIdx usize_ty = usize_type();
   const ir::TypeIdx i64_ty = builder.primitive(ir::TypeTag::I64);
   const ir::ExternalFunctionIdx ext =
-      declare_external("alcy_sys_read", i64_ty,
+      declare_external(symbol::runtime_symbol("sys::read"), i64_ty,
                        {builder.primitive(ir::TypeTag::I32), ptr_ty, usize_ty});
   const ir::RegisterIdx dst =
       emit(ir::Opcode::Call, i64_ty,
@@ -2468,9 +2479,37 @@ Val Lowerer::lower_read_intrinsic(
   return Val{to_operand(value, sig.ret), sig.ret, false, false};
 }
 
-// The environment lookups: one asks whether a variable is set, the
-// other asks for its bytes. Both are answered by the runtime against
-// what the platform handed the process.
+// The runtime accessors the process hands over: the argument count,
+// one argument's bytes, one environment entry's bytes. The declaration
+// carries the shape, and the runtime symbol answers the call.
+Val Lowerer::lower_runtime_access_intrinsic(
+    ast::ExprIdx expr,
+    const analyzer::CheckedModule::FnSig& sig,
+    const std::string_view name) {
+  const ast::ExprNode& node = ast.exprs[expr];
+  const ast::ExprCall& call = node.payload.get<ast::ExprCall>();
+  if (call.args.size() != sig.params.size()) {
+    internal(node.span, "intrinsic arity");
+    return Val{size_one, error_type(), false, false};
+  }
+  std::vector<ir::OperandIdx> ops;
+  ops.push_back(builder.operand(ir::Operand::from_external_function(
+      declare_external(symbol::runtime_symbol(name), sig.ret, sig.params),
+      builder.primitive(ir::TypeTag::Function))));
+  for (usize i = 0; i < call.args.size(); ++i) {
+    Val arg = lower_moved(call.args[i], &sig.params[i]);
+    if (failed || terminated_cur()) {
+      return stopped_value();
+    }
+    ops.push_back(arg_for(arg, sig.params[i]));
+  }
+  if (tag_of(sig.ret) == ir::TypeTag::Void) {
+    emit_void(ir::Opcode::Call, ops);
+    return Val{size_one, sig.ret, false, false};
+  }
+  const ir::RegisterIdx dst = emit(ir::Opcode::Call, sig.ret, ops);
+  return Val{to_operand(dst, sig.ret), sig.ret, false, false};
+}
 
 // The environment lookups: one asks whether a variable is set, the
 // other asks for its bytes. Both are answered by the runtime against
@@ -2491,8 +2530,10 @@ Val Lowerer::lower_environ_intrinsic(
   }
   const bool exists = std::string_view(sig.name) == "environ_exists";
   const ir::ExternalFunctionIdx ext =
-      exists ? declare_external("alcy_env_exists", sig.ret, {sig.params[0]})
-             : declare_external("alcy_env_get", sig.ret, {sig.params[0]});
+      exists ? declare_external(symbol::runtime_symbol("sys::environ_exists"),
+                                sig.ret, {sig.params[0]})
+             : declare_external(symbol::runtime_symbol("sys::environ_value"),
+                                sig.ret, {sig.params[0]});
   const ir::RegisterIdx dst =
       emit(ir::Opcode::Call, sig.ret,
            {builder.operand(ir::Operand::from_external_function(
@@ -2659,9 +2700,9 @@ Val Lowerer::lower_alloc_intrinsic(ast::ExprIdx expr,
     if (failed) {
       return Val{size_one, error_type(), false, false};
     }
-    const ir::ExternalFunctionIdx ext =
-        declare_external("alcy_dealloc", builder.primitive(ir::TypeTag::Void),
-                         {ptr_ty, usize_ty, usize_ty});
+    const ir::ExternalFunctionIdx ext = declare_external(
+        symbol::runtime_symbol("dealloc"), builder.primitive(ir::TypeTag::Void),
+        {ptr_ty, usize_ty, usize_ty});
     emit_void(
         ir::Opcode::Call,
         {builder.operand(ir::Operand::from_external_function(
@@ -3636,8 +3677,9 @@ void Lowerer::emit_panic_registers(diag::Span span,
       emit(ir::Opcode::ExtractValue, ptr_ty, {where, index_operand(0)});
   const ir::RegisterIdx where_len =
       emit(ir::Opcode::ExtractValue, usize_ty, {where, index_operand(1)});
-  const ir::ExternalFunctionIdx ext = declare_external(
-      "alcy_panic", builder.never_type(), {ptr_ty, usize_ty, ptr_ty, usize_ty});
+  const ir::ExternalFunctionIdx ext =
+      declare_external(symbol::runtime_symbol("panic"), builder.never_type(),
+                       {ptr_ty, usize_ty, ptr_ty, usize_ty});
   emit_void(ir::Opcode::Call,
             {builder.operand(ir::Operand::from_external_function(
                  ext, builder.primitive(ir::TypeTag::Function))),

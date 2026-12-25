@@ -938,9 +938,9 @@ void Lowerer::merge_summary_module(u32 module) {
   // to the same symbol reuses the entry `declare_external` names.
   for (u32 i = externals_before;
        i < static_cast<u32>(builder.state().external_functions.size()); ++i) {
-    exts.push_back(
-        {strings.get(builder.state().external_functions[i].meta.name),
-         ir::ExternalFunctionIdx(i)});
+    exts.push_back({std::string(strings.get(
+                        builder.state().external_functions[i].meta.name)),
+                    ir::ExternalFunctionIdx(i)});
   }
   // The merged bodies take function indexes like any other. Their
   // entries carry no source, so nothing lowers them, and `fns` stays

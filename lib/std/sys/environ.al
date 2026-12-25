@@ -9,16 +9,9 @@
 // the table ends in a null entry; the scan over both lives in the
 // `env` package. Windows answers its own lookup from its wide block
 // and reaches the package through the `environ_exists`/`environ_value`
-// intrinsics instead, so no accessor is declared there.
+// intrinsics instead, so nothing there calls the accessor.
 
-#[when(target.os != "windows")]
-extern "C" {
-  // The bytes of environment entry `index`; null past the end.
-  fn alcy_environ_entry(index: i64) -> *u8
-}
-
-#[when(target.os != "windows")]
-// The `index`-th entry's bytes, or null past the end of the table.
-pub unsafe fn environ_entry(index: i64) -> *u8 {
-  ret unsafe { alcy_environ_entry(index) }
-}
+// The bytes of environment entry `index`, a `NAME=VALUE` pair NUL-
+// terminated in fact; null past the end of the table. The bytes belong
+// to the process, which is why the accessor is unsafe.
+pub unsafe intrinsic fn environ_entry(index: i64) -> *u8

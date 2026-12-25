@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "codegen/object/elf64.h"
@@ -34,7 +35,7 @@ struct BacktraceTables {
 // the bytes the table occupies. Both array names are spelled by the
 // emission that writes the array's bytes.
 void add_backtrace_symbol(object::Object& object,
-                          const char* name,
+                          std::string_view name,
                           u64 offset,
                           u64 size);
 

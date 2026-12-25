@@ -258,6 +258,14 @@ changes no semantics: the program behaves the same with or without it.
     error for preview2, where the number names no portable concept),
     so a new target brings its own table instead of a new intrinsic.
     `sys::OsError` classifies through it.
+  - `arg_count() -> i64` is the process argument count, the program
+    name first. `arg_ptr(index: i64) -> *u8` is the bytes of argument
+    `index`, unterminated in the count and terminated in fact, or null
+    past the end. `environ_entry(index: i64) -> *u8` is the bytes of
+    the `index`-th `NAME=VALUE` entry of the inherited environment, or
+    null past the end. Each is answered by the runtime from what the
+    platform handed the process, under the runtime symbol the
+    accessor's own name maps to (`ffi.md`).
   - `str_len(s: str) -> usize`, `str_byte(s: str, i: usize) -> u8`,
     `str_slice(s: str, start: usize, end: usize) -> str`, and
     `str_bytes(s: str) -> &[u8]` are the
@@ -336,8 +344,9 @@ changes no semantics: the program behaves the same with or without it.
     bounds check.
 - `memcopy_bytes`, `str_from_parts`, `slice_from_parts`,
   `slice_from_parts_mut`, `alloc`, `dealloc`, `elem_ptr`, `elem_ref`,
-  `uninit_assume`, `uninit_ref`, `ptr_offset`, `ptr_offset_mut`, `sys_read`,
-  `environ_exists`, and `environ_value` carry a precondition
+  `uninit_assume`, `uninit_ref`, `ptr_offset`, `ptr_offset_mut`,
+  `sys_read`, `arg_ptr`, `environ_entry`, `environ_exists`, and
+  `environ_value` carry a precondition
   the compiler cannot check, so their
   declarations say `unsafe` and a call needs an `unsafe` block
   (`ffi.md`). The checker verifies the marker against the set the way
@@ -377,6 +386,12 @@ changes no semantics: the program behaves the same with or without it.
   `extern "C" fn` definition is such an entry point and exports its
   written name; a generic one keeps its arguments in the symbol, so
   each instantiation links under its own name.
+- The compiler's own runtime entries — the panic handler, the
+  allocator, the syscall shim, the process accessors, the backtrace
+  tables — are encoded under the runtime kind (`ffi.md`), so no source
+  item can produce a symbol that collides with one. Source never
+  declares them by symbol name; the accessors above reach them through
+  the intrinsic declarations.
 
 ## Structs and enums
 

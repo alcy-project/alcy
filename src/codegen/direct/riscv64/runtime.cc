@@ -11,6 +11,7 @@
 #include "codegen/direct/riscv64/minst.h"
 #include "codegen/direct/riscv64/rodata.h"
 #include "codegen/direct/runtime_registry.h"
+#include "symbol/mangle.h"
 
 namespace codegen::direct::riscv64::runtime {
 namespace {
@@ -169,15 +170,15 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
   constexpr Reg SENTINEL = Reg::X27;
 
   const u32 table_id = static_cast<u32>(body.symbols.size());
-  body.symbols.push_back("alcy_bt_funcs_array");
+  body.symbols.push_back(::symbol::runtime_symbol("backtrace::funcs_array"));
   const u32 base_id = static_cast<u32>(body.symbols.size());
-  body.symbols.push_back("alcy_bt_text_base");
+  body.symbols.push_back(::symbol::runtime_symbol("backtrace::text_base"));
   body.insts.push_back(
       make_inst(MOp::Auipc, 8, Operand{BASE}, Operand{Imm{0}}));
   body.insts.push_back(make_inst(MOp::Addi, 8, Operand{BASE}, Operand{BASE},
                                  Operand{SymbolRef{base_id}}));
   const u32 sites_id = static_cast<u32>(body.symbols.size());
-  body.symbols.push_back("alcy_bt_sites_array");
+  body.symbols.push_back(::symbol::runtime_symbol("backtrace::sites_array"));
   const SymbolRef open_text = text(body, rodata, " (");
   const SymbolRef close_text = text(body, rodata, ")");
   const SymbolRef at_text = text(body, rodata, "  at ");
@@ -433,7 +434,7 @@ Body build_memcpy() {
   return body;
 }
 
-// alcy_arg_ptr(index: i64) -> *u8 - the `index`th argument's bytes,
+// sys::arg_ptr(index: i64) -> *u8 - the `index`th argument's bytes,
 // or null past the end. The entry wrapper pins argc in x21 and argv in
 // x22; 0 past the end.
 Body build_arg_ptr() {
@@ -467,7 +468,7 @@ Body build_arg_ptr() {
   return body;
 }
 
-// alcy_environ_entry(index: i64) -> *u8 - the `index`th environment
+// sys::environ_entry(index: i64) -> *u8 - the `index`th environment
 // entry ("NAME=VALUE", NUL-terminated), or null past the end of the
 // table. The entry wrapper pins argc in x21 and argv in x22; envp is
 // argv + argc + 1.
@@ -539,37 +540,44 @@ using RuntimeEntry = direct::RuntimeEntry<Body>;
 // One table holds the names this runtime answers and the bodies behind
 // them, so `defines` and `build` cannot disagree about what it carries.
 constexpr RuntimeEntry RUNTIME[] = {
-    {"alcy_alloc",
+    {"alloc",
      [](RoData& rodata, const RuntimeOptions&) { return build_alloc(rodata); }},
-    {"alcy_dealloc",
-     [](RoData&, const RuntimeOptions&) { return build_dealloc(); }},
-    {"alcy_panic",
+    {"dealloc", [](RoData&, const RuntimeOptions&) { return build_dealloc(); }},
+    {"panic",
      [](RoData& rodata, const RuntimeOptions& options) {
        return build_panic(rodata, options.backtrace);
      }},
-    {"alcy_arg_count",
+    {"sys::arg_count",
      [](RoData&, const RuntimeOptions&) { return build_arg_count(); }},
-    {"alcy_arg_ptr",
+    {"sys::arg_ptr",
      [](RoData&, const RuntimeOptions&) { return build_arg_ptr(); }},
-    {"alcy_environ_entry",
+    {"sys::environ_entry",
      [](RoData&, const RuntimeOptions&) { return build_environ_entry(); }},
-    {"alcy_sys_write",
+    {"sys::write",
      [](RoData&, const RuntimeOptions&) { return build_syscall(SYS_WRITE); }},
-    {"alcy_sys_read",
+    {"sys::read",
      [](RoData&, const RuntimeOptions&) { return build_syscall(SYS_READ); }},
     {"memcpy", [](RoData&, const RuntimeOptions&) { return build_memcpy(); }},
 };
 
 }  // namespace
 
+// The registry key for an external symbol: the item a runtime symbol
+// spells. The table beside the runtime items holds the plain C names
+// the runtime answers on some targets, which only their spelling
+// reaches.
+std::string item_of(const std::string_view symbol) {
+  return ::symbol::runtime_symbol_item(symbol).value_or(std::string(symbol));
+}
+
 bool defines(const std::string_view name) {
-  return direct::runtime_defines(RUNTIME, name);
+  return direct::runtime_defines(RUNTIME, item_of(name));
 }
 
 Body build(const std::string_view name,
            RoData& rodata,
            const RuntimeOptions& options) {
-  return direct::build_runtime_entry(RUNTIME, name, rodata, options);
+  return direct::build_runtime_entry(RUNTIME, item_of(name), rodata, options);
 }
 
 }  // namespace codegen::direct::riscv64::runtime

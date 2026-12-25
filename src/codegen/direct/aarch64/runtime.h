@@ -11,7 +11,9 @@
 
 namespace codegen::direct::aarch64::runtime {
 
-// Whether this runtime has a body for the named external function.
+// Whether this runtime has a body for the named external function: a
+// runtime symbol decodes to the item its kind spells, and a plain name
+// matches only itself.
 [[nodiscard]] bool defines(std::string_view name);
 
 // The body for one name. The caller checks `defines` first.

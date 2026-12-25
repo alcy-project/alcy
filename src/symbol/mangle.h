@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -123,6 +124,11 @@ std::string mangle(const Signature& signature,
 // name only. '::'-separated, last segment is the item name, e.g.
 // runtime_symbol("sys::write") or runtime_symbol("panic").
 std::string runtime_symbol(std::string_view path);
+
+// The item a runtime symbol names, spelled `path::name` (`name` alone
+// at the root), or nothing when `text` is not a runtime symbol. The
+// runtime registries key their entries by the item.
+std::optional<std::string> runtime_symbol_item(std::string_view text);
 
 // Recovers a signature. A symbol that is truncated, carries an
 // unknown version, or is not Alcy's becomes a structured error

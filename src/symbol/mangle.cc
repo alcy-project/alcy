@@ -3,6 +3,7 @@
 
 #include "symbol/mangle.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -620,6 +621,27 @@ std::string runtime_symbol(std::string_view path) {
   out.push_back('r');
   append_runtime_path(out, ns);
   append_length(out, name.size());
+  out.append(name);
+  return out;
+}
+
+std::optional<std::string> runtime_symbol_item(std::string_view text) {
+  if (text.size() < PREFIX.size() + 2 || !text.starts_with(PREFIX) ||
+      text[PREFIX.size()] != VERSION[0] || text[PREFIX.size() + 1] != 'r') {
+    return std::nullopt;
+  }
+  Decoder decoder(text.substr(PREFIX.size() + 2));
+  std::vector<std::string> path;
+  std::string name;
+  if (!decoder.read_segments(path) || !decoder.read_name(name) ||
+      !decoder.at_end()) {
+    return std::nullopt;
+  }
+  std::string out;
+  for (const std::string& segment : path) {
+    out.append(segment);
+    out.append("::");
+  }
   out.append(name);
   return out;
 }

@@ -14,6 +14,7 @@
 #include "codegen/llvm/common.h"
 #include "codegen/llvm/target.h"
 #include "config/build_config.h"
+#include "debug/check.h"
 #include "debug/dcheck.h"
 #include "debug/dlog.h"
 #include "debug/fatal.h"
@@ -373,8 +374,8 @@ EmittedBacktrace LlvmIrEmitter::emit() && noexcept {
     // The slots the panic walker loads, filled once the runtime exists.
     // They have to exist before the runtime builds, because the walker
     // bakes the load in and a table defined later only fills them.
-    for (std::string_view name :
-         {"alcy_backtrace_entries", "alcy_callsite_entries"}) {
+    for (std::string_view name : {symbol::runtime_symbol("backtrace_entries"),
+                                  symbol::runtime_symbol("callsite_entries")}) {
       ::llvm::GlobalVariable* slot =
           module_->getOrInsertGlobal(std::string(name), builder_->getPtrTy());
       slot->setLinkage(::llvm::GlobalValue::PrivateLinkage);
@@ -462,7 +463,14 @@ EmittedBacktrace LlvmIrEmitter::emit() && noexcept {
       // The user entry becomes an implementation detail; a C-ABI
       // `main` below adapts its return form to an exit code.
       ir::FunctionMeta renamed = function.meta;
-      renamed.name = interner_->intern("alcy_main");
+      // The table copies the name: the symbol is built per call and the
+      // emitter reads names long after.
+      const std::optional<str::StringPoolId> entry_name =
+          interner_->intern_copied(symbol::runtime_symbol("entry"));
+      CHECK_MSG(entry_name.has_value(),
+                "the name table filled while naming the entry");
+      renamed.name = entry_name.value_or(str::EMPTY_STRING_ID);
+      renamed.kind = ir::SymbolKind::Foreign;
       llvm_function = create_function(renamed);
       entry_function = llvm_function;
       entry_return = function.meta.return_type;
@@ -508,7 +516,7 @@ EmittedBacktrace LlvmIrEmitter::emit() && noexcept {
     }
     if (backtrace_) {
       // The renamed entry keeps its source spelling: a frame reads
-      // `main`, not `alcy_main`.
+      // `main`, not the runtime entry symbol.
       visible_functions_.push_back(
           BacktraceName{llvm_function, display_name(function.meta)});
     }
@@ -735,7 +743,7 @@ void LlvmIrEmitter::emit_check(const overlay::Entry& entry,
                                      ? std::string_view{}
                                      : interner_->get(entry.site);
   ::llvm::Value* text =
-      builder_->CreateGlobalString(where, ".alcy.where", 0, module_);
+      builder_->CreateGlobalString(where, ".rt.where", 0, module_);
   ::llvm::Type* usize = width_ == ir::PointerWidth::W64
                             ? builder_->getInt64Ty()
                             : builder_->getInt32Ty();
@@ -757,7 +765,7 @@ void LlvmIrEmitter::emit_check_prelude(const ir::Instruction& instr,
       ::llvm::Value* width =
           ::llvm::ConstantInt::get(type, type->getIntegerBitWidth());
       emit_check(entry, builder_->CreateICmpUGE(count, width),
-                 "alcy_check_shift");
+                 symbol::runtime_symbol("check_shift"));
       return;
     }
     case overlay::Check::MinOverOne: {
@@ -771,7 +779,7 @@ void LlvmIrEmitter::emit_check_prelude(const ir::Instruction& instr,
       ::llvm::Value* condition =
           builder_->CreateAnd(builder_->CreateICmpEQ(left, minimum),
                               builder_->CreateICmpEQ(divisor, minus_one));
-      emit_check(entry, condition, "alcy_check_overflow");
+      emit_check(entry, condition, symbol::runtime_symbol("check_overflow"));
       return;
     }
     default: return;
@@ -1230,8 +1238,9 @@ void define_backtrace_table(::llvm::Module& module,
     }
     entries.push_back(TableEntry{&function, std::move(name)});
   }
-  define_table(module, "alcy_backtrace_array", "alcy_backtrace_entries",
-               "alcy.backtrace.name.", entries);
+  define_table(module, symbol::runtime_symbol("backtrace_array"),
+               symbol::runtime_symbol("backtrace_entries"),
+               ".rt.backtrace.name.", entries);
 }
 
 void define_callsite_table(::llvm::Module& module,
@@ -1243,8 +1252,9 @@ void define_callsite_table(::llvm::Module& module,
         ::llvm::BlockAddress::get(site.block->getParent(), site.block),
         site.site});
   }
-  define_table(module, "alcy_callsite_array", "alcy_callsite_entries",
-               "alcy.callsite.name.", entries);
+  define_table(module, symbol::runtime_symbol("callsite_array"),
+               symbol::runtime_symbol("callsite_entries"), ".rt.callsite.name.",
+               entries);
 }
 
 ::llvm::Function* LlvmIrEmitter::create_function(
@@ -1611,7 +1621,7 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
         ::llvm::BasicBlock::Create(context, "", wrapper);
     builder_->SetInsertPoint(entry_block);
     ::llvm::FunctionCallee init_args = module_->getOrInsertFunction(
-        "alcy_init_args",
+        symbol::runtime_symbol("sys::init_args"),
         ::llvm::FunctionType::get(builder_->getVoidTy(), false));
     builder_->CreateCall(init_args);
     emit_entry_body(wrapper, entry_function, entry_return);
@@ -1628,9 +1638,9 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
         builder_->getVoidTy(),
         {builder_->getInt32Ty(), builder_->getPtrTy(), builder_->getPtrTy()},
         false);
-    ::llvm::Function* outer =
-        ::llvm::Function::Create(outer_type, ::llvm::Function::InternalLinkage,
-                                 "_alcy_start_outer", module_);
+    ::llvm::Function* outer = ::llvm::Function::Create(
+        outer_type, ::llvm::Function::InternalLinkage,
+        symbol::runtime_symbol("entry_outer"), module_);
     ::llvm::Type* i64 = builder_->getInt64Ty();
     ::llvm::Value* outer_address =
         builder_->CreatePtrToInt(outer, i64, "outer_address");
@@ -1678,13 +1688,16 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
     builder_->SetInsertPoint(outer_entry);
     builder_->CreateStore(
         outer->getArg(0),
-        module_->getOrInsertGlobal("alcy_argc", builder_->getInt32Ty()));
+        module_->getOrInsertGlobal(symbol::runtime_symbol("sys::argc"),
+                                   builder_->getInt32Ty()));
     builder_->CreateStore(
         outer->getArg(1),
-        module_->getOrInsertGlobal("alcy_argv", builder_->getPtrTy()));
+        module_->getOrInsertGlobal(symbol::runtime_symbol("sys::argv"),
+                                   builder_->getPtrTy()));
     builder_->CreateStore(
         outer->getArg(2),
-        module_->getOrInsertGlobal("alcy_environ", builder_->getPtrTy()));
+        module_->getOrInsertGlobal(symbol::runtime_symbol("sys::environ"),
+                                   builder_->getPtrTy()));
     emit_entry_body(outer, entry_function, entry_return);
     return;
   }
@@ -1711,17 +1724,20 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
   if (!freestanding_) {
     builder_->CreateStore(
         wrapper->getArg(0),
-        module_->getOrInsertGlobal("alcy_argc", builder_->getInt32Ty()));
+        module_->getOrInsertGlobal(symbol::runtime_symbol("sys::argc"),
+                                   builder_->getInt32Ty()));
     builder_->CreateStore(
         wrapper->getArg(1),
-        module_->getOrInsertGlobal("alcy_argv", builder_->getPtrTy()));
+        module_->getOrInsertGlobal(symbol::runtime_symbol("sys::argv"),
+                                   builder_->getPtrTy()));
     if (hosted_unix) {
       // SysV hands the environment pointer over as the third argument;
       // the freestanding trampoline stores it the same way, so the
       // runtime reads one global either way.
       builder_->CreateStore(
           wrapper->getArg(2),
-          module_->getOrInsertGlobal("alcy_environ", builder_->getPtrTy()));
+          module_->getOrInsertGlobal(symbol::runtime_symbol("sys::environ"),
+                                     builder_->getPtrTy()));
     }
   }
   emit_entry_body(wrapper, entry_function, entry_return);

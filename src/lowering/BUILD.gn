@@ -25,6 +25,7 @@ source_set("lowering") {
     "//src/i18n",
     "//src/ir",
     "//src/source",
+    "//src/symbol",
     "//src/text",
   ]
   configs += [ "//src:alcy_config" ]

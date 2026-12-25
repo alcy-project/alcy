@@ -9,6 +9,7 @@
 #include "codegen/object/elf64.h"
 #include "doctest/doctest.h"
 #include "fpag/base/numeric.h"
+#include "symbol/mangle.h"
 
 namespace codegen::direct {
 namespace {
@@ -60,10 +61,12 @@ TEST_CASE("emit_tables lays out backtrace records and names the arrays") {
   if (object.symbols.size() != 2) {
     return;
   }
-  CHECK(object.symbols[0].name == "alcy_bt_funcs_array");
+  CHECK(object.symbols[0].name ==
+        symbol::runtime_symbol("backtrace::funcs_array"));
   CHECK(object.symbols[0].offset == 8);
   CHECK(object.symbols[0].type == object::SymbolType::Object);
-  CHECK(object.symbols[1].name == "alcy_bt_sites_array");
+  CHECK(object.symbols[1].name ==
+        symbol::runtime_symbol("backtrace::sites_array"));
   CHECK(object.symbols[1].offset == sites);
 }
 

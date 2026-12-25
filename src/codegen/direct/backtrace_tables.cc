@@ -3,9 +3,11 @@
 
 #include "codegen/direct/backtrace_tables.h"
 
+#include <string_view>
 #include <vector>
 
 #include "codegen/object/elf64.h"
+#include "symbol/mangle.h"
 
 namespace codegen::direct {
 namespace {
@@ -48,11 +50,11 @@ void put_terminator(std::vector<u8>& bytes) {
 }  // namespace
 
 void add_backtrace_symbol(object::Object& object,
-                          const char* name,
+                          const std::string_view name,
                           const u64 offset,
                           const u64 size) {
   object.symbols.push_back(object::Symbol{
-      .name = name,
+      .name = std::string(name),
       .section = 0,
       .offset = offset,
       .size = size,
@@ -84,8 +86,9 @@ void emit_tables(const BacktraceTables& tables,
     put_entry(bytes, entry);
   }
   put_terminator(bytes);
-  add_backtrace_symbol(object, "alcy_bt_funcs_array", functions_start,
-                       bytes.size() - functions_start);
+  add_backtrace_symbol(object,
+                       ::symbol::runtime_symbol("backtrace::funcs_array"),
+                       functions_start, bytes.size() - functions_start);
 
   while (bytes.size() < sites_start) {
     bytes.push_back(0);
@@ -94,8 +97,9 @@ void emit_tables(const BacktraceTables& tables,
     put_entry(bytes, entry);
   }
   put_terminator(bytes);
-  add_backtrace_symbol(object, "alcy_bt_sites_array", sites_start,
-                       bytes.size() - sites_start);
+  add_backtrace_symbol(object,
+                       ::symbol::runtime_symbol("backtrace::sites_array"),
+                       sites_start, bytes.size() - sites_start);
 }
 
 }  // namespace codegen::direct

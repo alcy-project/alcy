@@ -35,6 +35,7 @@
 #include "ir/type.h"
 #include "ir/type_util.h"
 #include "overlay/overlay.h"
+#include "symbol/mangle.h"
 
 namespace codegen::direct::riscv64 {
 
@@ -619,7 +620,7 @@ void Selector::emit_panic_call(const std::string_view message,
     push(make_inst(MOp::LoadAddr, 8, Operand{A2}, Operand{name}));
     emit_move(Operand{A3}, Operand{Imm{static_cast<i64>(where.size())}});
   }
-  const SymbolRef panic = string_ref("alcy_panic");
+  const SymbolRef panic = string_ref(::symbol::runtime_symbol("panic"));
   push(make_inst(MOp::Auipc, 8, Operand{T0}, Operand{Imm{0}}));
   push(make_inst(MOp::Addi, 8, Operand{T0}, Operand{T0},
                  Operand{SymbolRef{panic.id}}));
@@ -1155,7 +1156,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     }
     if (value_op.is<ir::FunctionIdx>()) {
       const SymbolRef sym =
-          string_ref("alcy.fn." + std::to_string(value_op.as_function().idx));
+          string_ref(".Lfn." + std::to_string(value_op.as_function().idx));
       const Reg scratch = Reg::X25;
       push(make_inst(MOp::LoadAddr, 8, Operand{scratch}, Operand{sym}));
       push(make_inst(MOp::Sd, 8, Operand{scratch}, place_of(at(instr, 1))));
@@ -1788,7 +1789,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     const ir::Operand& callee = at(instr, 0);
     std::string symbol;
     if (callee.is<ir::FunctionIdx>()) {
-      symbol = "alcy.fn." + std::to_string(callee.as_function().idx);
+      symbol = ".Lfn." + std::to_string(callee.as_function().idx);
     } else if (callee.is<ir::ExternalFunctionIdx>()) {
       symbol = std::string(strings_.get(
           storage_.external_functions()[callee.as_external_function()]
@@ -2133,7 +2134,7 @@ bool Selector::emit_call(const ir::Instruction& instr, const diag::Span span) {
   const ir::Operand& callee = callee_op;
   std::string symbol;
   if (callee.is<ir::FunctionIdx>()) {
-    symbol = "alcy.fn." + std::to_string(callee.as_function().idx);
+    symbol = ".Lfn." + std::to_string(callee.as_function().idx);
   } else if (callee.is<ir::ParametricCalleeIdx>()) {
     // A parametric callee carries the instantiated function it resolved
     // to; that is the body to call.
@@ -2142,7 +2143,7 @@ bool Selector::emit_call(const ir::Instruction& instr, const diag::Span span) {
     if (!pcallee.function.is_valid()) {
       return unsupported(span, "a parametric callee with no concrete function");
     }
-    symbol = "alcy.fn." + std::to_string(pcallee.function.idx);
+    symbol = ".Lfn." + std::to_string(pcallee.function.idx);
   } else if (callee.is<ir::ExternalFunctionIdx>()) {
     symbol = std::string(strings_.get(
         storage_.external_functions()[callee.as_external_function()]

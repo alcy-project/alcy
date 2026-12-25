@@ -210,7 +210,9 @@ class Lowerer {
   u32 cur_inst_ = analyzer::NO_INST;
 
   struct ExtEntry {
-    std::string_view name;
+    // Owned: a caller may spell the name with a temporary (a runtime
+    // symbol is built per call), so a view would dangle.
+    std::string name;
     ir::ExternalFunctionIdx idx;
   };
   std::vector<ExtEntry> exts;
@@ -1114,6 +1116,9 @@ class Lowerer {
   Val lower_environ_intrinsic(ast::ExprIdx expr,
                               const analyzer::CheckedModule::FnSig& sig,
                               const std::vector<ir::TypeIdx>& type_args);
+  Val lower_runtime_access_intrinsic(ast::ExprIdx expr,
+                                     const analyzer::CheckedModule::FnSig& sig,
+                                     std::string_view name);
   Val lower_elem_ptr_intrinsic(ast::ExprIdx expr,
                                const analyzer::CheckedModule::FnSig& sig,
                                const std::vector<ir::TypeIdx>& type_args);
@@ -1246,7 +1251,7 @@ class Lowerer {
                     ir::BlockIdx then_block,
                     ir::BlockIdx else_block);
   ir::OperandIdx bool_operand(bool value);
-  // Ends the program through `alcy_panic`, naming the site `span`
+  // Ends the program through the runtime panic, naming the site `span`
   // points at. `message` is a fat `str` operand.
   void emit_panic(diag::Span span, ir::OperandIdx message);
   // The same for a message whose bytes and length are already registers,

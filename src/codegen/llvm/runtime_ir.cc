@@ -26,6 +26,7 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Type.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
+#include "symbol/mangle.h"
 
 namespace codegen::llvm {
 namespace {
@@ -33,7 +34,7 @@ namespace {
 using Builder =
     ::llvm::IRBuilder<::llvm::ConstantFolder, ::llvm::IRBuilderDefaultInserter>;
 
-// The program runtime: the `alcy_*` functions a program's module
+// The program runtime: the runtime-symbol functions a program's module
 // declares, libc calls and platform split included, built as IR rather
 // than compiled per build (see).
 class RuntimeBuilder {
@@ -73,15 +74,16 @@ class RuntimeBuilder {
     // that never allocates carries no allocator, and a freestanding
     // program that never prints carries no libc call: the declaration
     // is the program's call site, so nothing else can reach it
-    const bool alloc = declared("alcy_alloc");
+    const bool alloc = declared(symbol::runtime_symbol("alloc"));
     // A checked source operation declares the runtime check it calls,
     // so a declaration of one asks for the panic path too, the way the
     // allocator's failure path does.
-    const bool checked =
-        declared("alcy_check_overflow") || declared("alcy_check_shift");
-    const bool panic = declared("alcy_panic") || alloc || checked;
-    const bool sys_write = declared("alcy_sys_write");
-    const bool sys_read = declared("alcy_sys_read");
+    const bool checked = declared(symbol::runtime_symbol("check_overflow")) ||
+                         declared(symbol::runtime_symbol("check_shift"));
+    const bool panic =
+        declared(symbol::runtime_symbol("panic")) || alloc || checked;
+    const bool sys_write = declared(symbol::runtime_symbol("sys::write"));
+    const bool sys_read = declared(symbol::runtime_symbol("sys::read"));
     if (panic) {
       build_write_all();
     }
@@ -90,15 +92,15 @@ class RuntimeBuilder {
     // globals are discardable for the same reason the entry points are:
     // every object carries them, and one copy answers.
     {
-      ::llvm::GlobalVariable* argc =
-          module_.getOrInsertGlobal("alcy_argc", builder_.getInt32Ty());
+      ::llvm::GlobalVariable* argc = module_.getOrInsertGlobal(
+          symbol::runtime_symbol("sys::argc"), builder_.getInt32Ty());
       if (!argc->hasInitializer()) {
         argc->setInitializer(
             ::llvm::ConstantInt::get(builder_.getInt32Ty(), 0));
       }
       link_once_odr(*argc);
-      ::llvm::GlobalVariable* argv =
-          module_.getOrInsertGlobal("alcy_argv", builder_.getPtrTy());
+      ::llvm::GlobalVariable* argv = module_.getOrInsertGlobal(
+          symbol::runtime_symbol("sys::argv"), builder_.getPtrTy());
       if (!argv->hasInitializer()) {
         argv->setInitializer(
             ::llvm::ConstantPointerNull::get(builder_.getPtrTy()));
@@ -109,8 +111,8 @@ class RuntimeBuilder {
       // The entry wrapper stores the platform's environment table
       // here, whatever shape it has there, so the environment answers
       // whether or not anyone asked for it.
-      ::llvm::GlobalVariable* environGlobal =
-          module_.getOrInsertGlobal("alcy_environ", builder_.getPtrTy());
+      ::llvm::GlobalVariable* environGlobal = module_.getOrInsertGlobal(
+          symbol::runtime_symbol("sys::environ"), builder_.getPtrTy());
       if (!environGlobal->hasInitializer()) {
         environGlobal->setInitializer(
             ::llvm::ConstantPointerNull::get(builder_.getPtrTy()));
@@ -123,7 +125,7 @@ class RuntimeBuilder {
       // never borrowed past the call.
       ::llvm::GlobalVariable* env_buf =
           cast<::llvm::GlobalVariable>(module_.getOrInsertGlobal(
-              "alcy_env_buf",
+              symbol::runtime_symbol("sys::env_buf"),
               ::llvm::ArrayType::get(builder_.getInt8Ty(), 262144)));
       link_once_odr(*env_buf);
       if (!env_buf->hasInitializer()) {
@@ -132,7 +134,7 @@ class RuntimeBuilder {
       }
       ::llvm::GlobalVariable* env_name =
           cast<::llvm::GlobalVariable>(module_.getOrInsertGlobal(
-              "alcy_env_name",
+              symbol::runtime_symbol("sys::env_name"),
               ::llvm::ArrayType::get(builder_.getInt16Ty(), 32768)));
       link_once_odr(*env_name);
       if (!env_name->hasInitializer()) {
@@ -155,27 +157,27 @@ class RuntimeBuilder {
       build_chkstk();
       build_args_init();
     }
-    if (declared("alcy_arg_count")) {
+    if (declared(symbol::runtime_symbol("sys::arg_count"))) {
       build_arg_count();
     }
-    if (declared("alcy_arg_ptr")) {
+    if (declared(symbol::runtime_symbol("sys::arg_ptr"))) {
       build_arg_ptr();
     }
     // Windows keeps its own accessor for the wide block; elsewhere the
     // environment entry accessor is defined when something asked for it.
     if (windows_) {
       build_environ();
-    } else if (declared("alcy_environ_entry")) {
+    } else if (declared(symbol::runtime_symbol("sys::environ_entry"))) {
       build_environ_entry();
     }
     if (panic) {
       build_panic();
     }
-    if (declared("alcy_check_overflow")) {
-      build_check("alcy_check_overflow", "integer overflow");
+    if (declared(symbol::runtime_symbol("check_overflow"))) {
+      build_check(symbol::runtime_symbol("check_overflow"), "integer overflow");
     }
-    if (declared("alcy_check_shift")) {
-      build_check("alcy_check_shift", "shift out of range");
+    if (declared(symbol::runtime_symbol("check_shift"))) {
+      build_check(symbol::runtime_symbol("check_shift"), "shift out of range");
     }
     if (sys_write) {
       build_sys_write();
@@ -186,7 +188,7 @@ class RuntimeBuilder {
     if (alloc) {
       build_alloc();
     }
-    if (declared("alcy_dealloc")) {
+    if (declared(symbol::runtime_symbol("dealloc"))) {
       build_dealloc();
     }
   }
@@ -287,7 +289,7 @@ class RuntimeBuilder {
     return false;
   }
 
-  // Builds `alcy_syscall(number, a1..a6) -> isize`, one internal
+  // Builds the internal syscall shim `syscall(number, a1..a6) -> isize`;
   // function per module whose body is the target's system-call
   // instruction. Every freestanding piece calls through it.
   void build_syscall() {
@@ -299,8 +301,9 @@ class RuntimeBuilder {
     ::llvm::Type* i64 = builder_.getInt64Ty();
     ::llvm::FunctionType* type = ::llvm::FunctionType::get(
         i64, {i64, i64, i64, i64, i64, i64, i64}, false);
-    syscall_ = ::llvm::Function::Create(
-        type, ::llvm::GlobalValue::InternalLinkage, "alcy_syscall", module_);
+    syscall_ =
+        ::llvm::Function::Create(type, ::llvm::GlobalValue::InternalLinkage,
+                                 symbol::runtime_symbol("syscall"), module_);
     ::llvm::BasicBlock* entry =
         ::llvm::BasicBlock::Create(module_.getContext(), "entry", syscall_);
     builder_.SetInsertPoint(entry);
@@ -336,8 +339,8 @@ class RuntimeBuilder {
   }
 
   ::llvm::Constant* text_constant(std::string_view bytes) {
-    return builder_.CreateGlobalString(::llvm::StringRef(bytes),
-                                       "alcy.runtime.text", 0, &module_);
+    return builder_.CreateGlobalString(::llvm::StringRef(bytes), "", 0,
+                                       &module_);
   }
 
   // Every entry point is `linkonce_odr`: an object Alcy writes carries
@@ -530,8 +533,9 @@ class RuntimeBuilder {
     ::llvm::FunctionType* type = ::llvm::FunctionType::get(
         builder_.getVoidTy(),
         {builder_.getInt32Ty(), builder_.getPtrTy(), usize_}, false);
-    write_all_ = ::llvm::Function::Create(
-        type, ::llvm::GlobalValue::InternalLinkage, "alcy_write_all", module_);
+    write_all_ =
+        ::llvm::Function::Create(type, ::llvm::GlobalValue::InternalLinkage,
+                                 symbol::runtime_symbol("write_all"), module_);
     write_all_->setDoesNotThrow();
     ::llvm::Value* fd_value = write_all_->getArg(0);
     ::llvm::Value* data = write_all_->getArg(1);
@@ -719,31 +723,35 @@ class RuntimeBuilder {
     builder_.CreateRet(dst);
   }
 
-  // `alcy_arg_count()` answers `argc` widened to i64. The globals are
+  // `sys::arg_count()` answers `argc` widened to i64. The globals are
   // the entry wrapper's stores; a freestanding program is never given
   // any arguments.
   void build_arg_count() {
     ::llvm::FunctionType* type =
         ::llvm::FunctionType::get(builder_.getInt64Ty(), false);
-    ::llvm::Function* function = runtime("alcy_arg_count", type);
+    ::llvm::Function* function =
+        runtime(symbol::runtime_symbol("sys::arg_count"), type);
     function->setDoesNotThrow();
     ::llvm::BasicBlock* entry =
         ::llvm::BasicBlock::Create(module_.getContext(), "entry", function);
     builder_.SetInsertPoint(entry);
     ::llvm::Value* count = builder_.CreateLoad(
         builder_.getInt32Ty(),
-        module_.getOrInsertGlobal("alcy_argc", builder_.getInt32Ty()), "argc");
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::argc"),
+                                  builder_.getInt32Ty()),
+        "argc");
     builder_.CreateRet(
         builder_.CreateSExt(count, builder_.getInt64Ty(), "wide"));
   }
-  // `alcy_arg_ptr(index)` answers the bytes of the `index`th argument,
+  // `sys::arg_ptr(index)` answers the bytes of the `index`th argument,
   // or a null pointer past the end. The bytes belong to the process.
   void build_arg_ptr() {
     ::llvm::Type* i32 = builder_.getInt32Ty();
     ::llvm::Type* i64 = builder_.getInt64Ty();
     ::llvm::Type* ptr = builder_.getPtrTy();
     ::llvm::FunctionType* type = ::llvm::FunctionType::get(ptr, {i64}, false);
-    ::llvm::Function* function = runtime("alcy_arg_ptr", type);
+    ::llvm::Function* function =
+        runtime(symbol::runtime_symbol("sys::arg_ptr"), type);
     function->setDoesNotThrow();
     ::llvm::LLVMContext& context = module_.getContext();
     ::llvm::BasicBlock* entry =
@@ -757,14 +765,18 @@ class RuntimeBuilder {
     ::llvm::Value* negative = builder_.CreateICmpSLT(
         index, ::llvm::ConstantInt::get(i64, 0), "negative");
     ::llvm::Value* argc32 = builder_.CreateLoad(
-        i32, module_.getOrInsertGlobal("alcy_argc", i32), "argc");
+        i32,
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::argc"), i32),
+        "argc");
     ::llvm::Value* argc = builder_.CreateSExt(argc32, i64, "wide");
     ::llvm::Value* too_big = builder_.CreateICmpSGE(index, argc, "too_big");
     ::llvm::Value* bad = builder_.CreateOr(negative, too_big, "bad");
     builder_.CreateCondBr(bad, empty, have);
     builder_.SetInsertPoint(have);
     ::llvm::Value* argv = builder_.CreateLoad(
-        ptr, module_.getOrInsertGlobal("alcy_argv", ptr), "argv");
+        ptr,
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::argv"), ptr),
+        "argv");
     ::llvm::Value* slot = builder_.CreateGEP(ptr, argv, index, "slot");
     builder_.CreateRet(builder_.CreateLoad(ptr, slot, "text"));
     builder_.SetInsertPoint(empty);
@@ -830,7 +842,7 @@ class RuntimeBuilder {
     builder_.CreateRetVoid();
   }
 
-  // The environment of the process. On unix, `alcy_environ_entry`
+  // The environment of the process. On unix, `sys::environ_entry`
   // answers the `index`th entry ("NAME=VALUE", NUL-terminated) or a
   // null pointer past the end of the table; the scan over both lives
   // in the std. Windows keeps its own accessor below.
@@ -838,7 +850,8 @@ class RuntimeBuilder {
     if (!windows_) {
       return;
     }
-    if (!declared("alcy_env_exists") && !declared("alcy_env_get")) {
+    if (!declared(symbol::runtime_symbol("sys::environ_exists")) &&
+        !declared(symbol::runtime_symbol("sys::environ_value"))) {
       return;
     }
     build_environ_windows();
@@ -848,7 +861,8 @@ class RuntimeBuilder {
     ::llvm::Type* i64 = builder_.getInt64Ty();
     ::llvm::Type* ptr = builder_.getPtrTy();
     ::llvm::FunctionType* type = ::llvm::FunctionType::get(ptr, {i64}, false);
-    ::llvm::Function* function = runtime("alcy_environ_entry", type);
+    ::llvm::Function* function =
+        runtime(symbol::runtime_symbol("sys::environ_entry"), type);
     function->setDoesNotThrow();
     ::llvm::LLVMContext& context = module_.getContext();
     ::llvm::BasicBlock* entry =
@@ -868,7 +882,9 @@ class RuntimeBuilder {
     ::llvm::Value* negative = builder_.CreateICmpSLT(
         index, ::llvm::ConstantInt::get(i64, 0), "negative");
     ::llvm::Value* envp = builder_.CreateLoad(
-        ptr, module_.getOrInsertGlobal("alcy_environ", ptr), "envp");
+        ptr,
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::environ"), ptr),
+        "envp");
     builder_.CreateCondBr(negative, missing, scan);
     builder_.SetInsertPoint(scan);
     ::llvm::PHINode* at = builder_.CreatePHI(i64, 2, "at");
@@ -899,7 +915,8 @@ class RuntimeBuilder {
   void build_env_exists(::llvm::Function* find, ::llvm::StructType* view) {
     ::llvm::FunctionType* type =
         ::llvm::FunctionType::get(builder_.getInt32Ty(), {view}, false);
-    ::llvm::Function* function = runtime("alcy_env_exists", type);
+    ::llvm::Function* function =
+        runtime(symbol::runtime_symbol("sys::environ_exists"), type);
     function->setDoesNotThrow();
     ::llvm::BasicBlock* entry =
         ::llvm::BasicBlock::Create(module_.getContext(), "entry", function);
@@ -916,7 +933,8 @@ class RuntimeBuilder {
 
   void build_env_get(::llvm::Function* find, ::llvm::StructType* view) {
     ::llvm::FunctionType* type = ::llvm::FunctionType::get(view, {view}, false);
-    ::llvm::Function* function = runtime("alcy_env_get", type);
+    ::llvm::Function* function =
+        runtime(symbol::runtime_symbol("sys::environ_value"), type);
     function->setDoesNotThrow();
     ::llvm::BasicBlock* entry =
         ::llvm::BasicBlock::Create(module_.getContext(), "entry", function);
@@ -944,7 +962,8 @@ class RuntimeBuilder {
   ::llvm::Function* new_find(::llvm::StructType* view) {
     ::llvm::FunctionType* type = ::llvm::FunctionType::get(view, {view}, false);
     ::llvm::Function* function = ::llvm::Function::Create(
-        type, ::llvm::GlobalValue::InternalLinkage, "alcy_env_find", module_);
+        type, ::llvm::GlobalValue::InternalLinkage,
+        symbol::runtime_symbol("sys::env_find"), module_);
     function->setDoesNotThrow();
     return function;
   }
@@ -959,10 +978,10 @@ class RuntimeBuilder {
   }
 
   void finish_environ(::llvm::Function* find, ::llvm::StructType* view) {
-    if (declared("alcy_env_exists")) {
+    if (declared(symbol::runtime_symbol("sys::environ_exists"))) {
       build_env_exists(find, view);
     }
-    if (declared("alcy_env_get")) {
+    if (declared(symbol::runtime_symbol("sys::environ_value"))) {
       build_env_get(find, view);
     }
   }
@@ -1024,8 +1043,9 @@ class RuntimeBuilder {
         "MultiByteToWideChar",
         ::llvm::FunctionType::get(i32, {i32, i32, ptr, i32, ptr, i32}, false));
     // The name as wide units, compared case-insensitively below.
-    ::llvm::Value* nametmp = module_.getOrInsertGlobal(
-        "alcy_env_name", ::llvm::ArrayType::get(i16, 32768));
+    ::llvm::Value* nametmp =
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::env_name"),
+                                  ::llvm::ArrayType::get(i16, 32768));
     (void)nametmp;
     ::llvm::Value* name_units =
         builder_.CreateCall(to_wide,
@@ -1041,7 +1061,9 @@ class RuntimeBuilder {
     ::llvm::Value* name_units64 =
         builder_.CreateZExtOrTrunc(name_units, usize_, "name_units64");
     ::llvm::Value* block = builder_.CreateLoad(
-        ptr, module_.getOrInsertGlobal("alcy_environ", ptr), "block");
+        ptr,
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::environ"), ptr),
+        "block");
     builder_.CreateBr(iter);
     builder_.SetInsertPoint(iter);
     ::llvm::PHINode* at = builder_.CreatePHI(usize_, 2, "at");
@@ -1111,8 +1133,9 @@ class RuntimeBuilder {
         measure, ::llvm::ConstantInt::get(i32, 262144), "too_big");
     builder_.CreateCondBr(too_big, give_up, encode_body);
     builder_.SetInsertPoint(encode_body);
-    ::llvm::Value* buf = module_.getOrInsertGlobal(
-        "alcy_env_buf", ::llvm::ArrayType::get(i8, 262144));
+    ::llvm::Value* buf =
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::env_buf"),
+                                  ::llvm::ArrayType::get(i8, 262144));
     (void)buf;
     ::llvm::Value* encoded = builder_.CreateCall(
         to_multi,
@@ -1180,25 +1203,25 @@ class RuntimeBuilder {
              ::llvm::FunctionType::get(
                  i32, {i32, i32, ptr, i32, ptr, i32, ptr, ptr}, false));
 
-    ::llvm::GlobalVariable* arena =
-        cast<::llvm::GlobalVariable>(module_.getOrInsertGlobal(
-            "alcy_args_arena", ::llvm::ArrayType::get(i8, 262144)));
+    ::llvm::GlobalVariable* arena = cast<::llvm::GlobalVariable>(
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::args_arena"),
+                                  ::llvm::ArrayType::get(i8, 262144)));
     link_once_odr(*arena);
     if (!arena->hasInitializer()) {
       arena->setInitializer(
           ::llvm::ConstantAggregateZero::get(arena->getValueType()));
     }
-    ::llvm::GlobalVariable* table =
-        cast<::llvm::GlobalVariable>(module_.getOrInsertGlobal(
-            "alcy_args_table", ::llvm::ArrayType::get(ptr, 1024)));
+    ::llvm::GlobalVariable* table = cast<::llvm::GlobalVariable>(
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::args_table"),
+                                  ::llvm::ArrayType::get(ptr, 1024)));
     link_once_odr(*table);
     if (!table->hasInitializer()) {
       table->setInitializer(
           ::llvm::ConstantAggregateZero::get(table->getValueType()));
     }
-    ::llvm::GlobalVariable* temp =
-        cast<::llvm::GlobalVariable>(module_.getOrInsertGlobal(
-            "alcy_args_temp", ::llvm::ArrayType::get(i16, 32768)));
+    ::llvm::GlobalVariable* temp = cast<::llvm::GlobalVariable>(
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::args_temp"),
+                                  ::llvm::ArrayType::get(i16, 32768)));
     link_once_odr(*temp);
     if (!temp->hasInitializer()) {
       temp->setInitializer(
@@ -1207,7 +1230,8 @@ class RuntimeBuilder {
 
     ::llvm::FunctionType* type =
         ::llvm::FunctionType::get(builder_.getVoidTy(), false);
-    ::llvm::Function* function = runtime("alcy_init_args", type);
+    ::llvm::Function* function =
+        runtime(symbol::runtime_symbol("sys::init_args"), type);
     function->setDoesNotThrow();
 
     const auto block = [&](const char* name) {
@@ -1254,8 +1278,9 @@ class RuntimeBuilder {
         libc("GetEnvironmentStringsW", ::llvm::FunctionType::get(ptr, false));
     ::llvm::Value* env_block =
         builder_.CreateCall(get_env_strings, {}, "env_block");
-    builder_.CreateStore(env_block,
-                         module_.getOrInsertGlobal("alcy_environ", ptr));
+    builder_.CreateStore(
+        env_block,
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::environ"), ptr));
     ::llvm::Value* wcmd = builder_.CreateCall(get_command_line, {}, "wcmd");
     builder_.CreateBr(scan);
 
@@ -1612,9 +1637,11 @@ class RuntimeBuilder {
 
     builder_.SetInsertPoint(args_done);
     ::llvm::Value* argc32 = builder_.CreateTrunc(argc, i32, "argc32");
-    ::llvm::Value* argc_glob = module_.getOrInsertGlobal("alcy_argc", i32);
+    ::llvm::Value* argc_glob =
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::argc"), i32);
     builder_.CreateStore(argc32, argc_glob);
-    ::llvm::Value* argv_glob = module_.getOrInsertGlobal("alcy_argv", ptr);
+    ::llvm::Value* argv_glob =
+        module_.getOrInsertGlobal(symbol::runtime_symbol("sys::argv"), ptr);
     builder_.CreateStore(table, argv_glob);
     builder_.CreateRetVoid();
   }
@@ -1623,7 +1650,7 @@ class RuntimeBuilder {
     ::llvm::FunctionType* type = ::llvm::FunctionType::get(
         builder_.getVoidTy(),
         {builder_.getPtrTy(), usize_, builder_.getPtrTy(), usize_}, false);
-    ::llvm::Function* function = runtime("alcy_panic", type);
+    ::llvm::Function* function = runtime(symbol::runtime_symbol("panic"), type);
     function->setDoesNotReturn();
     function->setDoesNotThrow();
     if (backtrace_) {
@@ -1800,7 +1827,7 @@ class RuntimeBuilder {
     return {best_name, best_len, matched, best_start};
   }
 
-  // Walks the frame chain outward from `alcy_panic` and prints one line
+  // Walks the frame chain outward from the panic handler and prints one line
   // per program frame: `  at <name>`, with the call site appended as
   // `  at <name> (<site>)` when the site table names one. The runtime's
   // own frames carry no name and print nothing.
@@ -1827,8 +1854,10 @@ class RuntimeBuilder {
     ::llvm::BasicBlock* done =
         ::llvm::BasicBlock::Create(context, "done", function);
 
-    ::llvm::Value* entries = load_entries("alcy_backtrace_entries");
-    ::llvm::Value* site_entries = load_entries("alcy_callsite_entries");
+    ::llvm::Value* entries =
+        load_entries(symbol::runtime_symbol("backtrace_entries"));
+    ::llvm::Value* site_entries =
+        load_entries(symbol::runtime_symbol("callsite_entries"));
     ::llvm::Value* no_entries = builder_.CreateICmpEQ(
         entries, ::llvm::ConstantPointerNull::get(builder_.getPtrTy()),
         "no_entries");
@@ -1944,7 +1973,8 @@ class RuntimeBuilder {
     builder_.SetInsertPoint(entry);
     builder_.CreateCondBr(function->getArg(0), fail, done);
     builder_.SetInsertPoint(fail);
-    ::llvm::Function* panic_function = module_.getFunction("alcy_panic");
+    ::llvm::Function* panic_function =
+        module_.getFunction(symbol::runtime_symbol("panic"));
     DCHECK_MSG(panic_function != nullptr, "checked arithmetic has no panic");
     builder_.CreateCall(panic_function,
                         {text_constant(message),
@@ -1976,11 +2006,11 @@ class RuntimeBuilder {
   }
 
   void build_sys_write() {
-    build_faithful_io("alcy_sys_write", /*is_write=*/true);
+    build_faithful_io(symbol::runtime_symbol("sys::write"), /*is_write=*/true);
   }
 
   void build_sys_read() {
-    build_faithful_io("alcy_sys_read", /*is_write=*/false);
+    build_faithful_io(symbol::runtime_symbol("sys::read"), /*is_write=*/false);
   }
 
   // The faithful descriptor call: one `write(2)`/`read(2)`,
@@ -2076,7 +2106,8 @@ class RuntimeBuilder {
   // check.
   void fail_allocation() {
     constexpr std::string_view MESSAGE = "allocation failed";
-    ::llvm::Function* panic_function = module_.getFunction("alcy_panic");
+    ::llvm::Function* panic_function =
+        module_.getFunction(symbol::runtime_symbol("panic"));
     DCHECK_MSG(panic_function != nullptr, "allocation failure has no panic");
     builder_.CreateCall(panic_function,
                         {text_constant(MESSAGE),
@@ -2110,7 +2141,7 @@ class RuntimeBuilder {
   void build_alloc() {
     ::llvm::FunctionType* type =
         ::llvm::FunctionType::get(builder_.getPtrTy(), {usize_, usize_}, false);
-    ::llvm::Function* function = runtime("alcy_alloc", type);
+    ::llvm::Function* function = runtime(symbol::runtime_symbol("alloc"), type);
     // The result is a fresh block or the process ends; saying so lets
     // the optimizer pair an allocation with its deallocation, promote
     // one that never escapes, or drop it.
@@ -2241,7 +2272,8 @@ class RuntimeBuilder {
   void build_dealloc() {
     ::llvm::FunctionType* type = ::llvm::FunctionType::get(
         builder_.getVoidTy(), {builder_.getPtrTy(), usize_, usize_}, false);
-    ::llvm::Function* function = runtime("alcy_dealloc", type);
+    ::llvm::Function* function =
+        runtime(symbol::runtime_symbol("dealloc"), type);
     function->setDoesNotThrow();
     function->addFnAttr(::llvm::Attribute::getWithAllocKind(
         module_.getContext(), ::llvm::AllocFnKind::Free));
@@ -2452,7 +2484,7 @@ class RuntimeBuilder {
   Builder builder_;
   bool windows_;
   bool freestanding_;
-  // Whether `alcy_panic` walks the frame chain before it aborts.
+  // Whether the panic handler walks the frame chain before it aborts.
   bool backtrace_;
   // Whether a discardable definition needs a comdat to dedup by name:
   // only COFF resolves weak externals through per-object defaults.

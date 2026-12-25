@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -38,6 +39,7 @@
 #include "ir/type.h"
 #include "ir/type_util.h"
 #include "overlay/overlay.h"
+#include "symbol/mangle.h"
 
 namespace codegen::direct::wasm32 {
 namespace {
@@ -121,13 +123,13 @@ FuncType three_word_void_type() {
   return FuncType{{ValType::I32, ValType::I32, ValType::I32}, {}};
 }
 
-// The externs the runtime answers itself never become WASI imports;
-// anything else an extern "C" declaration names is one on wasip1.
+// The externs the runtime answers itself never become WASI imports: a
+// runtime symbol is one of them, and on wasip1 so are the preview1
+// calls the runtime's own bodies reach. Anything else an extern "C"
+// declaration names is one on wasip1.
 bool is_runtime_export(std::string_view name) {
-  return name == "alcy_panic" || name == "alcy_sys_write" ||
-         name == "alcy_sys_read" || name == "alcy_alloc" ||
-         name == "alcy_dealloc" || name == "fd_write" || name == "fd_read" ||
-         name == "proc_exit";
+  return symbol::runtime_symbol_item(name).has_value() || name == "fd_write" ||
+         name == "fd_read" || name == "proc_exit";
 }
 
 // Whether a type crosses the wasip1 extern boundary as one wasm word.
@@ -307,24 +309,28 @@ base::Result<std::vector<u8>, codegen::EmitError> Emitter::run() {
 
 // The slot the runtime reserves for `name`, and the signature the slot
 // carries, when `name` is one the runtime answers itself. The runtime
-// answers the alcy_* symbols on every target; the preview1 imports
-// exist on wasip1 only.
+// answers its own symbols on every target, keyed by the item the
+// symbol spells; the preview1 imports exist on wasip1 only.
 std::optional<std::pair<FuncType, u32>> Emitter::runtime_slot(
     std::string_view name) const {
-  if (name == "alcy_panic") {
-    return std::pair{panic_type(), PANIC};
-  }
-  if (name == "alcy_sys_write") {
-    return std::pair{io_type(), SYS_WRITE};
-  }
-  if (name == "alcy_sys_read") {
-    return std::pair{io_type(), SYS_READ};
-  }
-  if (name == "alcy_alloc") {
-    return std::pair{alloc_type(), ALLOC};
-  }
-  if (name == "alcy_dealloc") {
-    return std::pair{three_word_void_type(), DEALLOC};
+  const std::optional<std::string> item = symbol::runtime_symbol_item(name);
+  if (item.has_value()) {
+    if (*item == "panic") {
+      return std::pair{panic_type(), PANIC};
+    }
+    if (*item == "sys::write") {
+      return std::pair{io_type(), SYS_WRITE};
+    }
+    if (*item == "sys::read") {
+      return std::pair{io_type(), SYS_READ};
+    }
+    if (*item == "alloc") {
+      return std::pair{alloc_type(), ALLOC};
+    }
+    if (*item == "dealloc") {
+      return std::pair{three_word_void_type(), DEALLOC};
+    }
+    return std::nullopt;
   }
   if (p2_) {
     return std::nullopt;

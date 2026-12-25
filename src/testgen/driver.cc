@@ -38,8 +38,8 @@ constexpr std::string_view PACKAGE_PATH = "package";
 // definition would point at the generated file. The `alcy_test_` prefix
 // covers the driver's own items and the aliases it imports, so only these
 // need spelling out.
-constexpr std::string_view ALCY_ARG_COUNT = "alcy_arg_count";
-constexpr std::string_view ALCY_ARG_PTR = "alcy_arg_ptr";
+constexpr std::string_view ARG_COUNT = "arg_count";
+constexpr std::string_view ARG_PTR = "arg_ptr";
 constexpr std::string_view STR_LEN = "str_len";
 constexpr std::string_view STR_BYTE = "str_byte";
 constexpr std::string_view STR_FROM_PARTS = "str_from_parts";
@@ -96,14 +96,12 @@ void append_imports(std::string& out, std::span<const TestCase> tests) {
 // the driver copies out itself, because there is no std here to parse
 // the text with.
 void append_argument_intrinsics(std::string& out) {
-  out += "extern \"C\" {\n";
-  out += "  fn ";
-  out += ALCY_ARG_COUNT;
+  out += "intrinsic fn ";
+  out += ARG_COUNT;
   out += "() -> i64\n";
-  out += "  fn ";
-  out += ALCY_ARG_PTR;
+  out += "unsafe intrinsic fn ";
+  out += ARG_PTR;
   out += "(index: i64) -> *u8\n";
-  out += "}\n";
   out += "unsafe intrinsic fn ";
   out += READ;
   out += "<T>(p: *T) -> T;\n";
@@ -130,7 +128,7 @@ void append_argument_intrinsics(std::string& out) {
   out += "(s: str, i: usize) -> u8;\n\n";
   out += "fn alcy_test_arg(i: i64) -> &[u8] {\n";
   out += "  ptr := unsafe { ";
-  out += ALCY_ARG_PTR;
+  out += ARG_PTR;
   out += "(i) }\n";
   out += "  mut len := 0usize\n";
   out += "  loop {\n";
@@ -217,9 +215,9 @@ void append_dispatch(std::string& out,
 
 void append_multi_process_main(std::string& out) {
   out += "fn main() -> i32 {\n";
-  out += "  if unsafe { ";
-  out += ALCY_ARG_COUNT;
-  out += "() } < 2 {\n    ret ";
+  out += "  if ";
+  out += ARG_COUNT;
+  out += "() < 2 {\n    ret ";
   out += std::to_string(UNKNOWN_TEST_EXIT);
   out += ";\n  }\n";
   out += "  if alcy_test_run(alcy_test_index(alcy_test_arg(1))) {\n";
@@ -232,9 +230,9 @@ void append_multi_process_main(std::string& out) {
 void append_single_thread_main(std::string& out) {
   out += "fn main() -> i32 {\n";
   out += "  mut at := 1 as i64;\n";
-  out += "  while at < unsafe { ";
-  out += ALCY_ARG_COUNT;
-  out += "() } {\n";
+  out += "  while at < ";
+  out += ARG_COUNT;
+  out += "() {\n";
   out += "    _ := alcy_test_run(alcy_test_index(alcy_test_arg(at)));\n";
   out += "    at = at + 1;\n  }\n";
   out += "  ret 0;\n}\n";
@@ -272,7 +270,7 @@ bool driver_item_name(std::string_view name, Execution execution) {
   if (name.starts_with(PREFIX)) {
     return true;
   }
-  if (name == ALCY_ARG_COUNT || name == ALCY_ARG_PTR || name == STR_LEN ||
+  if (name == ARG_COUNT || name == ARG_PTR || name == STR_LEN ||
       name == STR_BYTE || name == STR_FROM_PARTS || name == SLICE_LEN ||
       name == SLICE_AT || name == SLICE_FROM_PARTS || name == READ ||
       name == PTR_OFFSET) {

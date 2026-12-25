@@ -33,6 +33,7 @@
 #include "ir/symbol_table.h"
 #include "ir/type.h"
 #include "ir/type_util.h"
+#include "symbol/mangle.h"
 
 namespace comp {
 namespace {
@@ -1665,15 +1666,15 @@ bool Interpreter::execute_call(ir::InstructionIdx instr, Frame& frame) {
     const ir::ExternalFunction& external =
         storage_.external_functions[callee.as_external_function()];
     const std::string_view name = strings_.get(external.meta.name);
-    if (name == "alcy_panic") {
+    if (name == symbol::runtime_symbol("panic")) {
       return fail(IrRunError::Kind::Unsupported, instr,
                   "call to panic in comp evaluation");
     }
-    if (name == "alcy_alloc") {
+    if (name == symbol::runtime_symbol("alloc")) {
       return fail(IrRunError::Kind::Unsupported, instr,
                   "allocation in comp evaluation");
     }
-    if (name == "alcy_dealloc") {
+    if (name == symbol::runtime_symbol("dealloc")) {
       return fail(IrRunError::Kind::Unsupported, instr,
                   "deallocation in comp evaluation");
     }

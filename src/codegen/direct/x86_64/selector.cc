@@ -41,11 +41,12 @@
 #include "ir/type.h"
 #include "ir/type_util.h"
 #include "overlay/overlay.h"
+#include "symbol/mangle.h"
 
 namespace codegen::direct::x86_64 {
 
 std::string internal_symbol(const ir::FunctionIdx index) {
-  return "alcy.fn." + std::to_string(index.idx);
+  return ".Lfn." + std::to_string(index.idx);
 }
 
 namespace {
@@ -725,7 +726,9 @@ void Selector::emit_panic_call(const std::string_view message,
     push(make_inst(MOp::Mov, 8, Operand{Reg::Rcx},
                    Operand{Imm{static_cast<i64>(where.size())}}));
   }
-  push(make_inst(MOp::Call, 8, Operand{SymbolRef{string_ref("alcy_panic")}}));
+  push(make_inst(
+      MOp::Call, 8,
+      Operand{SymbolRef{string_ref(::symbol::runtime_symbol("panic"))}}));
 }
 
 bool Selector::emit_check_prelude(const ir::Instruction& instr,

@@ -11,6 +11,7 @@
 #include "codegen/direct/aarch64/rodata.h"
 #include "codegen/direct/aarch64/runtime.h"
 #include "doctest/doctest.h"
+#include "symbol/mangle.h"
 
 namespace codegen::direct::aarch64::runtime {
 namespace {
@@ -54,28 +55,28 @@ bool defines_symbol(const Body& body, const std::string_view name) {
 }  // namespace
 
 TEST_CASE("aarch64 runtime: defines the direct runtime entry points") {
-  CHECK(defines("alcy_alloc"));
-  CHECK(defines("alcy_dealloc"));
-  CHECK(defines("alcy_panic"));
-  CHECK(defines("alcy_arg_count"));
-  CHECK(defines("alcy_arg_ptr"));
-  CHECK(defines("alcy_environ_entry"));
-  CHECK(defines("alcy_sys_write"));
-  CHECK(defines("alcy_sys_read"));
+  CHECK(defines(symbol::runtime_symbol("alloc")));
+  CHECK(defines(symbol::runtime_symbol("dealloc")));
+  CHECK(defines(symbol::runtime_symbol("panic")));
+  CHECK(defines(symbol::runtime_symbol("sys::arg_count")));
+  CHECK(defines(symbol::runtime_symbol("sys::arg_ptr")));
+  CHECK(defines(symbol::runtime_symbol("sys::environ_entry")));
+  CHECK(defines(symbol::runtime_symbol("sys::write")));
+  CHECK(defines(symbol::runtime_symbol("sys::read")));
   CHECK(defines("memcpy"));
   CHECK_FALSE(defines("not_a_runtime_symbol"));
 }
 
 TEST_CASE("aarch64 runtime: syscall wrapper loads x8 and traps") {
   RoData rodata;
-  const Body body = build("alcy_sys_write", rodata);
+  const Body body = build(symbol::runtime_symbol("sys::write"), rodata);
   CHECK(find_imm_mov(body.insts, Reg::X8, 64) != nullptr);
   CHECK(has_svc(body.insts));
 }
 
 TEST_CASE("aarch64 runtime: arg_count returns the pinned argc register") {
   RoData rodata;
-  const Body body = build("alcy_arg_count", rodata);
+  const Body body = build(symbol::runtime_symbol("sys::arg_count"), rodata);
   CHECK(body.insts.size() == 1);
   CHECK(body.insts[0].op == MOp::MovReg);
   CHECK(std::get<Reg>(body.insts[0].at(0)) == Reg::X0);
@@ -84,16 +85,17 @@ TEST_CASE("aarch64 runtime: arg_count returns the pinned argc register") {
 
 TEST_CASE("aarch64 runtime: panic without backtrace exits with status 1") {
   RoData rodata;
-  const Body body = build("alcy_panic", rodata);
+  const Body body = build(symbol::runtime_symbol("panic"), rodata);
   CHECK(find_imm_mov(body.insts, Reg::X8, 93) != nullptr);
   CHECK(find_imm_mov(body.insts, Reg::X0, 1) != nullptr);
   CHECK(has_svc(body.insts));
-  CHECK_FALSE(defines_symbol(body, "alcy_bt_funcs_array"));
+  CHECK_FALSE(
+      defines_symbol(body, symbol::runtime_symbol("backtrace::funcs_array")));
 }
 
 TEST_CASE("aarch64 runtime: alloc uses mmap and exits on failure") {
   RoData rodata;
-  const Body body = build("alcy_alloc", rodata);
+  const Body body = build(symbol::runtime_symbol("alloc"), rodata);
   CHECK(find_imm_mov(body.insts, Reg::X8, 222) != nullptr);  // mmap
   CHECK(find_imm_mov(body.insts, Reg::X8, 93) != nullptr);   // exit on failure
   CHECK(find_imm_mov(body.insts, Reg::X8, 64) != nullptr);   // write message

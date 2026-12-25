@@ -58,7 +58,7 @@ so a verifier message and a dump name the same row.
 
 struct Vec<u8>(ptr, u32)          // #12
 enum Option<i32> { Some(i32), None }   // #9
-extern fn alcy_sys_write(i32, ptr, u64)    // #2
+extern fn _A1r3:sys.5:write(i32, ptr, u64)    // #2
 ```
 
 - One declaration per struct and enum in the storage, in table order,

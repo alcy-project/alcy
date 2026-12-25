@@ -61,8 +61,7 @@ TEST_CASE("A multi-process driver calls one test by the index it was given") {
   // tree the driver joins to parse it.
   CHECK(source.find("fn alcy_test_index(bytes: &[u8]) -> i64 {") !=
         std::string::npos);
-  CHECK(source.find("if unsafe { alcy_arg_count() } < 2 {\n    ret ") !=
-        std::string::npos);
+  CHECK(source.find("if arg_count() < 2 {\n    ret ") != std::string::npos);
   CHECK(source.find("ret " + std::to_string(testgen::UNKNOWN_TEST_EXIT)) !=
         std::string::npos);
   // One process carries one test, so nothing has to say which test it is.
@@ -95,8 +94,7 @@ TEST_CASE("A single-thread driver says which test it is about to run") {
   // The one process walks the indices the run passed it and enters none of
   // them by argument.
   CHECK(source.find("mut at := 1 as i64;") != std::string::npos);
-  CHECK(source.find("while at < unsafe { alcy_arg_count() } {") !=
-        std::string::npos);
+  CHECK(source.find("while at < arg_count() {") != std::string::npos);
 }
 
 TEST_CASE("A driver keeps the order of the tests it was written for") {
@@ -128,10 +126,9 @@ TEST_CASE("driver_item_name reserves the driver's own items") {
                                   testgen::Execution::MultiProcess));
   CHECK(testgen::driver_item_name("alcy_test_",
                                   testgen::Execution::MultiProcess));
-  CHECK(testgen::driver_item_name("alcy_arg_count",
-                                  testgen::Execution::MultiProcess));
-  CHECK(testgen::driver_item_name("alcy_arg_ptr",
-                                  testgen::Execution::MultiProcess));
+  CHECK(
+      testgen::driver_item_name("arg_count", testgen::Execution::MultiProcess));
+  CHECK(testgen::driver_item_name("arg_ptr", testgen::Execution::MultiProcess));
   CHECK(testgen::driver_item_name("str_len", testgen::Execution::MultiProcess));
   CHECK(
       testgen::driver_item_name("str_byte", testgen::Execution::MultiProcess));

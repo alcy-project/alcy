@@ -10,24 +10,18 @@
 
 use package::raw::cstr_len
 
-extern "C" {
-  // The number of arguments, the program name first.
-  fn alcy_arg_count() -> i64
-
-  // The bytes of argument `index`, unterminated in the count and
-  // terminated in fact. Null when the index is past the end.
-  fn alcy_arg_ptr(index: i64) -> *u8
-}
-
 // The number of arguments, the program name first.
-pub unsafe fn arg_count() -> i64 {
-  ret unsafe { alcy_arg_count() }
-}
+pub intrinsic fn arg_count() -> i64
+
+// The bytes of argument `index`, unterminated in the count and
+// terminated in fact. Null when the index is past the end. The bytes
+// belong to the process, which is why the accessor is unsafe.
+pub unsafe intrinsic fn arg_ptr(index: i64) -> *u8
 
 // Argument `i` as a view of raw bytes, or an empty view when `i` is
 // out of range. The bytes belong to the process.
 pub unsafe fn arg(i: i64) -> &[u8] {
-  ptr := unsafe { alcy_arg_ptr(i) }
+  ptr := unsafe { arg_ptr(i) }
   if ptr as usize == 0 {
     panic("argument index out of range")
   }

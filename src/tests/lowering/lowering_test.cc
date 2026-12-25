@@ -37,6 +37,7 @@
 #include "ir/type.h"
 #include "ir/verifier.h"
 #include "lowering/diag_code.h"
+#include "symbol/mangle.h"
 #include "tests/lowering/lowering_fixture.h"
 
 namespace lowering {
@@ -553,10 +554,11 @@ TEST_CASE("Lower wraps all main forms in a C entry") {
     // Windows target has no C library to hand the entry its arguments,
     // so the wrapper is the kernel entry the runtime's command-line
     // parse answers.
-    CHECK(ir_str.find("alcy_main") != std::string::npos);
+    CHECK(ir_str.find(symbol::runtime_symbol("entry")) != std::string::npos);
     if (host_target().is_windows()) {
       CHECK(ir_str.find("void @_start()") != std::string::npos);
-      CHECK(ir_str.find("alcy_init_args") != std::string::npos);
+      CHECK(ir_str.find(symbol::runtime_symbol("sys::init_args")) !=
+            std::string::npos);
     } else {
       CHECK(ir_str.find("define i32 @main(i32") != std::string::npos);
     }

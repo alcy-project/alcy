@@ -40,6 +40,7 @@
 #include "ir/storage.h"
 #include "ir/symbol_table.h"
 #include "ir/type.h"
+#include "symbol/mangle.h"
 
 namespace codegen::direct::x86_64 {
 
@@ -116,7 +117,7 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   // The name the platform's startup reads is a wrapper's, not the
   // program's own: a `main` that returns nothing still has to answer 0,
   // and a program that calls `main` itself calls a name of its own.
-  const std::string entry_symbol = "alcy_main";
+  const std::string entry_symbol = ::symbol::runtime_symbol("entry");
 
   // One body's bytes, its symbol, and the patches its references asked
   // for, moved by the offset it landed at.
@@ -289,7 +290,7 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     Body wrapper;
     wrapper.symbols.push_back(entry_symbol);
     // The C runtime enters `main` with rsp%16==8. A pushed frame pointer
-    // restores the SysV alignment the call to alcy_main below needs;
+    // restores the SysV alignment the call to the entry below needs;
     // the freestanding _start already enters aligned and never returns.
     if (!request.options.freestanding) {
       wrapper.insts.push_back(make_inst(MOp::Push, 8, Operand{Reg::Rbp}));
@@ -305,11 +306,11 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     // argc and then the argv pointers, so the freestanding wrapper
     // gathers them from there before it touches the stack itself.
     const u32 argc = wrapper.symbols.size();
-    wrapper.symbols.push_back("alcy_argc");
+    wrapper.symbols.push_back(::symbol::runtime_symbol("sys::argc"));
     const u32 argv = wrapper.symbols.size();
-    wrapper.symbols.push_back("alcy_argv");
+    wrapper.symbols.push_back(::symbol::runtime_symbol("sys::argv"));
     const u32 environ_symbol = wrapper.symbols.size();
-    wrapper.symbols.push_back("alcy_environ");
+    wrapper.symbols.push_back(::symbol::runtime_symbol("sys::environ"));
     if (request.options.freestanding) {
       wrapper.insts.push_back(
           make_inst(MOp::Mov, 8, Operand{Reg::Rax},
@@ -509,8 +510,9 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   put_u64(0);
   put_u64(0);
   put_u64(0);
-  add_backtrace_symbol(object, "alcy_bt_funcs_array", functions_at,
-                       text.bytes.size() - functions_at);
+  add_backtrace_symbol(object,
+                       ::symbol::runtime_symbol("backtrace::funcs_array"),
+                       functions_at, text.bytes.size() - functions_at);
 
   const u64 sites_at = text.bytes.size();
   for (const BacktraceSite& site : backtrace_sites) {
@@ -522,8 +524,9 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   put_u64(0);
   put_u64(0);
   put_u64(0);
-  add_backtrace_symbol(object, "alcy_bt_sites_array", sites_at,
-                       text.bytes.size() - sites_at);
+  add_backtrace_symbol(object,
+                       ::symbol::runtime_symbol("backtrace::sites_array"),
+                       sites_at, text.bytes.size() - sites_at);
 
   object.sections.push_back(std::move(text));
 
@@ -555,9 +558,10 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   // The process arguments the entry wrapper saved, in the third section.
   // Only an object that actually uses the argument runtime carries them,
   // so a library that never asks for args leaves these to the binary.
-  const bool uses_args = runtime_name_set.contains("alcy_arg_ptr") ||
-                         runtime_name_set.contains("alcy_arg_count") ||
-                         runtime_name_set.contains("alcy_environ_entry");
+  const bool uses_args =
+      runtime_name_set.contains(::symbol::runtime_symbol("sys::arg_ptr")) ||
+      runtime_name_set.contains(::symbol::runtime_symbol("sys::arg_count")) ||
+      runtime_name_set.contains(::symbol::runtime_symbol("sys::environ_entry"));
   if (request.emit_entry || uses_args) {
     object::Section globals{.name = ".data",
                             .bytes = std::vector<u8>(24, 0),
@@ -567,21 +571,21 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
                             .bits = true};
     const u32 section = static_cast<u32>(object.sections.size());
     object.symbols.push_back(
-        object::Symbol{.name = "alcy_argc",
+        object::Symbol{.name = ::symbol::runtime_symbol("sys::argc"),
                        .section = section,
                        .offset = 0,
                        .size = 8,
                        .bind = object::SymbolBind::Global,
                        .type = object::SymbolType::Object});
     object.symbols.push_back(
-        object::Symbol{.name = "alcy_argv",
+        object::Symbol{.name = ::symbol::runtime_symbol("sys::argv"),
                        .section = section,
                        .offset = 8,
                        .size = 8,
                        .bind = object::SymbolBind::Global,
                        .type = object::SymbolType::Object});
     object.symbols.push_back(
-        object::Symbol{.name = "alcy_environ",
+        object::Symbol{.name = ::symbol::runtime_symbol("sys::environ"),
                        .section = section,
                        .offset = 16,
                        .size = 8,

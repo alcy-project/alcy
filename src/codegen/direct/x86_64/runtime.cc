@@ -14,6 +14,7 @@
 #include "codegen/direct/x86_64/minst.h"
 #include "codegen/direct/x86_64/rodata.h"
 #include "fpag/base/numeric.h"
+#include "symbol/mangle.h"
 
 namespace codegen::direct::x86_64::runtime {
 
@@ -129,8 +130,8 @@ void emit_backtrace_walk(Body& body, RoData& rodata) {
   const SymbolRef open_text = text(body, rodata, " (");
   const SymbolRef close_text = text(body, rodata, ")");
   const SymbolRef newline = text(body, rodata, "\n");
-  const u32 funcs = symbol("alcy_bt_funcs_array");
-  const u32 sites = symbol("alcy_bt_sites_array");
+  const u32 funcs = symbol(::symbol::runtime_symbol("backtrace::funcs_array"));
+  const u32 sites = symbol(::symbol::runtime_symbol("backtrace::sites_array"));
 
   // One lookup: scan `table` for the greatest address not past rcx,
   // leaving the matched text pointer in r9 and its length in r10. r8
@@ -488,7 +489,7 @@ Body build_dealloc_fs() {
 // The process arguments were saved by the entry wrapper.
 Body build_arg_count() {
   Body body;
-  const SymbolRef argc = callee(body, "alcy_argc");
+  const SymbolRef argc = callee(body, ::symbol::runtime_symbol("sys::argc"));
   body.insts.push_back(
       make_inst(MOp::Mov, 8, Operand{Reg::Rax}, Operand{argc}));
   body.insts.push_back(
@@ -498,12 +499,12 @@ Body build_arg_count() {
   return body;
 }
 
-// alcy_arg_ptr(index: i64) -> *u8 - the `index`th argument's bytes,
+// sys::arg_ptr(index: i64) -> *u8 - the `index`th argument's bytes,
 // or null past the end. The bytes belong to the process.
 Body build_arg_ptr() {
   Body body;
-  const SymbolRef argc = callee(body, "alcy_argc");
-  const SymbolRef argv = callee(body, "alcy_argv");
+  const SymbolRef argc = callee(body, ::symbol::runtime_symbol("sys::argc"));
+  const SymbolRef argv = callee(body, ::symbol::runtime_symbol("sys::argv"));
   const auto ret_null = [&body]() {
     body.insts.push_back(
         make_inst(MOp::Xor, 8, Operand{Reg::Rax}, Operand{Reg::Rax}));
@@ -542,7 +543,7 @@ Body build_arg_ptr() {
   return body;
 }
 
-// alcy_environ_entry(index: i64) -> *u8 - the `index`th environment
+// sys::environ_entry(index: i64) -> *u8 - the `index`th environment
 // entry ("NAME=VALUE", NUL-terminated), or null past the end of the
 // table. The table the entry wrapper saved is walked fresh each call;
 // the environment is small and this is rare.
@@ -561,7 +562,8 @@ Body build_environ_entry() {
     body.insts.push_back(nop);
   };
 
-  const SymbolRef environ_symbol = callee(body, "alcy_environ");
+  const SymbolRef environ_symbol =
+      callee(body, ::symbol::runtime_symbol("sys::environ"));
   // rcx = the table, or null when the platform handed over none.
   mov(MOp::Mov, 8, Operand{Reg::Rcx}, Operand{environ_symbol});
   mov(MOp::Mov, 8, Operand{Reg::Rcx},
@@ -603,41 +605,48 @@ Body build_environ_entry() {
 using RuntimeEntry = direct::RuntimeEntry<Body>;
 
 constexpr RuntimeEntry RUNTIME[] = {
-    {"alcy_panic",
+    {"panic",
      [](RoData& rodata, const RuntimeOptions& options) {
        return build_panic(rodata, options.backtrace);
      }},
-    {"alcy_sys_write",
+    {"sys::write",
      [](RoData&, const RuntimeOptions&) { return build_syscall_body(1); }},
-    {"alcy_sys_read",
+    {"sys::read",
      [](RoData&, const RuntimeOptions&) { return build_syscall_body(0); }},
-    {"alcy_arg_count",
+    {"sys::arg_count",
      [](RoData&, const RuntimeOptions&) { return build_arg_count(); }},
-    {"alcy_arg_ptr",
+    {"sys::arg_ptr",
      [](RoData&, const RuntimeOptions&) { return build_arg_ptr(); }},
-    {"alcy_alloc",
+    {"alloc",
      [](RoData& rodata, const RuntimeOptions& options) {
        return options.freestanding ? build_alloc_fs(rodata)
                                    : build_alloc(rodata);
      }},
-    {"alcy_dealloc",
+    {"dealloc",
      [](RoData& rodata, const RuntimeOptions& options) {
        return options.freestanding ? build_dealloc_fs() : build_dealloc(rodata);
      }},
-    {"alcy_environ_entry",
+    {"sys::environ_entry",
      [](RoData&, const RuntimeOptions&) { return build_environ_entry(); }},
 };
 
 }  // namespace
 
+// The registry key for an external symbol: the item a runtime symbol
+// spells. Every entry in the table is a runtime item, so a symbol that
+// is not one is answered by nothing.
+std::string item_of(const std::string_view symbol) {
+  return ::symbol::runtime_symbol_item(symbol).value_or(std::string(symbol));
+}
+
 bool defines(const std::string_view name) {
-  return direct::runtime_defines(RUNTIME, name);
+  return direct::runtime_defines(RUNTIME, item_of(name));
 }
 
 Body build(const std::string_view name,
            RoData& rodata,
            const RuntimeOptions& options) {
-  return direct::build_runtime_entry(RUNTIME, name, rodata, options);
+  return direct::build_runtime_entry(RUNTIME, item_of(name), rodata, options);
 }
 
 }  // namespace codegen::direct::x86_64::runtime

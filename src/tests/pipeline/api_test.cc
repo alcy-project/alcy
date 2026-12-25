@@ -242,7 +242,7 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
   //   ret i32 %11
   // }
   //
-  // define i32 @"_A1f0:.9:alcy_main"() {
+  // define i32 @main() {
   //   %1 = call i32 @"_A1f0:.3:add"(i32 1, i32 2)
   //   ret i32 0
   // }
@@ -255,8 +255,8 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
   CHECK(!plain_ir.empty());
   CHECK(!released_ir.empty());
 
-  // Both have "alcy_main" function
-  CHECK(plain_ir.find("alcy_main") != std::string::npos);
+  // Both spell the C entry `main`.
+  CHECK(plain_ir.find("define i32 @main") != std::string::npos);
   CHECK(plain_ir.find("ret i32 0") != std::string::npos);
   // A binary's own symbols are internal, so O3 inlines the whole program
   // into the C entry and drops what nothing calls: one definition

@@ -39,6 +39,7 @@
 #include "ir/function.h"
 #include "ir/storage.h"
 #include "ir/symbol_table.h"
+#include "symbol/mangle.h"
 
 namespace codegen::direct::aarch64 {
 
@@ -275,7 +276,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
     base_of[f] = at;
     at += static_cast<i64>(functions[f].body.insts.size()) * 4;
     if (!functions[f].is_runtime) {
-      offsets["alcy.fn." + std::to_string(functions[f].index)] = base_of[f];
+      offsets[".Lfn." + std::to_string(functions[f].index)] = base_of[f];
     }
     for (const std::string& symbol : functions[f].body.symbols) {
       if (runtime::defines(symbol)) {
@@ -325,11 +326,13 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
   u64 after_table = table_start;
   u64 sites_start = table_start;
   if (tables.enabled) {
-    offsets["alcy_bt_text_base"] = 0;
-    offsets["alcy_bt_funcs_array"] = static_cast<i64>(table_start);
+    offsets[::symbol::runtime_symbol("backtrace::text_base")] = 0;
+    offsets[::symbol::runtime_symbol("backtrace::funcs_array")] =
+        static_cast<i64>(table_start);
     after_table += tables.functions_size();
     sites_start = after_table;
-    offsets["alcy_bt_sites_array"] = static_cast<i64>(sites_start);
+    offsets[::symbol::runtime_symbol("backtrace::sites_array")] =
+        static_cast<i64>(sites_start);
     after_table += tables.sites_size();
   }
   if (!rodata.names().empty()) {

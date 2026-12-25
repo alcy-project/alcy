@@ -527,8 +527,9 @@ that happens to read them.
    It is the stage after lowering, not part of the analyzer.
 
 6. **Code generation** - the backend walks verified basic blocks and
-   lowers Alcy IR operations to LLVM IR. The program runtime — `alcy_alloc`,
-   `alcy_dealloc`, `alcy_panic`, and `alcy_sys_write`, over libc — is
+   lowers Alcy IR operations to LLVM IR. The program runtime — `alloc`,
+   `dealloc`, the panic handler, and `sys::write`, over libc, each under
+   its runtime symbol — is
    defined in that same module, so a build
    spawns no compiler for it and it is optimized with the program. The
    direct x86_64, riscv64 and aarch64 backends write the object

@@ -27,6 +27,7 @@
 #include "ir/symbol_table.h"
 #include "ir/type.h"
 #include "overlay/overlay.h"
+#include "symbol/mangle.h"
 
 namespace codegen::llvm {
 
@@ -1194,13 +1195,14 @@ TEST_CASE("Emit with backtrace names the entry for the walk") {
   // called once is what keeps `main` standing.
   CHECK(named.functions[0].function != nullptr);
   if (named.functions[0].function != nullptr) {
-    CHECK(named.functions[0].function->getName().contains("alcy_main"));
+    CHECK(named.functions[0].function->getName().contains(
+        symbol::runtime_symbol("entry")));
     CHECK(named.functions[0].function->hasFnAttribute(
         ::llvm::Attribute::NoInline));
   }
   define_backtrace_table(*module, named.functions);
   ::llvm::GlobalVariable* slot =
-      module->getNamedGlobal("alcy_backtrace_entries");
+      module->getNamedGlobal(symbol::runtime_symbol("backtrace_entries"));
   CHECK(slot != nullptr);
   if (slot != nullptr) {
     CHECK(slot->hasInitializer());
@@ -1208,7 +1210,8 @@ TEST_CASE("Emit with backtrace names the entry for the walk") {
   std::string ir_str;
   ::llvm::raw_string_ostream os(ir_str);
   module->print(os, nullptr);
-  CHECK(ir_str.find("alcy_backtrace_array") != std::string::npos);
+  CHECK(ir_str.find(symbol::runtime_symbol("backtrace_array")) !=
+        std::string::npos);
 }
 
 namespace {
@@ -1312,7 +1315,7 @@ TEST_CASE("Emit with backtrace records call sites") {
   CHECK(named.sites[0].site == "main.al:2:3");
   define_callsite_table(*module, named.sites);
   ::llvm::GlobalVariable* slot =
-      module->getNamedGlobal("alcy_callsite_entries");
+      module->getNamedGlobal(symbol::runtime_symbol("callsite_entries"));
   CHECK(slot != nullptr);
   if (slot != nullptr) {
     CHECK(slot->hasInitializer());
@@ -1320,7 +1323,8 @@ TEST_CASE("Emit with backtrace records call sites") {
   std::string ir_str;
   ::llvm::raw_string_ostream os(ir_str);
   module->print(os, nullptr);
-  CHECK(ir_str.find("alcy_callsite_array") != std::string::npos);
+  CHECK(ir_str.find(symbol::runtime_symbol("callsite_array")) !=
+        std::string::npos);
   CHECK(ir_str.find("main.al:2:3") != std::string::npos);
 }
 
@@ -1356,7 +1360,8 @@ TEST_CASE("Emit without backtrace records no call sites") {
   std::string ir_str;
   ::llvm::raw_string_ostream os(ir_str);
   module->print(os, nullptr);
-  CHECK(ir_str.find("alcy_callsite_array") == std::string::npos);
+  CHECK(ir_str.find(symbol::runtime_symbol("callsite_array")) ==
+        std::string::npos);
 }
 
 TEST_CASE("A checked build emits the overflow check") {
@@ -1378,7 +1383,8 @@ TEST_CASE("A checked build emits the overflow check") {
   ::llvm::raw_string_ostream os(ir_str);
   module->print(os, nullptr);
   CHECK(ir_str.find("llvm.sadd.with.overflow.i32") != std::string::npos);
-  CHECK(ir_str.find("alcy_check_overflow") != std::string::npos);
+  CHECK(ir_str.find(symbol::runtime_symbol("check_overflow")) !=
+        std::string::npos);
 }
 
 TEST_CASE("An unchecked build emits the plain add") {
@@ -1397,7 +1403,8 @@ TEST_CASE("An unchecked build emits the plain add") {
   std::string ir_str;
   ::llvm::raw_string_ostream os(ir_str);
   module->print(os, nullptr);
-  CHECK(ir_str.find("alcy_check_overflow") == std::string::npos);
+  CHECK(ir_str.find(symbol::runtime_symbol("check_overflow")) ==
+        std::string::npos);
   CHECK(ir_str.find("sadd.with.overflow") == std::string::npos);
 }
 
