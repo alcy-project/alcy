@@ -122,6 +122,7 @@ void render_option_line(std::back_insert_iterator<std::string> out,
                         usize total_width,
                         std::string_view help_text,
                         std::string_view default_value,
+                        bool default_when_given,
                         bool is_required,
                         term::ColorStyle color_style,
                         Language language) {
@@ -131,7 +132,10 @@ void render_option_line(std::back_insert_iterator<std::string> out,
   const char* gray = term::style_code(term::FG_GRAY, color_style);
 
   std::string description{help_text};
-  if (!default_value.empty()) {
+  // A flag that takes an optional value spends its default on the bare
+  // flag, not on the flag's absence, so "(default: x)" would read as a
+  // promise the flag never makes. Its description states the bare form.
+  if (!default_value.empty() && !default_when_given) {
     description += ' ';
     description += i18n::format<Key::ArgDefault>(language, default_value);
   }
@@ -345,7 +349,8 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
     const arg::Arg& argument = command.args()[i];
     render_option_line(out, specs[i], option_column, HELP_WIDTH,
                        argument.help(), argument.default_value(),
-                       argument.is_required(), color_style, language);
+                       argument.is_optional_value(), argument.is_required(),
+                       color_style, language);
   }
 
   if (!inherited.empty()) {
@@ -355,18 +360,19 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
       const arg::Arg& argument = *inherited[i];
       render_option_line(out, inherited_specs[i], option_column, HELP_WIDTH,
                          argument.help(), argument.default_value(),
-                         argument.is_required(), color_style, language);
+                         argument.is_optional_value(), argument.is_required(),
+                         color_style, language);
     }
   }
 
   if (command.builtin_enabled()) {
     render_option_line(out, "  -h, --help", option_column, HELP_WIDTH,
                        i18n::text<Key::ArgHelpOption>(language), "", false,
-                       color_style, language);
+                       false, color_style, language);
     if (!command.version().empty()) {
       render_option_line(out, "  -v, --version", option_column, HELP_WIDTH,
                          i18n::text<Key::ArgVersionOption>(language), "", false,
-                         color_style, language);
+                         false, color_style, language);
     }
   }
 

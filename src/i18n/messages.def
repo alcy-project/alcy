@@ -694,7 +694,7 @@
   F(CliTestVerdictPassed, Note, Pipeline, "PASS") \
   F(CliTimeTraceHelp, Note, Pipeline, "Write every recorded phase as a Chrome Trace Event Format document (`traceEvents`) to the named file.") \
   F(CliTimeTraceWriteFailed, Note, Pipeline, "Cannot write time trace `{}`") \
-  F(CliTimingsHelp, Note, Pipeline, "Time the compilation phases and report where the run went; `full` keeps every phase instead of a pruned tree.") \
+  F(CliTimingsHelp, Note, Pipeline, "Time the pipeline's phases and report where the run went. `--timings` prints a brief report; `--timings=full` keeps every phase. Without the flag, nothing is printed.") \
   F(CliUnknownSubcommand, Note, Pipeline, "Unknown subcommand `{}`; see `{} --help`") \
   F(CliVcsHelp, Note, Pipeline, "Version control to prepare the package for: git writes .gitignore, none writes no ignore file; neither creates a repository.") \
   F(CliUnitsBuilt, Note, Pipeline, "{} {} built") \

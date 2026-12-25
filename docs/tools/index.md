@@ -71,7 +71,7 @@ Every verb takes these before its own arguments:
 | --- | --- | --- | --- |
 | `--color` | `auto`, `always`, `never` | `auto` | Color mode for logging and diagnostics. `auto` probes the stream it writes to |
 | `--lang` | `en-us` | `en-us` | Language for every message this run prints. The locale the shell exports is never consulted |
-| `-t`, `--timings[=brief\|full]` | `brief`, `full` | `brief` | Time the pipeline's phases; the phases print as a pruned tree, and `full` keeps every phase |
+| `-t`, `--timings[=brief\|full]` | `brief`, `full` | off | Time the pipeline's phases. The phases print as a pruned tree, and `full` keeps every phase; without the flag nothing is printed |
 | `--time-trace` | `PATH` | none | Write every recorded phase as a Chrome Trace Event Format document to `PATH`; exits `10` if the file cannot be written |
 | `--json` | flag | off | One JSON document on standard output, for a tool reading it. Applies to `build`, `compile`, `check`, `lint`, and `test` |
 | `-j`, `--jobs` | `N` | half the machine | Threads reading source files. `--jobs 0` asks for that default; `-j 1` reads in order. Everything after the read is single-threaded |
