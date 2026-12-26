@@ -110,6 +110,11 @@ runs:
         max-size: 1G
         append-timestamp: false
         job-summary: ""
+        # The binary install fetches ccache straight from the official
+        # release with a pinned SHA256, so macOS never reaches the package
+        # manager whose install has stalled for whole jobs on the Intel
+        # runners.
+        install: binary
 
     - name: Install uv
       if: inputs.nix != 'true'
