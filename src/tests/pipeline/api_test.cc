@@ -28,6 +28,7 @@
 #include "pipeline/std_select.h"
 #include "pipeline/std_stage.h"
 #include "source/source.h"
+#include "symbol/mangle.h"
 
 namespace pipeline {
 
@@ -255,16 +256,23 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
   CHECK(!plain_ir.empty());
   CHECK(!released_ir.empty());
 
-  // Both spell the C entry `main`.
-  CHECK(plain_ir.find("define i32 @main") != std::string::npos);
+  // The plain module spells the entry the target's own way: a hosted
+  // `main` on Linux, the kernel entry `_start` on Windows, where no C
+  // runtime gathers the arguments and the program's own main is an
+  // internal symbol beside it.
+  const bool windows =
+      codegen::host_triple().find("windows") != std::string::npos;
+  CHECK(plain_ir.find(windows ? "define void @_start()" : "define i32 @main") !=
+        std::string::npos);
   CHECK(plain_ir.find("ret i32 0") != std::string::npos);
   // A binary's own symbols are internal, so O3 inlines the whole program
   // into the C entry and drops what nothing calls: one definition
   // remains. A Windows target's entry is the kernel entry, which exits
   // through the kernel rather than returning.
-  if (codegen::host_triple().find("windows") != std::string::npos) {
-    CHECK(released_ir.find("void @_start()") != std::string::npos);
-    CHECK(released_ir.find("alcy_init_args") != std::string::npos);
+  if (windows) {
+    CHECK(released_ir.find("define void @_start()") != std::string::npos);
+    CHECK(released_ir.find(symbol::runtime_symbol("sys::init_args")) !=
+          std::string::npos);
   } else {
     CHECK(released_ir.find("define noundef i32 @main(i32") !=
           std::string::npos);
