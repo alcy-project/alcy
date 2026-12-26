@@ -119,6 +119,9 @@ module.exports = grammar({
     // A `;` or newline after a bodyless item can end the item or stand
     // as the separator between items; both readings survive.
     [$.use_item],
+    // The same terminator question for a use statement in a block; both
+    // readings survive.
+    [$.use_statement],
     [$.intrinsic_fn_item],
     [$.extern_fn_item],
     [$.spec_method],
@@ -1248,9 +1251,19 @@ module.exports = grammar({
     ),
 
     _statement: $ => choice(
+      $.use_statement,
       $.declaration_statement,
       $.assignment_statement,
       $.expression_statement,
+    ),
+
+    // A block-scoped use: the item form without the `pub` and the item
+    // attributes no block binding can carry (modules.md).
+    use_statement: $ => seq(
+      'use',
+      field('path', $.path),
+      optional(seq('as', field('alias', $.identifier))),
+      optional($._terminator),
     ),
 
     // `const` is the one decl-level modifier, and its initializer is a

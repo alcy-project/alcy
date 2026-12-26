@@ -439,3 +439,29 @@ fn f() {
         (path_expression
           (path
             (identifier)))))))
+
+================================================================================
+A use statement in a block
+================================================================================
+
+fn f() {
+  use alcy::std::core
+  use core as c
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (identifier)
+    (parameters)
+    (block
+      (use_statement
+        (path
+          (identifier)
+          (identifier)
+          (identifier)))
+      (use_statement
+        (path
+          (identifier))
+        (identifier)))))
