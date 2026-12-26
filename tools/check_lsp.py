@@ -45,6 +45,12 @@ FOLD_URI = "file:///fold.al"
 NAV_URI = "file:///nav.al"
 TYPE_URI = "file:///type.al"
 SPEC_URI = "file:///spec.al"
+MANIFEST_URI = "file:///alcy.toml"
+
+# A manifest the compiler's own parsers reject: the didOpen must publish
+# what alcy check would print for the same bytes, and the completion and
+# hover must answer from the manifest's key surface, not the source's.
+MANIFEST_DIRTY = '[package]\nname = "hello"\nlicens = ""\n'
 
 # Lint-clean but not canonical: the diagnostics answer is empty while
 # the formatter still has a rewrite to return, so one buffer drives both
@@ -522,6 +528,36 @@ def main() -> int:
             "method": "workspace/didRenameFiles",
             "params": {"files": []},
         },
+        {
+            "jsonrpc": "2.0",
+            "method": "textDocument/didOpen",
+            "params": {
+                "textDocument": {
+                    "uri": MANIFEST_URI,
+                    "languageId": "toml",
+                    "version": 1,
+                    "text": MANIFEST_DIRTY,
+                }
+            },
+        },
+        {
+            "jsonrpc": "2.0",
+            "id": 41,
+            "method": "textDocument/completion",
+            "params": {
+                "textDocument": {"uri": MANIFEST_URI},
+                "position": {"line": 2, "character": 0},
+            },
+        },
+        {
+            "jsonrpc": "2.0",
+            "id": 43,
+            "method": "textDocument/hover",
+            "params": {
+                "textDocument": {"uri": MANIFEST_URI},
+                "position": {"line": 1, "character": 3},
+            },
+        },
         {"jsonrpc": "2.0", "id": 36, "method": "shutdown", "params": None},
         {"jsonrpc": "2.0", "method": "exit"},
     ]
@@ -633,6 +669,33 @@ def main() -> int:
     )
     if not broken_diagnostics:
         return fail("a broken buffer reported no diagnostics")
+
+    manifest_diagnostics = next(
+        (entry["diagnostics"] for entry in published if entry["uri"] == MANIFEST_URI),
+        None,
+    )
+    if manifest_diagnostics is None:
+        return fail("a manifest document published no diagnostics")
+    messages = [finding.get("message", "") for finding in manifest_diagnostics]
+    if not any("unknown key" in message for message in messages):
+        return fail(f"an unknown manifest key went unreported: {messages!r}")
+
+    manifest_completion = by_id.get(41, {}).get("result", {})
+    items = manifest_completion.get("items", [])
+    labels = [item.get("label") for item in items]
+    if "license" not in labels or "targets" not in labels:
+        return fail(f"manifest completion missed the package keys: {labels!r}")
+    if "include" in labels:
+        return fail(f"manifest completion leaked another table's keys: {labels!r}")
+
+    manifest_hover = by_id.get(43, {}).get("result", {})
+    hover_value = (
+        manifest_hover.get("contents", {}).get("value", "")
+        if isinstance(manifest_hover, dict)
+        else ""
+    )
+    if "identity" not in hover_value:
+        return fail(f"manifest hover did not document the key: {manifest_hover!r}")
 
     edits = by_id.get(2, {}).get("result")
     if not edits:
