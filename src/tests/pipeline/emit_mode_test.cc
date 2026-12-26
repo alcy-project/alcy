@@ -592,25 +592,36 @@ TEST_CASE("A suite builds every member into its own out/") {
 
 #if !BUILD_FLAG(IS_OS_ASMJS)
 TEST_CASE("A build writes assembly where it was asked for one") {
-  io::TempDir dir = io::TempDir::create_unique("alcy_emit_asm_test_");
-  CHECK(dir.write_file("main.al", PROGRAM));
+  // The code section's spelling is the object format's own, so the case
+  // pins one target per spelling and runs on every host.
+  struct Case {
+    codegen::Target target;
+    const char* code_section;
+  };
+  const Case cases[] = {
+      {codegen::Target{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64},
+       ".text"},
+      {codegen::Target{"aarch64-apple-darwin", ir::PointerWidth::W64},
+       "__TEXT,__text"},
+  };
+  for (const Case& test : cases) {
+    io::TempDir dir = io::TempDir::create_unique("alcy_emit_asm_test_");
+    CHECK(dir.write_file("main.al", PROGRAM));
 
-  PipelineContext ctx{i18n::Language::EnUs};
-  ctx.backend = LLVM_BACKEND;
-  const std::string asm_path = dir.join("out.s");
-  base::Result<std::string, diag::Reported> built =
-      build_single_file(ctx, dir.join("main.al"), asm_path, BuildPlan{},
-                        EmitMode::Asm, pipeline::full_std_selection());
-  CHECK(built.is_ok());
-  const std::optional<std::string> text = io::read_file(asm_path);
-  CHECK(text.has_value());
-  if (text.has_value()) {
-    // ELF spells the code section `.text`; a Mach-O target names it the
-    // Darwin way.
-    const char* code_section =
-        ctx.target.is_linux() ? ".text" : "__TEXT,__text";
-    CHECK(text->find(code_section) != std::string::npos);
-    CHECK(text->find("main") != std::string::npos);
+    PipelineContext ctx{i18n::Language::EnUs};
+    ctx.backend = LLVM_BACKEND;
+    ctx.target = test.target;
+    const std::string asm_path = dir.join("out.s");
+    base::Result<std::string, diag::Reported> built =
+        build_single_file(ctx, dir.join("main.al"), asm_path, BuildPlan{},
+                          EmitMode::Asm, pipeline::full_std_selection());
+    CHECK(built.is_ok());
+    const std::optional<std::string> text = io::read_file(asm_path);
+    CHECK(text.has_value());
+    if (text.has_value()) {
+      CHECK(text->find(test.code_section) != std::string::npos);
+      CHECK(text->find("main") != std::string::npos);
+    }
   }
 }
 TEST_CASE("A direct backend writes assembly for its target") {

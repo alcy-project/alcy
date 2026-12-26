@@ -15,9 +15,12 @@
 namespace codegen::llvm {
 
 // The runtime keys its libc bindings on the target's OS and its
-// pointer-sized types on the width; a case varies the width.
+// pointer-sized types on the width; a case varies the width. The triple
+// is pinned rather than the host's, so every host asserts the same
+// hosted (libc) definitions; the Windows kernel shape has its own pinned
+// cases below.
 codegen::llvm::Target target_of(ir::PointerWidth width) {
-  return codegen::llvm::Target{codegen::llvm::host_triple(), width};
+  return codegen::llvm::Target{"x86_64-unknown-linux-gnu", width};
 }
 
 namespace {
@@ -271,10 +274,9 @@ TEST_CASE("Runtime fills in the program's declarations") {
   const std::string text = module_text(module);
   CHECK(text.find(symbol::runtime_symbol("write_all")) != std::string::npos);
   // A hosted abort is libc's; a Windows target carries none and exits
-  // with the status an abort reports.
-  CHECK(text.find(host_triple().find("windows") == std::string::npos
-                      ? "call void @abort"
-                      : "call void @ExitProcess") != std::string::npos);
+  // with the status an abort reports, which the pinned Windows cases
+  // below assert.
+  CHECK(text.find("call void @abort") != std::string::npos);
 }
 
 TEST_CASE("Runtime follows the target width") {

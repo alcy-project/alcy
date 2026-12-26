@@ -16,6 +16,7 @@
 #include "fpag/io/io_util.h"
 #include "fpag/io/temp_dir.h"
 #include "i18n/language.h"
+#include "ir/type.h"
 #include "opt/options.h"
 #include "path/path.h"
 #include "pipeline/build.h"
@@ -199,91 +200,108 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
     return;
   }
 
-  io::TempDir outputs = io::TempDir::create_unique("pipeline_ir_out_");
-  const std::string plain = outputs.join("plain.ll");
-  const std::string released = outputs.join("released.ll");
+  // The entry shape the pipeline spells is the target's own, so the case
+  // pins two of them and runs on every host: a hosted `main` that takes
+  // the C arguments and returns to the caller, and a Windows kernel entry
+  // that initializes the runtime's argument table and exits through the
+  // kernel rather than returning.
+  struct Case {
+    codegen::Target target;
+    const char* plain_entry;
+    const char* released_entry;
+    // The runtime symbol the kernel entry calls before the body, or empty
+    // for a hosted entry that returns to the C caller.
+    std::string released_init;
+  };
+  const Case cases[] = {
+      {codegen::Target{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64},
+       "define i32 @main",
+       "define noundef i32 @main(i32",
+       {}},
+      {codegen::Target{"x86_64-pc-windows-msvc", ir::PointerWidth::W64},
+       "define void @_start()", "define void @_start()",
+       symbol::runtime_symbol("sys::init_args")},
+  };
 
-  for (const auto& [optimize, target] :
-       {std::pair{false, plain}, std::pair{true, released}}) {
-    PipelineContext ctx{i18n::Language::EnUs};
-    base::Result<std::string, diag::Reported> built = build_single_file(
-        ctx, dir.join("main.al"), target,
-        BuildPlan{.profile = BuildProfile{.optimize = optimize,
-                                          .optimizations =
-                                              opt::default_options(optimize)},
-                  .link = LinkOptions{}},
+  for (const Case& test : cases) {
+    io::TempDir outputs = io::TempDir::create_unique("pipeline_ir_out_");
+    const std::string plain = outputs.join("plain.ll");
+    const std::string released = outputs.join("released.ll");
 
-        pipeline::EmitMode::LlvmIr, pipeline::full_std_selection());
-    CHECK(built.is_ok());
+    for (const auto& [optimize, path] :
+         {std::pair{false, plain}, std::pair{true, released}}) {
+      PipelineContext ctx{i18n::Language::EnUs};
+      ctx.target = test.target;
+      base::Result<std::string, diag::Reported> built = build_single_file(
+          ctx, dir.join("main.al"), path,
+          BuildPlan{.profile = BuildProfile{.optimize = optimize,
+                                            .optimizations =
+                                                opt::default_options(optimize)},
+                    .link = LinkOptions{}},
+
+          pipeline::EmitMode::LlvmIr, pipeline::full_std_selection());
+      CHECK(built.is_ok());
+    }
+
+    const std::string plain_ir = io::read_file(plain);
+    const std::string released_ir = io::read_file(released);
+
+    // Plain LLVM-IR should be like:
+    // define i32 @_A1f.3add(i32 %0, i32 %1) local_unnamed_addr #1 {
+    //   %3 = add i32 %1, %0
+    //   ret i32 %3
+    // }
+    // // or:
+    // define i32 @_A1f.3add(i32 %0, i32 %1) {
+    //   %3 = alloca i32, align 4
+    //   store i32 %0, ptr %3, align 4
+    //   %4 = load i32, ptr %3, align 4
+    //   %5 = alloca i32, align 4
+    //   store i32 %4, ptr %5, align 4
+    //   %6 = alloca i32, align 4
+    //   store i32 %1, ptr %6, align 4
+    //   %7 = load i32, ptr %6, align 4
+    //   %8 = alloca i32, align 4
+    //   store i32 %7, ptr %8, align 4
+    //   %9 = load i32, ptr %5, align 4
+    //   %10 = load i32, ptr %8, align 4
+    //   %11 = add i32 %9, %10
+    //   ret i32 %11
+    // }
+    //
+    // define i32 @main() {
+    //   %1 = call i32 @_A1f.3add(i32 1, i32 2)
+    //   ret i32 0
+    // }
+
+    // Release LLVM-IR should be like:
+    // define noundef i32 @main() local_unnamed_addr #0 {
+    //   ret i32 0
+    // }
+
+    CHECK(!plain_ir.empty());
+    CHECK(!released_ir.empty());
+
+    CHECK(plain_ir.find(test.plain_entry) != std::string::npos);
+    CHECK(plain_ir.find("ret i32 0") != std::string::npos);
+    // A binary's own symbols are internal, so O3 inlines the whole program
+    // into the entry and drops what nothing calls: one definition remains.
+    CHECK(released_ir.find(test.released_entry) != std::string::npos);
+    if (test.released_init.empty()) {
+      // A hosted entry returns to the C caller with the program's answer.
+      CHECK(released_ir.find("ret i32 0") != std::string::npos);
+    } else {
+      // The kernel entry initializes the runtime's argument table, then
+      // exits through the kernel rather than returning.
+      CHECK(released_ir.find(test.released_init) != std::string::npos);
+    }
+
+    CHECK(plain_ir.find("call i32 @_A1f.3add(") != std::string::npos);
+    CHECK(released_ir.find("_A1f.3add") == std::string::npos);
+    CHECK(plain_ir.find("i32 1, i32 2") != std::string::npos);
+
+    CHECK(plain_ir != released_ir);
   }
-
-  const std::string plain_ir = io::read_file(plain);
-  const std::string released_ir = io::read_file(released);
-
-  // Plain LLVM-IR should be like:
-  // define i32 @_A1f.3add(i32 %0, i32 %1) local_unnamed_addr #1 {
-  //   %3 = add i32 %1, %0
-  //   ret i32 %3
-  // }
-  // // or:
-  // define i32 @_A1f.3add(i32 %0, i32 %1) {
-  //   %3 = alloca i32, align 4
-  //   store i32 %0, ptr %3, align 4
-  //   %4 = load i32, ptr %3, align 4
-  //   %5 = alloca i32, align 4
-  //   store i32 %4, ptr %5, align 4
-  //   %6 = alloca i32, align 4
-  //   store i32 %1, ptr %6, align 4
-  //   %7 = load i32, ptr %6, align 4
-  //   %8 = alloca i32, align 4
-  //   store i32 %7, ptr %8, align 4
-  //   %9 = load i32, ptr %5, align 4
-  //   %10 = load i32, ptr %8, align 4
-  //   %11 = add i32 %9, %10
-  //   ret i32 %11
-  // }
-  //
-  // define i32 @main() {
-  //   %1 = call i32 @_A1f.3add(i32 1, i32 2)
-  //   ret i32 0
-  // }
-
-  // Release LLVM-IR should be like:
-  // define noundef i32 @main() local_unnamed_addr #0 {
-  //   ret i32 0
-  // }
-
-  CHECK(!plain_ir.empty());
-  CHECK(!released_ir.empty());
-
-  // The plain module spells the entry the target's own way: a hosted
-  // `main` on Linux, the kernel entry `_start` on Windows, where no C
-  // runtime gathers the arguments and the program's own main is an
-  // internal symbol beside it.
-  const bool windows =
-      codegen::host_triple().find("windows") != std::string::npos;
-  CHECK(plain_ir.find(windows ? "define void @_start()" : "define i32 @main") !=
-        std::string::npos);
-  CHECK(plain_ir.find("ret i32 0") != std::string::npos);
-  // A binary's own symbols are internal, so O3 inlines the whole program
-  // into the C entry and drops what nothing calls: one definition
-  // remains. A Windows target's entry is the kernel entry, which exits
-  // through the kernel rather than returning.
-  if (windows) {
-    CHECK(released_ir.find("define void @_start()") != std::string::npos);
-    CHECK(released_ir.find(symbol::runtime_symbol("sys::init_args")) !=
-          std::string::npos);
-  } else {
-    CHECK(released_ir.find("define noundef i32 @main(i32") !=
-          std::string::npos);
-    CHECK(released_ir.find("ret i32 0") != std::string::npos);
-  }
-
-  CHECK(plain_ir.find("call i32 @_A1f.3add(") != std::string::npos);
-  CHECK(released_ir.find("_A1f.3add") == std::string::npos);
-  CHECK(plain_ir.find("i32 1, i32 2") != std::string::npos);
-
-  CHECK(plain_ir != released_ir);
 }
 
 TEST_CASE("A build creates the directory its output names") {
