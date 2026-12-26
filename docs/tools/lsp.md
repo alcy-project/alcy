@@ -39,6 +39,13 @@ The server reads no default configuration file today; behavior is
 whatever the build shipped with. The editor provides the buffers
 over the LSP channel.
 
+Alongside the sources it checks, the server answers for `alcy.toml`
+and for the `.toml` files under a package's `.alcy/` directory: the
+diagnostics are the compiler's own manifest errors, and completion and
+hover read the manifest's key surface. The
+[editing guide](../guide/en/04-editing.md) carries the per-editor
+wiring and how the server sits beside a generic TOML one.
+
 ## Messages and errors
 
 | Kind | Meaning |
