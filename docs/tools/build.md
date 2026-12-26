@@ -148,7 +148,7 @@ needs a configured driver either way.
 
 ```toml
 linker = "ld.lld"
-link-args = ["-Wl,-z,now"]
+link-args = ["-znow"]
 freestanding = true
 ```
 

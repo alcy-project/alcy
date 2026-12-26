@@ -794,10 +794,12 @@ base::Result<void, diag::Reported> link_executable(
   } else if (link.freestanding) {
     // No startup files and no C library; the object's `_start` is the
     // entry. `-static` keeps the driver from asking for a loader the
-    // program has no symbols for.
+    // program has no symbols for. No entry switch is passed: the ELF
+    // convention names `_start` the entry, which is what the compiler
+    // emits, so a compiler driver and a bare linker take the same
+    // command line.
     argv.emplace_back("-nostdlib");
     argv.emplace_back("-static");
-    argv.emplace_back("-Wl,-e,_start");
   }
   if (direct) {
     argv.emplace_back("/OUT:" + exe_path);
