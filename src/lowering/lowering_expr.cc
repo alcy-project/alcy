@@ -7014,6 +7014,10 @@ void Lowerer::lower_stmt(ast::StmtIdx stmt) {
       mark_move(value);
       return;
     }
+    // A use binds names for the checker; nothing lowers.
+    case ast::StmtKind::Use: {
+      return;
+    }
   }
 }
 

@@ -123,6 +123,12 @@ SpecEntry* Checker::find_spec_in_scope(u32 module, std::string_view name) {
   if (SpecEntry* entry = find_spec(module, name)) {
     return entry;
   }
+  // A use a block declares binds the spec it names lexically, before
+  // the module's own imports are read.
+  if (const ScopedBinding* binding =
+          find_scoped_import(name, Namespace::Spec)) {
+    return find_spec(binding->import.target_module, binding->import.member);
+  }
   for (const Import& import : tree.modules[module]->imports) {
     if (import.ns != Namespace::Spec || import.name != name) {
       continue;

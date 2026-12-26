@@ -5009,6 +5009,7 @@ ir::TypeIdx Checker::check_block(u32 module,
   const base::NestingScope scope(nesting_);
   const ast::Block& node = ast.blocks[block];
   scopes.emplace_back();
+  block_imports_.emplace_back();
   // What the last statement leaves behind: `!` when it diverges
   // (`ret`, `panic`, an if whose arms all return), void otherwise. A
   // block with no value expression falls off the end only when that
@@ -5052,6 +5053,7 @@ ir::TypeIdx Checker::check_block(u32 module,
     }
   }
   scopes.pop_back();
+  block_imports_.pop_back();
   return result;
 }
 
@@ -5381,6 +5383,11 @@ ir::TypeIdx Checker::check_stmt(u32 module, ast::StmtIdx stmt) {
           ast.exprs[node.payload.get<ast::StmtExpr>().value].span);
       (void)index;
       return type;
+    }
+    case ast::StmtKind::Use: {
+      // A use binds names; it has no value and never diverges.
+      check_use_stmt(module, stmt, node);
+      return builder.primitive(ir::TypeTag::Void);
     }
   }
 }

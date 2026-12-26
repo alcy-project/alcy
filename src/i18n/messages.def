@@ -203,6 +203,7 @@
   F(AnalyzerCompBlockValue, Error, Analyzer, "Comp block value is not comp-known") \
   F(AnalyzerCompCondition, Error, Analyzer, "Comp condition is not comp-known") \
   F(AnalyzerCompConditionInitializer, Error, Analyzer, "Comp condition initializer is not comp-known") \
+  F(AnalyzerCompUseStatement, Error, Analyzer, "A `use` may not appear in code the compiler evaluates") \
   F(AnalyzerConditionAlwaysMatches, Error, Analyzer, "This pattern always matches; write a plain condition or a refutable pattern") \
   F(AnalyzerCompForIterable, Error, Analyzer, "Comp `for` iterable is not comp-known") \
   F(AnalyzerCompMarkerContext, Error, Analyzer, "A `comp` branch needs a comp context") \

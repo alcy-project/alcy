@@ -866,10 +866,22 @@ struct ContinueExpr : Expr {};
 
 // Statements
 
+// The payload a `use` carries: the path it imports and the alias an
+// `as` gave it. Item-level and block-scoped uses share it; only the
+// item form can carry `pub`.
+struct ItemUse {
+  PathIdx path = PathIdx::invalid();
+  bool has_alias;
+  Ident alias;
+};
+
 enum class StmtKind : u8 {
   Decl,
   Reassign,
   Expr,
+  // A block-scoped `use path [as alias]`: the names it imports bind
+  // from this statement to the end of the enclosing block.
+  Use,
 };
 
 struct Stmt {
@@ -906,8 +918,10 @@ struct StmtNode {
   diag::Span span;
 
   // Leaves members uninitialized; parsers set the active member
-  // before pushing the node.
-  using StmtPayload = base::Union<StmtDecl, StmtReassign, StmtExpr>;
+  // before pushing the node. A block-scoped use carries the same
+  // payload an item-level one does, minus the visibility no block
+  // binding can have.
+  using StmtPayload = base::Union<StmtDecl, StmtReassign, StmtExpr, ItemUse>;
   StmtPayload payload;
 };
 
@@ -1135,12 +1149,6 @@ struct ItemConst {
   Ident name;
   TypeIdx type = TypeIdx::invalid();
   ExprIdx init = ExprIdx::invalid();
-};
-
-struct ItemUse {
-  PathIdx path = PathIdx::invalid();
-  bool has_alias;
-  Ident alias;
 };
 
 struct ItemNode {

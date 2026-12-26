@@ -34,6 +34,18 @@
   names changes nothing: the first binding stands and the repeat is
   reported, not refused. Two explicit imports under one name that
   resolve differently remain ambiguous.
+- A `use` may also be a statement, in any block. It binds the names it
+  imports from the statement to the end of the enclosing block, and the
+  block's inner scopes read them the way they read locals. A block
+  import is lexical, so it shadows what the module and the prelude
+  offer for as long as its block is open, and an inner block's import
+  shadows an outer one's. The rules are the module's, read against the
+  block: a repeat that names what the block already imports is a
+  warning whose first binding stands, two imports under one name that
+  resolve differently are an ambiguity, and a name a local of the same
+  block declares is the conflict a second declaration would be. `pub`
+  and item attributes have no block form, and a block import may not
+  name a module.
   Glob imports (`::*`) are deferred.
 - Default visibility is private: a declaration is reachable only from the module
   that declares it. `pub` opens it to every module of the package; reaching it

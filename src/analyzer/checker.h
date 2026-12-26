@@ -506,6 +506,22 @@ class Checker {
   bool bind_mut_ref_ = false;
 
   std::vector<LocalScope> scopes;
+  // One block-scoped use a body declares, resolved the way an item-level
+  // use is: `import` names what the statement binds, and `span` is the
+  // statement's, for the diagnostics a repeat or an ambiguity reports
+  // against. The stack mirrors the open blocks, innermost last, and a
+  // lookup walks it innermost first before the module's own scope: a
+  // use is lexical, so it shadows what the module and the prelude
+  // offer for as long as its block is open.
+  struct ScopedBinding {
+    Import import;
+    diag::Span span;
+  };
+  std::vector<std::vector<ScopedBinding>> block_imports_;
+
+  // The innermost block-scoped use that binds `name` in `ns`, or null.
+  const ScopedBinding* find_scoped_import(std::string_view name,
+                                          Namespace ns) const;
   // Nonzero inside an `unsafe { ... }` block: the operations the opt-in
   // covers may appear there. A closure literal written
   // inside the block inherits it, because the rule is lexical.
@@ -1176,6 +1192,7 @@ class Checker {
                     std::string_view what,
                     std::optional<diag::Span> expected_origin = std::nullopt);
   const Local* lookup_local(std::string_view name) const;
+  void check_use_stmt(u32 module, ast::StmtIdx stmt, const ast::StmtNode& node);
   // The scope level binding `name`, or one past the last scope when
   // none does. Locals shadow outward, so this is the level a use
   // resolves at.
@@ -1612,6 +1629,15 @@ class Checker {
                                std::span<const ast::TypeIdx> type_args,
                                std::span<const ast::ExprIdx> call_args,
                                PathValue& out);
+  // Reads `name` as a value of one module's scope: its statics,
+  // functions, generic functions, enum variants, and nominal names, in
+  // the order a module-level path reads them. This is what a bare name
+  // resolves against, and what a block-scoped use re-reads in the
+  // module its path reached.
+  bool resolve_module_value(u32 module,
+                            std::string_view name,
+                            const ast::Path& node,
+                            PathValue& out);
   // The member a nominal prefix names: an enum variant, an associated
   // function or constant, with the turbofish positions the expression
   // carries. `head` is the spelling diagnostics and std hints read, so

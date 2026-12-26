@@ -369,6 +369,10 @@ bool verify_stmt_children(const StmtNode& node, const AstArena& arena) {
       const StmtExpr expr = node.payload.get<StmtExpr>();
       return bound(expr.value, arena.exprs);
     }
+    case StmtKind::Use: {
+      const ItemUse use = node.payload.get<ItemUse>();
+      return bound(use.path, arena.paths);
+    }
   }
   return false;
 }

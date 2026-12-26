@@ -363,6 +363,10 @@ class Desugarer {
         visit_expr(node.payload.get<ast::StmtExpr>().value);
         break;
       }
+      // A use imports names; nothing in it desugars.
+      case ast::StmtKind::Use: {
+        break;
+      }
     }
   }
 

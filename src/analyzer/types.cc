@@ -1608,7 +1608,18 @@ ir::TypeIdx Checker::resolve_type(u32 module,
       }
       u32 target_module = NO_MODULE;
       std::string_view target_name;
-      if (!resolve_type_path(module, node.payload.get<ast::TypePath>().path,
+      // A use a block declares binds the type it names lexically, the
+      // way it binds values: the name reads in the module the use
+      // reached, before this module's own scope is consulted.
+      if (path.segments.size() == 1) {
+        if (const ScopedBinding* binding =
+                find_scoped_import(path.segments[0].name, Namespace::Type)) {
+          target_module = binding->import.target_module;
+          target_name = binding->import.member;
+        }
+      }
+      if (target_module == NO_MODULE &&
+          !resolve_type_path(module, node.payload.get<ast::TypePath>().path,
                              target_module, target_name)) {
         return error_type();
       }
@@ -3218,6 +3229,8 @@ bool Checker::check_const_dependencies_block(u32 module, ast::BlockIdx block) {
           return false;
         }
         continue;
+      // A use binds names; it holds no expression to depend on.
+      case ast::StmtKind::Use: continue;
     }
   }
   return !body.value.is_valid() || check_const_dependencies(module, body.value);
@@ -4893,41 +4906,22 @@ bool Checker::resolve_value_path_impl(u32 module,
       out.type = type;
       return true;
     }
-    if (const CheckedModule::StaticInfo* info = lookup_static(module, name)) {
-      out.kind = PathValue::Kind::Static;
-      out.type = info->type;
-      out.object = info;
-      return true;
-    }
-    if (const CheckedModule::FnSig* fn = lookup_function(module, name)) {
-      out.kind = PathValue::Kind::Function;
-      out.function = fn;
-      return true;
-    }
-    if (ast::ItemIdx generic = lookup_generic_fn(module, name);
-        generic.is_valid()) {
-      out.kind = PathValue::Kind::GenericFn;
-      out.generic_item = generic;
-      return true;
-    }
-    VariantMatch match;
-    if (find_variant(module, name, node.span, match)) {
-      const ast::ItemNode& decl = ast.items[match.enom->item];
-      out.enom = match.enom;
-      out.variant = match.variant;
-      out.type = nominal_owner_type(match.enom);
-      if (decl.payload.get<ast::ItemEnum>()
-              .variants[match.variant]
-              .fields.empty()) {
-        out.kind = PathValue::Kind::UnitVariant;
-      } else {
-        out.kind = PathValue::Kind::TupleVariant;
+    // A use a block declares binds its name lexically: the item it
+    // names is read in the module it lives in, shadowing this module's
+    // own scope for as long as the binding's block is open. The
+    // innermost block that imports the name wins.
+    if (const ScopedBinding* binding =
+            find_scoped_import(name, Namespace::Value)) {
+      if (resolve_module_value(binding->import.target_module,
+                               binding->import.member, node, out)) {
+        return true;
       }
-      return true;
+      emit_unresolved(bag, DiagCode::UnknownValue, node.span, std_hints,
+                      "value", name, spelling_in_module(module, name),
+                      node.segments[0].span);
+      return false;
     }
-    if (NominalEntry* entry = find_nominal_in_scope(module, name)) {
-      out.kind = PathValue::Kind::Type;
-      out.enom = entry;
+    if (resolve_module_value(module, name, node, out)) {
       return true;
     }
     emit_unresolved(bag, DiagCode::UnknownValue, node.span, std_hints, "value",
@@ -5111,6 +5105,148 @@ bool Checker::resolve_value_path_impl(u32 module,
                   member, spelling_in_module(target, member),
                   node.segments.back().span);
   return false;
+}
+
+// Reads `name` as a value of one module's scope: its statics, functions,
+// generic functions, enum variants, and nominal names, in the order a
+// module-level path reads them. This is what a bare name resolves
+// against, and what a block-scoped use re-reads in the module its path
+// reached.
+bool Checker::resolve_module_value(u32 module,
+                                   std::string_view name,
+                                   const ast::Path& node,
+                                   PathValue& out) {
+  if (const CheckedModule::StaticInfo* info = lookup_static(module, name)) {
+    out.kind = PathValue::Kind::Static;
+    out.type = info->type;
+    out.object = info;
+    return true;
+  }
+  if (const CheckedModule::FnSig* fn = lookup_function(module, name)) {
+    out.kind = PathValue::Kind::Function;
+    out.function = fn;
+    return true;
+  }
+  if (ast::ItemIdx generic = lookup_generic_fn(module, name);
+      generic.is_valid()) {
+    out.kind = PathValue::Kind::GenericFn;
+    out.generic_item = generic;
+    return true;
+  }
+  VariantMatch match;
+  if (find_variant(module, name, node.span, match)) {
+    const ast::ItemNode& decl = ast.items[match.enom->item];
+    out.enom = match.enom;
+    out.variant = match.variant;
+    out.type = nominal_owner_type(match.enom);
+    if (decl.payload.get<ast::ItemEnum>()
+            .variants[match.variant]
+            .fields.empty()) {
+      out.kind = PathValue::Kind::UnitVariant;
+    } else {
+      out.kind = PathValue::Kind::TupleVariant;
+    }
+    return true;
+  }
+  if (NominalEntry* entry = find_nominal_in_scope(module, name)) {
+    out.kind = PathValue::Kind::Type;
+    out.enom = entry;
+    return true;
+  }
+  return false;
+}
+
+// The innermost open block whose use binds `name` in `ns`, or null.
+const Checker::ScopedBinding* Checker::find_scoped_import(std::string_view name,
+                                                          Namespace ns) const {
+  // The walk is innermost first, which a range-for cannot spell.
+  // NOLINTNEXTLINE(modernize-loop-convert)
+  for (auto block = block_imports_.rbegin(); block != block_imports_.rend();
+       ++block) {
+    for (const ScopedBinding& binding : *block) {
+      if (binding.import.ns == ns && binding.import.name == name) {
+        return &binding;
+      }
+    }
+  }
+  return nullptr;
+}
+
+// Processes one block-scoped use. The resolver resolved its path the way
+// an item-level use is, and this binds the names it found from here to
+// the end of the enclosing block. The module's rules read against the
+// block this statement binds in: a repeat that names what the block
+// already imports is a warning whose first binding stands, two imports
+// under one name that resolve differently are an ambiguity, and a name
+// a local of this block declares is the conflict a second declaration
+// would be.
+void Checker::check_use_stmt(u32 module,
+                             ast::StmtIdx stmt,
+                             const ast::StmtNode& node) {
+  if (comp_eval_depth > 0) {
+    const u32 index = bag.emit<i18n::Key::AnalyzerCompUseStatement>(
+        DiagCode::InvalidComp, node.span);
+    (void)index;
+    return;
+  }
+  if (block_imports_.empty()) {
+    return;
+  }
+  std::vector<ScopedBinding>& bindings = block_imports_.back();
+  for (const ScopedImport& record : tree.modules[module]->scoped_imports) {
+    if (record.stmt != stmt) {
+      continue;
+    }
+    const Import& import = record.import;
+    bool bound = false;
+    for (const ScopedBinding& prior : bindings) {
+      if (prior.import.ns != import.ns || prior.import.name != import.name) {
+        continue;
+      }
+      if (prior.import.target_module == import.target_module &&
+          prior.import.member == import.member) {
+        // The same item twice: the first binding stands, and the
+        // repeat is a warning.
+        diag::DiagnosticBuilder builder =
+            bag.build<i18n::Key::AnalyzerRepeatedImport>(
+                DiagCode::DuplicateImport, import.name);
+        builder.primary(node.span);
+        builder.related(prior.span,
+                        i18n::text<i18n::Key::AnalyzerPreviouslyImportedHere>(
+                            bag.language()));
+        (void)builder.emit();
+        bound = true;
+        break;
+      }
+      // Two imports under one name that resolve differently keep the
+      // ambiguity error, and the first binding stands.
+      diag::DiagnosticBuilder builder =
+          bag.build<i18n::Key::AnalyzerDuplicateImport>(
+              DiagCode::AmbiguousImport, import.name);
+      builder.primary(node.span);
+      builder.related(prior.span,
+                      i18n::text<i18n::Key::AnalyzerPreviouslyImportedHere>(
+                          bag.language()));
+      (void)builder.emit();
+      bound = true;
+      break;
+    }
+    if (bound) {
+      continue;
+    }
+    // A value the block already declares owns its name; a use under it
+    // is the conflict a second declaration of the item would be. Types
+    // and specs a block binds have no local table to collide with.
+    if (import.ns == Namespace::Value) {
+      if (scopes.back().find(import.name) != nullptr) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerConflictsWithLocalItem>(
+            DiagCode::AmbiguousImport, node.span, import.name);
+        (void)index;
+        continue;
+      }
+    }
+    bindings.push_back(ScopedBinding{import, node.span});
+  }
 }
 
 // The member a nominal prefix names: an enum variant, an associated

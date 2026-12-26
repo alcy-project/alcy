@@ -471,6 +471,7 @@ class Parser {
 
   // Statements (recover at boundaries).
   ast::StmtIdx parse_stmt();
+  ast::StmtIdx parse_use_stmt(usize mark);
   // A line spelled like a neighboring language's declaration or return
   // is parsed as the construct it meant, so the report is the spelling
   // and not a cascade. Nothing means the line is not that

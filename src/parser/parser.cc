@@ -2589,11 +2589,47 @@ std::optional<ast::StmtIdx> Parser::parse_spelled_return(usize mark) {
   return ast_.stmts.push_back(node);
 }
 
+// A block-scoped `use`: the item form without the `pub` no block
+// binding can carry. The names it imports bind from this statement to
+// the end of the enclosing block (docs/spec/modules.md).
+ast::StmtIdx Parser::parse_use_stmt(usize mark) {
+  if (!expect(lexer::TokenKind::Use, "use")) {
+    return ast::StmtIdx::invalid();
+  }
+  ast::PathIdx path = parse_path();
+  if (!path.is_valid()) {
+    return ast::StmtIdx::invalid();
+  }
+  ast::ItemUse payload{
+      .path = path,
+      .has_alias = false,
+      .alias = ast::Ident{},
+  };
+  if (match(lexer::TokenKind::As)) {
+    base::Result<ast::Ident, diag::Reported> alias = parse_ident("alias");
+    if (alias.is_err()) {
+      return ast::StmtIdx::invalid();
+    }
+    payload.has_alias = true;
+    payload.alias = std::move(alias).unwrap();
+  }
+  // The separator is the block's to enforce, the way every other
+  // statement's is: parse_block reads it after the statement returns.
+  ast::StmtNode node;
+  node.kind = ast::StmtKind::Use;
+  node.span = span_from(mark);
+  node.payload.set(payload);
+  return ast_.stmts.push_back(node);
+}
+
 ast::StmtIdx Parser::parse_stmt() {
   if (ast_.exhausted()) {
     return ast::StmtIdx::invalid();
   }
   const usize mark = pos_;
+  if (peek_kind() == lexer::TokenKind::Use) {
+    return parse_use_stmt(mark);
+  }
   // A line spelled like a neighboring language's construct is parsed as
   // the construct it meant, so the report is the spelling and not a
   // cascade.

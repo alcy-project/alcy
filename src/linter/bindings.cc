@@ -236,6 +236,8 @@ class Analyzer {
         break;
       }
       case K::Expr: run_expr(node.payload.get<ast::StmtExpr>().value); break;
+      // A use binds imports, which is not a binding this walk tracks.
+      case K::Use: break;
     }
   }
 

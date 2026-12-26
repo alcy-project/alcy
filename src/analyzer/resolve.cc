@@ -120,6 +120,10 @@ class Resolver {
   std::vector<std::vector<NameEntry>> local_values;
   std::vector<std::vector<NameEntry>> local_modules;
   std::vector<std::vector<Import>> module_imports;
+  // The uses bodies declare, one list per module, in source order of
+  // their statements. Resolution records them here; the checker reads
+  // the tree's copy and enforces the block scoping.
+  std::vector<std::vector<ScopedImport>> module_scoped_imports;
   // Where a module's explicit `use` declarations sit, keyed by the name
   // they bind. Only a source-written import lands here; the facade's
   // injected names never do, which keeps the injected bulk (one entry
@@ -183,6 +187,7 @@ class Resolver {
     local_values.emplace_back();
     local_modules.emplace_back();
     module_imports.emplace_back();
+    module_scoped_imports.emplace_back();
     use_spans_by_module_.emplace_back();
     module_children.emplace_back();
     children_by_name_.emplace_back();
@@ -787,7 +792,7 @@ class Resolver {
         continue;
       }
       if (ast.items[item].is_pub) {
-        resolve_use(module, item);
+        resolve_use(module, item, ast::StmtIdx::invalid());
       }
     }
 
@@ -797,7 +802,7 @@ class Resolver {
         continue;
       }
       if (!ast.items[item].is_pub) {
-        resolve_use(module, item);
+        resolve_use(module, item, ast::StmtIdx::invalid());
       }
     }
     exports_state[module] = 2;
@@ -885,6 +890,205 @@ class Resolver {
 
   bool lookup_local(u32 module, std::string_view member, Namespace ns) const {
     return has_name(names_in(module, ns), member);
+  }
+
+  // Binds one resolved use. An item-level use binds into the module's
+  // namespaces, where the duplicate and ambiguity rules the block
+  // structure cannot express are enforced; a block-scoped one is only
+  // recorded, and the checker enforces the scoping rules against the
+  // block structure it walks.
+  void bind(u32 module,
+            ast::ItemIdx use,
+            ast::StmtIdx stmt,
+            std::string_view name,
+            Namespace ns,
+            u32 target,
+            std::string_view member) {
+    if (!stmt.is_valid()) {
+      add_import(module, use, name, ns, target, member);
+      return;
+    }
+    module_scoped_imports[module].push_back(ScopedImport{
+        stmt, Import{name, ns, target, member, false, false, false}});
+  }
+
+  // Walks one module's bodies for the uses they declare, resolving each
+  // the way an item-level use is. A use is a statement, so the walk
+  // descends through the statements and the expressions that hold
+  // blocks: nested blocks, the branches of an if, the arms of a match,
+  // loop bodies, and closure bodies.
+  void collect_scoped_uses(u32 module) {
+    for (ast::ItemIdx item : modules[module]->items) {
+      const ast::ItemNode& node = ast.items[item];
+      switch (node.kind) {
+        case ast::ItemKind::Fn: {
+          collect_block_uses(module, node.payload.get<ast::ItemFn>().body);
+          break;
+        }
+        case ast::ItemKind::Impl: {
+          for (ast::ItemIdx method :
+               node.payload.get<ast::ItemImpl>().methods) {
+            collect_block_uses(
+                module, ast.items[method].payload.get<ast::ItemFn>().body);
+          }
+          break;
+        }
+        default: break;
+      }
+    }
+  }
+
+  void collect_block_uses(u32 module, ast::BlockIdx block) {
+    if (!block.is_valid() || ast.exhausted()) {
+      return;
+    }
+    for (ast::StmtIdx stmt : ast.blocks[block].statements) {
+      const ast::StmtNode& node = ast.stmts[stmt];
+      switch (node.kind) {
+        case ast::StmtKind::Use: {
+          resolve_use(module, ast::ItemIdx::invalid(), stmt);
+          break;
+        }
+        case ast::StmtKind::Decl: {
+          collect_expr_uses(module, node.payload.get<ast::StmtDecl>().init);
+          break;
+        }
+        case ast::StmtKind::Reassign: {
+          collect_expr_uses(module,
+                            node.payload.get<ast::StmtReassign>().place);
+          collect_expr_uses(module,
+                            node.payload.get<ast::StmtReassign>().value);
+          break;
+        }
+        case ast::StmtKind::Expr: {
+          collect_expr_uses(module, node.payload.get<ast::StmtExpr>().value);
+          break;
+        }
+      }
+    }
+  }
+
+  void collect_expr_uses(u32 module, ast::ExprIdx expr) {
+    if (!expr.is_valid() || ast.exhausted()) {
+      return;
+    }
+    const ast::ExprNode& node = ast.exprs[expr];
+    switch (node.kind) {
+      case ast::ExprKind::Literal:
+      case ast::ExprKind::Path:
+      case ast::ExprKind::Break:
+      case ast::ExprKind::Continue:
+      case ast::ExprKind::Asm: break;
+      case ast::ExprKind::Struct: {
+        for (const ast::ExprFieldInit& field :
+             node.payload.get<ast::ExprStruct>().init) {
+          collect_expr_uses(module, field.value);
+        }
+        collect_expr_uses(module,
+                          node.payload.get<ast::ExprStruct>().base_expr);
+        break;
+      }
+      case ast::ExprKind::Tuple: {
+        for (ast::ExprIdx element :
+             node.payload.get<ast::ExprTuple>().elements) {
+          collect_expr_uses(module, element);
+        }
+        break;
+      }
+      case ast::ExprKind::Array: {
+        for (ast::ExprIdx element :
+             node.payload.get<ast::ExprArray>().elements) {
+          collect_expr_uses(module, element);
+        }
+        collect_expr_uses(module, node.payload.get<ast::ExprArray>().repeat);
+        break;
+      }
+      case ast::ExprKind::Unary:
+        collect_expr_uses(module, node.payload.get<ast::ExprUnary>().inner);
+        break;
+      case ast::ExprKind::Borrow:
+        collect_expr_uses(module, node.payload.get<ast::ExprBorrow>().inner);
+        break;
+      case ast::ExprKind::Deref:
+        collect_expr_uses(module, node.payload.get<ast::ExprDeref>().inner);
+        break;
+      case ast::ExprKind::Binary:
+        collect_expr_uses(module, node.payload.get<ast::ExprBinary>().lhs);
+        collect_expr_uses(module, node.payload.get<ast::ExprBinary>().rhs);
+        break;
+      case ast::ExprKind::Cast:
+        collect_expr_uses(module, node.payload.get<ast::ExprCast>().inner);
+        break;
+      case ast::ExprKind::Call: {
+        collect_expr_uses(module, node.payload.get<ast::ExprCall>().callee);
+        for (ast::ExprIdx argument : node.payload.get<ast::ExprCall>().args) {
+          collect_expr_uses(module, argument);
+        }
+        break;
+      }
+      case ast::ExprKind::MethodCall: {
+        collect_expr_uses(module,
+                          node.payload.get<ast::ExprMethodCall>().receiver);
+        for (ast::ExprIdx argument :
+             node.payload.get<ast::ExprMethodCall>().args) {
+          collect_expr_uses(module, argument);
+        }
+        break;
+      }
+      case ast::ExprKind::Field:
+        collect_expr_uses(module, node.payload.get<ast::ExprField>().receiver);
+        break;
+      case ast::ExprKind::Index:
+        collect_expr_uses(module, node.payload.get<ast::ExprIndex>().receiver);
+        collect_expr_uses(module, node.payload.get<ast::ExprIndex>().index);
+        break;
+      case ast::ExprKind::Question:
+        collect_expr_uses(module, node.payload.get<ast::ExprQuestion>().inner);
+        break;
+      case ast::ExprKind::If: {
+        collect_cond_uses(module, node.payload.get<ast::ExprIf>().cond);
+        collect_block_uses(module, node.payload.get<ast::ExprIf>().then_block);
+        collect_block_uses(module, node.payload.get<ast::ExprIf>().else_block);
+        break;
+      }
+      case ast::ExprKind::Match: {
+        collect_expr_uses(module, node.payload.get<ast::ExprMatch>().scrutinee);
+        for (const ast::ExprMatchArm& arm :
+             node.payload.get<ast::ExprMatch>().arms) {
+          collect_expr_uses(module, arm.guard);
+          collect_expr_uses(module, arm.body);
+        }
+        break;
+      }
+      case ast::ExprKind::Loop:
+        collect_block_uses(module, node.payload.get<ast::ExprLoop>().body);
+        break;
+      case ast::ExprKind::While: {
+        collect_cond_uses(module, node.payload.get<ast::ExprWhile>().cond);
+        collect_block_uses(module, node.payload.get<ast::ExprWhile>().body);
+        break;
+      }
+      case ast::ExprKind::Block:
+        collect_block_uses(module, node.payload.get<ast::ExprBlock>().block);
+        break;
+      case ast::ExprKind::Return:
+        collect_expr_uses(module, node.payload.get<ast::ExprReturn>().value);
+        break;
+      case ast::ExprKind::Range:
+        collect_expr_uses(module, node.payload.get<ast::ExprRange>().start);
+        collect_expr_uses(module, node.payload.get<ast::ExprRange>().end);
+        break;
+      case ast::ExprKind::Closure:
+        collect_expr_uses(module, node.payload.get<ast::ExprClosure>().body);
+        break;
+    }
+  }
+
+  void collect_cond_uses(u32 module, ast::CondIdx cond) {
+    if (!cond.is_valid()) {
+      return;
+    }
+    collect_expr_uses(module, ast.conds[cond].init);
   }
 
   // The item that declares `member` in `module`'s `ns` namespace, or an
@@ -1044,16 +1248,23 @@ class Resolver {
     (void)builder.emit();
   }
 
-  void resolve_use(u32 module, ast::ItemIdx use) {
-    const ast::ItemNode& node = ast.items[use];
-    const ast::Path& path = ast.paths[node.payload.get<ast::ItemUse>().path];
+  // Resolves one use, item-level or block-scoped. An item-level one
+  // binds into the module's namespaces; a block-scoped one is recorded
+  // with its statement for the checker to bind positionally.
+  void resolve_use(u32 module, ast::ItemIdx use, ast::StmtIdx stmt) {
+    const ast::ItemUse& payload =
+        stmt.is_valid() ? ast.stmts[stmt].payload.get<ast::ItemUse>()
+                        : ast.items[use].payload.get<ast::ItemUse>();
+    const diag::Span span =
+        stmt.is_valid() ? ast.stmts[stmt].span : ast.items[use].span;
+    const ast::Path& path = ast.paths[payload.path];
     std::vector<std::string_view> segments;
     for (const ast::Ident& segment : path.segments) {
       segments.push_back(segment.name);
     }
     if (segments.size() < 2) {
       const u32 index = bag.emit<i18n::Key::AnalyzerImportNotQualified>(
-          DiagCode::UnresolvedImport, node.span);
+          DiagCode::UnresolvedImport, span);
       (void)index;
       return;
     }
@@ -1107,7 +1318,7 @@ class Resolver {
         }
         const std::vector<std::string_view> candidates =
             head_candidates(module);
-        emit_unresolved(bag, DiagCode::UnresolvedImport, node.span, std_hints_,
+        emit_unresolved(bag, DiagCode::UnresolvedImport, span, std_hints_,
                         "import", head, text::best_match(head, candidates),
                         path.segments[0].span);
         return;
@@ -1131,7 +1342,7 @@ class Resolver {
           (void)child;
           candidates.push_back(name);
         }
-        emit_unresolved(bag, DiagCode::UnresolvedImport, node.span, std_hints_,
+        emit_unresolved(bag, DiagCode::UnresolvedImport, span, std_hints_,
                         "import", segments[i],
                         text::best_match(segments[i], candidates),
                         path.segments[i].span);
@@ -1164,14 +1375,12 @@ class Resolver {
       }
       if (!module_path.empty() &&
           emit_withheld_module(package_roots_, module_roots_, module,
-                               opened_root, module_path, node.span, bag)) {
+                               opened_root, module_path, span, bag)) {
         return;
       }
     }
     const std::string_view name =
-        node.payload.get<ast::ItemUse>().has_alias
-            ? node.payload.get<ast::ItemUse>().alias.name
-            : member;
+        payload.has_alias ? payload.alias.name : member;
     // Locals first: that needs no recursion, and a self-target cannot
     // cycle. Re-exports follow only for members locals lack.
     bool resolved = false;
@@ -1193,12 +1402,12 @@ class Resolver {
           if (!private_seen) {
             private_seen = true;
             const u32 index = bag.emit<i18n::Key::AnalyzerPrivateItem>(
-                DiagCode::PrivateAccess, node.span, member);
+                DiagCode::PrivateAccess, span, member);
             (void)index;
           }
           continue;
         }
-        add_import(module, use, name, ns, m, member);
+        bind(module, use, stmt, name, ns, m, member);
         resolved = true;
       }
       if (resolved) {
@@ -1216,12 +1425,12 @@ class Resolver {
           if (!private_seen) {
             private_seen = true;
             const u32 index = bag.emit<i18n::Key::AnalyzerPrivateItem>(
-                DiagCode::PrivateAccess, node.span, member);
+                DiagCode::PrivateAccess, span, member);
             (void)index;
           }
           continue;
         }
-        add_import(module, use, name, ns, target, final_member);
+        bind(module, use, stmt, name, ns, target, final_member);
         resolved = true;
       }
     };
@@ -1242,13 +1451,13 @@ class Resolver {
       // yet.
       if (is_generic_item(modules[current]->summary_generic_names, member)) {
         const u32 index = bag.emit<i18n::Key::AnalyzerGenericItemUnavailable>(
-            DiagCode::GenericItemUnavailable, node.span, member);
+            DiagCode::GenericItemUnavailable, span, member);
         (void)index;
         return;
       }
       const std::vector<std::string_view> candidates =
           member_candidates(current);
-      emit_unresolved(bag, DiagCode::UnresolvedImport, node.span, std_hints_,
+      emit_unresolved(bag, DiagCode::UnresolvedImport, span, std_hints_,
                       "import", member, text::best_match(member, candidates),
                       path.segments.back().span);
     }
@@ -1440,6 +1649,7 @@ class Resolver {
         PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(
             profiler, modules[m]->trace_name(), "frontend");
         resolve_exports(m);
+        collect_scoped_uses(m);
       }
     }
     {
@@ -1447,6 +1657,8 @@ class Resolver {
                                                "frontend");
       for (u32 m = 0; m < static_cast<u32>(modules.size()); ++m) {
         modules[m]->imports = ast::copy_to_arena(ast.spans, module_imports[m]);
+        modules[m]->scoped_imports =
+            ast::copy_to_arena(ast.spans, module_scoped_imports[m]);
       }
     }
     // Every staged item, sorted so the question "is this item the

@@ -57,6 +57,15 @@ struct Import {
 // sentinel has to sit outside the index space.
 constexpr u32 NO_MODULE = U32_MAX;
 
+// One block-scoped use a body declares, resolved the way an item-level
+// one is. `stmt` is the statement that binds `import`'s name from its
+// position to the end of its block; the checker reads the records and
+// enforces the scoping rules the block structure decides.
+struct ScopedImport {
+  ast::StmtIdx stmt;
+  Import import;
+};
+
 // The package-root index that names no package root. Module roots sit in
 // their own index space, so this sentinel is distinct from NO_MODULE's
 // role even though the two share a value.
@@ -117,6 +126,9 @@ struct ModuleNode {
   std::span<const ast::ItemIdx> items;
   std::span<ModuleNode* const> children;
   std::span<const Import> imports;
+  // The uses bodies declare, each with the statement that binds it.
+  // Empty for a module whose bodies use nothing block-scoped.
+  std::span<const ScopedImport> scoped_imports;
   // The facade module whose public surface is this package's implicit
   // one, set on the fileless root the facade hangs under. NO_MODULE
   // for a module that opens no prelude package: a path dependency's

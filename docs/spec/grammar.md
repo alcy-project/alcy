@@ -323,6 +323,10 @@ Declaration left-hand sides use this grammar with `:=`
   plain `if` inside a comp block or comp fn already evaluates. The `for`
   rule lives in `control.md`.
 - `ret expr?` returns early from the enclosing function.
+- `use path [as name]` is a statement in any block: the names it
+  imports bind from the statement to the end of the enclosing block
+  (`modules.md`). The item form carries `pub` and item attributes; the
+  block form carries neither, and cannot name a module.
 
 ## Modules and paths
 

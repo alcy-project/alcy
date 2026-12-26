@@ -273,6 +273,8 @@ void walk_stmt(LintContext& ctx, ast::StmtIdx stmt, const Visitor& visitor) {
     case K::Expr:
       walk_expr(ctx, node.payload.get<ast::StmtExpr>().value, visitor);
       break;
+    // A use imports names; it holds no expression to walk.
+    case K::Use: break;
   }
 }
 
