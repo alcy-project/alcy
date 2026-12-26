@@ -207,10 +207,10 @@ state between stages beyond the data explicitly passed along.
 | `source`                  | Source file registry: memory-mapped file loading with stable file ids.                                                                                | Mapped files plus small owned tables.                                           |
 | `codegen`                 | The backend seam: `Backend`, `EmitRequest`, `Target`, and the dispatch. `capability.h/.cc` in this module hold the one table of availability, target and output-kind capability, default selection, fallback order, and suggestions; diagnostics stay in the pipeline. Implementations live beside it; the pipeline names only the seam. | N/A - pure queries and dispatch only.                     |
 | `codegen/llvm`            | Emits LLVM IR from analyzed IR, and the module to an object, textual IR, or bitcode. `Target` says what it builds for.                                | Local API buffers only.                                                         |
-| `codegen/direct/wasm32`   | Alcy's own wasm emitter: verified IR in, a final WASI module out, no LLVM or linker behind it. Reached with `--backend=direct` on a wasm target.      | The module is built in memory, one pass.                                        |
-| `codegen/direct/x86_64`   | Alcy's own x86_64 emitter: verified IR in, an ELF64 object out, no LLVM behind it. The native debug default on Linux.                                | One object in memory, emitted in one pass.                                      |
-| `codegen/direct/riscv64`  | Alcy's own riscv64 emitter: verified IR in, an ELF64 object or assembly out, no LLVM behind it. The riscv64 debug default on Linux.                  | One object in memory, emitted in one pass.                                      |
-| `codegen/direct/aarch64`  | Alcy's own aarch64 emitter: verified IR in, an ELF64 object or assembly out, no LLVM behind it. The aarch64 debug default on Linux.                  | One object in memory, emitted in one pass.                                      |
+| `codegen/direct/wasm32`   | The compiler's own wasm emitter: verified IR in, a final WASI module out, no LLVM or linker behind it. Reached with `--backend=direct` on a wasm target.      | The module is built in memory, one pass.                                        |
+| `codegen/direct/x86_64`   | The compiler's own x86_64 emitter: verified IR in, an ELF64 object out, no LLVM behind it. The native debug default on Linux.                                | One object in memory, emitted in one pass.                                      |
+| `codegen/direct/riscv64`  | The compiler's own riscv64 emitter: verified IR in, an ELF64 object or assembly out, no LLVM behind it. The riscv64 debug default on Linux.                  | One object in memory, emitted in one pass.                                      |
+| `codegen/direct/aarch64`  | The compiler's own aarch64 emitter: verified IR in, an ELF64 object or assembly out, no LLVM behind it. The aarch64 debug default on Linux.                  | One object in memory, emitted in one pass.                                      |
 | `diag`                    | Stands for `diagnostic`. Source spans and richer origins, structured diagnostics and builders, arena-backed bags, and text/JSON renderers.            | Zero heap allocation on hot paths; diagnostic payloads use an injected arena, with cold builder staging. |
 | `i18n`                    | Stands for `internationalization`. The languages the compiler reports in, and the catalog that holds every message it can print.                      | Catalog strings are static; the cli owns the composed copies.                   |
 | `text`                    | Text primitives shared across stages: escape decoding for string literals, and JSON reading and writing.                                              | Owned strings; cold paths only.                                                 |
@@ -609,7 +609,7 @@ contributor-facing rules are in
 | Fuzzing | Coverage-guided mutation | on demand | No input reaches a state the existing oracles miss |
 | Coverage | A recorded baseline | `ci.yaml`, and `check.py` | Line coverage of `src/` did not decrease |
 
-All but fuzzing run in CI. The sanitizers on Alcy's own output and the
+All but fuzzing run in CI. The sanitizers on the compiler's own output and the
 coverage ratchet have an answer for every input, so running them on every
 change is worth its cost. The fuzzer's answer depends on where its corpus
 has got to, so a per-push run would mostly re-verify what it already
