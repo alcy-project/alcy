@@ -11,6 +11,8 @@ source_set("diag") {
     "diagnostic.h",
     "json.cc",
     "json.h",
+    "markup.cc",
+    "markup.h",
     "message_meta.h",
     "origin.cc",
     "origin.h",

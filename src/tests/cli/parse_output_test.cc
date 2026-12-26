@@ -3,6 +3,7 @@
 
 #include "cli/parse_output.h"
 
+#include <algorithm>
 #include <optional>
 #include <span>
 #include <string>
@@ -14,6 +15,7 @@
 #include "cli/parse_args.h"
 #include "cli/result_code.h"
 #include "cli/usage.h"
+#include "diag/markup.h"
 #include "doctest/doctest.h"
 #include "fpag/arg/parser.h"
 #include "fpag/base/numeric.h"
@@ -103,6 +105,38 @@ TEST_CASE("Coloured help closes every style it opens") {
   const std::string text = help(context, term::ColorStyle::Ansi16);
   CHECK(text.find("\x1b[") != std::string::npos);
   CHECK(styles_balanced(text));
+}
+
+TEST_CASE("Help consumes the catalog's inline markup") {
+  const HelpFormatter help{i18n::Language::EnUs};
+  const arg::Parser parser = build_parser();
+  const arg::HelpContext context{parser.root_command(), {}};
+  // Plain output carries no marker characters: the catalog's code
+  // spans are consumed with or without color, and a backtick that
+  // reaches the reader is markup the formatter forgot.
+  const std::string plain = help(context, term::ColorStyle::Off);
+  CHECK(plain.find('`') == std::string::npos);
+  const std::string colored = help(context, term::ColorStyle::Ansi16);
+  CHECK(colored.find('`') == std::string::npos);
+  CHECK(colored.find("\x1b[36mtraceEvents\x1b[0m") != std::string::npos);
+  CHECK(styles_balanced(colored));
+  // The columns the wrap measures are the visible ones: a styled line
+  // is raw-longer than its 80 columns, and the wrap stays inside them.
+  usize widest = 0;
+  usize line_start = 0;
+  while (line_start <= colored.size()) {
+    const usize newline = colored.find('\n', line_start);
+    const usize line_end =
+        newline == std::string::npos ? colored.size() : newline;
+    widest =
+        std::max(widest, diag::visible_width(std::string_view(colored).substr(
+                             line_start, line_end - line_start)));
+    if (newline == std::string::npos) {
+      break;
+    }
+    line_start = newline + 1;
+  }
+  CHECK(widest <= 80);
 }
 
 // A subcommand accepts the root's flags, so its help has to name them.

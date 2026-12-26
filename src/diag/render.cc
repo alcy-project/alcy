@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "diag/diagnostic.h"
+#include "diag/markup.h"
 #include "diag/origin.h"
 #include "diag/span.h"
 #include "diag/stage.h"
@@ -24,7 +25,6 @@
 #include "i18n/messages.h"
 #include "path/path.h"
 #include "source/source.h"
-#include "text/markdown_inline.h"
 #include "text/utf8.h"
 
 namespace diag {
@@ -163,54 +163,9 @@ void write_gutter(fmt::memory_buffer& out, u32 width) {
 }
 
 // Catalog messages may carry the inline markup layer the renderer
-// understands (`code`, **strong**, *em*); the same grammar ssg uses,
-// parsed once by text::parse_inline. Unmatched markers read as
-// literal text. A link renders its label and drops the destination:
-// a terminal has no reliable place to put a URL. With color disabled
-// the markup is consumed without styling, so plain output carries no
-// marker characters.
-void append_markup_nodes(fmt::memory_buffer& out,
-                         bool color,
-                         const std::vector<text::InlineNode>& nodes) {
-  for (const text::InlineNode& node : nodes) {
-    switch (node.kind) {
-      case text::InlineKind::Text: append_text(out, node.text); break;
-      case text::InlineKind::Code:
-        begin_style(out, color, term::FG_CYAN);
-        append_text(out, node.text);
-        end_style(out, color);
-        break;
-      case text::InlineKind::Strong:
-        if (color) {
-          append_text(out, term::BOLD);
-        }
-        append_markup_nodes(out, color, node.children);
-        if (color) {
-          append_text(out, term::RESET);
-        }
-        break;
-      case text::InlineKind::Em:
-        if (color) {
-          append_text(out, term::ITALIC);
-        }
-        append_markup_nodes(out, color, node.children);
-        if (color) {
-          append_text(out, term::RESET);
-        }
-        break;
-      case text::InlineKind::Link:
-        append_markup_nodes(out, color, node.children);
-        break;
-    }
-  }
-}
-
-void append_markup(fmt::memory_buffer& out,
-                   bool color,
-                   std::string_view message) {
-  append_markup_nodes(out, color, text::parse_inline(message));
-}
-
+// understands; the consumption and its styling live in diag/markup.cc,
+// shared with the help formatter that lays the same texts out in
+// columns.
 void append_marker(fmt::memory_buffer& out,
                    const Diagnostic& diag,
                    const RenderOptions& options) {

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <iterator>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -15,6 +16,7 @@
 #include "cli/suggest.h"
 #include "debug/fatal.h"
 #include "diag/diagnostic.h"
+#include "diag/markup.h"
 #include "diag/render.h"
 #include "fmt/base.h"
 #include "fmt/core.h"
@@ -91,27 +93,57 @@ std::string format_option_spec(const arg::Arg& argument, Language language) {
 
 // The description text broken into lines that fit `available` columns:
 // whole words where they fit, a hard break for a word that does not.
-std::vector<std::string_view> wrap_description(std::string_view text,
-                                               usize available) {
-  std::vector<std::string_view> lines;
+// The styled text broken into lines that fit `available` visible
+// columns: whole words where they fit, a hard break for a word that
+// does not. ANSI style sequences ride along and count as nothing, so
+// a span opened before the break keeps its style across the seam; the
+// catalog's spans are a word or two, which keeps the seam rare.
+std::vector<std::string> wrap_styled(std::string_view text, usize available) {
+  std::vector<std::string> lines;
   if (available == 0) {
-    lines.push_back(text);
+    lines.emplace_back(text);
     return lines;
   }
-  std::string_view rest = text;
-  while (!rest.empty()) {
-    if (rest.size() <= available) {
-      lines.push_back(rest);
-      break;
+  usize line_start = 0;
+  usize line_visible = 0;
+  std::optional<usize> last_space;
+  usize at = 0;
+  const auto flush_to = [&](usize end) {
+    lines.emplace_back(text.substr(line_start, end - line_start));
+  };
+  while (at < text.size()) {
+    if (text[at] == '\x1b') {
+      // A style sequence: past the introducer to its final byte in
+      // @..~, occupying no column.
+      at += 2;
+      while (at < text.size() && (text[at] < '@' || text[at] > '~')) {
+        ++at;
+      }
+      if (at < text.size()) {
+        ++at;
+      }
+      continue;
     }
-    const usize cut = rest.substr(0, available).find_last_of(' ');
-    if (cut == std::string_view::npos || cut == 0) {
-      lines.push_back(rest.substr(0, available));
-      rest.remove_prefix(available);
+    if (text[at] == ' ') {
+      last_space = at;
+    }
+    ++line_visible;
+    ++at;
+    if (line_visible < available || at == text.size()) {
+      continue;
+    }
+    if (last_space.has_value() && *last_space > line_start) {
+      flush_to(*last_space);
+      at = *last_space + 1;
     } else {
-      lines.push_back(rest.substr(0, cut));
-      rest.remove_prefix(cut + 1);
+      flush_to(at);
     }
+    line_start = at;
+    line_visible = 0;
+    last_space.reset();
+  }
+  if (line_start < text.size() || lines.empty()) {
+    flush_to(text.size());
   }
   return lines;
 }
@@ -152,8 +184,10 @@ void render_option_line(std::back_insert_iterator<std::string> out,
   const usize description_column = column + 2;
   const usize available =
       total_width > description_column ? total_width - description_column : 0;
-  const std::vector<std::string_view> lines =
-      wrap_description(description, available);
+  usize description_width = 0;
+  const std::string styled = diag::consume_markup(
+      description, color_style != term::ColorStyle::Off, description_width);
+  const std::vector<std::string> lines = wrap_styled(styled, available);
 
   fmt::format_to(out, "{}{}{}", bright_cyan, option_spec, reset);
   if (option_spec.size() > column) {
@@ -222,6 +256,7 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
   // put their description on the next line instead.
   constexpr usize MAX_OPTION_COLUMN = 25;
 
+  const bool color = color_style != term::ColorStyle::Off;
   const char* bold = term::style_code(term::BOLD, color_style);
   const char* underline = term::style_code(term::UNDERLINE, color_style);
   const char* reset = term::style_code(term::RESET, color_style);
@@ -261,11 +296,14 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
   }
 
   if (!command.about().empty()) {
-    const std::vector<std::string_view> about_lines =
-        wrap_description(command.about(), HELP_WIDTH);
-    for (const std::string_view line : about_lines) {
-      const usize pad = centered && line.size() < HELP_WIDTH
-                            ? (HELP_WIDTH - line.size()) / 2
+    usize about_width = 0;
+    const std::string about =
+        diag::consume_markup(command.about(), color, about_width);
+    const std::vector<std::string> about_lines = wrap_styled(about, HELP_WIDTH);
+    for (const std::string& line : about_lines) {
+      const usize line_width = diag::visible_width(line);
+      const usize pad = centered && line_width < HELP_WIDTH
+                            ? (HELP_WIDTH - line_width) / 2
                             : 0;
       fmt::format_to(out, "{:>{}}{}{}{}\n", "", pad, blue, line, reset);
     }
@@ -290,8 +328,11 @@ std::string HelpFormatter::operator()(const arg::HelpContext& context,
     }
     const usize command_column = widest_command + 4;
     for (const arg::Command& sub : command.subcommands()) {
-      const std::vector<std::string_view> lines = wrap_description(
-          sub.about(),
+      usize sub_width = 0;
+      const std::string sub_about =
+          diag::consume_markup(sub.about(), color, sub_width);
+      const std::vector<std::string> lines = wrap_styled(
+          sub_about,
           HELP_WIDTH > command_column ? HELP_WIDTH - command_column : 0);
       fmt::format_to(out, "  {:<{}}  ", sub.name(), widest_command);
       for (usize i = 0; i < lines.size(); ++i) {
