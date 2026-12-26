@@ -18,7 +18,7 @@ alcy lsp
 It answers hover, go to definition, references, completion, inlay
 hints, semantic tokens, folding, symbols, call and type hierarchy,
 code actions, and diagnostics — the surfaces
-[the command reference](/tools/lsp/) lists. Every answer reads the same
+[the command reference](/tools/lsp.html) lists. Every answer reads the same
 checked package the compiler produces for the buffers the editor has
 open.
 
