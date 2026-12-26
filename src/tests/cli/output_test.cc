@@ -352,10 +352,10 @@ TEST_CASE("A check pluralizes its counts") {
   two.function_count = 4;
 
   CHECK(text(one).starts_with(
-      "Summary   1 check passed  (1 file, 1 module, 1 function, debug "
+      "Summary   1 check passed  [1 file, 1 module, 1 function] (debug "
       "profile,"));
   CHECK(text(two).starts_with(
-      "Summary   1 check passed  (2 files, 3 modules, 4 functions, debug "
+      "Summary   1 check passed  [2 files, 3 modules, 4 functions] (debug "
       "profile,"));
 }
 
@@ -363,18 +363,21 @@ TEST_CASE("A size is counted below a kibibyte and scaled above it") {
   // Whole microseconds make the expected strings readable; the scaling
   // is what is under test, not the precision.
   constexpr u64 US = 1000;
+  // A build with no bytes wrote nothing, so the subject bracket is
+  // left out entirely.
   CHECK(text(built("out/a", 0, US)).find("(debug profile, 1.00 us)") !=
         std::string::npos);
-  CHECK(text(built("out/a", 1, US)).find("(debug profile, 1 byte, 1.00 us)") !=
+  CHECK(text(built("out/a", 0, US)).find('[') == std::string::npos);
+  CHECK(text(built("out/a", 1, US)).find("[1 byte] (debug profile, 1.00 us)") !=
         std::string::npos);
   CHECK(text(built("out/a", 1023, US))
-            .find("(debug profile, 1023 bytes, 1.00 us)") != std::string::npos);
+            .find("[1023 bytes] (debug profile, 1.00 us)") !=
+        std::string::npos);
   CHECK(text(built("out/a", 1024, US))
-            .find("(debug profile, 1.0 KiB, 1.00 us)") != std::string::npos);
+            .find("[1.0 KiB] (debug profile, 1.00 us)") != std::string::npos);
   constexpr u64 MIB = static_cast<u64>(1024) * 1024;
-  CHECK(
-      text(built("out/a", MIB, US)).find("(debug profile, 1.0 MiB, 1.00 us)") !=
-      std::string::npos);
+  CHECK(text(built("out/a", MIB, US))
+            .find("[1.0 MiB] (debug profile, 1.00 us)") != std::string::npos);
 }
 
 // The peak memory is an invocation measurement like the wall time, so it
@@ -384,9 +387,8 @@ TEST_CASE("A size is counted below a kibibyte and scaled above it") {
 TEST_CASE("A result notes the peak memory when the platform measured it") {
   Envelope measured = built("out/demo", 2048, 2000000);
   measured.peak_memory_bytes = 2 * static_cast<u64>(1024) * 1024;
-  CHECK(
-      text(measured).find("(debug profile, 2.0 KiB, 2.00 ms, 2.0 MiB peak)") !=
-      std::string::npos);
+  CHECK(text(measured).find("[2.0 KiB] (debug profile, 2.00 ms, 2.0 MiB "
+                            "peak)") != std::string::npos);
   CHECK(render_json(measured, i18n::Language::EnUs)
             .find("\"peak_memory_bytes\":2097152") != std::string::npos);
 
@@ -641,13 +643,13 @@ TEST_CASE("Colour reaches the verb, the subject, and nothing else") {
   CHECK(colored ==
         "\x1b[1m\x1b[92mSummary\x1b[0m   "
         "\x1b[4mout/demo\x1b[0m  "
-        "\x1b[2m(debug profile, 2.0 KiB, 2.00 ms)\x1b[0m\n");
+        "\x1b[2m[2.0 KiB] (debug profile, 2.00 ms)\x1b[0m\n");
   // The JSON carries the sentence, not the layout: a consumer wants the
   // text, and a line of escape codes is not text.
   const std::string json =
       render_json(built("out/demo", 2048, 2000000), i18n::Language::EnUs);
-  CHECK(json.find("\"summary\":\"Summary   out/demo  (debug profile, 2.0 KiB, "
-                  "2.00 ms)\"") != std::string::npos);
+  CHECK(json.find("\"summary\":\"Summary   out/demo  [2.0 KiB] (debug "
+                  "profile, 2.00 ms)\"") != std::string::npos);
   CHECK(json.find("\"outcome\":\"built\"") != std::string::npos);
   CHECK(json.find("\x1b[") == std::string::npos);
 }

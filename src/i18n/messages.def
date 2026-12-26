@@ -616,7 +616,6 @@
   F(CliAllTargetsHelp, Note, Pipeline, "Every target the package declares, or the toolchain default set. With --target, the named targets are selected in addition.") \
   F(CliAllowUnsupportedTargetsHelp, Note, Pipeline, "Warn instead of failing when the package or a dependency does not declare the target") \
   F(CliVerbChecking, Note, Pipeline, "Checking") \
-  F(CliConfigurationPlural, Note, Pipeline, "configurations") \
   F(CliCheckPlural, Note, Pipeline, "checks") \
   F(CliCheckSingular, Note, Pipeline, "check") \
   F(CliCheckFileOrInput, Note, Pipeline, "The `check` command takes a directory or `--file`, not both") \

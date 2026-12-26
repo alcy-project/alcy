@@ -534,18 +534,20 @@ u64 warning_count(const Envelope& envelope) {
   return warnings;
 }
 
-// The receipt's note, in its fixed order: a single-configuration
-// check's counts, the warnings, the profile, freestanding, a build's
-// size, the time, the peak, the cache, and a test run's early stop. One
-// parenthesis, so the parts can be scanned left to right on every
-// command.
+// The receipt's note, in two brackets. The square one holds the facts
+// about the subject - what a check read and found, what a build wrote;
+// the round one holds the run itself, its configuration and its cost,
+// in a fixed order. Either bracket is omitted when its class is empty,
+// so a multi-configuration failure reads as a subject with a plain
+// parenthetical.
 std::string receipt_note(const Envelope& envelope, i18n::Language language) {
   using i18n::Key;
-  std::vector<std::string> parts;
+  std::vector<std::string> subject_parts;
+  std::vector<std::string> run_parts;
   if (envelope.receipt_kind == ReceiptKind::Check && envelope.configs.empty()) {
     std::string counts = check_counts(envelope, language);
     if (!counts.empty()) {
-      parts.push_back(std::move(counts));
+      subject_parts.push_back(std::move(counts));
     }
   }
   if (envelope.receipt_kind == ReceiptKind::Check) {
@@ -555,45 +557,54 @@ std::string receipt_note(const Envelope& envelope, i18n::Language language) {
       append_count(part, warnings,
                    i18n::text<Key::CliWarningSingular>(language),
                    i18n::text<Key::CliWarningPlural>(language));
-      parts.push_back(std::move(part));
+      subject_parts.push_back(std::move(part));
     }
-  }
-  if (!envelope.profile_name.empty()) {
-    parts.push_back(
-        i18n::format<Key::CliProfileNote>(language, envelope.profile_name));
-  }
-  if (envelope.freestanding) {
-    parts.emplace_back(i18n::text<Key::CliFreestandingWord>(language));
   }
   if (envelope.receipt_kind == ReceiptKind::Build && !envelope.built_suite &&
       envelope.output_bytes > 0) {
     std::string size;
     append_size(size, envelope.output_bytes, language);
-    parts.push_back(std::move(size));
+    subject_parts.push_back(std::move(size));
   }
-  parts.push_back(format_duration(envelope.wall_ns));
+  if (!envelope.profile_name.empty()) {
+    run_parts.push_back(
+        i18n::format<Key::CliProfileNote>(language, envelope.profile_name));
+  }
+  if (envelope.freestanding) {
+    run_parts.emplace_back(i18n::text<Key::CliFreestandingWord>(language));
+  }
+  run_parts.push_back(format_duration(envelope.wall_ns));
   if (envelope.peak_memory_bytes > 0) {
     std::string peak;
     append_size(peak, envelope.peak_memory_bytes, language);
-    parts.push_back(i18n::format<Key::CliMemoryPeak>(language, peak));
+    run_parts.push_back(i18n::format<Key::CliMemoryPeak>(language, peak));
   }
   if (envelope.cache != pipeline::CacheOutcome::Off) {
-    parts.emplace_back(envelope.cache == pipeline::CacheOutcome::Hit
-                           ? i18n::text<Key::CliCacheHit>(language)
-                           : i18n::text<Key::CliCacheMiss>(language));
+    run_parts.emplace_back(envelope.cache == pipeline::CacheOutcome::Hit
+                               ? i18n::text<Key::CliCacheHit>(language)
+                               : i18n::text<Key::CliCacheMiss>(language));
   }
   if (envelope.test_ended_early) {
-    parts.emplace_back(i18n::text<Key::CliStoppedEarly>(language));
+    run_parts.emplace_back(i18n::text<Key::CliStoppedEarly>(language));
   }
-  std::string note = "(";
-  bool first = true;
-  for (const std::string& part : parts) {
-    if (!first) {
-      note += ", ";
+  const auto join = [](const std::vector<std::string>& parts) {
+    std::string joined;
+    for (usize i = 0; i < parts.size(); ++i) {
+      if (i != 0) {
+        joined += ", ";
+      }
+      joined += parts[i];
     }
-    first = false;
-    note += part;
+    return joined;
+  };
+  std::string note;
+  if (!subject_parts.empty()) {
+    note += '[';
+    note += join(subject_parts);
+    note += "] ";
   }
+  note += '(';
+  note += join(run_parts);
   note += ')';
   return note;
 }

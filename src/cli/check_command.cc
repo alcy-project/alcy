@@ -3,6 +3,7 @@
 
 #include "cli/check_command.h"
 
+#include <algorithm>
 #include <chrono>
 #include <memory>
 #include <optional>
@@ -153,11 +154,26 @@ ResultCode run_check(const CliConfig& config,
   };
   FdSink err_sink{io::STDERR_FD};
   const Logger err{&FdSink::write, &err_sink};
-  const auto announce_check = [&](std::string_view subject) {
-    if (streaming_chatter) {
-      announce(err, i18n::text<i18n::Key::CliVerbChecking>(config.language),
-               subject, options);
+  // The announce always names its target count, the way a build's
+  // does: one run of `check` is one target per line that follows, and
+  // the noun is the flag's (`--target`), whichever selection filled it.
+  const auto announce_check = [&](std::string_view subject, usize targets) {
+    if (!streaming_chatter) {
+      return;
     }
+    std::string headed(subject);
+    headed += " (";
+    headed += std::to_string(targets);
+    headed += ' ';
+    headed +=
+        targets == 1
+            ? std::string(
+                  i18n::text<i18n::Key::CliTargetSingular>(config.language))
+            : std::string(
+                  i18n::text<i18n::Key::CliTargetPlural>(config.language));
+    headed += ')';
+    announce(err, i18n::text<i18n::Key::CliVerbChecking>(config.language),
+             headed, options);
   };
   const auto stream_config = [&](std::string_view name, u64 duration_ns,
                                  bool failed_config, const diag::DiagBag& bag,
@@ -204,7 +220,7 @@ ResultCode run_check(const CliConfig& config,
       envelope.failed_units = {triple};
     };
     if (!config.file.empty()) {
-      announce_check(config.file);
+      announce_check(config.file, std::max<usize>(configs.size(), 1));
       const auto started = std::chrono::steady_clock::now();
       base::Result<pipeline::CheckOutcome, diag::Reported> result =
           pipeline::check_single_file(ctx, config.file);
@@ -232,7 +248,8 @@ ResultCode run_check(const CliConfig& config,
     const std::optional<ManifestSubject> subject =
         manifest_subject(ctx, found, config.language);
     announce_check(subject.has_value() ? std::string_view(subject->display)
-                                       : raw_input.as_view());
+                                       : raw_input.as_view(),
+                   std::max<usize>(configs.size(), 1));
     const bool unit_ran = subject.has_value();
     const std::optional<std::string_view> manifest_bytes =
         ctx.sources.bytes(found.manifest);
@@ -275,14 +292,7 @@ ResultCode run_check(const CliConfig& config,
       }
     }
   }
-  if (streaming_chatter) {
-    const std::string headed =
-        subject + " (" + std::to_string(configs.size()) + " " +
-        std::string(
-            i18n::text<i18n::Key::CliConfigurationPlural>(config.language)) +
-        ")";
-    announce_check(headed);
-  }
+  announce_check(subject, configs.size());
 
   // Multiple configurations: each gets a fresh context and streams its
   // unit line and diagnostics before the next one starts, while every
