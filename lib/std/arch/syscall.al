@@ -23,6 +23,23 @@
 
   // The mode `open(2)` receives for a created file: 0666.
   pub const MODE_CREATE: i64 := 438
+
+  // `mmap(2)` protections and sharing, the same on every Linux
+  // architecture. `MS_SYNC` answers a mapped write the file owns now,
+  // not eventually.
+  pub const PROT_READ: i64 := 1
+
+  pub const PROT_WRITE: i64 := 2
+
+  pub const MAP_SHARED: i64 := 1
+
+  pub const MAP_PRIVATE: i64 := 2
+
+  pub const MS_SYNC: i64 := 4
+
+  pub const SEEK_SET: i64 := 0
+
+  pub const SEEK_END: i64 := 2
 }
 
 #[when(target.os == "linux" && target.arch == "x86_64")] {
@@ -31,6 +48,14 @@
   pub const SYS_WRITE: i64 := 1
 
   pub const SYS_CLOSE: i64 := 3
+
+  pub const SYS_LSEEK: i64 := 8
+
+  pub const SYS_MMAP: i64 := 9
+
+  pub const SYS_MUNMAP: i64 := 11
+
+  pub const SYS_MSYNC: i64 := 26
 
   pub const SYS_GETPID: i64 := 39
 
@@ -124,6 +149,14 @@
 
   pub const SYS_WRITE: i64 := 64
 
+  pub const SYS_LSEEK: i64 := 62
+
+  pub const SYS_MMAP: i64 := 222
+
+  pub const SYS_MUNMAP: i64 := 215
+
+  pub const SYS_MSYNC: i64 := 227
+
   pub const SYS_CLOSE: i64 := 57
 
   pub const SYS_GETPID: i64 := 172
@@ -207,6 +240,14 @@
   pub const SYS_READ: i64 := 63
 
   pub const SYS_WRITE: i64 := 64
+
+  pub const SYS_LSEEK: i64 := 62
+
+  pub const SYS_MMAP: i64 := 222
+
+  pub const SYS_MUNMAP: i64 := 215
+
+  pub const SYS_MSYNC: i64 := 227
 
   pub const SYS_CLOSE: i64 := 57
 

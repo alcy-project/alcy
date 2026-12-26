@@ -1,0 +1,28 @@
+# Part of the `alcy/std` suite.
+#
+# Files as memory: a read or a write through the pages the kernel maps,
+# with the mapping's own lifetime. File-backed only — anonymous pages
+# are the allocator's to hand out, and a second path to them would be
+# a second allocator.
+
+[package]
+name = "mmap"
+version = "0.1.0"
+license = "Apache-2.0 WITH LLVM-exception"
+
+[lib]
+path = "prelude.al"
+
+[modules]
+include = ["prelude", "file"]
+export = ["prelude", "file"]
+
+[dependencies]
+"alcy/std/arch" = {}
+"alcy/std/core" = {}
+"alcy/std/path" = {}
+"alcy/std/sys" = {}
+"alcy/std/alloc" = {}
+"alcy/std/sort" = {}
+"alcy/std/text" = {}
+"alcy/std/unicode" = {}

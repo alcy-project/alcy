@@ -18,6 +18,7 @@ packages = [
   "atomic",
   "sync",
   "io",
+  "mmap",
   "path",
   "process",
   "ffi",

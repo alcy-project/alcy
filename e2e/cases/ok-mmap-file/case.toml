@@ -1,0 +1,5 @@
+[program.expect]
+exit = 0
+
+[program.sweep.wasm]
+skip = "a mapping names no concept the target has; io panics there too"
