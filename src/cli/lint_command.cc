@@ -142,7 +142,10 @@ struct AppliedFixes {
 
 // Writes one pass's repairs. A file the source manager named but the
 // file system does not hold - a virtual source in a case - is skipped
-// rather than reported.
+// rather than reported. A file whose bytes cannot be read is reported
+// and left alone: repairs are offsets into the bytes that were linted,
+// and applying them over an empty read would write a file neither the
+// rules nor the reader chose.
 AppliedFixes apply_fixes(const std::vector<linter::FileEdits>& files,
                          diag::DiagBag& bag) {
   AppliedFixes applied;
@@ -150,7 +153,13 @@ AppliedFixes apply_fixes(const std::vector<linter::FileEdits>& files,
     if (!io::is_file(file.path)) {
       continue;
     }
-    const std::string original = io::read_file(file.path);
+    std::string original;
+    if (!io::try_read_file(file.path, original)) {
+      const u32 index = bag.emit<i18n::Key::LintFixReadFailed>(
+          linter::LintCode::FixReadFailed, file.path);
+      (void)index;
+      continue;
+    }
     const linter::EditOutcome edit = linter::apply_edits(original, file.edits);
     if (edit.applied == 0) {
       continue;

@@ -769,6 +769,7 @@
   F(LintCliUnknownRule, Error, Lint, "unknown lint rule `{}` on the command line") \
   F(LintDidYouMean, Note, Lint, "did you mean `{}`?") \
   F(LintFixWriteFailed, Error, Lint, "cannot write the repair to {}") \
+  F(LintFixReadFailed, Error, Lint, "cannot read {} to apply the repair") \
   F(LintBoolComparison, Warning, Lint, "this comparison can be simplified") \
   F(LintUnusedField, Warning, Lint, "field {} of {} is never read") \
   F(LintUnusedFieldGroup, Warning, Lint, "fields of {} that are never read: {}") \

@@ -66,9 +66,12 @@ std::optional<ManifestSnapshot> manifest_source(const Document& document,
   const path::Path manifest = root->join(pkg::MANIFEST_FILE_NAME);
   const std::string manifest_uri = workspace::path_to_uri(manifest.as_view());
   const Document* open = cache.open_document(manifest_uri);
-  std::string text = open == nullptr
-                         ? io::read_file(std::string(manifest.as_view()))
-                         : std::string(open->text());
+  std::string text;
+  if (open != nullptr) {
+    text = std::string(open->text());
+  } else {
+    (void)io::try_read_file(std::string(manifest.as_view()), text);
+  }
   if (text.empty()) {
     return std::nullopt;
   }

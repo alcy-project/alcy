@@ -21,14 +21,14 @@
 namespace ssg {
 namespace {
 
-std::string read_whole_file(std::string_view path) {
-  return io::read_file(std::string(path));
-}
-
 base::Result<Blocks, std::string> parse_source(std::string_view path,
                                                std::string_view source_rel) {
-  base::Result<Blocks, std::string> blocks =
-      parse_markdown(read_whole_file(path));
+  std::string source;
+  if (!io::try_read_file(std::string(path), source)) {
+    return base::make_err(std::string(source_rel) + ": cannot read " +
+                          std::string(path));
+  }
+  base::Result<Blocks, std::string> blocks = parse_markdown(std::move(source));
   if (blocks.is_err()) {
     return base::make_err(std::string(source_rel) + ": " +
                           std::move(blocks).unwrap_err());

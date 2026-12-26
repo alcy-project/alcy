@@ -533,7 +533,18 @@ ResultCode run_fmt(const CliConfig& config,
       failed_names.push_back(named);
       continue;
     }
-    const std::string source = io::read_file(named);
+    std::string source;
+    if (!io::try_read_file(named, source)) {
+      // The name passed the regular-file check, so this is a file whose
+      // bytes would not arrive: reporting it beats formatting nothing
+      // and calling the run clean.
+      ctx.bag.emit_message(
+          diag::Severity::Error,
+          i18n::format<i18n::Key::CliFmtReadFailed>(config.language, named));
+      failed = true;
+      failed_names.push_back(named);
+      continue;
+    }
     const std::string formatted = alcy_fmt::format(source, layout);
     if (check_only || config.fmt_diff) {
       if (formatted == source) {

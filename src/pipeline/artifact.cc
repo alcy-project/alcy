@@ -328,8 +328,8 @@ std::optional<EnclosingSuite> find_enclosing_suite(
   while (true) {
     const path::Path manifest_path = at.join(pkg::MANIFEST_FILE_NAME);
     if (suite_file_exists(manifest_path.as_view())) {
-      const std::string bytes =
-          io::read_file(std::string(manifest_path.as_view()));
+      std::string bytes;
+      (void)io::try_read_file(std::string(manifest_path.as_view()), bytes);
       switch (pkg::probe_manifest_kind(bytes)) {
         case pkg::ManifestKind::Suite: {
           base::Result<pkg::SuiteManifest, diag::Reported> parsed =

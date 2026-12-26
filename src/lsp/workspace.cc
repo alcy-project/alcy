@@ -49,7 +49,9 @@ bool hex_digit(char c, u8& out) {
 }
 
 std::string read_or_empty(const path::Path& path) {
-  return io::read_file(std::string(path.as_view()));
+  std::string out;
+  (void)io::try_read_file(std::string(path.as_view()), out);
+  return out;
 }
 
 }  // namespace
@@ -194,7 +196,9 @@ std::string fingerprint(std::string_view root,
             .u8(':')
             .digest(base::hash128(buffer->text));
       } else {
-        builder.digest(base::hash128(io::read_file(file)));
+        std::string bytes;
+        (void)io::try_read_file(file, bytes);
+        builder.digest(base::hash128(bytes));
       }
       builder.u8(0);
     }

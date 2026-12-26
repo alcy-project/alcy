@@ -58,7 +58,9 @@ bool append_text_file(std::string_view path, std::string_view content) {
 
 // Reads a text file whole; empty means it could not be read.
 std::string read_text_file(std::string_view path) {
-  return io::read_file(std::string(path));
+  std::string out;
+  (void)io::try_read_file(std::string(path), out);
+  return out;
 }
 
 // Whether any line of an existing .gitignore already ignores the output

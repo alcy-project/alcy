@@ -939,8 +939,8 @@ base::Result<std::string, diag::Reported> emit_output(
       parts.reserve(paths.size());
       bool readable = true;
       for (const std::string& path : paths) {
-        const std::string bytes = io::read_file(path);
-        if (bytes.empty()) {
+        std::string bytes;
+        if (!io::try_read_file(path, bytes)) {
           readable = false;
           break;
         }

@@ -148,7 +148,10 @@ std::vector<u8> object_cache_serialize(const base::Digest128& key,
 
 std::optional<std::vector<std::vector<u8>>> object_cache_load(
     const ObjectCacheEntry& entry) {
-  const std::string raw = io::read_file(entry.path);
+  std::string raw;
+  if (!io::try_read_file(entry.path, raw)) {
+    return std::nullopt;
+  }
   const base::Digest128& key = entry.key;
   const std::span<const u8> bytes(reinterpret_cast<const u8*>(raw.data()),
                                   raw.size());
@@ -196,8 +199,8 @@ std::optional<lowering::LoweredPackage> cache_load(
     PipelineContext& ctx,
     std::string_view path,
     const base::Digest128& identity) {
-  const std::string bytes = io::read_file(std::string(path));
-  if (bytes.empty()) {
+  std::string bytes;
+  if (!io::try_read_file(std::string(path), bytes)) {
     return std::nullopt;
   }
   base::Result<ir::LoadedIr, ir::IrLoadError> loaded =

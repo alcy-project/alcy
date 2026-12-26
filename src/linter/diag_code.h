@@ -19,6 +19,10 @@ enum class LintCode : u8 {
   ConfigSyntaxError = 1,
   ConfigSemanticError = 2,
   FixWriteFailed = 3,
+  // A file the repair pass could not read back: the repairs are offsets
+  // into bytes the lint saw, and writing them over an absent read would
+  // not be a repair.
+  FixReadFailed = 4,
 
   UnusedVariable = 10,
   UnusedMut = 11,

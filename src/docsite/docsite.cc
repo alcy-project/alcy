@@ -151,15 +151,18 @@ bool create_directories(const std::string& path) {
 }
 
 // Reads a file the build depends on: a template, an image, a script.
-// An empty read is a missing or unreadable file, and both stop the
-// build - half a site published as a success is the one failure the
-// reader cannot see past.
+// An absent file and one whose bytes do not arrive both stop the build
+// - half a site published as a success is the one failure the reader
+// cannot see past - and only an empty file that opened says so.
 base::Result<std::string, std::string> read_input_file(std::string_view path) {
   if (!io::is_file(std::string(path))) {
     return base::make_err("cannot read " + std::string(path) +
                           ": it does not exist");
   }
-  std::string bytes = io::read_file(std::string(path));
+  std::string bytes;
+  if (!io::try_read_file(std::string(path), bytes)) {
+    return base::make_err("cannot read " + std::string(path));
+  }
   if (bytes.empty()) {
     return base::make_err("cannot read " + std::string(path) +
                           ": the file is empty");

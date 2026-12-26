@@ -207,7 +207,10 @@ bool load_summary_dependency(PipelineContext& ctx,
   if (!io::is_file(sidecar_path)) {
     return false;
   }
-  const std::string bytes = io::read_file(sidecar_path);
+  std::string bytes;
+  if (!io::try_read_file(sidecar_path, bytes)) {
+    return false;
+  }
   const std::span<const u8> view(reinterpret_cast<const u8*>(bytes.data()),
                                  bytes.size());
   base::Result<ir::LoadedIr, ir::IrLoadError> loaded = ir::deserialize(view);
