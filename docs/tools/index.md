@@ -75,6 +75,7 @@ Every verb takes these before its own arguments:
 | `--time-trace` | `PATH` | none | Write every recorded phase as a Chrome Trace Event Format document to `PATH`; exits `10` if the file cannot be written |
 | `--json` | flag | off | One JSON document on standard output, for a tool reading it. Applies to `build`, `compile`, `check`, `lint`, and `test` |
 | `-j`, `--jobs` | `N` | half the machine | Threads reading source files. `--jobs 0` asks for that default; `-j 1` reads in order. Everything after the read is single-threaded |
+| `-C`, `--directory` | `DIR` | (none) | Change the working directory for this run; every relative path on the command line resolves against it, the way a leading `cd` would |
 
 `--release` selects the built-in `release` profile; `--profile <name>` selects
 one by name (see [the profile file](build.md#the-profile-file) in

@@ -140,6 +140,9 @@ struct CliConfig {
   // absent; the cli substitutes "."). Borrows argv storage, so a config
   // must not outlive the argument vector it was parsed from.
   std::string_view input;
+  // The directory the run acts from, named with `-C`. Borrows argv
+  // storage like input.
+  std::string_view directory;
   // A single source named with `--file` (build/check/fmt/lint), so the
   // positional stays a package directory. Borrows argv storage like
   // input.

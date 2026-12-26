@@ -66,6 +66,31 @@ i32 replace_descriptor(i32 from, i32 to) {
 bool change_working_directory(const std::string& path) {
   return ::_chdir(path.c_str()) == 0;
 }
+
+// Restores the working directory when the scope ends, so a test that
+// enters one - directly, or through a run that changes directory -
+// leaves the process where it found it.
+class ScopedWorkingDirectory {
+ public:
+  ScopedWorkingDirectory() : saved_(io::current_working_directory()) {}
+  explicit ScopedWorkingDirectory(const std::string& path)
+      : saved_(io::current_working_directory()) {
+    entered_ = change_working_directory(path);
+  }
+  ~ScopedWorkingDirectory() {
+    if (entered_ && !saved_.empty()) {
+      change_working_directory(saved_);
+    }
+  }
+  ScopedWorkingDirectory(const ScopedWorkingDirectory&) = delete;
+  ScopedWorkingDirectory& operator=(const ScopedWorkingDirectory&) = delete;
+
+  [[nodiscard]] bool ok() const { return entered_; }
+
+ private:
+  std::string saved_;
+  bool entered_ = true;
+};
 }  // namespace
 #else
 #include <fcntl.h>
@@ -102,6 +127,31 @@ i32 replace_descriptor(i32 from, i32 to) {
 bool change_working_directory(const std::string& path) {
   return ::chdir(path.c_str()) == 0;
 }
+
+// Restores the working directory when the scope ends, so a test that
+// enters one - directly, or through a run that changes directory -
+// leaves the process where it found it.
+class ScopedWorkingDirectory {
+ public:
+  ScopedWorkingDirectory() : saved_(io::current_working_directory()) {}
+  explicit ScopedWorkingDirectory(const std::string& path)
+      : saved_(io::current_working_directory()) {
+    entered_ = change_working_directory(path);
+  }
+  ~ScopedWorkingDirectory() {
+    if (entered_ && !saved_.empty()) {
+      change_working_directory(saved_);
+    }
+  }
+  ScopedWorkingDirectory(const ScopedWorkingDirectory&) = delete;
+  ScopedWorkingDirectory& operator=(const ScopedWorkingDirectory&) = delete;
+
+  [[nodiscard]] bool ok() const { return entered_; }
+
+ private:
+  std::string saved_;
+  bool entered_ = true;
+};
 }  // namespace
 #endif
 
@@ -802,15 +852,72 @@ TEST_CASE("Build finds the manifest above the working directory") {
   // The run happens from a package directory that holds no manifest of
   // its own: the nearest manifest above is the one that governs, and
   // the run behaves as the same command from the package root would.
-  const std::string saved = io::current_working_directory();
-  CHECK(!saved.empty());
-  CHECK(change_working_directory(dir.join("proj/src")));
+  ScopedWorkingDirectory scoped(dir.join("proj/src"));
+  CHECK(scoped.ok());
+  if (!scoped.ok()) {
+    return;
+  }
   char arg0[] = "alcy";
   char arg1[] = "build";
   char* argv[] = {arg0, arg1, nullptr};
   const i32 code = cli_main(2, argv);
-  CHECK(change_working_directory(saved));
   CHECK(code == 0);
+}
+
+TEST_CASE("Build -C acts from the directory it names") {
+#if !ALCY_BACKEND_LLVM
+  // The direct backend writes a module, not the executable this case
+  // builds.
+  return;
+#endif
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_build_directory_");
+  const bool setup = write_package(dir, "proj",
+                                   "fn main() -> i32 {\n"
+                                   "  ret 0\n"
+                                   "}\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  // A relative output resolves against the named directory, not against
+  // the caller's own: the run acts as if it had changed directory
+  // first. The guard puts the process back, since the run itself
+  // changes directory and nothing restores it.
+  ScopedWorkingDirectory scoped;
+  CHECK(scoped.ok());
+  const std::string into = dir.join("proj");
+  const std::string_view extra[] = {"-C", into, "-o", "out/app"};
+  SilencedOutput silenced;
+  CHECK(run_build_with(dir, "proj", extra) == 0);
+  CHECK(io::file_size(dir.join("proj/out/app")) > 0);
+}
+
+TEST_CASE("Build reads the config directory --config-dir names first") {
+#if !ALCY_BACKEND_LLVM
+  // The direct backend writes a module, not the executable this case
+  // links.
+  return;
+#endif
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_build_configdir_");
+  const bool setup = write_package(dir, "proj",
+                                   "fn main() -> i32 {\n"
+                                   "  ret 0\n"
+                                   "}\n") &&
+                     write_toolchain(dir, "proj", "linker = \"\"\n") &&
+                     write_all(dir, "shared/toolchain.toml",
+                               "linker = \"alcy-no-such-driver-xyz\"\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  // The package's own file answers without the flag; the named
+  // directory answers before it with the flag, so the run fails on the
+  // driver the shared file names.
+  SilencedOutput silenced;
+  CHECK(run_build_on(dir, "proj") == 0);
+  const std::string shared = dir.join("shared");
+  const std::string_view extra[] = {"--config-dir", shared};
+  CHECK(run_build_with(dir, "proj", extra) != 0);
 }
 
 TEST_CASE("Build reads the linker from toolchain.toml") {

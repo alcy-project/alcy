@@ -62,6 +62,7 @@ TEST_CASE("Parse build subcommand") {
                             .opt_overrides = {},
                             .opt_list = false,
                             .input = "mydir",
+                            .directory = "",
                             .file = "",
                             .output = "",
                             .linker = "",

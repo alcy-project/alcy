@@ -112,6 +112,11 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   }
   c.color_mode = matches.get<term::ColorMode>("color").unwrap_or(c.color_mode);
   c.language = matches.get<i18n::Language>("lang").unwrap_or(c.language);
+  // The directory is entered before anything resolves a path, so the
+  // value is only carried; empty means the caller's own directory.
+  if (matches.has("directory")) {
+    c.directory = matches.get<std::string_view>("directory").unwrap_or("");
+  }
 
   const std::string_view selected = matches.selected_command();
   if (selected == "build") {
@@ -560,6 +565,11 @@ arg::Parser build_parser(i18n::Language language) {
                       .short_name('j')
                       .help(usage.text(i18n::Key::CliJobsHelp))
                       .value_name("N")
+                      .build());
+  builder.add_arg(arg::ArgBuilder("directory")
+                      .short_name('C')
+                      .help(usage.text(i18n::Key::CliDirectoryHelp))
+                      .value_name("DIR")
                       .build());
   {
     arg::CommandBuilder build_cmd = build_subcommand(

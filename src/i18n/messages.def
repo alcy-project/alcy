@@ -651,6 +651,8 @@
   F(CliJsonHelp, Note, Pipeline, "Report the result as one JSON document on standard output. Applies to build, compile, check, lint, and test.") \
   F(CliJobsHelp, Note, Pipeline, "Threads that read the source files at once. The default lets half the machine read; everything after the read is one thread.") \
   F(CliQuietHelp, Note, Pipeline, "Print no announcements, progress, or summary - the command still prints diagnostics and anything asked for explicitly.") \
+  F(CliDirectoryHelp, Note, Pipeline, "Change the working directory for this run; every relative path on the command line resolves against it, the way a leading `cd` would") \
+  F(CliCannotEnterDirectory, Error, Pipeline, "Cannot enter directory `{}`") \
   F(CliJsonOnlyForResultVerbs, Note, Pipeline, "`--json` only means anything for `build`, `compile`, `check`, `lint`, and `test`") \
   F(CliLangHelp, Note, Pipeline, "Language for every message this run prints. The shell locale is not consulted.") \
   F(CliLinkArgsOverrideHelp, Note, Pipeline, "Argument for the link driver, after the objects. Repeatable, one argument each; overrides .alcy/toolchain.toml.") \

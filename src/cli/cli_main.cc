@@ -33,6 +33,7 @@
 #include "cli/validate.h"
 #include "cli/version.h"
 #include "codegen/backend.h"
+#include "config/build_config.h"
 #include "debug/fatal.h"
 #include "diag/diagnostic.h"
 #include "fmt/format.h"
@@ -46,9 +47,25 @@
 #include "pipeline/emit_mode.h"
 #include "pipeline/pipeline_context.h"
 
+#if BUILD_FLAG(IS_OS_WIN)
+#include <direct.h>
+#else
+#include <unistd.h>
+#endif
+
 namespace cli {
 
 namespace {
+
+// Enters the named directory, the way a leading `cd` on the command
+// would. False when the platform refuses.
+bool enter_directory(std::string_view path) {
+#if BUILD_FLAG(IS_OS_WIN)
+  return ::_chdir(std::string(path).c_str()) == 0;
+#else
+  return ::chdir(std::string(path).c_str()) == 0;
+#endif
+}
 
 i32 dispatch(const CliConfig& config,
              pipeline::PipelineContext& ctx,
@@ -222,13 +239,11 @@ i32 cli_main(i32 argc, char** argv) {
     // Grammar parsing produced the config; semantic validation runs
     // before dispatch so no command sees a nonsensical field combination.
     base::Result<void, ConfigError> validated = validate_cli_config(config);
-    if (validated.is_err()) {
+    const auto report_failure = [&](const std::string& failure) {
       // A rejected combination is reported as a result rather than a
       // throwaway line, so `--json` covers the failure the same way it
       // covers a build that did not compile. The envelope's diagnostic
       // views this text, so it has to outlive the report.
-      const std::string failure = describe_config_error(
-          std::move(validated).unwrap_err(), config.language);
       Envelope envelope;
       envelope.command = command_name(config.subcommand);
       configure_envelope(envelope, config, nullptr);
@@ -238,6 +253,20 @@ i32 cli_main(i32 argc, char** argv) {
       envelope.peak_memory_bytes = base::peak_memory_bytes();
       report(out, err, envelope, config.color_mode, config.language, json,
              config.quiet);
+    };
+    if (validated.is_err()) {
+      report_failure(describe_config_error(std::move(validated).unwrap_err(),
+                                           config.language));
+      exit_code = result_code(ResultCode::ArgParseError);
+    } else if (!config.directory.empty() &&
+               !enter_directory(config.directory)) {
+      // The directory is entered before anything resolves a path: every
+      // relative spelling on the command line - the input, the output, a
+      // manifest - reads against it, the way a leading `cd` would. A
+      // refusal here means the run never started, so the envelope is the
+      // whole report.
+      report_failure(i18n::format<i18n::Key::CliCannotEnterDirectory>(
+          config.language, config.directory));
       exit_code = result_code(ResultCode::ArgParseError);
     } else {
       // One context for the invocation: the command fills it and the
