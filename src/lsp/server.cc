@@ -1511,7 +1511,7 @@ void Server::publish_diagnostics(const Document& document) {
   text::JsonValue params = text::JsonValue::make_object();
   params.set("uri", make_string(document.uri()));
   params.set("diagnostics", manifest_document(document.uri())
-                                ? manifest_diagnostics(document)
+                                ? manifest_diagnostics(document, documents_)
                                 : document_diagnostics(document, cache_));
   send_notification("textDocument/publishDiagnostics", std::move(params));
 }

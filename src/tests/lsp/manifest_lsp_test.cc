@@ -6,8 +6,10 @@
 #include <string_view>
 
 #include "doctest/doctest.h"
+#include "fpag/io/temp_dir.h"
 #include "lsp/document.h"
 #include "lsp/manifest.h"
+#include "lsp/workspace.h"
 #include "text/json.h"
 
 namespace lsp {
@@ -57,35 +59,39 @@ TEST_CASE("A manifest is a manifest document; a source file is not") {
 }
 
 TEST_CASE("The manifest parsers report through diagnostics") {
+  DocumentStore documents;
   // A key the manifest does not read stops the parse with its own
   // finding; the structural verdicts follow when the parse stands.
   const Document document = manifest_document_with(
       "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
       "frobnicator = 3\n");
-  const text::JsonValue diagnostics = manifest_diagnostics(document);
+  const text::JsonValue diagnostics = manifest_diagnostics(document, documents);
   CHECK(diagnostics.is_array());
   CHECK(has_finding(diagnostics, "frobnicator"));
 }
 
 TEST_CASE("A manifest that misses [modules] says so") {
+  DocumentStore documents;
   const Document document = manifest_document_with(
       "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nlicense = \"\"\n");
-  const text::JsonValue diagnostics = manifest_diagnostics(document);
+  const text::JsonValue diagnostics = manifest_diagnostics(document, documents);
   CHECK(has_finding(diagnostics, "missing [modules] table"));
 }
 
 TEST_CASE("A clean manifest reports nothing") {
+  DocumentStore documents;
   const Document document = manifest_document_with(
       "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
       "\n[modules]\ninclude = [\"*\"]\n");
-  const text::JsonValue diagnostics = manifest_diagnostics(document);
+  const text::JsonValue diagnostics = manifest_diagnostics(document, documents);
   CHECK(diagnostics.as_array().empty());
 }
 
 TEST_CASE("A suite manifest reads the suite's key surface") {
+  DocumentStore documents;
   const Document document = manifest_document_with(
       "[suite]\nname = \"tools\"\nlicense = \"\"\npackages = [\"cli\"]\n");
-  const text::JsonValue diagnostics = manifest_diagnostics(document);
+  const text::JsonValue diagnostics = manifest_diagnostics(document, documents);
   CHECK(diagnostics.as_array().empty());
 }
 
@@ -169,6 +175,53 @@ TEST_CASE("Hover documents the table header the cursor sits on") {
   if (markdown.has_value()) {
     CHECK(markdown->find("[modules]") != std::string::npos);
   }
+}
+
+TEST_CASE("The selection the compiler runs reports a missing include") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_lsp_manifest_ghost_");
+  const std::string root = std::string(dir.join("proj"));
+  CHECK(dir.write_file("proj/main.al", "fn main() -> i32 {\n  ret 0\n}\n"));
+  DocumentStore documents;
+  const Document document(
+      workspace::path_to_uri(root + "/alcy.toml"), "toml", 1,
+      "[package]\nname = \"p\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
+      "\n[modules]\ninclude = [\"main\", \"ghost\"]\n"
+      "\n[[bin]]\npath = \"main.al\"\n");
+  const text::JsonValue diagnostics = manifest_diagnostics(document, documents);
+  CHECK(has_finding(diagnostics, "ghost"));
+  CHECK(has_finding(diagnostics, "has no file"));
+}
+
+TEST_CASE("An include whose file is an open buffer is not missing") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_lsp_manifest_open_");
+  const std::string root = std::string(dir.join("proj"));
+  CHECK(dir.write_file("proj/main.al", "fn main() -> i32 {\n  ret 0\n}\n"));
+  DocumentStore documents;
+  const std::string ghost_uri = workspace::path_to_uri(root + "/ghost.al");
+  documents.open(ghost_uri, "alcy", 1, "fn ghost() -> i32 {\n  ret 0\n}\n");
+  const Document document(
+      workspace::path_to_uri(root + "/alcy.toml"), "toml", 1,
+      "[package]\nname = \"p\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
+      "\n[modules]\ninclude = [\"main\", \"ghost\"]\n"
+      "\n[[bin]]\npath = \"main.al\"\n");
+  const text::JsonValue diagnostics = manifest_diagnostics(document, documents);
+  CHECK(diagnostics.as_array().empty());
+}
+
+TEST_CASE("A file nothing selected is reported in the manifest") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_lsp_manifest_extra_");
+  const std::string root = std::string(dir.join("proj"));
+  CHECK(dir.write_file("proj/main.al", "fn main() -> i32 {\n  ret 0\n}\n"));
+  CHECK(dir.write_file("proj/stray.al", "fn stray() -> i32 {\n  ret 0\n}\n"));
+  DocumentStore documents;
+  const Document document(
+      workspace::path_to_uri(root + "/alcy.toml"), "toml", 1,
+      "[package]\nname = \"p\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
+      "\n[modules]\ninclude = [\"main\"]\n"
+      "\n[[bin]]\npath = \"main.al\"\n");
+  const text::JsonValue diagnostics = manifest_diagnostics(document, documents);
+  CHECK(has_finding(diagnostics, "stray"));
+  CHECK(has_finding(diagnostics, "not in [modules]"));
 }
 
 }  // namespace lsp

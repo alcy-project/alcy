@@ -15,6 +15,7 @@
 #include "diag/diagnostic.h"
 #include "diag/span.h"
 #include "diag/stage.h"
+#include "fpag/io/io_util.h"
 #include "fpag/mem/arena.h"
 #include "i18n/language.h"
 #include "linter/config.h"
@@ -22,6 +23,12 @@
 #include "lsp/diagnostics.h"
 #include "lsp/document.h"
 #include "lsp/protocol.h"
+#include "lsp/workspace.h"
+#include "path/path.h"
+#include "pipeline/diag_code.h"
+#include "pipeline/modules.h"
+#include "pipeline/pipeline.h"
+#include "pipeline/pipeline_context.h"
 #include "pkg/manifest.h"
 #include "pkg/profile.h"
 #include "pkg/toolchain.h"
@@ -422,12 +429,49 @@ bool starts_with(tok value, tok prefix) {
          value.compare(0, prefix.size(), prefix) == 0;
 }
 
-// The diagnostics a manifest parse reported, in the shape a publish
-// carries. A finding without a position in the document is dropped,
-// the way the source diagnostics are.
-text::JsonValue bag_to_diagnostics(const Document& document,
-                                   const diag::DiagBag& bag,
-                                   source::FileId file) {
+// Registers an open buffer's file for every include entry the disk does
+// not answer. The selection is a question about the package the editor
+// is moving toward: a module whose file is open but not yet written is
+// counted, not reported missing.
+std::vector<source::FileId> overlay_open_includes(
+    const pkg::PackageManifest& manifest,
+    const path::Path& root,
+    const DocumentStore& documents,
+    source::SourceManager& sources) {
+  std::vector<source::FileId> overlaid;
+  for (u32 i = 0; i < manifest.modules.include_count; ++i) {
+    const tok entry = manifest.modules.include[i];
+    if (entry == "*") {
+      continue;
+    }
+    const std::string candidate(
+        root.join(std::string(entry) + std::string(path::SOURCE_EXTENSION))
+            .as_view());
+    // The disk answers first: a file that loads needs no overlay, and
+    // one that is absent is the case the overlay exists for.
+    base::Result<source::FileId, source::SourceError> on_disk =
+        sources.load(candidate);
+    if (on_disk.is_ok() ||
+        std::move(on_disk).unwrap_err() != source::SourceError::NotFound) {
+      continue;
+    }
+    const std::string uri = workspace::path_to_uri(candidate);
+    const Document* buffer = documents.find(uri);
+    if (buffer == nullptr) {
+      continue;
+    }
+    overlaid.push_back(sources.add_virtual(candidate, buffer->text()));
+  }
+  return overlaid;
+}
+
+// The diagnostics a manifest parse and its selection reported, in the
+// shape a publish carries. A finding whose subject is the manifest is
+// placed on the range it names; the shape above says how a finding
+// about another document is treated.
+text::JsonValue manifest_bag_to_diagnostics(const Document& document,
+                                            const diag::DiagBag& bag,
+                                            source::FileId file) {
   text::JsonValue array = text::JsonValue::make_array();
   for (u32 i = 0; i < bag.size(); ++i) {
     const diag::Diagnostic* diagnostic = bag.at(i);
@@ -435,13 +479,24 @@ text::JsonValue bag_to_diagnostics(const Document& document,
       continue;
     }
     const std::optional<diag::Span> primary = diagnostic->primary_text_span();
-    // A structural verdict has no span of its own: the whole manifest
-    // is its subject, and the protocol places that at the file start.
+    // A finding about a source file - a file nothing selected - is the
+    // manifest reader's to fix, so it is adopted here as a file-level
+    // warning. Every other finding about another document is dropped,
+    // and a structural verdict with no span sits at the file start: the
+    // whole manifest is its subject.
+    bool adopted = false;
     if (primary.has_value() && primary->file != file) {
-      continue;
+      adopted =
+          diagnostic->code.has_value() &&
+          *diagnostic->code ==
+              diag::Code{diag::Stage::Pipeline,
+                         static_cast<u8>(pipeline::DiagCode::UnselectedFile)};
+      if (!adopted) {
+        continue;
+      }
     }
     const u32 offset = primary.has_value() ? primary->offset : 0;
-    const u32 length = primary.has_value() ? primary->length : 0;
+    const u32 length = primary.has_value() && !adopted ? primary->length : 0;
     text::JsonValue entry = text::JsonValue::make_object();
     entry.set("range", range_json(document, offset, length));
     f64 severity = 1.0;
@@ -469,13 +524,16 @@ bool manifest_document(std::string_view uri) {
   return manifest_file(uri) != ManifestFile::Other;
 }
 
-text::JsonValue manifest_diagnostics(const Document& document) {
+text::JsonValue manifest_diagnostics(const Document& document,
+                                     const DocumentStore& documents) {
   const ManifestFile kind = manifest_file(document.uri());
   const tok bytes = document.text();
-  mem::Arena arena;
-  arena.reserve(1u << 20);
-  diag::DiagBag bag{arena, i18n::Language::EnUs};
-  source::SourceManager sources;
+  // The parse and the selection share one context: the selection reads
+  // the manifest the parse produced, and both report through one bag.
+  pipeline::PipelineContext context{i18n::Language::EnUs, 1u << 20};
+  diag::DiagBag& bag = context.bag;
+  mem::Arena& arena = context.arena;
+  source::SourceManager& sources = context.sources;
   const source::FileId file = sources.add_virtual(document.uri(), bytes);
   const tok name = basename_of(document.uri());
   switch (kind) {
@@ -496,13 +554,44 @@ text::JsonValue manifest_diagnostics(const Document& document) {
       }
       base::Result<pkg::PackageManifest, diag::Reported> parsed =
           pkg::parse_manifest(bytes, name, file, bag, arena);
-      if (parsed.is_ok()) {
-        const pkg::PackageManifest& manifest = std::move(parsed).unwrap();
-        base::Result<void, pkg::ManifestError> verified =
-            pkg::verify_manifest(manifest);
-        if (verified.is_err()) {
-          pkg::report_manifest_error(std::move(verified).unwrap_err(),
-                                     manifest.name, bag);
+      if (parsed.is_err()) {
+        break;
+      }
+      const pkg::PackageManifest& manifest = std::move(parsed).unwrap();
+      base::Result<void, pkg::ManifestError> verified =
+          pkg::verify_manifest(manifest);
+      if (verified.is_err()) {
+        pkg::report_manifest_error(std::move(verified).unwrap_err(),
+                                   manifest.name, bag);
+        break;
+      }
+      // The selection the compiler runs over every build: the manifest
+      // from this buffer, the files from the disk under it. An entry
+      // whose file exists only as an open buffer counts too - the
+      // overlay registers it before the walk, and the walk's own load
+      // then answers with the buffer's registration.
+      const std::optional<std::string> manifest_path =
+          workspace::uri_to_path(document.uri());
+      // The selection reconciles the manifest with the package's own
+      // directory, so it answers only when that directory exists: an
+      // unsaved manifest has no disk to reconcile with yet.
+      const path::Path root = [&] {
+        if (!manifest_path.has_value()) {
+          return path::Path::from_native(".").unwrap();
+        }
+        return path::Path::from_native(*manifest_path).unwrap().parent();
+      }();
+      if (manifest_path.has_value() &&
+          io::is_dir(std::string(root.as_view()))) {
+        const std::vector<source::FileId> overlaid =
+            overlay_open_includes(manifest, root, documents, sources);
+        base::Result<pipeline::DiscoveredSources, diag::Reported> discovered =
+            pipeline::discover_sources(root.as_view(), sources, bag);
+        if (discovered.is_ok()) {
+          pipeline::DiscoveredSources found = std::move(discovered).unwrap();
+          found.files.insert(found.files.end(), overlaid.begin(),
+                             overlaid.end());
+          (void)pipeline::select_modules(context, manifest, root, found.files);
         }
       }
       break;
@@ -518,7 +607,7 @@ text::JsonValue manifest_diagnostics(const Document& document) {
       break;
     case ManifestFile::Other: break;
   }
-  return bag_to_diagnostics(document, bag, file);
+  return manifest_bag_to_diagnostics(document, bag, file);
 }
 
 text::JsonValue manifest_completion(const Document& document,

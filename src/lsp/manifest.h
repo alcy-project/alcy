@@ -19,8 +19,15 @@ bool manifest_document(std::string_view uri);
 
 // The diagnostics the manifest parsers report for the document's
 // bytes. The parsers are the compiler's own, so what the editor shows
-// is what `alcy check` would say about the same bytes.
-text::JsonValue manifest_diagnostics(const Document& document);
+// is what `alcy check` would say about the same bytes. A package
+// manifest on disk also asks the selection the compiler runs - an
+// include entry that matches no file, a file nothing selected - and
+// reports the findings whose subject is the manifest itself here. The
+// open documents name the buffers whose files the selection may count:
+// an include entry whose file exists only as an unsaved buffer is not
+// an error yet.
+text::JsonValue manifest_diagnostics(const Document& document,
+                                     const DocumentStore& documents);
 
 // The completions the manifest's key surface offers at the position:
 // the tables a document accepts, the keys a table takes, and the

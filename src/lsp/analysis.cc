@@ -178,6 +178,10 @@ void analyze_package(PackageAnalysis& out,
     if (!path.has_value() || !workspace::under_root(*path, root.as_view())) {
       continue;
     }
+    // The manifest and its configuration files answer for the whole
+    // package, so the buffers the editor holds overlay the disk here
+    // as well: an include added to an unsaved alcy.toml is already the
+    // truth the sources below are selected against.
     const source::FileId file =
         out.context.sources.add_virtual(*path, buffer.text);
     out.files_by_uri[std::string(buffer.uri)] = file;
