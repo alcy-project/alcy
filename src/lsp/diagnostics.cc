@@ -51,15 +51,7 @@ char severity_code(diag::Severity severity) {
 }
 
 std::string code_string(diag::Severity severity, diag::Code code) {
-  std::string out;
-  out.push_back(severity_code(severity));
-  out.push_back(stage_letter(code.stage));
-  std::string id = std::to_string(code.id);
-  while (id.size() < 3) {
-    id.insert(id.begin(), '0');
-  }
-  out += id;
-  return out;
+  return diagnostic_code_string(severity, code);
 }
 
 // The findings whose range an editor may gray: everything whose repair
@@ -161,6 +153,18 @@ text::JsonValue diagnostics_for(const Document& document,
 }
 
 }  // namespace
+
+std::string diagnostic_code_string(diag::Severity severity, diag::Code code) {
+  std::string out;
+  out.push_back(severity_code(severity));
+  out.push_back(stage_letter(code.stage));
+  std::string id = std::to_string(code.id);
+  while (id.size() < 3) {
+    id.insert(id.begin(), '0');
+  }
+  out += id;
+  return out;
+}
 
 text::JsonValue document_diagnostics(const Document& document,
                                      AnalysisCache& cache) {

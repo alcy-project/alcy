@@ -69,6 +69,7 @@ executable("tests") {
     "lsp/hover_test.cc",
     "lsp/inlay_hints_test.cc",
     "lsp/layout_test.cc",
+    "lsp/manifest_lsp_test.cc",
     "lsp/navigation_test.cc",
     "lsp/rename_test.cc",
     "lsp/selection_test.cc",

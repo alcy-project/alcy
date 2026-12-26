@@ -26,6 +26,7 @@
 #include "lsp/hover.h"
 #include "lsp/inlay_hints.h"
 #include "lsp/layout.h"
+#include "lsp/manifest.h"
 #include "lsp/navigation.h"
 #include "lsp/protocol.h"
 #include "lsp/rename.h"
@@ -740,6 +741,21 @@ void Server::hover(const text::JsonValue& id, const text::JsonValue& params) {
     send_result(id, text::JsonValue{});
     return;
   }
+  if (manifest_document(document->uri())) {
+    const std::optional<std::string> markdown =
+        manifest_hover(*document, position);
+    if (!markdown.has_value()) {
+      send_result(id, text::JsonValue{});
+      return;
+    }
+    text::JsonValue contents = text::JsonValue::make_object();
+    contents.set("kind", make_string("markdown"));
+    contents.set("value", make_string(*markdown));
+    text::JsonValue result = text::JsonValue::make_object();
+    result.set("contents", std::move(contents));
+    send_result(id, std::move(result));
+    return;
+  }
   const DocumentAnalysis& analysis = cache_.analysis_for(*document);
   const std::optional<std::string> markdown =
       hover_markdown(*document, analysis, position);
@@ -1039,6 +1055,10 @@ void Server::completion(const text::JsonValue& id,
   const Document* document = open_document_at(params, &position);
   if (document == nullptr) {
     send_result(id, text::JsonValue::make_array());
+    return;
+  }
+  if (manifest_document(document->uri())) {
+    send_result(id, manifest_completion(*document, position));
     return;
   }
   send_result(id, completion_items(*document, cache_.analysis_for(*document),
@@ -1490,7 +1510,9 @@ void Server::flush_watched_files() {
 void Server::publish_diagnostics(const Document& document) {
   text::JsonValue params = text::JsonValue::make_object();
   params.set("uri", make_string(document.uri()));
-  params.set("diagnostics", document_diagnostics(document, cache_));
+  params.set("diagnostics", manifest_document(document.uri())
+                                ? manifest_diagnostics(document)
+                                : document_diagnostics(document, cache_));
   send_notification("textDocument/publishDiagnostics", std::move(params));
 }
 

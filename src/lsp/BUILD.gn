@@ -41,6 +41,8 @@ source_set("lsp") {
     "layout.h",
     "lsp.cc",
     "lsp.h",
+    "manifest.cc",
+    "manifest.h",
     "navigation.cc",
     "navigation.h",
     "protocol.cc",

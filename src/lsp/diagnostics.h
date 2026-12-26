@@ -7,12 +7,18 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "diag/diagnostic.h"
+#include "diag/stage.h"
 #include "fpag/base/numeric.h"
 #include "lsp/analysis_cache.h"
 #include "lsp/document.h"
 #include "text/json.h"
 
 namespace lsp {
+
+// The code a reader spells when quoting one finding: the severity's
+// letter, the stage's, and the check's number.
+std::string diagnostic_code_string(diag::Severity severity, diag::Code code);
 
 // The `Diagnostic[]` to publish for one document. Findings come from the
 // package's shared checked reading, filtered to this buffer's spans, so
