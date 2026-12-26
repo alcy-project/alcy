@@ -134,7 +134,6 @@ use thread::prelude::JoinHandle
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use thread::prelude::spawn
 
-//
 // What the child process does with the three standard descriptors.
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 pub enum Stdio {
@@ -337,7 +336,6 @@ impl Child {
   }
 }
 
-//
 // The parameters of a child process before it exists. Everything the
 // parent decides about the child lives here; nothing about the child
 // exists until `spawn` or `output` is called.
@@ -551,7 +549,6 @@ fn env_pointer_array(entries: &Vec<(String, String)>) -> (Vec<CString>, Vec<*u8>
   ret (owners, pointers)
 }
 
-//
 // The spawn itself, sharing the pieces `Command::spawn` and
 // `Command::output` need. Returns the child's pid and the parent's
 // ends of the three pipes (stdin/stdout/stderr of the child).
@@ -799,7 +796,6 @@ fn spawn_parts(command: Command) -> Result<(i32, Option<i32>, Option<i32>, Optio
   ret Result::Ok((pid, stdin_fd, stdout_fd, stderr_fd))
 }
 
-//
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 impl Command {
   pub fn new(program: str) -> Command {
@@ -943,7 +939,6 @@ impl Command {
   }
 }
 
-//
 #[when(testing && !target.freestanding && (target.os == "linux" || target.os == "darwin"))] {
   fn bytes_eq_str(bytes: &[u8], s: str) -> bool {
     if bytes.len() != s.len_bytes() {
