@@ -1,0 +1,6 @@
+[cli]
+subcommand = "compile"
+
+[cli.expect]
+exit = "non-zero"
+stderr_contains = ["Generic impl blocks are not supported"]

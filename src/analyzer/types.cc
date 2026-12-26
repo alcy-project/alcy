@@ -4159,39 +4159,45 @@ const CheckedModule::MethodInfo* Checker::lookup_inherent_method(
       }
       // Target arguments must name impl parameters directly. A value
       // parameter binds the const argument at its position; only a
-      // const can carry the count the method's types resolve with.
+      // const can carry the count the method's types resolve with. An
+      // argument that names no parameter is a concrete type the impl
+      // pinned: the use's argument at that position must be the same
+      // type, which is what makes an impl answer only the
+      // instantiations it was written for.
       std::vector<std::pair<std::string_view, ir::TypeIdx>> scope;
       std::vector<ValueParam> value_scope;
       bool shape_ok = true;
       for (usize i = 0; i < target_args.size() && shape_ok; ++i) {
-        const ast::TypeNode& arg = ast.types[target_args[i]];
-        if (arg.kind != ast::TypeKind::Path) {
-          shape_ok = false;
-          break;
-        }
-        const ast::Path& path =
-            ast.paths[arg.payload.get<ast::TypePath>().path];
-        if (path.segments.size() != 1 ||
-            !arg.payload.get<ast::TypePath>().args.empty()) {
-          shape_ok = false;
-          break;
-        }
         bool found = false;
-        for (const ast::GenericParam& param : impl.params) {
-          if (param.name.name != path.segments[0].name) {
-            continue;
+        if (ast.types[target_args[i]].kind == ast::TypeKind::Path) {
+          const ast::Path& path =
+              ast.paths
+                  [ast.types[target_args[i]].payload.get<ast::TypePath>().path];
+          if (path.segments.size() == 1 && ast.types[target_args[i]]
+                                               .payload.get<ast::TypePath>()
+                                               .args.empty()) {
+            for (const ast::GenericParam& param : impl.params) {
+              if (param.name.name != path.segments[0].name) {
+                continue;
+              }
+              if (!is_value_param(ast, param)) {
+                scope.emplace_back(param.name.name, args[i]);
+                found = true;
+                break;
+              }
+              if (tag_of(args[i]) == ir::TypeTag::Const) {
+                value_scope.push_back({param.name.name,
+                                       const_type_value(args[i]), m,
+                                       param.type});
+                found = true;
+              }
+              break;
+            }
           }
-          if (!is_value_param(ast, param)) {
-            scope.emplace_back(param.name.name, args[i]);
-            found = true;
-            break;
-          }
-          if (tag_of(args[i]) == ir::TypeTag::Const) {
-            value_scope.push_back(
-                {param.name.name, const_type_value(args[i]), m, param.type});
-            found = true;
-          }
-          break;
+        }
+        if (!found) {
+          const ir::TypeIdx pinned = resolve_type(m, target_args[i], nullptr);
+          found = !is_error(pinned) && types_equal(pinned, args[i]);
         }
         shape_ok = found;
       }
