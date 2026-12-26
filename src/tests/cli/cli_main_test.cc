@@ -920,6 +920,39 @@ TEST_CASE("Build reads the config directory --config-dir names first") {
   CHECK(run_build_with(dir, "proj", extra) != 0);
 }
 
+TEST_CASE("Build reads the manifest --manifest names from the same root") {
+#if !ALCY_BACKEND_LLVM
+  // The direct backend writes a module, not the executable this case
+  // builds.
+  return;
+#endif
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_build_manifest_");
+  const bool setup =
+      write_package(dir, "proj",
+                    "fn main() -> i32 {\n"
+                    "  ret 0\n"
+                    "}\n") &&
+      write_all(dir, "variant.toml",
+                "[package]\nname = \"renamed\"\nversion = \"0.1.0\"\nlicense "
+                "= \"\"\n\n[modules]\ninclude = [\"*\"]\n\n[[bin]]\nname = "
+                "\"renamed\"\npath = \"main.al\"\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  // The substituted manifest names the package and the entry source the
+  // way the root's own manifest would: module paths resolve against the
+  // root, which stays where the run found it, so the build writes the
+  // renamed program under the root's out/ and not beside the variant.
+  const std::string variant = dir.join("variant.toml");
+  const std::string_view extra[] = {"--manifest", variant};
+  SilencedOutput silenced;
+  CHECK(run_build_with(dir, "proj", extra) == 0);
+  const std::string triple = codegen::host_triple();
+  CHECK(io::file_size(dir.join("proj/out/" + triple + "/renamed")) > 0);
+  CHECK(!io::is_file(dir.join("proj/out/" + triple + "/app")));
+}
+
 TEST_CASE("Build reads the linker from toolchain.toml") {
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_build_linker_");
   const bool setup =

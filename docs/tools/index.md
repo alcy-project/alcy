@@ -170,6 +170,11 @@ of its programs a reader means: add `[suite] default_run` listing the
 member paths to run in order. Without it, or with an empty list, `run`
 stops rather than guessing.
 
+The manifest a verb reads can be named with `--manifest <file>`: the
+root stays where the run found it, and every path inside the manifest -
+modules, dependencies, suite members - resolves against that root, so
+the same tree can be built under a manifest held anywhere else.
+
 The trailing operand of `new` names what to create: a package name, an
 owner/name pair, or (with `--suite`) a suite name in the same grammar.
 Subdirectory paths create the directories they name; the last segment

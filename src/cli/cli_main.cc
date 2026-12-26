@@ -286,6 +286,7 @@ i32 cli_main(i32 argc, char** argv) {
       pipeline::PipelineContext ctx{config.language};
       ctx.jobs = config.jobs;
       ctx.config_dir = config.config_dir;
+      ctx.manifest = config.manifest;
       ctx.target = config.target;
       // What a written artifact records about the build that made it:
       // the IR binary's header carries it so a cache can reject a

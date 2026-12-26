@@ -151,6 +151,9 @@ struct CliConfig {
   // positional stays a package directory. Borrows argv storage like
   // input.
   std::string_view file;
+  // The file the goal package's manifest is read from, named with
+  // `--manifest`. Borrows argv storage like input.
+  std::string_view manifest;
   // Where the output goes (empty selects a path beside the input, or the
   // package's out/ directory). Borrows argv storage like input.
   std::string_view output;

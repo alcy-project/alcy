@@ -74,6 +74,7 @@ except through the package it operates on.
 
 | Flag | Meaning |
 | --- | --- |
+| `--manifest <file>` | Read the goal package's manifest from this file; the root stays where the run found it, and paths in the manifest resolve against it (see [build](build.md)) |
 | `--list` | Print the tests the build would run, one full name per line, and run none |
 | `--filter TEXT` | Keep only tests whose reported name contains this text. A superstring keeps every match; e.g. `vector` keeps `my_vector` too |
 | `--no-run` | Build the test program and stop before running it |

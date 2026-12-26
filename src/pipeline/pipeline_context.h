@@ -96,6 +96,11 @@ struct PipelineContext {
   // holds answer before the goal package's own and any enclosing
   // directory's. Empty when the command line named none.
   std::string config_dir;
+  // The file the goal package's manifest is read from, named with
+  // `--manifest`. The package root does not move: paths inside the
+  // manifest resolve against the root, and `.alcy/` is looked up beside
+  // it. Empty reads the root's own alcy.toml.
+  std::string manifest;
   // The compiler build's version string, for outputs that record it (the
   // IR binary's header). Empty when the host does not provide one.
   std::string_view version;

@@ -166,14 +166,22 @@ base::Result<ManifestProbe, diag::Reported> require_package_manifest(
     }
     return base::make_err(diag::Reported{});
   }
-  const path::Path manifest_path = root.join(pkg::MANIFEST_FILE_NAME);
+  // The manifest is read where the command line named it, when it did;
+  // the root stays where the run found it, so every path inside the
+  // manifest - modules, dependencies, suite members - resolves against
+  // the root and `.alcy/` is looked up beside it.
+  const path::Path manifest_path =
+      ctx.manifest.empty() ? root.join(pkg::MANIFEST_FILE_NAME)
+                           : path::Path::from_native(ctx.manifest).unwrap();
   base::Result<source::FileId, source::SourceError> manifest =
       ctx.sources.load(manifest_path.as_view());
   if (manifest.is_err()) {
+    const source::SourceError error = std::move(manifest).unwrap_err();
     // A manifest that cannot be opened is a different refusal from one
     // that is not there: the file exists, and the failure is on the
-    // reader's side.
-    if (std::move(manifest).unwrap_err() != source::SourceError::NotFound) {
+    // reader's side. A manifest the command line named is a read
+    // failure either way - naming it, not a search that came up empty.
+    if (!ctx.manifest.empty() || error != source::SourceError::NotFound) {
       const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotReadManifest>(
           DiagCode::CannotReadManifest, manifest_path.as_view());
       (void)index;

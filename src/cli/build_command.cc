@@ -67,6 +67,7 @@ ConfigReport run_config_build(
   build_ctx->asm_syntax = config.asm_syntax;
   build_ctx->no_cache = config.no_cache;
   build_ctx->config_dir = config.config_dir;
+  build_ctx->manifest = config.manifest;
   build_ctx->allow_unsupported_targets = config.allow_unsupported_targets;
 
   ConfigReport report;

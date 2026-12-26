@@ -41,6 +41,7 @@ the host triple. Two flags widen that:
 | `--all-targets` | Check every target the package declares in `[package] targets`, or, if none, the toolchain's default set. |
 | `--target` with `--all-targets` | Checked in addition to the set `--all-targets` selects; the named targets are checked first. |
 | `--allow-unsupported-targets` | Downgrade the "dependency does not declare support" error to a warning and still run the checks. See `alcy.toml` and [targets.md](../spec/targets.md) for the contract. |
+| `--manifest <file>` | Read the goal package's manifest from this file; the root stays where the run found it, and paths in the manifest resolve against it (see [build](build.md)). |
 
 The descriptor `#[when]` reads is exactly the one the named triple
 carries; `testing` is always false under `check`, and `freestanding`

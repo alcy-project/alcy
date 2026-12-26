@@ -120,6 +120,9 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   if (matches.has("config-dir")) {
     c.config_dir = matches.get<std::string_view>("config-dir").unwrap_or("");
   }
+  if (matches.has("manifest")) {
+    c.manifest = matches.get<std::string_view>("manifest").unwrap_or("");
+  }
 
   const std::string_view selected = matches.selected_command();
   if (selected == "build") {
@@ -621,6 +624,10 @@ arg::Parser build_parser(i18n::Language language) {
                      .help(usage.text(i18n::Key::CliNoCacheHelp))
                      .is_flag(true)
                      .build())
+        .add_arg(arg::ArgBuilder("manifest")
+                     .help(usage.text(i18n::Key::CliManifestHelp))
+                     .value_name("FILE")
+                     .build())
         .add_arg(arg::ArgBuilder("file")
                      .help(usage.text(i18n::Key::CliBuildFileHelp))
                      .default_value("")
@@ -685,6 +692,10 @@ arg::Parser build_parser(i18n::Language language) {
     add_target_arg(run_cmd, usage);
     add_link_args(run_cmd, usage);
     run_cmd
+        .add_arg(arg::ArgBuilder("manifest")
+                     .help(usage.text(i18n::Key::CliManifestHelp))
+                     .value_name("FILE")
+                     .build())
         .add_arg(arg::ArgBuilder("no-cache")
                      .help(usage.text(i18n::Key::CliNoCacheHelp))
                      .is_flag(true)
@@ -719,6 +730,10 @@ arg::Parser build_parser(i18n::Language language) {
     arg::CommandBuilder check_cmd = build_subcommand(
         "check", std::string(usage.text(i18n::Key::CliCheckAbout)));
     check_cmd
+        .add_arg(arg::ArgBuilder("manifest")
+                     .help(usage.text(i18n::Key::CliManifestHelp))
+                     .value_name("FILE")
+                     .build())
         .add_arg(arg::ArgBuilder("file")
                      .help(usage.text(i18n::Key::CliCheckFileHelp))
                      .default_value("")
@@ -749,6 +764,10 @@ arg::Parser build_parser(i18n::Language language) {
     add_target_arg(test_cmd, usage);
     add_link_args(test_cmd, usage);
     test_cmd
+        .add_arg(arg::ArgBuilder("manifest")
+                     .help(usage.text(i18n::Key::CliManifestHelp))
+                     .value_name("FILE")
+                     .build())
         .add_arg(arg::ArgBuilder("no-cache")
                      .help(usage.text(i18n::Key::CliNoCacheHelp))
                      .is_flag(true)
@@ -783,6 +802,10 @@ arg::Parser build_parser(i18n::Language language) {
     arg::CommandBuilder fmt_cmd = build_subcommand(
         "fmt", std::string(usage.text(i18n::Key::CliFmtAbout)));
     fmt_cmd
+        .add_arg(arg::ArgBuilder("manifest")
+                     .help(usage.text(i18n::Key::CliManifestHelp))
+                     .value_name("FILE")
+                     .build())
         .add_arg(arg::ArgBuilder("file")
                      .help(usage.text(i18n::Key::CliFmtFileHelp))
                      .default_value("")
@@ -814,6 +837,10 @@ arg::Parser build_parser(i18n::Language language) {
     arg::CommandBuilder lint_cmd = build_subcommand(
         "lint", std::string(usage.text(i18n::Key::CliLintAbout)));
     lint_cmd
+        .add_arg(arg::ArgBuilder("manifest")
+                     .help(usage.text(i18n::Key::CliManifestHelp))
+                     .value_name("FILE")
+                     .build())
         .add_arg(arg::ArgBuilder("file")
                      .help(usage.text(i18n::Key::CliLintFileHelp))
                      .default_value("")

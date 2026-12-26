@@ -13,7 +13,8 @@ $ alcy run [--release | --profile <NAME>] [--linker DRIVER] [--link-args ARG]...
          [--target TRIPLE] [--no-cache] [--freestanding]
          [DIR] [-- ARGS...]
 
-The build knobs are the same ones [`alcy build`](build.md) takes:
+The build knobs are the same ones [`alcy build`](build.md) takes,
+including `--manifest <file>` for a substituted manifest:
 `--opt`, `--list-optimizations` and `--backend` behave exactly as there.
 ```
 

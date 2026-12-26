@@ -655,6 +655,7 @@
   F(CliCannotEnterDirectory, Error, Pipeline, "Cannot enter directory `{}`") \
   F(CliConfigDirHelp, Note, Pipeline, "An extra `.alcy/` directory: the toolchain.toml, profile.toml, and lint.toml it holds are read before the package's own and any enclosing directory's") \
   F(CliConfigDirMissing, Error, Pipeline, "The config directory `{}` does not exist") \
+  F(CliManifestHelp, Note, Pipeline, "Read the goal package's manifest from this file instead of the root's own alcy.toml. The root does not move: module paths, dependency paths, and suite member paths in the manifest resolve against the root, and `.alcy/` is still looked up beside it") \
   F(CliJsonOnlyForResultVerbs, Note, Pipeline, "`--json` only means anything for `build`, `compile`, `check`, `lint`, and `test`") \
   F(CliLangHelp, Note, Pipeline, "Language for every message this run prints. The shell locale is not consulted.") \
   F(CliLinkArgsOverrideHelp, Note, Pipeline, "Argument for the link driver, after the objects. Repeatable, one argument each; overrides .alcy/toolchain.toml.") \

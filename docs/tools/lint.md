@@ -9,14 +9,17 @@ maintainability reads. The compiler decides whether code is correct;
 ## Usage
 
 ```console
-$ alcy lint [--file FILE] [--fix] [--list-rules] [--deny-warnings]
-           [--allow RULE]... [--warn RULE]... [--deny RULE]...
-           [--no-borrow-checks] [DIR]
+$ alcy lint [--manifest FILE] [--file FILE] [--fix] [--list-rules]
+           [--deny-warnings] [--allow RULE]... [--warn RULE]...
+           [--deny RULE]... [--no-borrow-checks] [DIR]
 ```
 
 `DIR` defaults to the current directory; it names a package or a
 suite, and a suite is linted member by member. `.al`-suffixed
 positionals are rejected - use `--file` for a single source.
+`--manifest <file>` reads the goal package's manifest from that file;
+the root stays where the run found it, and paths in it resolve
+against the root (see [build](build.md)).
 
 ## Configuration
 

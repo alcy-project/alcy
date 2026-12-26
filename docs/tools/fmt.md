@@ -39,6 +39,7 @@ A file the compiler cannot read as source is reported, not skipped.
 
 | Flag | Values | Meaning |
 | --- | --- | --- |
+| `--manifest <file>` | path | Read the goal package's manifest from this file; the root stays where the run found it, and paths in it resolve against the root (see [build](build.md)) |
 | `--file FILE` | path | Format (or compare) only that file |
 | `--stdin` | flag | Read the file from standard input. Incompatible with a positional directory |
 | `--stdout` | flag | Write one file's result to standard output instead of to the file |

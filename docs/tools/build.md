@@ -108,6 +108,7 @@ artifacts into.
 | `--asm-syntax` | `att`, `intel` | `att` | The spelling `--emit=asm` writes. The riscv64/aarch64 backends print their own assembly and ignore it |
 | `--backend` | `llvm`, `direct` | native x86_64/riscv64/aarch64 Linux debug and wasm targets: `direct`; otherwise `llvm` | Which backend writes the code. `--emit=ir`/`--emit=ir-bc` need no backend at all and ignore the flag. See [Backends and output formats](backends.md) |
 | `--target` | `<triple>` | `host` | The machine to build for (`wasm32-unknown-emscripten` is a real target). Repeatable; see [Targets](#targets) above |
+| `--manifest` | `<file>` | (root's alcy.toml) | Read the goal package's manifest from this file. The root does not move: module paths, dependency paths, and suite member paths in it resolve against the root, and `.alcy/` is still looked up beside it |
 | `--no-cache` | flag | off | Neither read nor write the build cache for this invocation |
 | `--allow-unsupported-targets` | flag | off | Warn instead of failing when this package or a dependency does not declare the target being built |
 

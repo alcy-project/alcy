@@ -69,6 +69,7 @@ ConfigReport run_config(
       triple, width == 32 ? ir::PointerWidth::W32 : ir::PointerWidth::W64};
   ctx->no_cache = config.no_cache;
   ctx->config_dir = config.config_dir;
+  ctx->manifest = config.manifest;
   ctx->allow_unsupported_targets = config.allow_unsupported_targets;
   ConfigReport report;
   report.target = triple;
