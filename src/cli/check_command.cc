@@ -26,6 +26,7 @@
 #include "fpag/term/console.h"
 #include "i18n/messages.h"
 #include "ir/type.h"
+#include "path/path.h"
 #include "pipeline/artifact.h"
 #include "pipeline/check.h"
 #include "pipeline/pipeline_context.h"
@@ -76,10 +77,14 @@ ConfigReport run_config(
     if (!config.file.empty()) {
       return pipeline::check_single_file(*ctx, config.file);
     }
-    const std::string_view raw_input =
-        config.input.empty() ? "." : config.input;
+    base::Result<path::Path, diag::Reported> acted =
+        pipeline::manifest_directory(*ctx, config.input);
+    if (acted.is_err()) {
+      return base::make_err(diag::Reported{});
+    }
+    const path::Path raw_input = std::move(acted).unwrap();
     base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(*ctx, raw_input, true);
+        pipeline::require_package_manifest(*ctx, raw_input.as_view(), true);
     if (probe.is_err()) {
       return base::make_err(diag::Reported{});
     }
@@ -210,10 +215,14 @@ ResultCode run_check(const CliConfig& config,
       }
       return finish(std::move(result).unwrap(), envelope, config);
     }
-    const std::string_view raw_input =
-        config.input.empty() ? "." : config.input;
+    base::Result<path::Path, diag::Reported> acted =
+        pipeline::manifest_directory(ctx, config.input);
+    if (acted.is_err()) {
+      return failed;
+    }
+    const path::Path raw_input = std::move(acted).unwrap();
     base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(ctx, raw_input, true);
+        pipeline::require_package_manifest(ctx, raw_input.as_view(), true);
     if (probe.is_err()) {
       return failed;
     }
@@ -221,7 +230,7 @@ ResultCode run_check(const CliConfig& config,
     const std::optional<ManifestSubject> subject =
         manifest_subject(ctx, found, config.language);
     announce_check(subject.has_value() ? std::string_view(subject->display)
-                                       : raw_input);
+                                       : raw_input.as_view());
     const bool unit_ran = subject.has_value();
     const std::optional<std::string_view> manifest_bytes =
         ctx.sources.bytes(found.manifest);
@@ -248,16 +257,19 @@ ResultCode run_check(const CliConfig& config,
   if (!config.file.empty()) {
     subject = std::string(config.file);
   } else {
-    const std::string_view raw_input =
-        config.input.empty() ? "." : config.input;
-    subject = std::string(raw_input);
-    base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(ctx, raw_input, true);
-    if (probe.is_ok()) {
-      pipeline::ManifestProbe found = std::move(probe).unwrap();
-      if (const std::optional<ManifestSubject> named =
-              manifest_subject(ctx, found, config.language)) {
-        subject = named->display;
+    subject = std::string(config.input.empty() ? "." : config.input);
+    base::Result<path::Path, diag::Reported> acted =
+        pipeline::manifest_directory(ctx, config.input);
+    if (acted.is_ok()) {
+      const path::Path raw_input = std::move(acted).unwrap();
+      base::Result<pipeline::ManifestProbe, diag::Reported> probe =
+          pipeline::require_package_manifest(ctx, raw_input.as_view(), true);
+      if (probe.is_ok()) {
+        pipeline::ManifestProbe found = std::move(probe).unwrap();
+        if (const std::optional<ManifestSubject> named =
+                manifest_subject(ctx, found, config.language)) {
+          subject = named->display;
+        }
       }
     }
   }

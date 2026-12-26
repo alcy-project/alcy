@@ -25,6 +25,7 @@
 #include "fpag/term/color_style.h"
 #include "fpag/term/console.h"
 #include "i18n/messages.h"
+#include "path/path.h"
 #include "pipeline/artifact.h"
 #include "pipeline/build_plan.h"
 #include "pipeline/diag_code.h"
@@ -93,11 +94,16 @@ i32 run_run(const CliConfig& config,
   envelope.bag = &ctx.bag;
   envelope.sources = &ctx.sources;
   const i32 failed = result_code(ResultCode::RunFailed);
-  const std::string_view raw_dir = config.input.empty() ? "." : config.input;
   const std::span<const std::string_view> args(config.program_args);
+  base::Result<path::Path, diag::Reported> acted =
+      pipeline::manifest_directory(ctx, config.input);
+  if (acted.is_err()) {
+    return failed;
+  }
+  const path::Path raw_dir = std::move(acted).unwrap();
 
   base::Result<pipeline::TargetSet, diag::Reported> targets =
-      pipeline::resolve_targets(ctx, raw_dir, false);
+      pipeline::resolve_targets(ctx, raw_dir.as_view(), false);
   if (targets.is_err()) {
     return failed;
   }

@@ -28,6 +28,7 @@
 #include "fpag/term/console.h"
 #include "i18n/messages.h"
 #include "ir/type.h"
+#include "path/path.h"
 #include "pipeline/artifact.h"
 #include "pipeline/build.h"
 #include "pipeline/build_plan.h"
@@ -72,9 +73,15 @@ ConfigReport run_config_build(
   const auto started = std::chrono::steady_clock::now();
   base::Result<pipeline::BuildResult, diag::Reported> result =
       [&]() -> base::Result<pipeline::BuildResult, diag::Reported> {
-    const std::string_view raw_dir = config.input.empty() ? "." : config.input;
+    base::Result<path::Path, diag::Reported> acted =
+        pipeline::manifest_directory(*build_ctx, config.input);
+    if (acted.is_err()) {
+      return base::make_err(diag::Reported{});
+    }
+    const path::Path raw_dir = std::move(acted).unwrap();
     base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(*build_ctx, raw_dir, false);
+        pipeline::require_package_manifest(*build_ctx, raw_dir.as_view(),
+                                           false);
     if (probe.is_err()) {
       return base::make_err(diag::Reported{});
     }
@@ -262,9 +269,14 @@ ResultCode run_build(const CliConfig& config,
     ctx.target =
         codegen::Target{only.triple, only.width == 32 ? ir::PointerWidth::W32
                                                       : ir::PointerWidth::W64};
-    const std::string_view raw_dir = config.input.empty() ? "." : config.input;
+    base::Result<path::Path, diag::Reported> acted =
+        pipeline::manifest_directory(ctx, config.input);
+    if (acted.is_err()) {
+      return failed;
+    }
+    const path::Path raw_dir = std::move(acted).unwrap();
     base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(ctx, raw_dir, false);
+        pipeline::require_package_manifest(ctx, raw_dir.as_view(), false);
     if (probe.is_err()) {
       return failed;
     }
@@ -382,14 +394,18 @@ ResultCode run_build(const CliConfig& config,
   // its unit line and diagnostics before the next one starts, while
   // every one still runs. The trace capture is the concatenation of what
   // each configuration recorded, in the order the run happened.
-  const std::string_view raw_dir = config.input.empty() ? "." : config.input;
-  std::string subject(raw_dir);
-  base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-      pipeline::require_package_manifest(ctx, raw_dir, false);
-  if (probe.is_ok()) {
-    if (const std::optional<ManifestSubject> named =
-            manifest_subject(ctx, std::move(probe).unwrap(), config.language)) {
-      subject = named->display;
+  std::string subject(config.input.empty() ? "." : std::string(config.input));
+  base::Result<path::Path, diag::Reported> acted =
+      pipeline::manifest_directory(ctx, config.input);
+  if (acted.is_ok()) {
+    const path::Path raw_dir = std::move(acted).unwrap();
+    base::Result<pipeline::ManifestProbe, diag::Reported> probe =
+        pipeline::require_package_manifest(ctx, raw_dir.as_view(), false);
+    if (probe.is_ok()) {
+      if (const std::optional<ManifestSubject> named = manifest_subject(
+              ctx, std::move(probe).unwrap(), config.language)) {
+        subject = named->display;
+      }
     }
   }
   const term::ColorStyle style =

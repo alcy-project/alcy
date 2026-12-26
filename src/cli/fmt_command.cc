@@ -425,8 +425,12 @@ ResultCode run_fmt(const CliConfig& config,
     }
   } else {
     // package/suite discovery
-    const std::string raw_input =
-        config.input.empty() ? std::string(".") : std::string(config.input);
+    base::Result<path::Path, diag::Reported> acted =
+        pipeline::manifest_directory(ctx, config.input);
+    if (acted.is_err()) {
+      return ResultCode::FmtFailed;
+    }
+    const std::string raw_input(std::move(acted).unwrap().as_view());
     base::Result<pipeline::ManifestProbe, diag::Reported> probe =
         pipeline::require_package_manifest(ctx, raw_input, true);
     if (probe.is_err()) {

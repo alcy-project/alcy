@@ -63,6 +63,9 @@ i32 dup_descriptor(i32 fd) {
 i32 replace_descriptor(i32 from, i32 to) {
   return ::_dup2(from, to);
 }
+bool change_working_directory(const std::string& path) {
+  return ::_chdir(path.c_str()) == 0;
+}
 }  // namespace
 #else
 #include <fcntl.h>
@@ -95,6 +98,9 @@ i32 dup_descriptor(i32 fd) {
 }
 i32 replace_descriptor(i32 from, i32 to) {
   return ::dup2(from, to);
+}
+bool change_working_directory(const std::string& path) {
+  return ::chdir(path.c_str()) == 0;
 }
 }  // namespace
 #endif
@@ -777,6 +783,36 @@ TEST_CASE("Lint without --fix leaves the source alone") {
 }
 
 #if ALCY_TEST_LINKS
+TEST_CASE("Build finds the manifest above the working directory") {
+#if !ALCY_BACKEND_LLVM
+  // The direct backend writes a module, not the executable this case
+  // builds.
+  return;
+#endif
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_build_walkup_");
+  const bool setup = write_package(dir, "proj",
+                                   "fn main() -> i32 {\n"
+                                   "  ret 0\n"
+                                   "}\n") &&
+                     dir.make_dir("proj/src");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  // The run happens from a package directory that holds no manifest of
+  // its own: the nearest manifest above is the one that governs, and
+  // the run behaves as the same command from the package root would.
+  const std::string saved = io::current_working_directory();
+  CHECK(!saved.empty());
+  CHECK(change_working_directory(dir.join("proj/src")));
+  char arg0[] = "alcy";
+  char arg1[] = "build";
+  char* argv[] = {arg0, arg1, nullptr};
+  const i32 code = cli_main(2, argv);
+  CHECK(change_working_directory(saved));
+  CHECK(code == 0);
+}
+
 TEST_CASE("Build reads the linker from toolchain.toml") {
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_build_linker_");
   const bool setup =

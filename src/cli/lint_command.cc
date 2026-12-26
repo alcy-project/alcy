@@ -84,9 +84,14 @@ base::Result<LintTarget, diag::Reported> resolve_target(
     return base::make_ok(std::move(target));
   }
 
-  const std::string_view raw_input = config.input.empty() ? "." : config.input;
+  base::Result<path::Path, diag::Reported> acted =
+      pipeline::manifest_directory(ctx, config.input);
+  if (acted.is_err()) {
+    return base::make_err(diag::Reported{});
+  }
+  const path::Path raw_input = std::move(acted).unwrap();
   base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-      pipeline::require_package_manifest(ctx, raw_input, true);
+      pipeline::require_package_manifest(ctx, raw_input.as_view(), true);
   if (probe.is_err()) {
     return base::make_err(diag::Reported{});
   }

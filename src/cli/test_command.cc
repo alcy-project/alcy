@@ -26,6 +26,7 @@
 #include "fpag/term/console.h"
 #include "i18n/language.h"
 #include "i18n/messages.h"
+#include "path/path.h"
 #include "pipeline/artifact.h"
 #include "pipeline/build_plan.h"
 #include "pipeline/diag_code.h"
@@ -85,11 +86,16 @@ i32 run_test(const CliConfig& config,
   const i32 failed = result_code(ResultCode::CheckFailed);
   // Validation keeps single files out: `test` takes a package directory,
   // because a test is discovered from the modules a manifest selects.
-  const std::string_view raw_dir = config.input.empty() ? "." : config.input;
   const i18n::Language language = config.language;
+  base::Result<path::Path, diag::Reported> acted =
+      pipeline::manifest_directory(ctx, config.input);
+  if (acted.is_err()) {
+    return failed;
+  }
+  const path::Path raw_dir = std::move(acted).unwrap();
 
   base::Result<pipeline::TargetSet, diag::Reported> targets =
-      pipeline::resolve_targets(ctx, raw_dir, false);
+      pipeline::resolve_targets(ctx, raw_dir.as_view(), false);
   if (targets.is_err()) {
     return failed;
   }

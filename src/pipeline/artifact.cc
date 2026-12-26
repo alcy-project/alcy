@@ -1510,6 +1510,62 @@ base::Result<TestPackage, diag::Reported> resolve_test_package(
   return base::make_ok(std::move(result));
 }
 
+base::Result<path::Path, diag::Reported> manifest_directory(
+    PipelineContext& ctx,
+    std::string_view raw) {
+  // A named directory stands as given; the manifest probe reports what
+  // is missing about it.
+  if (!raw.empty()) {
+    base::Result<path::Path, path::PathError> named =
+        path::Path::from_native(raw);
+    if (named.is_err()) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineInvalidTarget>(
+          DiagCode::IoError, raw);
+      (void)index;
+      return base::make_err(diag::Reported{});
+    }
+    return base::make_ok(std::move(named).unwrap());
+  }
+  // Nothing named: the nearest manifest at or above the working
+  // directory is the one the run acts on. A manifest that exists but
+  // cannot be read stops the walk, since stepping over it would
+  // silently build another tree than the one the user is sitting in.
+  base::Result<path::Path, path::PathError> here =
+      path::Path::from_native(suite_current_dir_path());
+  if (here.is_err()) {
+    const u32 index =
+        ctx.bag.emit<i18n::Key::PipelineNoManifestInCurrentDirectory>(
+            DiagCode::NoManifest);
+    (void)index;
+    return base::make_err(diag::Reported{});
+  }
+  path::Path at = std::move(here).unwrap();
+  while (true) {
+    const path::Path candidate = at.join(pkg::MANIFEST_FILE_NAME);
+    base::Result<source::FileId, source::SourceError> file =
+        ctx.sources.load(candidate.as_view());
+    if (file.is_ok()) {
+      return base::make_ok(std::move(at));
+    }
+    if (std::move(file).unwrap_err() != source::SourceError::NotFound) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotRead>(
+          DiagCode::IoError, candidate.as_view());
+      (void)index;
+      return base::make_err(diag::Reported{});
+    }
+    const path::Path parent = at.parent();
+    if (parent == at) {
+      break;
+    }
+    at = parent;
+  }
+  const u32 index =
+      ctx.bag.emit<i18n::Key::PipelineNoManifestInCurrentDirectory>(
+          DiagCode::NoManifest);
+  (void)index;
+  return base::make_err(diag::Reported{});
+}
+
 base::Result<pkg::Toolchain, diag::Reported> load_toolchain(
     PipelineContext& ctx,
     const path::Path& root) {

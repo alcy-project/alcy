@@ -201,6 +201,14 @@ base::Result<TestPackage, diag::Reported> resolve_test_package(
     testgen::Execution execution,
     const BuildProgressObserver* progress = nullptr);
 
+// The directory a verb acts on: the one named on the command line, or,
+// when none was, the nearest one at or above the working directory that
+// holds an alcy.toml. A manifest that exists but cannot be read stops
+// the walk rather than being stepped over.
+base::Result<path::Path, diag::Reported> manifest_directory(
+    PipelineContext& ctx,
+    std::string_view raw);
+
 // Loads `.alcy/toolchain.toml` beside the package root. An absent file
 // means defaults; a corrupt one lands in the bag.
 base::Result<pkg::Toolchain, diag::Reported> load_toolchain(
