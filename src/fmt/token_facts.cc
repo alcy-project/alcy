@@ -449,7 +449,6 @@ bool looks_like_generic(const std::vector<const cst::Node*>& nodes, usize i) {
         depth = depth >= 2 ? depth - 2 : 0;
         break;
       case lexer::TokenKind::Semicolon:
-      case lexer::TokenKind::Eq:
       case lexer::TokenKind::ColonEq:
       case lexer::TokenKind::AmpAmp:
       case lexer::TokenKind::PipePipe:
@@ -465,6 +464,11 @@ bool looks_like_generic(const std::vector<const cst::Node*>& nodes, usize i) {
       case lexer::TokenKind::Enum:
       case lexer::TokenKind::Impl:
       case lexer::TokenKind::Spec: return false;
+      // `=` inside the brackets is a defaulted trailing parameter
+      // (`Slot<T = i32>`), not a comparison's tail: `=` is a
+      // statement's operator, so it cannot sit inside an expression's
+      // comparison, while it can sit inside a parameter list.
+      case lexer::TokenKind::Eq: break;
       default: break;
     }
     if (depth == 0) {

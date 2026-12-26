@@ -452,7 +452,10 @@ module.exports = grammar({
     // value rather than a type (grammar.ebnf, `type_param`). A `+`
     // joins further bounds onto the first annotation, so
     // `T: Display + PartialEq` names two of them (types.md, "Bounds
-    // over specs").
+    // over specs"). A `=` names the default a use that spells no
+    // argument instantiates (types.md, "Defaults"); it is trailing,
+    // which the parser enforces the same way it enforces the list's
+    // commas.
     type_parameter: $ => seq(
       field('name', $.identifier),
       optional(seq(
@@ -460,6 +463,7 @@ module.exports = grammar({
         field('type', $._type),
         repeat(seq('+', field('type', $._type))),
       )),
+      optional(seq('=', field('default', $._type))),
     ),
 
     parameters: $ => seq(
