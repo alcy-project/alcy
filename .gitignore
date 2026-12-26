@@ -1,5 +1,5 @@
 # Build artifacts
-/out/
+out/
 compile_commands.json
 
 # Virtual Environments
