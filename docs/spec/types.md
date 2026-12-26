@@ -225,6 +225,26 @@
   `bool`, `str`) without an implementation, because `{}` formats them
   with no impl at all.
 
+## Defaults
+
+- A struct or an enum may write a default for a type parameter:
+  `struct Slot<T = i32>`. A use that spells no argument for the
+  parameter instantiates the default, resolved where the declaration
+  lives; a use that spells one overrides it. The constraint is
+  trailing - a parameter without a default may not follow one with
+  it - because the tail is what an omitted argument fills from, and
+  a hole would leave the filling undefined.
+- The order a use binds arguments in is: what it spells, then what
+  the bounds infer, then the defaults. A parameter the bounds infer
+  never reaches its default, and a parameter with neither spelled,
+  inferred, nor defaulted arguments is the arity error.
+- A default cannot name the declaration's own parameters: the fill
+  would need to substitute through it, and the self-contained form
+  covers the uses a default has. A value parameter takes no default.
+- Only a struct or an enum carries defaults. A function's, an impl's,
+  or a spec's parameters are refused one, because those declarations
+  have no fill at their use sites yet.
+
 ## Arithmetic over specs
 
 - `a + b`, `a - b`, `a * b`, `a / b`, `a % b`, `a ** b`, and `-a`

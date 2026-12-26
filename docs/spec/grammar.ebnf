@@ -87,12 +87,15 @@ extern_fn   = "fn" , IDENT , [ type_params ] , "(" , [ params ] , ")"
               (* Bodyless declarations whose names are the symbols the
                  linker resolves; only "C" is accepted, and calling
                  one needs the opt-in. See docs/spec/ffi.md. *)
-type_param  = IDENT , [ ":" , integer_type ] ;
+type_param  = IDENT , [ ":" , integer_type ] , [ "=" , type ] ;
 type_params = "<" , type_param , { "," , type_param } , ">" ;
               (* A parameter may carry an annotation naming its type:
                  `ArrayVec<T, N: usize>` fixes the kind at the
                  parameter, a value rather than a type. See
-                 docs/spec/comp.md. *)
+                 docs/spec/comp.md. A defaulted parameter is trailing:
+                 `Slot<T = i32>` fills the argument a use omits, and a
+                 parameter without a default may not follow one with
+                 it. See docs/spec/types.md. *)
 params      = [ [ "comp" ] , pattern , ":" , ( ".." | type , ".." | type ) ,
                 { "," , [ "comp" ] , pattern , ":" , type } , [ "," ] ] ;
               (* "comp" marks a compile-time parameter; plain functions
