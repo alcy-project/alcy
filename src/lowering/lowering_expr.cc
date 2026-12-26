@@ -2195,6 +2195,9 @@ Val Lowerer::lower_intrinsic_call(ast::ExprIdx expr,
   if (name == "alloc" || name == "dealloc") {
     return lower_alloc_intrinsic(expr, sig, type_args);
   }
+  if (name == "alloc_bytes" || name == "dealloc_bytes") {
+    return lower_alloc_bytes_intrinsic(expr, sig);
+  }
   if (name == "slice_len") {
     return lower_slice_len_intrinsic(expr, sig, type_args);
   }
@@ -2662,6 +2665,62 @@ Val Lowerer::lower_wrapping_intrinsic(
     return Val{size_one, error_type(), false, false};
   }
   return Val{to_operand(result, type), type, false, false};
+}
+
+// Byte-level allocation: the arguments are the byte count and the
+// alignment themselves, so there is no element type to query. The
+// runtime symbol is the one the typed `alloc<T>` reaches; only the
+// caller's arithmetic differs.
+Val Lowerer::lower_alloc_bytes_intrinsic(
+    ast::ExprIdx expr,
+    const analyzer::CheckedModule::FnSig& sig) {
+  const std::string_view name = sig.name;
+  const ast::ExprNode& node = ast.exprs[expr];
+  const ast::ExprCall& call = node.payload.get<ast::ExprCall>();
+  // `alloc_bytes` takes the layout's two halves; `dealloc_bytes` takes
+  // the block and the same halves again.
+  const usize arity = name == "alloc_bytes" ? 2 : 3;
+  if (call.args.size() != arity) {
+    internal(node.span, "intrinsic arity");
+    return Val{size_one, error_type(), false, false};
+  }
+  const ir::TypeIdx ptr_ty = builder.primitive(ir::TypeTag::Ptr);
+  const ir::TypeIdx usize_ty = usize_type();
+  std::vector<ir::OperandIdx> args;
+  for (usize i = 0; i < arity; ++i) {
+    Val arg = lower_moved(call.args[i], &sig.params[i]);
+    if (failed || terminated_cur()) {
+      return stopped_value();
+    }
+    args.push_back(arg_for(arg, sig.params[i]));
+  }
+  if (name == "dealloc_bytes") {
+    // The runtime counts bytes: the pointer, the block's size, and the
+    // alignment it was reserved at, the same triple alloc_bytes asked
+    // for.
+    const ir::ExternalFunctionIdx ext = declare_external(
+        symbol::runtime_symbol("dealloc"), builder.primitive(ir::TypeTag::Void),
+        {ptr_ty, usize_ty, usize_ty});
+    emit_void(ir::Opcode::Call,
+              {builder.operand(ir::Operand::from_external_function(
+                   ext, builder.primitive(ir::TypeTag::Function))),
+               args[0], args[1], args[2]});
+    return Val{size_one, builder.primitive(ir::TypeTag::Void), false, false};
+  }
+  const ir::ExternalFunctionIdx ext = declare_external(
+      symbol::runtime_symbol("alloc"), ptr_ty, {usize_ty, usize_ty});
+  const ir::RegisterIdx result =
+      emit(ir::Opcode::Call, ptr_ty,
+           {builder.operand(ir::Operand::from_external_function(
+                ext, builder.primitive(ir::TypeTag::Function))),
+            args[0], args[1]});
+  if (failed) {
+    return Val{size_one, error_type(), false, false};
+  }
+  // The declared return is `&mut MaybeUninit<u8>`, checked where the
+  // intrinsic was declared; the pointer the runtime handed back is the
+  // block's first byte under that spelling.
+  return Val{to_operand(result, sig.ret), sig.ret, false, false};
 }
 
 Val Lowerer::lower_alloc_intrinsic(ast::ExprIdx expr,

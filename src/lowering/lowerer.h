@@ -1140,6 +1140,8 @@ class Lowerer {
   Val lower_alloc_intrinsic(ast::ExprIdx expr,
                             const analyzer::CheckedModule::FnSig& sig,
                             const std::vector<ir::TypeIdx>& type_args);
+  Val lower_alloc_bytes_intrinsic(ast::ExprIdx expr,
+                                  const analyzer::CheckedModule::FnSig& sig);
   Val lower_slice_len_intrinsic(ast::ExprIdx expr,
                                 const analyzer::CheckedModule::FnSig& sig,
                                 const std::vector<ir::TypeIdx>& type_args);

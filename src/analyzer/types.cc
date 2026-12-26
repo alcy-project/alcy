@@ -1753,6 +1753,8 @@ constexpr std::string_view KNOWN_INTRINSICS[] = {
     "sys_read",
     "arg_count",
     "arg_ptr",
+    "alloc_bytes",
+    "dealloc_bytes",
     "environ_entry",
     "str_from_parts",
     "slice_len",
@@ -1810,7 +1812,9 @@ static bool intrinsic_is_unsafe(std::string_view name) {
          name == "slice_at" || name == "slice_at_mut" || name == "read" ||
          name == "sys_read" || name == "arg_ptr" || name == "environ_entry" ||
          name == "environ_exists" || name == "environ_value" ||
-         name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked";
+         name == "char_from_u8_unchecked" ||
+         name == "rune_from_u32_unchecked" || name == "alloc_bytes" ||
+         name == "dealloc_bytes";
 }
 
 // Verifies the parameter and return types of an `extern "C" fn`
@@ -1958,6 +1962,20 @@ bool Checker::check_intrinsic_signature(u32 module,
   }
   if (name == "size_of" || name == "align_of") {
     return or_wrong(params.empty() && is_usize(ret));
+  }
+  if (name == "alloc_bytes") {
+    // `alloc_bytes(size: usize, align: usize) -> &mut MaybeUninit<u8>`.
+    return or_wrong(params.size() == 2 && is_usize(params[0]) &&
+                    is_usize(params[1]) &&
+                    builder.types()[ret.idx].tag == ir::TypeTag::MutRef &&
+                    uninit_payload(pointee(ret)).is_valid());
+  }
+  if (name == "dealloc_bytes") {
+    // `dealloc_bytes(ptr: &mut MaybeUninit<u8>, size: usize, align:
+    // usize)`.
+    return or_wrong(params.size() == 3 && uninit_slot(params[0]) &&
+                    is_usize(params[1]) && is_usize(params[2]) &&
+                    builder.types()[ret.idx].tag == ir::TypeTag::Void);
   }
   if (name == "elem_ptr") {
     // `elem_ptr<T>(ptr: &mut MaybeUninit<T>, index: usize) -> &mut

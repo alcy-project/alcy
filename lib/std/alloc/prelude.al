@@ -15,13 +15,16 @@ pub use package::box::Box
 pub use package::collect::collect
 pub use package::collect::collect_into
 pub use package::heap::alloc
+pub use package::heap::alloc_bytes
 pub use package::heap::dealloc
+pub use package::heap::dealloc_bytes
 pub use package::heap::doubled_capacity
 pub use package::heap::elem_ptr
 pub use package::heap::elem_ref
 pub use package::heap::uninit_write
 pub use package::heap::uninit_assume
 pub use package::heap::uninit_ref
+pub use package::layout::Layout
 pub use package::vec::Vec
 pub use package::vec::VecIntoIter
 pub use package::vec::VecIter

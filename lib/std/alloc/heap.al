@@ -112,3 +112,15 @@ pub unsafe intrinsic fn uninit_ref<T>(slot: &MaybeUninit<T>) -> &T
     }
   }
 }
+
+// Byte-level heap allocation. `alloc_bytes(layout.size, layout.align)`
+// reserves a block of that many bytes at that alignment, which is what
+// `Global` answers `Allocator::allocate` with. The returned reference
+// addresses the first byte of a block that holds `size` bytes; the
+// block is uninitialized, so reading it through `uninit_assume` before
+// anything was written yields whatever the allocator returned.
+pub unsafe intrinsic fn alloc_bytes(size: usize, align: usize) -> &mut MaybeUninit<u8>
+
+// Releases a block `alloc_bytes` reserved. The size and alignment must
+// be the ones the block was reserved at.
+pub unsafe intrinsic fn dealloc_bytes(ptr: &mut MaybeUninit<u8>, size: usize, align: usize)
