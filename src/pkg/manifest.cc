@@ -234,7 +234,7 @@ base::Result<ManifestVersionField, diag::Reported> manifest_version(
     std::string_view filename,
     const toml::table& table,
     std::string_view bad_shape_message,
-    std::string_view bad_version_message) {
+    std::string_view field) {
   ManifestVersionField out;
   const auto it = table.find("version");
   if (it == table.end()) {
@@ -244,8 +244,13 @@ base::Result<ManifestVersionField, diag::Reported> manifest_version(
       text.has_value()) {
     base::Result<Version, VersionError> parsed = parse_version(*text);
     if (parsed.is_err()) {
+      // The written value is the fact the reader needs: a version they
+      // meant as `1.0` reads back beside the form the parser accepts.
+      const std::string message =
+          "invalid " + std::string(field) + " '" + std::string(*text) +
+          "'; the form is MAJOR.MINOR.PATCH, like 1.2.3";
       return manifest_field_error<ManifestVersionField>(
-          bag, bytes, file, filename, bad_version_message, &it->second);
+          bag, bytes, file, filename, message, &it->second);
     }
     out.version = std::move(parsed).unwrap();
     out.present = true;
@@ -967,7 +972,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   base::Result<ManifestVersionField, diag::Reported> version_field =
       manifest_version(bag, bytes, file, filename, *pkg_table,
                        "[package] version must be a string or { suite = true }",
-                       "invalid [package] version");
+                       "[package] version");
   if (version_field.is_err()) {
     return base::make_err(diag::Reported{});
   }
@@ -1563,8 +1568,7 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
 
   base::Result<ManifestVersionField, diag::Reported> version_field =
       manifest_version(bag, bytes, file, filename, *suite_table,
-                       "[suite] version must be a string",
-                       "[suite] version is not a version");
+                       "[suite] version must be a string", "[suite] version");
   if (version_field.is_err()) {
     return base::make_err(diag::Reported{});
   }
