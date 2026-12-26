@@ -32,7 +32,6 @@ source_set("fpag") {
     "src/src/debug/stack_trace/capture_stack_addresses.cc",
     "src/src/debug/stack_trace/demangle.cc",
     "src/src/debug/stack_trace/formatter.cc",
-    "src/src/debug/stack_trace/module_map.cc",
     "src/src/debug/stack_trace/stack_trace.cc",
     "src/src/debug/stack_trace/symbolicator.cc",
     "src/src/debug/terminate_handler.cc",
