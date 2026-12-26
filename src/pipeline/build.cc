@@ -831,6 +831,16 @@ base::Result<void, diag::Reported> link_executable(
         spawn_receipt(driver, ending, std::string_view{}, std::string_view{});
     receipt.output_path = exe_path;
     builder.primary(process_origin_of(receipt));
+    // A driver's flags depend on what the driver is, and the name says
+    // less than the failure does. The hint rides the failure, where the
+    // driver's own output already lies, and only for the pair no amount
+    // of flag shaping can answer: an image format the driver does not
+    // write.
+    if (target_is_windows && !direct) {
+      builder.note<i18n::Key::PipelineLinkNeedsPe>(driver, ctx.target.triple);
+    } else if (!target_is_windows && direct) {
+      builder.note<i18n::Key::PipelineLinkNeedsElf>(driver, ctx.target.triple);
+    }
     (void)builder.emit();
     return base::make_err(diag::Reported{});
   }

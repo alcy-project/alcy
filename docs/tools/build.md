@@ -172,7 +172,9 @@ before the program starts, and the process ends through `ExitProcess`.
 flag selects it. A non-Windows host cannot link a Windows target by
 itself: `--target x86_64-pc-windows-msvc` there needs `linker` and
 `link-args` naming a Windows linker and the library paths in the
-package's `.alcy/toolchain.toml`.
+package's `.alcy/toolchain.toml`. The Windows linker is `lld-link`,
+which ships with lld; an ELF linker such as `ld.lld` cannot write the
+PE/COFF image a Windows build links, whatever flags it is handed.
 
 ### The profile file
 

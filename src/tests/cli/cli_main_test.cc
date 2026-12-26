@@ -834,6 +834,38 @@ TEST_CASE("Build links the arguments toolchain.toml names") {
   CHECK(run_build_on(dir, "proj") != 0);
 }
 
+TEST_CASE("A windows cross-link failure names the windows linker") {
+#if !ALCY_BACKEND_LLVM
+  // The direct backend writes a module, not the PE object this case
+  // links.
+  return;
+#endif
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_link_pe_hint_");
+  const bool setup =
+      write_all(dir, "proj/alcy.toml",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\nlicense = "
+                "\"\"\ntargets = [\"x86_64-pc-windows-msvc\"]\n\n"
+                "[modules]\ninclude = [\"*\"]\n\n"
+                "[[bin]]\nname = \"app\"\npath = \"main.al\"\n") &&
+      write_all(dir, "proj/main.al", "fn main() -> i32 {\n  ret 0\n}\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  // The host's clang is a compiler driver, and no flag shaping turns it
+  // into a PE/COFF linker; the hint belongs to the failure, where the
+  // driver's own output already lies.
+  CapturedStderr captured(dir.join("stderr.txt"));
+  CHECK(captured.ok());
+  if (!captured.ok()) {
+    return;
+  }
+  const std::string_view extra[] = {"--target=x86_64-pc-windows-msvc",
+                                    "--linker=clang", "--color=never"};
+  CHECK(run_build_with(dir, "proj", extra) != 0);
+  CHECK(captured.text().find("lld-link") != std::string::npos);
+}
+
 namespace {
 
 // Builds `rel` with `extra` arguments and answers the exit code with
