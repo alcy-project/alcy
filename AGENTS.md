@@ -58,6 +58,11 @@
 
   Unix example; adapt on other platforms.
 
+- **Probing the compiler:** for a one-off compile, IR, or assembly probe,
+  run `out/build/alcy compile probe.al …` — it never reads `alcy.toml`,
+  and the std library is staged by default (`--no-std` opts out). Reserve
+  `alcy build` for package and suite builds, which require a manifest.
+
 - **Search & Edit:** Scope searches with `rg "pattern" src/ -l` and
   `| head -n 30`. Check `git diff --stat` before full diffs. Prefer `ast-grep`
   over manual edits for repetitive structural changes.
