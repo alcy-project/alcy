@@ -59,6 +59,7 @@
 #include "pkg/profile.h"
 #include "source/source.h"
 #include "symbol/mangle.h"
+#include "target/target.h"
 
 namespace pipeline {
 
@@ -847,6 +848,23 @@ base::Result<void, diag::Reported> link_executable(
   return base::make_ok();
 }
 
+// Whether an x86 asm dialect has anything to switch: only the x86
+// emitters number their assembly writers, so `--x86-asm-syntax` is a
+// no-op everywhere else, and a non-default ask that silently writes
+// the one spelling is the warning a reader needs.
+void warn_asm_syntax_not_applicable(PipelineContext& ctx) {
+  if (ctx.asm_syntax != codegen::AsmSyntax::Intel) {
+    return;
+  }
+  const target::Descriptor* known = target::find(ctx.target.triple);
+  if (known != nullptr && (known->arch == "x86_64" || known->arch == "x86")) {
+    return;
+  }
+  const u32 index = ctx.bag.emit<i18n::Key::PipelineAsmSyntaxNotApplicable>(
+      DiagCode::AsmSyntaxNotApplicable, ctx.target.triple);
+  (void)index;
+}
+
 base::Result<std::string, diag::Reported> emit_output(
     PipelineContext& ctx,
     lowering::LoweredPackage& lowered,
@@ -872,6 +890,13 @@ base::Result<std::string, diag::Reported> emit_output(
   if (ensure_directories(ctx, std::move(parsed).unwrap().parent().as_view())
           .is_err()) {
     return base::make_err(diag::Reported{});
+  }
+
+  // One check per emitted assembly output, whichever path reached
+  // here: a package build and a single file both land in this one
+  // function.
+  if (mode == EmitMode::Asm) {
+    warn_asm_syntax_not_applicable(ctx);
   }
 
   base::Result<void, diag::Reported> written =

@@ -573,6 +573,7 @@
   F(PipelineNoSourceFiles, Error, Pipeline, "No source files found under `{}`") \
   F(PipelineNoSuchDirectory, Error, Pipeline, "No such directory `{}`") \
   F(PipelineNoSuchFile, Error, Pipeline, "No such file `{}`") \
+  F(PipelineAsmSyntaxNotApplicable, Warning, Pipeline, "`--x86-asm-syntax` applies only to x86 `--emit=asm`; target `{}` writes its own spelling") \
   F(PipelineNotADirectory, Error, Pipeline, "Not a directory `{}`") \
   F(PipelineOptimizeFailed, Error, Pipeline, "Optimized IR failed verification") \
   F(PipelinePathExists, Error, Pipeline, "Path `{}` already exists; refusing to overwrite") \
@@ -675,7 +676,7 @@
   F(CliTargetPlural, Note, Pipeline, "targets") \
   F(CliTargetSingular, Note, Pipeline, "target") \
   F(CliNewAbout, Note, Pipeline, "Create a new package or suite") \
-  F(CliAsmSyntaxHelp, Note, Pipeline, "The spelling `--emit=asm` writes: `att` or `intel`") \
+  F(CliAsmSyntaxHelp, Note, Pipeline, "The spelling an x86 `--emit=asm` output writes: `att` or `intel`; every other target writes its one spelling") \
   F(CliFreestandingHelp, Note, Pipeline, "Link without the C runtime and enter at _start; overrides .alcy/toolchain.toml in a package build") \
   F(CliFullHelp, Note, Pipeline, "Write every configurable manifest key and the package's .alcy/ files in the scaffold") \
   F(CliNoStdHelp, Note, Pipeline, "Start with no standard library instead of the default suite. Add back with --deps.") \

@@ -133,6 +133,9 @@ enum class DiagCode : u8 {
   CannotReadManifest = 42,
   // A file a command was pointed at names nothing on the filesystem.
   NoSuchFile = 43,
+  // An `--x86-asm-syntax` spelling that is not the default rode a
+  // target whose asm output has no x86 dialect to switch.
+  AsmSyntaxNotApplicable = 44,
 };
 
 }  // namespace pipeline

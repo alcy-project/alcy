@@ -10,7 +10,7 @@ it beside the manifest, and tells you where it went.
 
 ```console
 $ alcy build [--release | --profile <NAME>] [--emit MODE]
-             [--asm-syntax att|intel] [--backend NAME] [--target TRIPLE]...
+             [--x86-asm-syntax att|intel] [--backend NAME] [--target TRIPLE]...
              [--all-targets] [--output PATH] [--linker DRIVER]
              [--link-args ARG]... [--file FILE] [--no-cache]
              [--freestanding] [DIR]
@@ -105,7 +105,7 @@ artifacts into.
 | --- | --- | --- | --- |
 | `-o`, `--output` | path | (per table above) | Literal output path |
 | `--emit` | `executable`, `object`, `asm`, `llvm-ir`, `llvm-bc`, `ir`, `ir-bc` | `executable` | What to write. An unnamed file replaces the suffix: `foo.al` -> `foo.o`, `foo.s`, `foo.ir`, `foo.bc`, `foo.ll`, `foo.irb`; the executable keeps its platform's suffix (none on POSIX, `.exe` on Windows; `.wasm` for a wasm target) |
-| `--asm-syntax` | `att`, `intel` | `att` | The spelling `--emit=asm` writes. The riscv64/aarch64 backends print their own assembly and ignore it |
+| `--x86-asm-syntax` | `att`, `intel` | `att` | The spelling an x86 `--emit=asm` output writes. Every other target prints its own assembly and ignores it |
 | `--backend` | `llvm`, `direct` | native x86_64/riscv64/aarch64 Linux debug and wasm targets: `direct`; otherwise `llvm` | Which backend writes the code. `--emit=ir`/`--emit=ir-bc` need no backend at all and ignore the flag. See [Backends and output formats](backends.md) |
 | `--target` | `<triple>` | `host` | The machine to build for (`wasm32-unknown-emscripten` is a real target). Repeatable; see [Targets](#targets) above |
 | `--manifest` | `<file>` | (root's alcy.toml) | Read the goal package's manifest from this file. The root does not move: module paths, dependency paths, and suite member paths in it resolve against the root, and `.alcy/` is still looked up beside it |

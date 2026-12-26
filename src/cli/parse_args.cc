@@ -243,7 +243,7 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   // build does not know.
   c.backend = matches.get<codegen::Backend>("backend").unwrap_or(c.backend);
   c.asm_syntax =
-      matches.get<codegen::AsmSyntax>("asm-syntax").unwrap_or(c.asm_syntax);
+      matches.get<codegen::AsmSyntax>("x86-asm-syntax").unwrap_or(c.asm_syntax);
   c.target = matches.get<codegen::Target>("target").unwrap_or(c.target);
   c.output = matches.get<std::string_view>("output").unwrap_or(c.output);
   c.linker = matches.get<std::string_view>("linker").unwrap_or(c.linker);
@@ -599,7 +599,7 @@ arg::Parser build_parser(i18n::Language language) {
                      .default_value("executable")
                      .build());
     add_backend_arg(build_cmd, usage);
-    build_cmd.add_arg(arg::ArgBuilder("asm-syntax")
+    build_cmd.add_arg(arg::ArgBuilder("x86-asm-syntax")
                           .help(usage.text(i18n::Key::CliAsmSyntaxHelp))
                           .choices({"att", "intel"})
                           .default_value("att")
@@ -653,7 +653,7 @@ arg::Parser build_parser(i18n::Language language) {
                      .default_value("executable")
                      .build());
     add_backend_arg(compile_cmd, usage);
-    compile_cmd.add_arg(arg::ArgBuilder("asm-syntax")
+    compile_cmd.add_arg(arg::ArgBuilder("x86-asm-syntax")
                             .help(usage.text(i18n::Key::CliAsmSyntaxHelp))
                             .choices({"att", "intel"})
                             .default_value("att")

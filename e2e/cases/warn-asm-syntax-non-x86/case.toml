@@ -1,0 +1,13 @@
+[cli]
+subcommand = "compile"
+args = [
+  "--target=riscv64-unknown-linux-gnu",
+  "--backend=direct",
+  "--freestanding",
+  "--emit=asm",
+  "--x86-asm-syntax=intel",
+]
+
+[cli.expect]
+exit = 0
+contains = ["--x86-asm-syntax applies only to x86 --emit=asm"]

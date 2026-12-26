@@ -52,7 +52,7 @@ suffix. It replaces an unnamed output's suffix like the other modes; it
 stops before linking. `-j` does not split an assembly output, the same
 as `--emit=llvm-ir`.
 
-The x86 emitters write AT&T syntax by default; `--asm-syntax=intel`
+The x86 emitters write AT&T syntax by default; `--x86-asm-syntax=intel`
 selects Intel syntax. Both spell it: the direct emitter and LLVM's own
 printer, which prints its inline asm in the chosen spelling too,
 whatever dialect the template was written in. RISC-V and AArch64 have

@@ -298,13 +298,17 @@ TEST_CASE("Parse the freestanding override in build and compile") {
 
 TEST_CASE("Parse the assembly syntax in build and compile") {
   const std::string_view intel_build[] = {"alcy", "build", "--emit=asm",
-                                          "--asm-syntax=intel"};
+                                          "--x86-asm-syntax=intel"};
   CHECK(parse_ok(intel_build).asm_syntax == codegen::AsmSyntax::Intel);
   const std::string_view intel_compile[] = {"alcy", "compile", "--emit=asm",
-                                            "--asm-syntax=intel"};
+                                            "--x86-asm-syntax=intel"};
   CHECK(parse_ok(intel_compile).asm_syntax == codegen::AsmSyntax::Intel);
   const std::string_view plain[] = {"alcy", "compile", "--emit=asm"};
   CHECK(parse_ok(plain).asm_syntax == codegen::AsmSyntax::Att);
+  // The flag names a dialect only x86 has: the old spelling reads as
+  // the unknown flag it now is, rather than silently meaning this one.
+  const std::string_view retired[] = {"alcy", "build", "--asm-syntax=intel"};
+  CHECK(parse(retired).is<ParseFailure>());
 }
 
 TEST_CASE("Parse rejects an unknown emit spelling") {

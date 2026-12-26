@@ -200,6 +200,7 @@ source_set("pipeline") {
     "//src/pkg",
     "//src/source",
     "//src/symbol",
+    "//src/target",
     "//src/testgen",
     "//src/text",
   ]
