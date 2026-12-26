@@ -556,8 +556,8 @@
   F(PipelineModuleSharedByTwoFiles, Error, Pipeline, "Module `{}` is shared by two files relative to the target's directory `{}`") \
   F(PipelineMultipleTargetsWithOutput, Error, Pipeline, "Cannot write multiple targets to `{}`; omit -o") \
   F(PipelineNoEntryPoint, Error, Pipeline, "Binary `{}` declares no free `main`") \
-  F(PipelineNoManifest, Error, Pipeline, "No manifest found at `{}`; add alcy.toml") \
-  F(PipelineNoManifestInCurrentDirectory, Error, Pipeline, "No manifest found at current directory; add alcy.toml") \
+  F(PipelineNoManifest, Error, Pipeline, "No manifest found at `{}`; add alcy.toml, or compile a single file with `alcy compile <file>`") \
+  F(PipelineNoManifestInCurrentDirectory, Error, Pipeline, "No manifest found at current directory; add alcy.toml, or compile a single file with `alcy compile <file>`") \
   F(PipelineNoManifestWithFileHint, Error, Pipeline, "No manifest found at `{}`; pass a file with --file or add alcy.toml") \
   F(PipelineNoManifestWithFileHintInCurrentDirectory, Error, Pipeline, "No manifest found at current directory; pass a file with --file or add alcy.toml") \
   F(PipelineNoSourceFiles, Error, Pipeline, "No source files found under `{}`") \

@@ -607,9 +607,10 @@ TEST_CASE("Dependencies report a directory without a manifest") {
   PipelineContext ctx{i18n::Language::EnUs};
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(tests::has_message(ctx.bag, "No manifest found at `" +
-                                        dir.join("proj/vendor/nope") +
-                                        "`; add alcy.toml"));
+  CHECK(tests::has_message(
+      ctx.bag, "No manifest found at `" + dir.join("proj/vendor/nope") +
+                   "`; add alcy.toml, or compile a single file with "
+                   "`alcy compile <file>`"));
 }
 
 constexpr std::string_view TOOLS_SUITE_MANIFEST =
