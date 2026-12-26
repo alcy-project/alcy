@@ -115,6 +115,7 @@ Doc Printer::print_flow(const std::vector<const cst::Node*>& nodes,
                         bool allow_wrap) {
   std::vector<u8> flags(nodes.size(), 0);
   token_facts::compute_generic(nodes, flags);
+  token_facts::compute_asm_heads(nodes, flags);
   for (usize i = 0; i < nodes.size(); ++i) {
     const cst::Node& node = *nodes[i];
     if (node.kind == cst::NodeKind::Token &&
@@ -131,6 +132,9 @@ Doc Printer::print_flow(const std::vector<const cst::Node*>& nodes,
   };
   const auto is_unary = [&](usize i) {
     return (flags[i] & token_facts::NODE_UNARY) != 0;
+  };
+  const auto is_asm_head = [&](usize i) {
+    return (flags[i] & token_facts::NODE_ASM_HEAD) != 0;
   };
   // Malformed source reaches the printer as Error nodes with gaps pinned
   // verbatim. A later pass reads those gaps as real breaks and can make a
@@ -155,6 +159,7 @@ Doc Printer::print_flow(const std::vector<const cst::Node*>& nodes,
   const cst::Node* prev_node = nullptr;
   bool prev_generic = false;
   bool prev_unary = false;
+  bool prev_asm_head = false;
   bool pending_break = false;
   bool suppress = false;
 
@@ -297,8 +302,8 @@ Doc Printer::print_flow(const std::vector<const cst::Node*>& nodes,
       // re-pairs the dots into range tokens on the next pass, and the
       // layout moves with the pairing.
       sep = allow_wrap && !has_error ? Sep::SoftLine : Sep::None;
-    } else if (token_facts::space_before(prev, prev_generic, prev_unary, node,
-                                         is_generic(i))) {
+    } else if (token_facts::space_before(prev, prev_generic, prev_unary,
+                                         prev_asm_head, node, is_generic(i))) {
       sep = Sep::Space;
     }
     // A break the layout writes straight after a closing greater-than
@@ -328,11 +333,13 @@ Doc Printer::print_flow(const std::vector<const cst::Node*>& nodes,
     // A generic bracket reads as a delimiter here, not as a comparison:
     // a break inside an argument list would space it flat.
     pending_break = node.kind == cst::NodeKind::Token && !is_unary(i) &&
-                    !is_generic(i) && token_facts::is_break_after(node.token);
+                    !is_generic(i) && !is_asm_head(i) &&
+                    token_facts::is_break_after(node.token);
     prev = &node;
     prev_node = &node;
     prev_generic = is_generic(i);
     prev_unary = is_unary(i);
+    prev_asm_head = is_asm_head(i);
   }
   return build_flow(std::move(pieces), allow_wrap);
 }

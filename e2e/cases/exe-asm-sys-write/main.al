@@ -5,9 +5,9 @@ unsafe fn raw_write(fd: i64, buf: *u8, len: i64) -> i64 {
     ret asm (
       "syscall",
       inout("rax") 1,
-      in ("rdi") fd,
-      in ("rsi") buf as usize,
-      in ("rdx") len,
+      in("rdi") fd,
+      in("rsi") buf as usize,
+      in("rdx") len,
       clobber("rcx", "r11", "memory"),
     )
   }

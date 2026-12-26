@@ -5,9 +5,9 @@ unsafe fn raw_write(fd: i64, buf: *u8, len: i64) -> i64 {
     ret asm (
       "svc",
       inout("x0") fd,
-      in ("x1") buf as usize,
-      in ("x2") len,
-      in ("x8") 64,
+      in("x1") buf as usize,
+      in("x2") len,
+      in("x8") 64,
     )
   }
 }

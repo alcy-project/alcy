@@ -291,6 +291,7 @@ const cst::Node* next_significant(const std::vector<const cst::Node*>& nodes,
 bool space_before(const cst::Node* prev,
                   bool prev_generic,
                   bool prev_unary,
+                  bool prev_asm_head,
                   const cst::Node& cur,
                   bool cur_generic) {
   if (prev == nullptr) {
@@ -334,7 +335,7 @@ bool space_before(const cst::Node* prev,
       return false;
     }
     if (prev->kind == cst::NodeKind::Token) {
-      if (is_path_like(prev->token)) {
+      if (is_path_like(prev->token) || prev_asm_head) {
         return false;
       }
       if ((prev->token == lexer::TokenKind::Greater ||
@@ -411,6 +412,52 @@ void compute_generic(const std::vector<const cst::Node*>& nodes,
         depth = 0;
       }
     }
+  }
+}
+
+// Marks the `in` that heads an asm operand. `in` is the for-loop
+// keyword reused in that position, while `out`, `inout` and `clobber`
+// are plain identifiers, so spacing by token kind alone puts a space
+// after `in` alone. An operand list prints one item per operand, so
+// its head starts its item; the no-comma-after-the-template spelling
+// puts the head right after the template string instead. A for-loop's
+// `in` follows its pattern either way, and a parenthesized iterable
+// keeps its space.
+void compute_asm_heads(const std::vector<const cst::Node*>& nodes,
+                       std::vector<u8>& flags) {
+  usize first = nodes.size();
+  for (usize i = 0; i < nodes.size(); ++i) {
+    if (nodes[i]->kind != cst::NodeKind::Comment) {
+      first = i;
+      break;
+    }
+  }
+  usize prev_significant_idx = nodes.size();
+  for (usize i = 0; i < nodes.size(); ++i) {
+    const cst::Node& node = *nodes[i];
+    if (node.kind == cst::NodeKind::Comment) {
+      continue;
+    }
+    if (node.kind == cst::NodeKind::Token &&
+        node.token == lexer::TokenKind::In) {
+      const cst::Node* next = next_significant(nodes, i + 1);
+      const bool followed_by_paren = next != nullptr &&
+                                     next->kind == cst::NodeKind::Group &&
+                                     next->group_role == cst::GroupRole::Paren;
+      bool at_boundary = prev_significant_idx == nodes.size();
+      if (!at_boundary) {
+        const cst::Node& prev = *nodes[prev_significant_idx];
+        at_boundary = (prev.kind == cst::NodeKind::Token &&
+                       prev.token == lexer::TokenKind::Comma) ||
+                      (prev.kind == cst::NodeKind::Token &&
+                       prev.token == lexer::TokenKind::String &&
+                       prev_significant_idx == first);
+      }
+      if (followed_by_paren && at_boundary) {
+        flags[i] |= NODE_ASM_HEAD;
+      }
+    }
+    prev_significant_idx = i;
   }
 }
 

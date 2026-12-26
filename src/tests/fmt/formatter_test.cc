@@ -774,6 +774,34 @@ TEST_CASE("Every configuration in a range keeps the output idempotent") {
   }
 }
 
+TEST_CASE("Asm operand heads keep their registers tight") {
+  // `in` is the loop keyword reused as an asm operand head, beside the
+  // identifier heads `out` and `inout`; the keyword alone used to take
+  // a space before its register. A for-loop's `in` is not an operand
+  // head, and a parenthesized iterable keeps its space.
+  CHECK(once("fn f(a: i64) -> i64 { ret unsafe { asm (\"syscall\", in "
+             "(\"rdi\") a) } }") ==
+        "fn f(a: i64) -> i64 {\n"
+        "  ret unsafe { asm (\"syscall\", in(\"rdi\") a) }\n"
+        "}\n");
+  CHECK(once("fn f(a: i64) -> i64 { ret unsafe { asm (\"syscall\" in (\"rdi\") "
+             "a) } }") ==
+        "fn f(a: i64) -> i64 {\n"
+        "  ret unsafe { asm (\"syscall\" in(\"rdi\") a) }\n"
+        "}\n");
+  CHECK(once("fn f() -> i32 { s := 0\nfor i in (0..10) { s += i }\nret s }") ==
+        "fn f() -> i32 {\n"
+        "  s := 0\n"
+        "  for i in (0..10) {\n"
+        "    s += i\n"
+        "  }\n"
+        "  ret s\n"
+        "}\n");
+  CHECK(
+      idempotent_default("fn f(a: i64) -> i64 { ret unsafe { asm (\"syscall\", "
+                         "in (\"rdi\") a) } }"));
+}
+
 TEST_CASE("Consecutive module-level constants group like imports") {
   const std::string source =
       "const A: usize := 1\n"
