@@ -852,16 +852,11 @@ class RuntimeBuilder {
   // varargs-shaped, keeps `rax` and `rcx`, and never adjusts `rsp`.
   // Sequence after the canonical one in compiler-rt's chkstk.S.
   void build_chkstk() {
-    ::llvm::FunctionType* type =
-        ::llvm::FunctionType::get(builder_.getVoidTy(), false);
-    ::llvm::Function* function = ::llvm::Function::Create(
-        type, ::llvm::GlobalValue::ExternalLinkage, "__chkstk", module_);
-    link_once_odr(*function);
-    keep_through_optimizer(*function);
-    function->addFnAttr(::llvm::Attribute::Naked);
-    ::llvm::BasicBlock* entry =
-        ::llvm::BasicBlock::Create(module_.getContext(), "", function);
-    builder_.SetInsertPoint(entry);
+    // Only the 64-bit x86 and AArch64 probers are defined here; i686
+    // leaves `__chkstk` to the C runtime, which provides the 32-bit
+    // prober, so nothing is emitted for it. The sequence is chosen
+    // before the function exists: a block left without a terminator
+    // would make the module unverifiable.
     const char* sequence = nullptr;
     if (arch_ == "x86_64") {
       sequence =
@@ -897,6 +892,16 @@ class RuntimeBuilder {
     } else {
       return;
     }
+    ::llvm::FunctionType* type =
+        ::llvm::FunctionType::get(builder_.getVoidTy(), false);
+    ::llvm::Function* function = ::llvm::Function::Create(
+        type, ::llvm::GlobalValue::ExternalLinkage, "__chkstk", module_);
+    link_once_odr(*function);
+    keep_through_optimizer(*function);
+    function->addFnAttr(::llvm::Attribute::Naked);
+    ::llvm::BasicBlock* entry =
+        ::llvm::BasicBlock::Create(module_.getContext(), "", function);
+    builder_.SetInsertPoint(entry);
     ::llvm::InlineAsm* prober = ::llvm::InlineAsm::get(
         type, sequence, "~{memory}", /*hasSideEffects=*/true,
         /*isAlignStack=*/false, ::llvm::InlineAsm::AD_ATT);

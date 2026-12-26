@@ -741,4 +741,33 @@ TEST_CASE("A Windows target with freestanding still carries kernel32") {
   CHECK(module.getFunction(symbol::runtime_symbol("syscall")) == nullptr);
 }
 
+TEST_CASE("An i686 Windows target leaves __chkstk to the CRT") {
+  ::llvm::LLVMContext context;
+  ::llvm::Module module("runtime_ir_windows_i686_test", context);
+  const auto usize = ::llvm::Type::getInt32Ty(context);
+  const auto i64 = ::llvm::Type::getInt64Ty(context);
+  const auto i32 = ::llvm::Type::getInt32Ty(context);
+  const auto void_ty = ::llvm::Type::getVoidTy(context);
+  const auto pointer = opaque_pointer(context);
+
+  declare(module, symbol::runtime_symbol("alloc"),
+          signature(pointer, {usize, usize}));
+  declare(module, symbol::runtime_symbol("dealloc"),
+          signature(void_ty, {pointer, usize, usize}));
+  // The io answers stay i64 on a 32-bit target, as in the W32 case.
+  declare(module, symbol::runtime_symbol("sys::write"),
+          signature(i64, {i32, pointer, usize}));
+
+  const codegen::llvm::Target windows{"i686-pc-windows-msvc",
+                                      ir::PointerWidth::W32};
+  add_runtime_definitions(module, windows);
+
+  // The 32-bit prober is the C runtime's to define, so the runtime
+  // emits no __chkstk of its own; what remains must still verify.
+  CHECK(!::llvm::verifyModule(module, &::llvm::errs()));
+  CHECK(module.getFunction("__chkstk") == nullptr);
+  const std::string text = module_text(module);
+  CHECK(text.find("VirtualAlloc") != std::string::npos);
+}
+
 }  // namespace codegen::llvm
