@@ -1,0 +1,11 @@
+[package]
+name = "fmt-check-dirty"
+version = "0.1.0"
+license = ""
+
+[modules]
+include = ["*"]
+
+[[bin]]
+name = "fmt-check-dirty"
+path = "main.al"

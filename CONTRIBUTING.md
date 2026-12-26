@@ -86,6 +86,10 @@ Acceptance cases live in `e2e/cases/<name>/` and `e2e/wasm/<name>/`.
 Each directory holds its sources and a `case.toml`: `[cli]` says how the
 compiler is called and what it should answer, and `[program]` says what
 the program it builds should answer. A case may carry either or both.
+The name says what the case proves: `ok-` runs to success, `err-` ends
+in the command's documented failure code (a rejected check, an unclean
+`fmt --check`), `exe-` runs the program it built, and `warn-` and
+`lint-` expect a compiler warning and a lint finding.
 `check_cases.py` runs the steps a caller selects; `--mode=sanitized`,
 `--mode=wasm`, and `--mode=qemu` ask the same program step of a different
 lowering or target. `check.py` runs the qemu mode too; pass `--no-qemu`

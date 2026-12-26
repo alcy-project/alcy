@@ -36,11 +36,13 @@ from utils.paths import project_root_dir
 SOURCE_ROOTS = ["lib", "e2e", "samples", "benchmarks"]
 
 # Files the tree holds unformatted on purpose: a fixture whose bytes a
-# case reads, like the tab-indented package a no-argument fmt check is
-# asked to name. The layout check skips them, and --fix never rewrites
-# them.
+# case reads, like the tab-indented package an fmt --check case is
+# asked to name. This list is the official place for an intentionally
+# non-canonical fixture: the layout check skips it, and --fix never
+# rewrites it. A fixture that is dirty for no stated reason belongs in
+# neither list nor tree.
 LAYOUT_FIXTURES = [
-    "e2e/cases/ok-fmt-no-args/main.al",
+    "e2e/cases/err-fmt-check-dirty/main.al",
 ]
 
 # One command line per this many paths: the corpus is a few hundred

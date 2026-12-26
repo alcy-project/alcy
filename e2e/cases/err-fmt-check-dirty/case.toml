@@ -1,0 +1,10 @@
+# A package whose source is not laid out as `alcy fmt` writes it: the
+# check names the file and ends in the fmt-only code, without writing.
+[cli]
+subcommand = "fmt"
+args = ["--check"]
+cwd = "."
+
+[cli.expect]
+exit = 8
+stderr_contains = ["main.al"]

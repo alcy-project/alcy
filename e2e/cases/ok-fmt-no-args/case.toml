@@ -1,8 +1,10 @@
+# `alcy fmt` with no file argument formats the package it starts in:
+# the runner drops its implicit positional when `cwd` names one, so
+# this case is the invocation the verb documents.
 [cli]
 subcommand = "fmt"
 args = ["--check"]
 cwd = "."
 
 [cli.expect]
-exit = 8
-stderr_contains = ["main.al"]
+exit = 0
