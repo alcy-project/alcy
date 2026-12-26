@@ -76,6 +76,48 @@ TEST_CASE("A call on a generic split across lines keeps its chain") {
   CHECK(idempotent(source, narrow));
 }
 
+TEST_CASE("A trailing comma holds the list it ends broken") {
+  // The comma is the writer's decision: it says the list reads
+  // vertically, whatever the width would have done with it.
+  const std::string formatted = once(
+      "fn main() -> i32 {\n"
+      "  p := P { a: 1, b: 2, }\n"
+      "  ret 0\n"
+      "}\n");
+  CHECK(formatted ==
+        "fn main() -> i32 {\n"
+        "  p :=\n"
+        "    P {\n"
+        "      a: 1,\n"
+        "      b: 2,\n"
+        "    }\n"
+        "  ret 0\n"
+        "}\n");
+  CHECK(idempotent_default(formatted));
+}
+
+TEST_CASE("A flat list carries no trailing comma") {
+  const std::string formatted = once(
+      "fn main() -> i32 {\n"
+      "  p := P { a: 1, b: 2 }\n"
+      "  ret 0\n"
+      "}\n");
+  CHECK(formatted ==
+        "fn main() -> i32 {\n"
+        "  p := P { a: 1, b: 2 }\n"
+        "  ret 0\n"
+        "}\n");
+}
+
+TEST_CASE("A one-element tuple keeps the comma that is its syntax") {
+  // The tuple's comma is not a layout request; the list of one reads
+  // as it was written.
+  const std::string formatted =
+      once("fn main() -> i32 {\n  t := (x,)\n  ret 0\n}\n");
+  CHECK(formatted == "fn main() -> i32 {\n  t := (x,)\n  ret 0\n}\n");
+  CHECK(idempotent_default(formatted));
+}
+
 TEST_CASE("The default configuration is a plain value") {
   const FormatConfig config = default_format_config();
   CHECK(config.line_length == 100);
