@@ -7014,8 +7014,10 @@ void Lowerer::lower_stmt(ast::StmtIdx stmt) {
       mark_move(value);
       return;
     }
-    // A use binds names for the checker; nothing lowers.
+    // A use binds names the checker resolved: the records name what
+    // this block's reads reach, and nothing lowers.
     case ast::StmtKind::Use: {
+      bind_block_use(module, stmt);
       return;
     }
   }
@@ -7047,6 +7049,9 @@ Val Lowerer::lower_block(ast::BlockIdx block,
   // an inner block is not visible after the block ends.
   const usize comp_mark = comp_scope_.size();
   auto leave = [&] { comp_scope_.resize(comp_mark); };
+  // The block's own import frame: a use the block declares binds from
+  // its statement to here, the way the checker held it.
+  block_imports_.emplace_back();
   bool reachable = true;
   for (ast::StmtIdx stmt : node.statements) {
     if (failed) {
@@ -7123,6 +7128,7 @@ Val Lowerer::lower_block(ast::BlockIdx block,
   }
   const bool bad = failed || terminated_cur();
   leave();
+  block_imports_.pop_back();
   if (bad) {
     return Val{size_one, error_type(), false, false};
   }

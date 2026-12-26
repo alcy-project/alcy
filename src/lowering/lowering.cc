@@ -1402,7 +1402,38 @@ void Lowerer::note_referents(ir::TypeIdx type,
 const analyzer::CheckedModule::StaticInfo* Lowerer::lookup_static(
     u32 mod,
     std::string_view name) const {
-  return analyzer::find_static(pkg.modules, pkg.tree, mod, name);
+  if (const analyzer::CheckedModule::StaticInfo* info =
+          analyzer::find_static(pkg.modules, pkg.tree, mod, name)) {
+    return info;
+  }
+  // A use the block declares binds the const it names lexically, the
+  // way it binds any value: the read reaches into the module the use
+  // names, innermost block first.
+  for (const auto& block : block_imports_ | std::views::reverse) {
+    for (const analyzer::Import& import : block) {
+      if (import.ns != analyzer::Namespace::Value || import.name != name) {
+        continue;
+      }
+      if (const analyzer::CheckedModule::StaticInfo* info =
+              analyzer::find_static(pkg.modules, pkg.tree, import.target_module,
+                                    import.member)) {
+        return info;
+      }
+    }
+  }
+  return nullptr;
+}
+
+// Binds the names the use statement imports, from the records the
+// resolver left on the module. A statement the resolver refused binds
+// nothing, the way the checker's binding does not.
+void Lowerer::bind_block_use(u32 module, ast::StmtIdx stmt) {
+  for (const analyzer::ScopedImport& record :
+       pkg.tree.modules[module]->scoped_imports) {
+    if (record.stmt == stmt) {
+      block_imports_.back().push_back(record.import);
+    }
+  }
 }
 
 Val Lowerer::lower_static_ref(const analyzer::CheckedModule::StaticInfo& info,

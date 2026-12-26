@@ -908,6 +908,17 @@ class Resolver {
       add_import(module, use, name, ns, target, member);
       return;
     }
+    if (ns == Namespace::Module) {
+      // A module import binds the module itself: the checker's path
+      // walk reads the module the name reached, so the record carries
+      // the module index rather than a (module, member) pair.
+      const u32 opened = find_child_module(target, member);
+      FPAG_DCHECK_MSG(opened != NO_MODULE,
+                      "a module import binds a module the walk reached");
+      module_scoped_imports[module].push_back(ScopedImport{
+          stmt, Import{name, ns, opened, member, false, false, false}});
+      return;
+    }
     module_scoped_imports[module].push_back(ScopedImport{
         stmt, Import{name, ns, target, member, false, false, false}});
   }
@@ -931,6 +942,22 @@ class Resolver {
             collect_block_uses(
                 module, ast.items[method].payload.get<ast::ItemFn>().body);
           }
+          for (ast::ItemIdx const_item :
+               node.payload.get<ast::ItemImpl>().consts) {
+            collect_expr_uses(
+                module,
+                ast.items[const_item].payload.get<ast::ItemConst>().init);
+          }
+          break;
+        }
+        // An initializer is checked in the module's scope, so a use it
+        // declares binds for the reads inside it.
+        case ast::ItemKind::Const: {
+          collect_expr_uses(module, node.payload.get<ast::ItemConst>().init);
+          break;
+        }
+        case ast::ItemKind::Static: {
+          collect_expr_uses(module, node.payload.get<ast::ItemStatic>().init);
           break;
         }
         default: break;
@@ -965,6 +992,11 @@ class Resolver {
           break;
         }
       }
+    }
+    // A block's trailing expression is checked with the block's scope,
+    // so a use it holds binds for the reads inside it too.
+    if (ast.blocks[block].value.is_valid()) {
+      collect_expr_uses(module, ast.blocks[block].value);
     }
   }
 

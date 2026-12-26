@@ -3,6 +3,7 @@
 
 #include "analyzer/comp_eval.h"
 
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "analyzer/const_ir_eval.h"
+#include "analyzer/resolve.h"
 #include "analyzer/types.h"
 #include "ast/ast.h"
 #include "base/name.h"
@@ -682,42 +684,66 @@ bool CompEval::path_value(EvalSite site,
     out = *bound;
     return true;
   }
-  if (const auto* info = lookup_static_in(site.module, segments[0].name)) {
-    if (info->is_const && info->init.is_valid()) {
-      if (call_depth_ >= COMP_MAX_CALL_DEPTH) {
-        return fail_budget(ast.paths[path].segments[0].span,
-                           "const evaluation is too deep");
+  const auto static_const = [&](u32 module, std::string_view name) -> bool {
+    const auto* info = lookup_static_in(module, name);
+    if (info == nullptr || !info->is_const || !info->init.is_valid()) {
+      return false;
+    }
+    if (call_depth_ >= COMP_MAX_CALL_DEPTH) {
+      return fail_budget(ast.paths[path].segments[0].span,
+                         "const evaluation is too deep");
+    }
+    CompVal value;
+    const u32 saved_inst = inst_;
+    inst_ = site.inst;
+    CompScope nested;
+    nested.frames.emplace_back();
+    ++call_depth_;
+    const bool ok = try_ir_eval(module, info->init, nested, value);
+    --call_depth_;
+    inst_ = saved_inst;
+    if (!ok) {
+      return false;
+    }
+    out = std::move(value);
+    return true;
+  };
+  const auto found = path_splices_.find(path.idx);
+  if (found != path_splices_.end()) {
+    const ast::ExprIdx splice_expr(found->second);
+    const CheckedModule::ValueSplice* splice =
+        value_splice_in(site.module, splice_expr, site.inst);
+    if (splice == nullptr) {
+      return false;
+    }
+    out.type = splice->type;
+    out.value.tag = comp::CompValue::Tag::Int;
+    out.value.int_value = splice->value;
+    return true;
+  }
+  // A use the comp block declares binds its name lexically: the
+  // innermost import that names the value answers, before the module's
+  // own scope. An import bound to something a comp read cannot carry
+  // fails here, the way a runtime fn would without any import.
+  for (const auto& block : block_imports_ | std::views::reverse) {
+    bool matched = false;
+    for (const Import& import : block) {
+      if (import.ns == Namespace::Value && import.name == segments[0].name) {
+        matched = true;
+        if (static_const(import.target_module, import.member)) {
+          return true;
+        }
+        break;
       }
-      CompVal value;
-      const u32 saved_inst = inst_;
-      inst_ = site.inst;
-      CompScope nested;
-      nested.frames.emplace_back();
-      ++call_depth_;
-      const bool ok = try_ir_eval(site.module, info->init, nested, value);
-      --call_depth_;
-      inst_ = saved_inst;
-      if (!ok) {
-        return false;
-      }
-      out = std::move(value);
-      return true;
+    }
+    if (matched) {
+      return false;
     }
   }
-  const auto found = path_splices_.find(path.idx);
-  if (found == path_splices_.end()) {
-    return false;
+  if (static_const(site.module, segments[0].name)) {
+    return true;
   }
-  const ast::ExprIdx splice_expr(found->second);
-  const CheckedModule::ValueSplice* splice =
-      value_splice_in(site.module, splice_expr, site.inst);
-  if (splice == nullptr) {
-    return false;
-  }
-  out.type = splice->type;
-  out.value.tag = comp::CompValue::Tag::Int;
-  out.value.int_value = splice->value;
-  return true;
+  return false;
 }
 
 bool CompEval::comp_fn(EvalSite site,
@@ -773,6 +799,18 @@ bool CompEval::comp_fn(EvalSite site,
                        : info.params.size() == arg_count;
 }
 
+// Binds the names the use statement imports, from the records the
+// resolver left on the module. A statement the resolver refused binds
+// nothing, the way the checker's binding does not.
+void CompEval::bind_block_use(u32 module, ast::StmtIdx stmt) {
+  for (const ScopedImport& record :
+       inputs_.tree.modules[module]->scoped_imports) {
+    if (record.stmt == stmt) {
+      block_imports_.back().push_back(record.import);
+    }
+  }
+}
+
 bool CompEval::field_index(ir::TypeIdx type,
                            std::string_view name,
                            u32& index_out) {
@@ -787,6 +825,9 @@ bool CompEval::try_ir_eval(u32 mod,
                            ast::ExprIdx expr,
                            CompScope& scope,
                            CompVal& out) {
+  // The initializer resolves in its own module's scope: the block
+  // imports of the code whose evaluation reached it do not answer.
+  const ModuleFrame frame(*this);
   if (quota_ == 0) {
     fail_budget(ast.exprs[expr].span, "comp evaluation quota exhausted");
     return false;

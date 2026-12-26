@@ -39,13 +39,19 @@
   block's inner scopes read them the way they read locals. A block
   import is lexical, so it shadows what the module and the prelude
   offer for as long as its block is open, and an inner block's import
-  shadows an outer one's. The rules are the module's, read against the
-  block: a repeat that names what the block already imports is a
-  warning whose first binding stands, two imports under one name that
-  resolve differently are an ambiguity, and a name a local of the same
-  block declares is the conflict a second declaration would be. `pub`
-  and item attributes have no block form, and a block import may not
-  name a module.
+  shadows an outer one's; a module the block imports is addressed by
+  its name the same way, ahead of this module's children and the
+  package's roots (`package::` and `self::` stay reserved). The rules
+  are the module's, read against the block: a repeat that names what
+  the block already imports is a warning whose first binding stands,
+  two imports under one name that resolve differently are an ambiguity,
+  and a name a local of the same block declares is the conflict a
+  second declaration would be. A use in a block may also sit in the
+  block a `comp` context evaluates — a comp block, a comp fn body, or
+  an initializer — and the names it binds read there the same way.
+  `pub` and item attributes have no block form: a use in a block binds
+  locally, so `pub` re-exports nothing and a gate belongs on the
+  function that holds it; both are refused at the spelling.
   Glob imports (`::*`) are deferred.
 - Default visibility is private: a declaration is reachable only from the module
   that declares it. `pub` opens it to every module of the package; reaching it

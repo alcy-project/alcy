@@ -7,6 +7,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -1012,6 +1013,13 @@ bool Checker::walk_module_prefix(u32 module,
     }
   } else if (head == "self") {
     current = module;
+  } else if (const ScopedBinding* bound =
+                 find_scoped_import(head, Namespace::Module);
+             bound != nullptr) {
+    // A use the block declares binds the module its head names
+    // lexically: the walk reads the imported module before this
+    // module's children and the package's roots.
+    current = bound->import.target_module;
   } else {
     const auto root = root_by_identity_.find(head);
     if (root != root_by_identity_.end()) {
@@ -4932,15 +4940,22 @@ bool Checker::resolve_value_path_impl(u32 module,
   if (node.segments.size() == 2) {
     const std::string_view head = node.segments[0].name;
     const std::string_view member = node.segments[1].name;
-    const u32 child =
-        module_walk_head(head) ? NO_MODULE : find_child_module(module, head);
+    // A use the block declares binds the module its head names
+    // lexically: the member reads in the module the import reached,
+    // before this module's children and the package's roots.
+    const bool opens_scoped =
+        find_scoped_import(head, Namespace::Module) != nullptr;
+    const u32 child = module_walk_head(head) || opens_scoped
+                          ? NO_MODULE
+                          : find_child_module(module, head);
     // A head that spells a package root opens it when no module of the
     // same name does: `core::all` reaches the standard library's
     // facade, not an unresolved name.
     const bool opens_root =
-        child == NO_MODULE && !module_walk_head(head) &&
+        child == NO_MODULE && !module_walk_head(head) && !opens_scoped &&
         root_by_identity_.find(head) != root_by_identity_.end();
-    if (child != NO_MODULE || module_walk_head(head) || opens_root) {
+    if (child != NO_MODULE || module_walk_head(head) || opens_root ||
+        opens_scoped) {
       u32 target = NO_MODULE;
       if (!walk_module_prefix(module, path, "value", target)) {
         return false;
@@ -5159,11 +5174,8 @@ bool Checker::resolve_module_value(u32 module,
 // The innermost open block whose use binds `name` in `ns`, or null.
 const Checker::ScopedBinding* Checker::find_scoped_import(std::string_view name,
                                                           Namespace ns) const {
-  // The walk is innermost first, which a range-for cannot spell.
-  // NOLINTNEXTLINE(modernize-loop-convert)
-  for (auto block = block_imports_.rbegin(); block != block_imports_.rend();
-       ++block) {
-    for (const ScopedBinding& binding : *block) {
+  for (const auto& block : block_imports_ | std::views::reverse) {
+    for (const ScopedBinding& binding : block) {
       if (binding.import.ns == ns && binding.import.name == name) {
         return &binding;
       }
@@ -5183,12 +5195,6 @@ const Checker::ScopedBinding* Checker::find_scoped_import(std::string_view name,
 void Checker::check_use_stmt(u32 module,
                              ast::StmtIdx stmt,
                              const ast::StmtNode& node) {
-  if (comp_eval_depth > 0) {
-    const u32 index = bag.emit<i18n::Key::AnalyzerCompUseStatement>(
-        DiagCode::InvalidComp, node.span);
-    (void)index;
-    return;
-  }
   if (block_imports_.empty()) {
     return;
   }

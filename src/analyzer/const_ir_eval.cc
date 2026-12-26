@@ -727,9 +727,16 @@ ir::OperandIdx emit_block(const ast::AstArena& ast,
   }
   const bool has_value = block.value.is_valid();
   const usize saved_locals = emitter.locals_size();
+  // The block's own import frame: a use the block declares binds from
+  // its statement to here, the way the checker held it.
+  CompEval::BlockFrame block_imports(ctx.evaluator);
   for (const ast::StmtIdx stmt_idx : block.statements) {
     const ast::StmtNode& stmt = ast.stmts[stmt_idx];
     ConstEmitter::SpanScope stmt_scope(emitter, stmt.span);
+    if (stmt.kind == ast::StmtKind::Use) {
+      ctx.evaluator.bind_block_use(ctx.site.module, stmt_idx);
+      continue;
+    }
     if (stmt.kind == ast::StmtKind::Decl) {
       const ast::StmtDecl& decl = stmt.payload.get<ast::StmtDecl>();
       if (!decl.init.is_valid() || decl.for_cursor) {
@@ -2459,6 +2466,9 @@ static ir::OperandIdx emit_comp_inline(const ast::AstArena& ast,
     emitter.leave_inline();
     return ir::OperandIdx(base::INVALID_IDX);
   }
+  // The callee resolves in its own module's scope: the block imports
+  // of the code that called it do not answer inside the body.
+  const CompEval::ModuleFrame frame{ctx.evaluator};
   // Each inlined callee gets its own return block: a `ret` in the
   // callee branches there, and the block's parameter is the call's
   // value so evaluation resumes in the caller.

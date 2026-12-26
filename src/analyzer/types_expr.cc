@@ -637,6 +637,16 @@ bool Checker::expr_comp_known(u32 module,
       // `literal is not comp-evaluable` off a user's path.
       const CheckedModule::StaticInfo* info = analyzer::find_static(
           statics_index(), modules, tree, module, segments[0].name);
+      if (info == nullptr) {
+        // A use the block declares binds the const it names lexically;
+        // the type reads in the module the import reached.
+        if (const ScopedBinding* binding =
+                find_scoped_import(segments[0].name, Namespace::Value)) {
+          info = analyzer::find_static(statics_index(), modules, tree,
+                                       binding->import.target_module,
+                                       binding->import.member);
+        }
+      }
       return info != nullptr && type_comp_known(info->type);
     }
     case ast::ExprKind::Unary:
@@ -834,6 +844,11 @@ bool Checker::expr_comp_known_block(
       if (kind == ast::ExprKind::Break || kind == ast::ExprKind::Continue) {
         continue;
       }
+    }
+    // A use binds names for the reads that follow it; it holds no
+    // value of its own.
+    if (stmt_node.kind == ast::StmtKind::Use) {
+      continue;
     }
     return false;
   }
@@ -1098,6 +1113,16 @@ bool Checker::is_const_item(u32 module, ast::PathIdx path) const {
   }
   const CheckedModule::StaticInfo* info = analyzer::find_static(
       statics_index(), modules, tree, module, segments[0].name);
+  if (info == nullptr) {
+    // A use the block declares binds the const it names lexically, the
+    // way it binds any value.
+    if (const ScopedBinding* binding =
+            find_scoped_import(segments[0].name, Namespace::Value)) {
+      info = analyzer::find_static(statics_index(), modules, tree,
+                                   binding->import.target_module,
+                                   binding->import.member);
+    }
+  }
   return info != nullptr && info->is_const && info->init.is_valid();
 }
 

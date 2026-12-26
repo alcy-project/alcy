@@ -153,6 +153,37 @@ class CompEval {
     return comp_bind_pattern(module, pattern, value, scope, span);
   }
 
+  // The block-scoped uses of the comp block being emitted, the
+  // bindings the checker holds read the same way. The emitter opens a
+  // frame per block, binds a use's names at its statement, and closes
+  // the frame when the block ends; a lookup walks the frames innermost
+  // first before the module's own scope.
+  void open_scoped_block() { block_imports_.emplace_back(); }
+  void close_scoped_block() { block_imports_.pop_back(); }
+  // Binds the names the use statement imports, from the records the
+  // resolver left on the module. A statement the resolver refused
+  // binds nothing.
+  void bind_block_use(u32 module, ast::StmtIdx stmt);
+  // One block's import frame while the emitter walks it.
+  struct BlockFrame {
+    CompEval& evaluator;
+    explicit BlockFrame(CompEval& e) : evaluator(e) {
+      e.block_imports_.emplace_back();
+    }
+    ~BlockFrame() { evaluator.block_imports_.pop_back(); }
+  };
+  // The frame a cross-module evaluation reads: a const initializer and
+  // an inlined comp fn body resolve in their own module's scope, so
+  // the block imports of the code that called them do not answer.
+  struct ModuleFrame {
+    CompEval& evaluator;
+    std::vector<std::vector<Import>> saved;
+    explicit ModuleFrame(CompEval& e) : evaluator(e), saved(e.block_imports_) {
+      e.block_imports_.clear();
+    }
+    ~ModuleFrame() { evaluator.block_imports_ = std::move(saved); }
+  };
+
  private:
   using CompVal = comp::CompVal;
   using CompScope = comp::CompScope;
@@ -230,6 +261,7 @@ class CompEval {
   const ast::AstArena& ast;
   ir::StorageBuilder& builder;
   ir::PointerWidth width;
+  std::vector<std::vector<Import>> block_imports_;
   u32 inst_ = NO_INST;
   u64 quota_ = 0;
   u32 call_depth_ = 0;

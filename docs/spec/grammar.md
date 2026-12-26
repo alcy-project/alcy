@@ -325,8 +325,9 @@ Declaration left-hand sides use this grammar with `:=`
 - `ret expr?` returns early from the enclosing function.
 - `use path [as name]` is a statement in any block: the names it
   imports bind from the statement to the end of the enclosing block
-  (`modules.md`). The item form carries `pub` and item attributes; the
-  block form carries neither, and cannot name a module.
+  (`modules.md`), and a module the block imports is addressed by its
+  name the same way. The item form carries `pub` and item attributes;
+  the block form carries neither, and both are refused at the spelling.
 
 ## Modules and paths
 

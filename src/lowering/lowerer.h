@@ -689,6 +689,12 @@ class Lowerer {
   const analyzer::CheckedModule::StaticInfo* lookup_static(
       u32 mod,
       std::string_view name) const;
+  // The block-scoped uses of the block being lowered, innermost last:
+  // the bindings the checker held, read the same way. A use statement
+  // binds its names into the open frame, and a lookup probes the frames
+  // before the module's own scope.
+  std::vector<std::vector<analyzer::Import>> block_imports_;
+  void bind_block_use(u32 module, ast::StmtIdx stmt);
   // A static or const read: the declared type wins, a literal or a
   // compile-time initializer splices, anything else is a diagnostic.
   Val lower_static_ref(const analyzer::CheckedModule::StaticInfo& info,

@@ -111,6 +111,8 @@
   F(AnalyzerLayoutUnalignedField, Error, Analyzer, "A field with a size cannot have its alignment capped below its natural alignment") \
   F(ParserLayoutNotOnItem, Error, Parser, "Layout settings apply to structs and enums") \
   F(ParserAttributeNotOnField, Error, Parser, "Attribute `{}` does not apply to a field") \
+  F(ParserAttributeOnBlockUse, Error, Parser, "An attribute gates a module item; a use in a block binds locally, so gate the function instead") \
+  F(ParserPubOnBlockUse, Error, Parser, "`pub` marks a module item; a use in a block binds locally") \
   F(ParserLayoutTagOnStruct, Error, Parser, "`tag_size` applies to enums") \
   F(ParserLayoutTagTooLarge, Error, Parser, "`tag_size` must be 1, 2, 4, or 8") \
   F(ParserLayoutTagTooSmall, Error, Parser, "`tag_size` is too small for the number of variants") \

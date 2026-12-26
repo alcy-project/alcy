@@ -2630,6 +2630,27 @@ ast::StmtIdx Parser::parse_stmt() {
   if (peek_kind() == lexer::TokenKind::Use) {
     return parse_use_stmt(mark);
   }
+  // `pub` and the item attributes mark module items; a use in a block
+  // binds locally, and neither has a block form. The use parses without
+  // them, so the report is the spelling and the block still reads.
+  if (peek_kind() == lexer::TokenKind::Pub &&
+      peek_kind(1) == lexer::TokenKind::Use) {
+    const u32 index = bag_.emit<i18n::Key::ParserPubOnBlockUse>(
+        DiagCode::Spelling, peek().span);
+    (void)index;
+    advance();
+    return parse_use_stmt(mark);
+  }
+  if (peek_kind() == lexer::TokenKind::Hash) {
+    const Attributes attributes = parse_attribute_list();
+    const u32 index = bag_.emit<i18n::Key::ParserAttributeOnBlockUse>(
+        DiagCode::UnknownAttribute, peek().span);
+    (void)index;
+    (void)attributes;
+    if (peek_kind() == lexer::TokenKind::Use) {
+      return parse_use_stmt(mark);
+    }
+  }
   // A line spelled like a neighboring language's construct is parsed as
   // the construct it meant, so the report is the spelling and not a
   // cascade.
