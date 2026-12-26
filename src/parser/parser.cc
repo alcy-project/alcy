@@ -1853,6 +1853,10 @@ bool Parser::parse_generic_params(std::vector<ast::GenericParam>& params) {
     return true;
   }
   bool closed = false;
+  // A parameter that writes a default pins every parameter after it to
+  // write one too: an omitted argument fills from the tail, so a hole
+  // in the middle would leave the filling undefined.
+  bool defaulted = false;
   while (!check(lexer::TokenKind::Greater) && !at_end()) {
     base::Result<ast::Ident, diag::Reported> param =
         parse_ident("type parameter");
@@ -1884,8 +1888,23 @@ bool Parser::parse_generic_params(std::vector<ast::GenericParam>& params) {
         extra_bounds.push_back(bound);
       }
     }
+    ast::TypeIdx default_type = ast::TypeIdx::invalid();
+    if (match(lexer::TokenKind::Eq)) {
+      default_type = parse_type();
+      if (!default_type.is_valid()) {
+        return false;
+      }
+    } else if (defaulted) {
+      const u32 index =
+          bag_.emit<i18n::Key::ParserDefaultTypeParameterTrailing>(
+              DiagCode::UnexpectedToken, name.span, name.name);
+      (void)index;
+      return false;
+    }
+    defaulted = defaulted || default_type.is_valid();
     params.push_back(ast::GenericParam{
-        name, type, ast::copy_to_arena(ast_.spans, extra_bounds)});
+        name, type, ast::copy_to_arena(ast_.spans, extra_bounds),
+        default_type});
     // A nested generic annotation absorbs the `>` that closes the list
     // as part of its own `>>`; the banked half is that closer.
     if (banked_gt_ > 0) {

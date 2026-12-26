@@ -1096,6 +1096,14 @@ class Checker {
                            ast::TypeIdx type,
                            const ir::TypeIdx* self,
                            bool behind_ref = false);
+  // Fills the tail a declaration defaults: a use that spells fewer
+  // arguments than the declaration takes instantiates the missing ones
+  // from the declaration's own defaults, resolved where the declaration
+  // lives. False when a parameter past the spelled ones writes no
+  // default, which is the caller's arity error to report.
+  bool fill_default_arguments(u32 module,
+                              std::span<const ast::GenericParam> params,
+                              std::vector<ir::TypeIdx>& args);
   // Resolves one argument at a value-declared generic slot: an integer
   // literal, a visible value parameter, or a `const` item. `span` is
   // where a failure is reported and `param` names the slot.

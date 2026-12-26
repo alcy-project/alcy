@@ -1694,7 +1694,7 @@ ir::TypeIdx Checker::resolve_type(u32 module,
         }
         return intern_nominal(*entry);
       }
-      if (arg_count != param_count) {
+      if (arg_count > param_count) {
         const u32 index = bag.emit<i18n::Key::AnalyzerArityMismatch>(
             DiagCode::ArityMismatch, node.span, target_name, param_count,
             param_count == 1 ? "" : "s");
@@ -1703,7 +1703,7 @@ ir::TypeIdx Checker::resolve_type(u32 module,
       }
       const std::span<const ast::GenericParam> params = nominal_params(*entry);
       std::vector<ir::TypeIdx> args;
-      args.reserve(arg_count);
+      args.reserve(param_count);
       for (usize i = 0; i < arg_count; ++i) {
         const ast::TypeIdx arg = node.payload.get<ast::TypePath>().args[i];
         if (is_value_param(ast, params[i])) {
@@ -1716,6 +1716,16 @@ ir::TypeIdx Checker::resolve_type(u32 module,
         } else {
           args.push_back(resolve_type(module, arg, self));
         }
+      }
+      // The tail the declaration defaults fills itself; a parameter past
+      // the spelled arguments that writes no default is the arity error.
+      if (arg_count < param_count &&
+          !fill_default_arguments(entry->module, params, args)) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerArityMismatch>(
+            DiagCode::ArityMismatch, node.span, target_name, param_count,
+            param_count == 1 ? "" : "s");
+        (void)index;
+        return error_type();
       }
       const u32 nominal = static_cast<u32>(entry - nominals.data());
       return instantiate_generic(nominal, args, node.span);

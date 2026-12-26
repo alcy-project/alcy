@@ -977,6 +977,10 @@ struct GenericParam {
   // The bounds after the first, from `T: A + B`; empty when the
   // annotation is the whole of it.
   std::span<const TypeIdx> bounds;
+  // The type after `=`: what a use that spells no argument for this
+  // trailing parameter instantiates instead. Invalid when the
+  // parameter writes none.
+  TypeIdx default_type = TypeIdx::invalid();
 };
 
 struct ItemFnParam {

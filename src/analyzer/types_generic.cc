@@ -82,9 +82,35 @@ std::optional<std::string_view> Checker::spelling_method_on(
 void Checker::validate_generic_annotations() {
   // A parameter's annotation is a value type (`N: usize`) or a bound
   // (`T: Display + PartialEq`). The first is a primitive integer; every
-  // other annotation has to name a spec.
-  const auto check = [&](u32 module,
-                         std::span<const ast::GenericParam> params) {
+  // other annotation has to name a spec. A parameter may also write a
+  // default (`T = i32`), which only a struct or an enum carries: a
+  // use site fills its trailing arguments from it, so a default on a
+  // function's or an impl's parameters would have nowhere to land.
+  const auto check = [&](u32 module, std::span<const ast::GenericParam> params,
+                         bool defaults_allowed) {
+    for (const ast::GenericParam& param : params) {
+      if (!param.default_type.is_valid()) {
+        continue;
+      }
+      if (is_value_param(ast, param)) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerValueParameterDefault>(
+            DiagCode::TypeMismatch, param.name.span);
+        (void)index;
+        continue;
+      }
+      if (!defaults_allowed) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerDefaultParamUnsupported>(
+            DiagCode::GenericArguments, param.name.span);
+        (void)index;
+        continue;
+      }
+      if (type_mentions_params(ast, param.default_type, params)) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerDefaultNamesParameter>(
+            DiagCode::GenericArguments, ast.types[param.default_type].span);
+        (void)index;
+        continue;
+      }
+    }
     for (const ast::GenericParam& param : params) {
       if (is_value_param(ast, param)) {
         continue;
@@ -136,7 +162,7 @@ void Checker::validate_generic_annotations() {
     }
   };
   for (const NominalEntry& entry : nominals) {
-    check(entry.module, nominal_params(entry));
+    check(entry.module, nominal_params(entry), true);
   }
   // Every declaration that may spell a value parameter owes the same
   // rule; a function's or impl's annotation is no less a type.
@@ -145,27 +171,27 @@ void Checker::validate_generic_annotations() {
       const ast::ItemNode& node = ast.items[item];
       switch (node.kind) {
         case ast::ItemKind::Fn:
-          check(m, node.payload.get<ast::ItemFn>().generic);
+          check(m, node.payload.get<ast::ItemFn>().generic, false);
           break;
         case ast::ItemKind::Intrinsic:
-          check(m, node.payload.get<ast::ItemIntrinsic>().generic);
+          check(m, node.payload.get<ast::ItemIntrinsic>().generic, false);
           break;
         case ast::ItemKind::Extern:
           for (const ast::ItemExternFn& fn :
                node.payload.get<ast::ItemExtern>().fns) {
-            check(m, fn.generic);
+            check(m, fn.generic, false);
           }
           break;
         case ast::ItemKind::Impl:
-          check(m, node.payload.get<ast::ItemImpl>().params);
+          check(m, node.payload.get<ast::ItemImpl>().params, false);
           break;
         case ast::ItemKind::Spec: {
           const ast::ItemSpec& spec = node.payload.get<ast::ItemSpec>();
-          check(m, spec.params);
+          check(m, spec.params, false);
           // A spec method's own type parameters carry bounds the same
           // way a function's do.
           for (const ast::SpecMethod& method : spec.methods) {
-            check(m, method.generic);
+            check(m, method.generic, false);
           }
           break;
         }
@@ -257,6 +283,24 @@ const GenericInstance* Checker::generic_instance_for(u32 nominal,
 u32 Checker::inst_index(ir::TypeIdx type) const {
   const auto found = inst_by_type_.find(type.idx);
   return found == inst_by_type_.end() ? NO_INST : found->second;
+}
+
+bool Checker::fill_default_arguments(u32 module,
+                                     std::span<const ast::GenericParam> params,
+                                     std::vector<ir::TypeIdx>& args) {
+  for (usize i = args.size(); i < params.size(); ++i) {
+    if (!params[i].default_type.is_valid()) {
+      return false;
+    }
+    // Resolved where the declaration lives: the default names the
+    // declaration's own scope, whatever scope the use sits in. A
+    // resolution that fails is already in the bag; the error type
+    // poisons the instance the way an unresolved spelled argument does.
+    const ir::TypeIdx filled =
+        resolve_type(module, params[i].default_type, nullptr);
+    args.push_back(filled);
+  }
+  return true;
 }
 
 std::span<const ast::GenericParam> Checker::nominal_params(
@@ -364,14 +408,17 @@ static u64 type_instance_key(u32 nominal, u64 digest) {
 // entry's parameters with `args`. The index reserves first so
 // recursive mentions of the same instantiation resolve to it.
 
-ir::TypeIdx Checker::instantiate_generic(u32 nominal,
-                                         const std::vector<ir::TypeIdx>& args,
-                                         diag::Span span) {
+ir::TypeIdx Checker::instantiate_generic(
+    u32 nominal,
+    const std::vector<ir::TypeIdx>& spelled_args,
+    diag::Span span) {
   // The declaration's parameters are indexed below; a bad turbofish
   // reaches here from a value path, which has no arity check of its own.
+  // `args` is the spelled arguments with the declaration's defaults
+  // appended, which is what every step below instantiates.
   const std::span<const ast::GenericParam> params =
       nominal_params(nominals[nominal]);
-  if (args.size() != params.size()) {
+  if (spelled_args.size() > params.size()) {
     const u32 index = bag.emit<i18n::Key::AnalyzerTypeArityMismatch>(
         DiagCode::ArityMismatch, span, nominals[nominal].name, params.size(),
         params.size() == 1 ? "" : "s");
@@ -384,6 +431,18 @@ ir::TypeIdx Checker::instantiate_generic(u32 nominal,
   // destructor, and its origin were interned under.
   if (params.empty()) {
     return intern_nominal(nominals[nominal]);
+  }
+  // The tail the declaration defaults fills itself: a use that spells
+  // fewer arguments instantiates the missing ones from the defaults,
+  // resolved where the declaration lives.
+  std::vector<ir::TypeIdx> args(spelled_args.begin(), spelled_args.end());
+  if (spelled_args.size() < params.size() &&
+      !fill_default_arguments(nominals[nominal].module, params, args)) {
+    const u32 index = bag.emit<i18n::Key::AnalyzerTypeArityMismatch>(
+        DiagCode::ArityMismatch, span, nominals[nominal].name, params.size(),
+        params.size() == 1 ? "" : "s");
+    (void)index;
+    return error_type();
   }
   // : a type argument is Movable. This is where both a
   // spelled turbofish and an instantiated type annotation arrive.

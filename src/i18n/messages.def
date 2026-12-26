@@ -69,6 +69,7 @@
   F(ParserCompOnlyOnFunctions, Error, Parser, "`comp` marks a function in item position") \
   F(ParserCompUnsafeCombination, Error, Parser, "`comp` and `unsafe` do not combine yet") \
   F(ParserDuplicateTypeParameter, Error, Parser, "Duplicate type parameter `{}`") \
+  F(ParserDefaultTypeParameterTrailing, Error, Parser, "A type parameter with a default must be the last one; `{}` writes none") \
   F(ParserExpectedFound, Error, Parser, "Expected {}, found `{}`") \
   F(ParserExpectedFoundEndOfFile, Error, Parser, "Expected {}, found end of file") \
   F(ParserExpectedItemFound, Error, Parser, "Expected item, found `{}`") \
@@ -352,6 +353,9 @@
   F(AnalyzerTypeArgumentNeedsSequence, Error, Analyzer, "Type `{}` needs an array or a slice to bind its type argument") \
   F(AnalyzerTypeArgumentNeedsUninit, Error, Analyzer, "Type `{}` needs uninitialized storage to bind its type argument") \
   F(AnalyzerTypeArityMismatch, Error, Analyzer, "Type `{}` expects {} type argument{}") \
+  F(AnalyzerValueParameterDefault, Error, Analyzer, "A value parameter takes no default") \
+  F(AnalyzerDefaultParamUnsupported, Error, Analyzer, "A default type parameter is only carried on a struct or an enum") \
+  F(AnalyzerDefaultNamesParameter, Error, Analyzer, "A default type parameter cannot name the declaration's own parameters") \
   F(AnalyzerTypeInStandardLibrary, Error, Analyzer, "Type `{}` is not found; `{}` is in the standard library (alcy/std/{}); add it to [dependencies]") \
   F(AnalyzerTypeMismatch, Error, Analyzer, "Type mismatch in {}: `{}` vs `{}`") \
   F(AnalyzerTypeMismatchExpectedFound, Error, Analyzer, "Type mismatch in {}: expected `{}`, found `{}`") \
