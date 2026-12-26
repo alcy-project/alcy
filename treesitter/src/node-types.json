@@ -1419,6 +1419,10 @@
             "named": true
           },
           {
+            "type": "cast_expression",
+            "named": true
+          },
+          {
             "type": "closure_expression",
             "named": true
           },

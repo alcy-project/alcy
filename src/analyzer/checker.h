@@ -579,6 +579,11 @@ class Checker {
   // A function with comp parameters lowers a specialized body: comp
   // markers there select which runtime operations are emitted.
   bool allow_comp_markers = false;
+  // The self type of the impl whose method is being checked, invalid
+  // outside one. A body's type positions inherit it where the calls
+  // pass nothing; saved and restored with the per-function state,
+  // which nests when a const pre-pass checks a callee mid-body.
+  ir::TypeIdx method_self_ = ir::TypeIdx::invalid();
   ir::TypeIdx fn_ret = ir::TypeIdx(0);
   // Where `fn_ret` was written: the declared return type's span, empty
   // when the slot was inferred, witnessed, or expected from a type
@@ -1096,6 +1101,11 @@ class Checker {
                            ast::TypeIdx type,
                            const ir::TypeIdx* self,
                            bool behind_ref = false);
+  // The self type a type position resolves against: the one the caller
+  // handed over, or — in a method body, where the calls pass nothing —
+  // the type of the impl the method belongs to. Null when neither
+  // holds, which is where `Self` names nothing.
+  const ir::TypeIdx* self_of(const ir::TypeIdx* self) const;
   // Fills the tail a declaration defaults: a use that spells fewer
   // arguments than the declaration takes instantiates the missing ones
   // from the declaration's own defaults, resolved where the declaration

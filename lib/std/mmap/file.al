@@ -1080,8 +1080,7 @@ impl Mmap {
   }
 
   pub fn as_slice(self: &Self) -> &[u8] {
-    raw := self as *Mmap
-    ret unsafe { slice_from_parts(&*(raw as *u8), self.len) }
+    ret unsafe { slice_from_parts(&*(self as *Self as *u8), self.len) }
   }
 
   pub fn len(self: &Self) -> usize {
@@ -1110,14 +1109,12 @@ impl MmapMut {
   }
 
   pub fn as_slice(self: &Self) -> &[u8] {
-    raw := self as *MmapMut
-    ret unsafe { slice_from_parts(&*(raw as *u8), self.len) }
+    ret unsafe { slice_from_parts(&*(self as *Self as *u8), self.len) }
   }
 
   pub fn as_mut_slice(self: &mut Self) -> &mut [u8] {
-    raw := self as *mut MmapMut
     ret unsafe {
-      slice_from_parts_mut(&mut *(raw as *mut u8), self.len)
+      slice_from_parts_mut(&mut *(self as *Self as *mut u8), self.len)
     }
   }
 

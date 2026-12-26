@@ -1426,6 +1426,19 @@ bool Checker::check_type_size(ir::TypeIdx type, diag::Span span) {
   return false;
 }
 
+// The self type a type position resolves against: the one the caller
+// handed over, or — in a method body, where the calls pass nothing —
+// the type of the impl the method belongs to.
+const ir::TypeIdx* Checker::self_of(const ir::TypeIdx* self) const {
+  if (self != nullptr) {
+    return self;
+  }
+  if (method_self_ != ir::TypeIdx::invalid()) {
+    return &method_self_;
+  }
+  return nullptr;
+}
+
 ir::TypeIdx Checker::resolve_type(u32 module,
                                   ast::TypeIdx type,
                                   const ir::TypeIdx* self,
@@ -1447,6 +1460,10 @@ ir::TypeIdx Checker::resolve_type(u32 module,
     (void)index;
     return error_type();
   }
+  // The body of an impl method resolves its type positions against the
+  // impl's own type: the signature passes it explicitly and the body
+  // inherits it.
+  const ir::TypeIdx* const self_effective = self_of(self);
   switch (node.kind) {
     case ast::TypeKind::Value: {
       // A literal is parsed in argument lists only; reaching a type
@@ -1577,7 +1594,7 @@ ir::TypeIdx Checker::resolve_type(u32 module,
       if (path.segments.size() == 1) {
         const std::string_view name = path.segments[0].name;
         if (name == "Self") {
-          if (self == nullptr) {
+          if (self_effective == nullptr) {
             const u32 index = bag.emit<i18n::Key::AnalyzerSelfOutsideImpl>(
                 DiagCode::UnknownType, node.span);
             (void)index;
@@ -1590,7 +1607,7 @@ ir::TypeIdx Checker::resolve_type(u32 module,
             (void)index;
             return error_type();
           }
-          return *self;
+          return *self_effective;
         }
         // Type parameters shadow everything but `Self`.
         for (usize i = type_params.size(); i > 0; --i) {
@@ -5826,6 +5843,10 @@ bool Checker::check_fn(u32 module, ast::ItemIdx fn, const ir::TypeIdx* self) {
   const bool saved_bind_comp = bind_comp_known;
   const bool saved_allow_comp_markers = allow_comp_markers;
   const bool saved_reported_too_deep = reported_too_deep_;
+  // A body's type positions inherit the impl's own type; a nested body
+  // check — a const pre-pass on a callee — carries its own.
+  const ir::TypeIdx saved_method_self = method_self_;
+  method_self_ = self != nullptr ? *self : ir::TypeIdx::invalid();
   // One report per function: the budget is per function, and every
   // frame past it would otherwise repeat the same diagnostic.
   reported_too_deep_ = false;
@@ -5937,6 +5958,7 @@ bool Checker::check_fn(u32 module, ast::ItemIdx fn, const ir::TypeIdx* self) {
   bind_comp_known = saved_bind_comp;
   allow_comp_markers = saved_allow_comp_markers;
   reported_too_deep_ = saved_reported_too_deep;
+  method_self_ = saved_method_self;
   bool recorded = false;
   if (recording) {
     // A body the pass cannot stand in for stays checked at its calls:

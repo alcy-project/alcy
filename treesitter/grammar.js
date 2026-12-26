@@ -882,8 +882,10 @@ module.exports = grammar({
       field('right', $._operand),
     )),
 
+    // A chain of casts reads left to right, the way each `as` names the
+    // type the next one starts from.
     cast_expression: $ => prec.left(PREC.CAST, seq(
-      field('value', $._unary_expression),
+      field('value', choice($._unary_expression, $.cast_expression)),
       'as',
       field('type', $._type),
     )),

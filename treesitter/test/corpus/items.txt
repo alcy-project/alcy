@@ -1138,3 +1138,63 @@ pub extern "C" fn passthrough<T>(x: *mut T) -> *mut T {
         (path_expression
           (path
             (identifier)))))))
+
+================================================================================
+Self names the impl's type in a body's type positions
+================================================================================
+
+struct Slot {
+  byte: u8,
+}
+
+impl Slot {
+  pub fn view(self: &Self) -> usize {
+    r: &Self := self
+    ret r.byte as usize
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_item
+    (identifier)
+    (field_declaration
+      (identifier)
+      (primitive_type)))
+  (impl_item
+    (path_type
+      (path
+        (identifier)))
+    (function_item
+      (visibility)
+      (identifier)
+      (parameters
+        (parameter
+          (identifier_pattern
+            (self))
+          (reference_type
+            (path_type
+              (path
+                (self_type))))))
+      (return_type
+        (primitive_type))
+      (block
+        (declaration_statement
+          (identifier_pattern
+            (identifier))
+          (reference_type
+            (path_type
+              (path
+                (self_type))))
+          (path_expression
+            (path
+              (self))))
+        (return_expression
+          (cast_expression
+            (field_expression
+              (path_expression
+                (path
+                  (identifier)))
+              (identifier))
+            (primitive_type)))))))

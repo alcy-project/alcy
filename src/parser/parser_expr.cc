@@ -229,21 +229,23 @@ ast::ExprIdx Parser::parse_cast() {
   if (!inner.is_valid()) {
     return ast::ExprIdx::invalid();
   }
-  if (!match(lexer::TokenKind::As)) {
-    return inner;
+  // A chain of casts reads left to right, the way each `as` names the
+  // type the next one starts from: `x as A as B` casts to A, then to B.
+  while (match(lexer::TokenKind::As)) {
+    ast::TypeIdx type = parse_closed_type();
+    if (!type.is_valid()) {
+      return ast::ExprIdx::invalid();
+    }
+    ast::ExprNode node;
+    node.kind = ast::ExprKind::Cast;
+    node.span = span_from(mark);
+    node.payload.set(ast::ExprCast{
+        .inner = inner,
+        .type = type,
+    });
+    inner = ast_.exprs.push_back(node);
   }
-  ast::TypeIdx type = parse_closed_type();
-  if (!type.is_valid()) {
-    return ast::ExprIdx::invalid();
-  }
-  ast::ExprNode node;
-  node.kind = ast::ExprKind::Cast;
-  node.span = span_from(mark);
-  node.payload.set(ast::ExprCast{
-      .inner = inner,
-      .type = type,
-  });
-  return ast_.exprs.push_back(node);
+  return inner;
 }
 
 ast::ExprIdx Parser::parse_unary() {

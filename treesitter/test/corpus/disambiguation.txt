@@ -377,8 +377,8 @@ fn f(a: i32) -> i32 {
     (return_type
       (primitive_type))
     (block
-      (cast_expression
-        (return_expression
+      (return_expression
+        (cast_expression
           (cast_expression
             (path_expression
               (path
@@ -391,8 +391,8 @@ fn f(a: i32) -> i32 {
                     (path
                       (identifier)
                       (type_arguments
-                        (primitive_type)))))))))
-        (primitive_type)))))
+                        (primitive_type))))))))
+          (primitive_type))))))
 
 ================================================================================
 A comparison is not a pair of type arguments
