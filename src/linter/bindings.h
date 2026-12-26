@@ -34,6 +34,11 @@ struct BindingUse {
   // it shadows one in an enclosing scope. The unused and mut rules do not
   // need it; the shadow rule reads it.
   bool is_shadowed = false;
+  // Whether the binding is a block-scoped use rather than a let: the
+  // unused-variable rule leaves it to unused-import, which reports it
+  // against the statement this span names.
+  bool is_import = false;
+  diag::Span statement{};
 };
 
 // The bindings one module declares, in the order their scopes closed.

@@ -1,0 +1,15 @@
+[package]
+name = "scoped"
+version = "0.1.0"
+license = ""
+
+[modules]
+include = ["main"]
+
+[[bin]]
+name = "scoped"
+path = "main.al"
+
+[dependencies]
+"alcy/std/core" = {}
+"alcy/std/sort" = {}

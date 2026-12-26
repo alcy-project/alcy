@@ -109,7 +109,9 @@ void UnusedVariable::run(LintContext& ctx) {
   std::vector<BindingFinding> parameters;
   for (const BindingUse& binding : ctx.binding_index->bindings) {
     const std::string_view source = source_spelling(binding.name);
-    if (binding.reads != 0 || skipped_name(ignore, source)) {
+    // A block-scoped use is unused-import's finding, not this rule's.
+    if (binding.is_import || binding.reads != 0 ||
+        skipped_name(ignore, source)) {
       continue;
     }
     const LintContext::AllowScope scope =

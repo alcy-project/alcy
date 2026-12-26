@@ -249,7 +249,8 @@ struct DeadCode {
 };
 
 // A module rule: it reads the name-usage table the engine records during
-// its walk and reports the imports no path names.
+// its walk and reports the imports no path names, and the binding table
+// the same walk builds, which carries the block-scoped uses.
 struct UnusedImport {
   static constexpr std::string_view ID = "unused-import";
   static constexpr LintLevel DEFAULT_LEVEL = LintLevel::Warn;
@@ -257,6 +258,7 @@ struct UnusedImport {
   static constexpr std::string_view SUMMARY =
       "an import the module never names";
   static constexpr bool READS_USAGE = true;
+  static constexpr bool READS_BINDINGS = true;
   static void run(LintContext& ctx);
 };
 

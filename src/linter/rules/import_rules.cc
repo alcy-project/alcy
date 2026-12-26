@@ -14,6 +14,7 @@
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "i18n/messages.h"
+#include "linter/bindings.h"
 #include "linter/context.h"
 #include "linter/rules/rules.h"
 #include "linter/usage.h"
@@ -178,6 +179,28 @@ void RedundantImport::run(LintContext& ctx) {
 }
 
 void UnusedImport::run(LintContext& ctx) {
+  // The block-scoped uses the binding walk collected: a binding no read
+  // resolved to is unused, the way a module-level one is, and the fix
+  // removes the statement that binds it.
+  if (ctx.binding_index != nullptr) {
+    const std::span<const std::string_view> ignore = ctx.setting().ignore;
+    for (const BindingUse& binding : ctx.binding_index->bindings) {
+      if (!binding.is_import || binding.reads != 0) {
+        continue;
+      }
+      if (std::find(ignore.begin(), ignore.end(), binding.name) !=
+          ignore.end()) {
+        continue;
+      }
+      if (ctx.allows_rule("unused-import", binding.span)) {
+        continue;
+      }
+      const u32 finding = ctx.report<i18n::Key::LintUnusedImport>(
+          binding.statement, binding.name);
+      const diag::Span removal = removal_span(ctx, binding.statement);
+      ctx.fix(finding, removal, "");
+    }
+  }
   if (ctx.usage_index == nullptr) {
     return;
   }

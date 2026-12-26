@@ -86,6 +86,25 @@ class Analyzer {
     scopes_.back().push_back(index);
   }
 
+  // A block-scoped use binds like a let and reports like an import: the
+  // unused-variable rule leaves it to unused-import, which reads the
+  // statement this span names for the removal fix.
+  void declare_import(std::string_view name,
+                      diag::Span name_span,
+                      diag::Span statement) {
+    if (scopes_.empty()) {
+      push_scope();
+    }
+    BindingUse binding;
+    binding.name = name;
+    binding.span = name_span;
+    binding.is_import = true;
+    binding.statement = statement;
+    const u32 index = static_cast<u32>(bindings_.size());
+    bindings_.push_back(binding);
+    scopes_.back().push_back(index);
+  }
+
   // Records a name the body mentions. Search runs innermost scope first
   // and later declarations before earlier ones, so a freshened spelling
   // resolves to its own binding and a plain one to the nearest.
@@ -236,8 +255,37 @@ class Analyzer {
         break;
       }
       case K::Expr: run_expr(node.payload.get<ast::StmtExpr>().value); break;
-      // A use binds imports, which is not a binding this walk tracks.
-      case K::Use: break;
+      case K::Use: {
+        // A block-scoped use binds its name the way a let does: visible
+        // to the block and its nested scopes, and used when a read of
+        // the name resolves to it. The path's own head is a read of
+        // another binding when the use rides one (`use a::b`, `use b as
+        // c`), the way a module-level import's is.
+        const ast::ItemUse& use = node.payload.get<ast::ItemUse>();
+        std::string_view name;
+        diag::Span name_span{};
+        if (use.has_alias) {
+          name = use.alias.name;
+          name_span = use.alias.span;
+        } else if (use.path.is_valid() &&
+                   !ctx_.ast.paths[use.path].segments.empty()) {
+          const ast::Path& path = ctx_.ast.paths[use.path];
+          name = path.segments.back().name;
+          name_span = path.segments.back().span;
+        }
+        if (name.empty() || name == "_") {
+          break;
+        }
+        declare_import(name, name_span, node.span);
+        if (use.path.is_valid()) {
+          const ast::Path& path = ctx_.ast.paths[use.path];
+          if (path.segments.size() > 1 || use.has_alias) {
+            resolve(path.segments.front().name, /*read=*/true,
+                    /*mutation=*/false);
+          }
+        }
+        break;
+      }
     }
   }
 
