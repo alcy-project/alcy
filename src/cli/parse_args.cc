@@ -117,6 +117,9 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   if (matches.has("directory")) {
     c.directory = matches.get<std::string_view>("directory").unwrap_or("");
   }
+  if (matches.has("config-dir")) {
+    c.config_dir = matches.get<std::string_view>("config-dir").unwrap_or("");
+  }
 
   const std::string_view selected = matches.selected_command();
   if (selected == "build") {
@@ -569,6 +572,10 @@ arg::Parser build_parser(i18n::Language language) {
   builder.add_arg(arg::ArgBuilder("directory")
                       .short_name('C')
                       .help(usage.text(i18n::Key::CliDirectoryHelp))
+                      .value_name("DIR")
+                      .build());
+  builder.add_arg(arg::ArgBuilder("config-dir")
+                      .help(usage.text(i18n::Key::CliConfigDirHelp))
                       .value_name("DIR")
                       .build());
   {

@@ -92,6 +92,10 @@ struct PipelineContext {
   // ask, which reads as half the machine rather than as one thread: one is
   // what `-j 1` asks for.
   u32 jobs = 0;
+  // An extra `.alcy/` directory named with `--config-dir`: the files it
+  // holds answer before the goal package's own and any enclosing
+  // directory's. Empty when the command line named none.
+  std::string config_dir;
   // The compiler build's version string, for outputs that record it (the
   // IR binary's header). Empty when the host does not provide one.
   std::string_view version;

@@ -268,12 +268,24 @@ i32 cli_main(i32 argc, char** argv) {
       report_failure(i18n::format<i18n::Key::CliCannotEnterDirectory>(
           config.language, config.directory));
       exit_code = result_code(ResultCode::ArgParseError);
-    } else {
+    } else if (!config.config_dir.empty()) {
+      // The config directory is validated before the run, so a typo
+      // fails the command instead of a config file inside it silently
+      // reading as absent.
+      std::vector<std::pair<std::string, bool>> entries;
+      if (!io::list_directory(std::string(config.config_dir), entries)) {
+        report_failure(i18n::format<i18n::Key::CliConfigDirMissing>(
+            config.language, config.config_dir));
+        exit_code = result_code(ResultCode::ArgParseError);
+      }
+    }
+    if (exit_code == result_code(ResultCode::Success)) {
       // One context for the invocation: the command fills it and the
       // envelope borrows it, so the bag and the sources it points at are
       // still alive when the report is rendered.
       pipeline::PipelineContext ctx{config.language};
       ctx.jobs = config.jobs;
+      ctx.config_dir = config.config_dir;
       ctx.target = config.target;
       // What a written artifact records about the build that made it:
       // the IR binary's header carries it so a cache can reject a

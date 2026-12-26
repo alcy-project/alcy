@@ -63,6 +63,7 @@ TEST_CASE("Parse build subcommand") {
                             .opt_list = false,
                             .input = "mydir",
                             .directory = "",
+                            .config_dir = "",
                             .file = "",
                             .output = "",
                             .linker = "",

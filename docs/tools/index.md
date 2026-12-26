@@ -76,6 +76,7 @@ Every verb takes these before its own arguments:
 | `--json` | flag | off | One JSON document on standard output, for a tool reading it. Applies to `build`, `compile`, `check`, `lint`, and `test` |
 | `-j`, `--jobs` | `N` | half the machine | Threads reading source files. `--jobs 0` asks for that default; `-j 1` reads in order. Everything after the read is single-threaded |
 | `-C`, `--directory` | `DIR` | (none) | Change the working directory for this run; every relative path on the command line resolves against it, the way a leading `cd` would |
+| `--config-dir` | `DIR` | (none) | An extra `.alcy/` directory: the `toolchain.toml`, `profile.toml`, and `lint.toml` it holds are read before the package's own and any enclosing directory's |
 
 `--release` selects the built-in `release` profile; `--profile <name>` selects
 one by name (see [the profile file](build.md#the-profile-file) in
@@ -181,7 +182,9 @@ the program's own description of itself. For each file the compiler
 looks at the goal package first, then at an enclosing suite root, then
 at built-in defaults. A package-level file replaces the suite's file of
 the same name; the two are not merged by key. A dependency's `.alcy/`
-is invisible.
+is invisible. `--config-dir` names one more directory the compiler
+reads first, whatever it is called and wherever it lives; its files
+are still per-file, so one it lacks falls through to the hierarchy.
 
 | File | Holds |
 | --- | --- |

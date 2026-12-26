@@ -653,6 +653,8 @@
   F(CliQuietHelp, Note, Pipeline, "Print no announcements, progress, or summary - the command still prints diagnostics and anything asked for explicitly.") \
   F(CliDirectoryHelp, Note, Pipeline, "Change the working directory for this run; every relative path on the command line resolves against it, the way a leading `cd` would") \
   F(CliCannotEnterDirectory, Error, Pipeline, "Cannot enter directory `{}`") \
+  F(CliConfigDirHelp, Note, Pipeline, "An extra `.alcy/` directory: the toolchain.toml, profile.toml, and lint.toml it holds are read before the package's own and any enclosing directory's") \
+  F(CliConfigDirMissing, Error, Pipeline, "The config directory `{}` does not exist") \
   F(CliJsonOnlyForResultVerbs, Note, Pipeline, "`--json` only means anything for `build`, `compile`, `check`, `lint`, and `test`") \
   F(CliLangHelp, Note, Pipeline, "Language for every message this run prints. The shell locale is not consulted.") \
   F(CliLinkArgsOverrideHelp, Note, Pipeline, "Argument for the link driver, after the objects. Repeatable, one argument each; overrides .alcy/toolchain.toml.") \

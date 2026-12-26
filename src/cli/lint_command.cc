@@ -195,6 +195,7 @@ u32 run_fix_passes(pipeline::PipelineContext& ctx,
   for (u32 pass = 0; pass < MAX_FIX_PASSES; ++pass) {
     pipeline::PipelineContext pass_ctx(ctx.bag.language());
     pass_ctx.jobs = ctx.jobs;
+    pass_ctx.config_dir = ctx.config_dir;
     pass_ctx.target = ctx.target;
     pass_ctx.backend = ctx.backend;
     pass_ctx.version = ctx.version;

@@ -143,6 +143,10 @@ struct CliConfig {
   // The directory the run acts from, named with `-C`. Borrows argv
   // storage like input.
   std::string_view directory;
+  // An extra `.alcy/` directory named with `--config-dir`, read before
+  // the package's own and any enclosing directory's. Borrows argv
+  // storage like input.
+  std::string_view config_dir;
   // A single source named with `--file` (build/check/fmt/lint), so the
   // positional stays a package directory. Borrows argv storage like
   // input.
