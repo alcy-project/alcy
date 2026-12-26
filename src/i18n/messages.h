@@ -67,6 +67,9 @@ struct Entry {
 #define ALCY_I18N_FOREACH_LANGUAGE(F) \
   F(Language::EnUs, EnUs, ALCY_I18N_FOREACH_KEY_EN_US)
 
+// The text function is one switch case per message key, so the catalog
+// gains a statement with every message the compiler learns to print.
+// NOLINTNEXTLINE(google-readability-function-size)
 ALCY_I18N_FOREACH_LANGUAGE(ALCY_I18N_CATALOG)
 
 // A catalog that is not one entry per key, in key order, hands a
