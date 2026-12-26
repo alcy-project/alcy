@@ -182,6 +182,9 @@ void render_option_line(std::back_insert_iterator<std::string> out,
 
 }  // namespace
 
+// One set() call per message key, so the constructor grows a statement
+// with every message the catalog gains.
+// NOLINTNEXTLINE(google-readability-function-size)
 UsageText::UsageText(Language language)
     : texts_(static_cast<usize>(i18n::KEY_COUNT)) {
   // Fill from the catalog's own key list. A key added to messages.def
