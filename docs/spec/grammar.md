@@ -140,7 +140,13 @@ no collected arguments needs its type argument spelled explicitly.
 A `spec` declares a named capability as method signatures ended by
 a newline or a `;`, with no bodies. An `intrinsic spec` is compiler-owned:
 no `impl` may name it, and the checker synthesizes witnesses from
-the target type's structure. A spec may refine another: `spec Eq:
+the target type's structure; `unsafe` is refused on one, where
+nothing could implement it. The `unsafe` before `spec` owes every
+implementation the soundness contract the signatures cannot state,
+so only `unsafe impl` is accepted, and a spec with an `unsafe`
+method owes the same without the keyword - the debt travels the
+super chain either way (see types.md, "Unsafe specs"). A spec may
+refine another: `spec Eq:
 PartialEq` says every implementation of `Eq` also needs an
 implementation of `PartialEq` for the same target, the super must
 resolve to a spec in scope, and the chain must not cycle. Generic

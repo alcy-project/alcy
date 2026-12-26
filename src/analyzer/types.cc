@@ -2562,6 +2562,15 @@ void Checker::process_module(u32 module) {
         break;
       }
       case ast::ItemKind::Impl: {
+        // `unsafe` marks the implementor's opt-in a spec demands; an
+        // inherent block owes nothing, so the marker is refused where
+        // it is written.
+        if (!node.payload.get<ast::ItemImpl>().spec.is_valid() &&
+            node.payload.get<ast::ItemImpl>().is_unsafe) {
+          const u32 index = bag.emit<i18n::Key::AnalyzerUnsafeInherentImpl>(
+              DiagCode::InvalidOperation, node.span);
+          (void)index;
+        }
         // A block's parameters bind through its target type's arguments,
         // so one the target never names has nowhere to bind and no
         // method of the block is reachable.
@@ -4495,6 +4504,25 @@ bool Checker::fn_is_unsafe(ast::ItemIdx item) const {
   }
   if (node.kind == ast::ItemKind::Intrinsic) {
     return node.payload.get<ast::ItemIntrinsic>().is_unsafe;
+  }
+  return false;
+}
+
+bool Checker::method_is_unsafe(const CheckedModule::MethodInfo& method) const {
+  // A definition-site dispatch row has no item: its declaration is the
+  // spec method the row was built from, whose `unsafe` is the
+  // caller's obligation.
+  if (method.item.is_valid()) {
+    return fn_is_unsafe(method.item);
+  }
+  if (method.spec < specs.size()) {
+    const ast::ItemSpec& declaration =
+        ast.items[specs[method.spec].item].payload.get<ast::ItemSpec>();
+    for (const ast::SpecMethod& declared : declaration.methods) {
+      if (declared.name.name == method.name) {
+        return declared.is_unsafe;
+      }
+    }
   }
   return false;
 }

@@ -1116,6 +1116,10 @@ struct ItemImpl {
   // Associated constants of the block, in declaration order. A gate that
   // fails on this target removes the item before it reaches this list.
   std::span<const ItemIdx> consts;
+  // The `unsafe` before `impl`: required when the block implements an
+  // unsafe spec, whose implementor owes the soundness contract the
+  // declarations cannot check.
+  bool is_unsafe = false;
 };
 
 // One method signature of a spec declaration: a name with parameter
@@ -1136,6 +1140,10 @@ struct SpecMethod {
 struct ItemSpec {
   Ident name;
   bool is_intrinsic = false;
+  // The `unsafe` before `spec`: an implementation owes the soundness
+  // contract the method signatures cannot state, and must be written
+  // `unsafe impl`.
+  bool is_unsafe = false;
   std::span<const GenericParam> params;
   // The super-spec this one refines (`spec Eq: PartialEq`), as a path
   // type, or an invalid index when absent..

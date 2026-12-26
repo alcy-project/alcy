@@ -591,13 +591,13 @@ void Checker::register_spec(u32 module, ast::ItemIdx item) {
         return;
       }
     }
-    if (spec.methods[i].is_unsafe) {
-      const u32 index = bag.emit<i18n::Key::AnalyzerUnsafeMethodUnsupported>(
-          DiagCode::InvalidOperation, spec.methods[i].name.span,
-          spec.methods[i].name.name);
-      (void)index;
-      return;
-    }
+  }
+  // An intrinsic spec is compiler-owned and has no user impls, so the
+  // implementor opt-in has nothing to mark.
+  if (spec.is_intrinsic && spec.is_unsafe) {
+    const u32 index = bag.emit<i18n::Key::AnalyzerUnsafeIntrinsicSpec>(
+        DiagCode::InvalidOperation, node.span, spec.name.name);
+    (void)index;
   }
   specs.push_back(SpecEntry{module, spec.name.name, item, node.span});
   specs_of_module[module].push_back(static_cast<u32>(specs.size() - 1));
@@ -1319,6 +1319,34 @@ bool Checker::check_declared_bounds(
   return true;
 }
 
+// Whether an implementation of the spec owes the `unsafe impl`
+// opt-in: the keyword on the spec, any unsafe method, or the same
+// debt inherited along the super chain, because a refinement keeps
+// every promise the refined spec made. The walk is bounded, and a
+// cycle in the chain is check_superspecs' report, not this one's.
+bool Checker::spec_requires_unsafe(u32 spec) const {
+  u32 current = spec;
+  for (usize steps = 0; current < specs.size() && steps <= specs.size();
+       ++steps) {
+    const ast::ItemSpec& declaration =
+        ast.items[specs[current].item].payload.get<ast::ItemSpec>();
+    if (declaration.is_unsafe) {
+      return true;
+    }
+    for (const ast::SpecMethod& method : declaration.methods) {
+      if (method.is_unsafe) {
+        return true;
+      }
+    }
+    const u32 next = spec_supers_[current];
+    if (next == current) {
+      break;
+    }
+    current = next;
+  }
+  return false;
+}
+
 void Checker::check_superspecs() {
   constexpr u32 NO_SUPER = U32_MAX;
   std::vector<u32> super_of(specs.size(), NO_SUPER);
@@ -1400,6 +1428,24 @@ void Checker::check_superspecs() {
     }
   }
   spec_supers_ = super_of;
+  // The `unsafe` an implementation owes comes from the spec, any of
+  // its methods, or the same debt anywhere along the super chain.
+  // Writing `unsafe impl` against a spec that owes nothing claims an
+  // opt-in nobody asked for.
+  for (const SpecImplEntry& entry : spec_impls) {
+    const ast::ItemImpl& impl =
+        ast.items[entry.item].payload.get<ast::ItemImpl>();
+    const bool required = spec_requires_unsafe(entry.spec);
+    if (required && !impl.is_unsafe) {
+      const u32 index = bag.emit<i18n::Key::AnalyzerUnsafeSpecImplRequired>(
+          DiagCode::UnsafeOperation, entry.span, specs[entry.spec].name);
+      (void)index;
+    } else if (!required && impl.is_unsafe) {
+      const u32 index = bag.emit<i18n::Key::AnalyzerUnsafeImplUnrequired>(
+          DiagCode::UnsafeOperation, entry.span, specs[entry.spec].name);
+      (void)index;
+    }
+  }
   // Every implementation needs an implementation of its spec's direct
   // super for the same target; the chain holds because each super's own
   // implementation owes the next.
@@ -1833,6 +1879,8 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
         method_node.payload.get<ast::ItemFn>().name.name;
     bool declared = false;
     bool arity_ok = true;
+    bool declared_unsafe = false;
+    bool unsafe_ok = true;
     for (const ast::SpecMethod& method : spec_declaration.methods) {
       if (method.name.name != name) {
         continue;
@@ -1840,6 +1888,9 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
       declared = true;
       arity_ok = method.generic.size() ==
                  method_node.payload.get<ast::ItemFn>().generic.size();
+      declared_unsafe = method.is_unsafe;
+      unsafe_ok =
+          declared_unsafe == method_node.payload.get<ast::ItemFn>().is_unsafe;
       break;
     }
     if (!declared) {
@@ -1864,6 +1915,24 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
       const u32 index = bag.emit<i18n::Key::AnalyzerSpecSignatureMismatch>(
           DiagCode::TypeMismatch, method_node.span, name, spec_entry->name);
       (void)index;
+      return;
+    }
+    // The `unsafe` on a method is part of its shape: a declaration
+    // that owes the caller an opt-in is implemented by one that
+    // states it, and an implementation claims no opt-in the
+    // declaration never offered.
+    if (!unsafe_ok) {
+      if (declared_unsafe) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerImplMethodNotUnsafe>(
+            DiagCode::TypeMismatch, method_node.span, name, spec_entry->name);
+        (void)index;
+      } else {
+        const u32 index =
+            bag.emit<i18n::Key::AnalyzerImplMethodUnexpectedUnsafe>(
+                DiagCode::TypeMismatch, method_node.span, name,
+                spec_entry->name);
+        (void)index;
+      }
       return;
     }
   }

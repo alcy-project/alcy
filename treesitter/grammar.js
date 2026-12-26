@@ -366,9 +366,12 @@ module.exports = grammar({
     ),
 
     // `impl S for T` names the spec first and the target second; without
-    // `for` the block is inherent and `type` is the only type.
+    // `for` the block is inherent and `type` is the only type. The
+    // `unsafe` before `impl` is the implementor's opt-in a spec that
+    // owes the soundness contract demands.
     impl_item: $ => seq(
       optional(field('visibility', $.visibility)),
+      optional('unsafe'),
       'impl',
       optional(field('type_parameters', $.type_parameters)),
       optional(seq(field('spec', $._type), 'for')),
@@ -389,8 +392,12 @@ module.exports = grammar({
     // same target (grammar.ebnf, `spec_item`).
     spec_item: $ => seq(
       optional(field('visibility', $.visibility)),
-      // An intrinsic spec is compiler-owned and written `intrinsic spec`;
-      // `unsafe` is refused to specs the same as the compiler does.
+      // The `unsafe` before `spec` owes every implementation the
+      // soundness contract the signatures cannot state: it accepts
+      // only `unsafe impl`. An intrinsic spec is compiler-owned and
+      // written `intrinsic spec`; the checker refuses `unsafe` there,
+      // where nothing could implement it.
+      optional('unsafe'),
       optional('intrinsic'),
       'spec',
       field('name', $._name),
@@ -402,8 +409,9 @@ module.exports = grammar({
     ),
 
     // Signatures only: a body here is an error, and every implementation
-    // supplies each declared method. An `unsafe` marker parses and the
-    // checker refuses it for now (ffi.md).
+    // supplies each declared method. An `unsafe` method hands its callers
+    // an opt-in the way an `unsafe fn` does, and its spec accepts only
+    // an `unsafe impl`.
     spec_method: $ => seq(
       optional(field('visibility', $.visibility)),
       optional('unsafe'),

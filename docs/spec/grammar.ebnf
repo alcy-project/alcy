@@ -112,12 +112,17 @@ enum_item   = "enum" , IDENT , [ type_params ] , "{"
             , [ variant , { "," , variant } , [ "," ] ] , "}" ;
               (* An empty body is uninhabited and zero-sized. *)
 variant     = IDENT | IDENT , "(" , [ type , { "," , type } ] , ")" ;
-impl_item   = "impl" , [ type_params ] , type , [ "for" , type ] , "{"
+impl_item   = [ "unsafe" ] , "impl" , [ type_params ] , type , [ "for" , type ] , "{"
             , { [ "pub" ] , ( fn_item | const_item ) } , "}" ;
-              (* Without "for" the block is inherent. With it the first
-                 type is the implemented spec as a path, optionally with
-                 arguments, and the second is the target. *)
-spec_item   = [ "intrinsic" ] , "spec" , IDENT , [ type_params ] , [ ":" , path_type ] , "{"
+              (* Without "for" the block is inherent, and `unsafe` is
+                 refused there: the opt-in marks a spec implementation's
+                 debt. With "for" the first type is the implemented spec
+                 as a path, optionally with arguments, and the second is
+                 the target. A spec that owes the opt-in - the `unsafe`
+                 on the spec, any unsafe method, or the same debt along
+                 its super chain - accepts only an `unsafe impl`, and
+                 `unsafe impl` of a spec that owes nothing is refused. *)
+spec_item   = [ "unsafe" ] , [ "intrinsic" ] , "spec" , IDENT , [ type_params ] , [ ":" , path_type ] , "{"
             , { [ vis ] , spec_method } , "}" ;
               (* An intrinsic spec is compiler-owned: no `impl` may
                  name it, and the checker synthesizes witnesses from
@@ -130,8 +135,10 @@ spec_method = [ "unsafe" ] , "fn" , IDENT , [ type_params ] , "(" , [ params ] ,
             , [ "->" , type ] , [ ";" ] ;
               (* Signatures only: a body here is an error, and every
                  implementation supplies each declared method. An
-                 `unsafe` method marker parses and is refused for
-                 now; see docs/spec/ffi.md. *)
+                 `unsafe` method hands its callers an opt-in the same
+                 way an `unsafe fn` does; the implementing method
+                 states it too, and implementing the spec at all is
+                 an `unsafe impl`. *)
 static_item = "static" , IDENT , ":" , type , ":=" , expr ;
 const_item  = "const" , IDENT , ":" , type , ":=" , expr ;
 use_item    = "use" , path , [ "as" , IDENT ] , [ ";" ] ;

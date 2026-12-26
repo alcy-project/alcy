@@ -413,10 +413,11 @@ class Parser {
   ast::TypeIdx ref_self_type(bool is_mut, diag::Span span);
   ast::ItemIdx parse_struct(bool is_pub, const Attributes& attrs);
   ast::ItemIdx parse_enum(bool is_pub, const Attributes& attrs);
-  ast::ItemIdx parse_impl(bool is_pub);
+  ast::ItemIdx parse_impl(bool is_pub, bool is_unsafe);
   ast::ItemIdx parse_spec(bool is_pub,
                           bool keyword_consumed = false,
-                          bool is_intrinsic = false);
+                          bool is_intrinsic = false,
+                          bool is_unsafe = false);
   bool parse_fn_signature(FnSignature& signature,
                           bool keyword_consumed = false);
   bool parse_spec_method(ast::SpecMethod& method);

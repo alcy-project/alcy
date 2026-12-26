@@ -217,6 +217,32 @@
   `bool`, `str`) without an implementation, because `{}` formats them
   with no impl at all.
 
+## Unsafe specs
+
+- The `unsafe` before `spec` puts a contract on the implementor that
+  the method signatures cannot state, the way a struct's field types
+  cannot state why its invariants hold: implementing the spec owes
+  the soundness argument, and only `unsafe impl` is accepted. A spec
+  that declares an `unsafe fn` owes the same debt without carrying
+  the keyword, and the debt travels the super chain - a refinement
+  keeps every promise the refined spec made - so `unsafe impl` is
+  owed when the spec, any of its methods, or any transitive
+  super-spec demands it. Writing `unsafe impl` against a spec that
+  owes nothing claims an opt-in nobody asked for and is refused, as
+  is `unsafe` before an inherent impl and on an intrinsic spec,
+  which has no implementations to mark.
+- An `unsafe fn` in a spec hands its callers an operation with a
+  precondition the signature cannot spell: calling it needs an
+  `unsafe { ... }` block, the same opt-in an `unsafe fn` asks for,
+  and the implementing method states `unsafe` too - a mismatch
+  either way is refused where the impl is written. A safe method of
+  an unsafe spec keeps its safe calling convention: `allocate` on an
+  unsafe `Allocator` needs no opt-in to call, only to implement.
+- An `unsafe fn` body is not an unsafe context of its own: the
+  opt-in belongs to the caller, so an `unsafe { ... }` block inside
+  the body states the operation it performs the same way it would
+  anywhere else.
+
 ## Defaults
 
 - A struct or an enum may write a default for a type parameter:

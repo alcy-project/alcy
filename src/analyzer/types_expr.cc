@@ -2365,9 +2365,9 @@ ir::TypeIdx Checker::check_method_call(u32 module,
     }
   }
   // A method whose declaration is `unsafe` needs the opt-in at its call
-  // site, the way a free function does.
-  if (method != nullptr && method->item.is_valid() &&
-      fn_is_unsafe(method->item) && unsafe_depth == 0) {
+  // site, the way a free function does - through an impl's item or,
+  // for a bound dispatch, through the spec method the row names.
+  if (method != nullptr && method_is_unsafe(*method) && unsafe_depth == 0) {
     const u32 index = bag.emit<i18n::Key::AnalyzerUnsafeCall>(
         DiagCode::UnsafeOperation, node.span, name);
     (void)index;

@@ -1198,3 +1198,88 @@ impl Slot {
                   (identifier)))
               (identifier))
             (primitive_type)))))))
+
+================================================================================
+`unsafe` before a spec and before its implementation
+================================================================================
+
+unsafe spec Vault {
+  unsafe fn pick(self: &Self) -> i32;
+  fn peek(self: &Self) -> i32;
+}
+
+unsafe impl Vault for Lock {
+  unsafe fn pick(self: &Self) -> i32 {
+    ret 0
+  }
+  fn peek(self: &Self) -> i32 {
+    ret 0
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (spec_item
+    (identifier)
+    (spec_method
+      (identifier)
+      (parameters
+        (parameter
+          (identifier_pattern
+            (self))
+          (reference_type
+            (path_type
+              (path
+                (self_type))))))
+      (return_type
+        (primitive_type)))
+    (spec_method
+      (identifier)
+      (parameters
+        (parameter
+          (identifier_pattern
+            (self))
+          (reference_type
+            (path_type
+              (path
+                (self_type))))))
+      (return_type
+        (primitive_type))))
+  (impl_item
+    (path_type
+      (path
+        (identifier)))
+    (path_type
+      (path
+        (identifier)))
+    (function_item
+      (identifier)
+      (parameters
+        (parameter
+          (identifier_pattern
+            (self))
+          (reference_type
+            (path_type
+              (path
+                (self_type))))))
+      (return_type
+        (primitive_type))
+      (block
+        (return_expression
+          (integer))))
+    (function_item
+      (identifier)
+      (parameters
+        (parameter
+          (identifier_pattern
+            (self))
+          (reference_type
+            (path_type
+              (path
+                (self_type))))))
+      (return_type
+        (primitive_type))
+      (block
+        (return_expression
+          (integer))))))

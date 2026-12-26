@@ -262,6 +262,8 @@
   F(AnalyzerUnmovableParameter, Error, Analyzer, "A parameter or return is Movable, and this type holds an anchor")\
   F(AnalyzerUnmovableTypeArgument, Error, Analyzer, "A type argument is Movable, and this one holds an anchor")\
   F(AnalyzerBuiltinImplOutsideItsSuite, Error, Analyzer, "A builtin type belongs to the staged suite: `{}` cannot be implemented here") \
+  F(AnalyzerImplMethodNotUnsafe, Error, Analyzer, "Method `{}` of spec `{}` is declared `unsafe`; the implementation must be too") \
+  F(AnalyzerImplMethodUnexpectedUnsafe, Error, Analyzer, "Method `{}` is not declared `unsafe` in spec `{}`; the implementation cannot claim it") \
   F(AnalyzerImplOutsideItsHome, Error, Analyzer, "An implementation lives where the type or the spec lives: `{}` is declared in package `{}` and `{}` in package `{}`") \
   F(AnalyzerImplParameterNotInTarget, Error, Analyzer, "Impl parameter `{}` does not appear in the impl's target type") \
   F(AnalyzerInherentImplOutsideItsType, Error, Analyzer, "An inherent implementation lives where the type does: `{}` is declared in package `{}`") \
@@ -382,8 +384,11 @@
   F(AnalyzerUnresolvedValueInStandardLibrary, Error, Analyzer, "Unresolved value `{}::{}`; `{}` is in the standard library (alcy/std/{}); add it to [dependencies]") \
   F(AnalyzerUnsafeCall, Error, Analyzer, "Call to unsafe function `{}` requires an `unsafe {{ ... }}` block") \
   F(AnalyzerUnsafeFunctionValue, Error, Analyzer, "Unsafe function `{}` cannot be used as a value yet") \
-  F(AnalyzerUnsafeMethodUnsupported, Error, Analyzer, "Unsafe methods are not implemented yet") \
+  F(AnalyzerUnsafeImplUnrequired, Error, Analyzer, "`unsafe impl` requires a spec that owes the opt-in; `{}` does not") \
+  F(AnalyzerUnsafeInherentImpl, Error, Analyzer, "`unsafe` marks a spec implementation's opt-in; an inherent impl owes nothing") \
+  F(AnalyzerUnsafeIntrinsicSpec, Error, Analyzer, "An intrinsic spec cannot be `unsafe`; it has no implementations") \
   F(AnalyzerUnsafeOperation, Error, Analyzer, "{} requires an `unsafe {{ ... }}` block") \
+  F(AnalyzerUnsafeSpecImplRequired, Error, Analyzer, "An implementation of unsafe spec `{}` must be written `unsafe impl`") \
   F(AnalyzerUnsizedTypeNeedsReference, Error, Analyzer, "Unsized type `[T]` must be behind a reference (`&[T]`)") \
   F(AnalyzerUnsupportedLiteralSuffix, Error, Analyzer, "Unsupported literal suffix `{}`") \
   F(AnalyzerUnusedValue, Warning, Analyzer, "Unused non-() value; discard it explicitly with `_ := ...`") \

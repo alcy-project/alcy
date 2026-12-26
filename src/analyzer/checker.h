@@ -777,6 +777,10 @@ class Checker {
   // spec. Runs after every module's signatures registered,
   // so a super declared later still resolves.
   void check_superspecs();
+  // Whether an implementation of the spec owes the `unsafe impl`
+  // opt-in: the spec's own keyword, any unsafe method, or the same
+  // debt along the super chain.
+  bool spec_requires_unsafe(u32 spec) const;
   // Synthesizes one spec method entry for a generic instantiation
   // and checks its body under the substitution, mirroring
   // `instantiate_method` with the declared signature as the check.
@@ -971,6 +975,10 @@ class Checker {
   // Whether calling the function or intrinsic item is an operation
   // that needs an unsafe block.
   bool fn_is_unsafe(ast::ItemIdx item) const;
+  // A method's `unsafe`: the implementing item's, or, for a
+  // definition-site dispatch row without an item, the spec method the
+  // row dispatches to.
+  bool method_is_unsafe(const CheckedModule::MethodInfo& method) const;
   // Whether the function item carries the `comp fn` marker.
   bool fn_is_comp(ast::ItemIdx item) const;
   bool fn_has_comp_param(ast::ItemIdx item) const;

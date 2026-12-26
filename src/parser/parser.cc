@@ -863,7 +863,8 @@ std::optional<ast::ItemIdx> Parser::parse_spelled_item(bool is_pub,
         DiagCode::Spelling, start.span);
     (void)index;
     advance();
-    return parse_spec(is_pub, /*keyword_consumed=*/true);
+    return parse_spec(is_pub, /*keyword_consumed=*/true,
+                      /*is_intrinsic=*/false, is_unsafe);
   }
   if (word == "import" && peek_kind(1) == K::Ident) {
     const u32 index = bag_.emit<i18n::Key::ParserUseItemSpelling>(
@@ -1142,17 +1143,14 @@ ast::ItemIdx Parser::parse_item(Attributes attributes) {
       // decides which.
       if (at_word("intrinsic")) {
         if (at_word("spec", 1)) {
-          if (!only_functions()) {
-            return finish(ast::ItemIdx::invalid());
-          }
           return finish(parse_spec(is_pub, /*keyword_consumed=*/false,
-                                   /*is_intrinsic=*/true));
+                                   /*is_intrinsic=*/true, is_unsafe));
         }
         return finish(parse_intrinsic_fn(is_pub, is_unsafe));
       }
       if (at_word("spec")) {
-        only_functions();
-        return finish(parse_spec(is_pub));
+        return finish(parse_spec(is_pub, /*keyword_consumed=*/false,
+                                 /*is_intrinsic=*/false, is_unsafe));
       }
       break;
     case lexer::TokenKind::Extern: {
@@ -1165,9 +1163,7 @@ ast::ItemIdx Parser::parse_item(Attributes attributes) {
     case lexer::TokenKind::Enum:
       only_functions();
       return finish(parse_enum(is_pub, attributes));
-    case lexer::TokenKind::Impl:
-      only_functions();
-      return finish(parse_impl(is_pub));
+    case lexer::TokenKind::Impl: return finish(parse_impl(is_pub, is_unsafe));
     case lexer::TokenKind::Static:
       only_functions();
       return finish(parse_static(is_pub));
@@ -1924,7 +1920,7 @@ bool Parser::parse_generic_params(std::vector<ast::GenericParam>& params) {
   return true;
 }
 
-ast::ItemIdx Parser::parse_impl(bool is_pub) {
+ast::ItemIdx Parser::parse_impl(bool is_pub, bool is_unsafe) {
   const usize mark = pos_;
   if (!expect(lexer::TokenKind::Impl, "impl")) {
     return ast::ItemIdx::invalid();
@@ -2038,6 +2034,7 @@ ast::ItemIdx Parser::parse_impl(bool is_pub) {
       .spec = spec,
       .methods = ast::copy_to_arena(ast_.spans, methods),
       .consts = ast::copy_to_arena(ast_.spans, consts),
+      .is_unsafe = is_unsafe,
   });
   return ast_.items.push_back(node);
 }
@@ -2065,7 +2062,8 @@ bool Parser::parse_spec_method(ast::SpecMethod& method) {
 
 ast::ItemIdx Parser::parse_spec(bool is_pub,
                                 bool keyword_consumed,
-                                bool is_intrinsic) {
+                                bool is_intrinsic,
+                                bool is_unsafe) {
   const usize mark = pos_;
   if (is_intrinsic && !match_word("intrinsic")) {
     report_unexpected("`intrinsic`");
@@ -2122,6 +2120,7 @@ ast::ItemIdx Parser::parse_spec(bool is_pub,
   node.payload.set(ast::ItemSpec{
       .name = std::move(name).unwrap(),
       .is_intrinsic = is_intrinsic,
+      .is_unsafe = is_unsafe,
       .params = ast::copy_to_arena(ast_.spans, params),
       .super = super,
       .methods = ast::copy_to_arena(ast_.spans, methods),
