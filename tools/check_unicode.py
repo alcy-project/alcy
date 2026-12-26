@@ -71,9 +71,9 @@ RUNNER_AL = r"""// Copyright 2026 The Alcy Project Authors
 
 use io::reader::BufReader
 use io::print::println
-use core::string::str_len
-use core::string::str_slice
-use core::string::str_byte
+use core::str::str_len
+use core::str::str_slice
+use core::str::str_byte
 use text::string::String
 use unicode::graphemes::graphemes
 

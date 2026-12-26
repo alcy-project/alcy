@@ -21,6 +21,7 @@
 #include "analyzer/diag_code.h"
 #include "analyzer/resolve.h"
 #include "ast/ast.h"
+#include "ast/primitives.h"
 #include "ast/verify.h"
 #include "base/hash.h"
 #include "base/name.h"
@@ -129,6 +130,14 @@ void Checker::register_nominals() {
         // reserved to the package that declares them: a range always
         // constructs that one declaration.
         const u32 index = bag.emit<i18n::Key::AnalyzerBuiltinType>(
+            DiagCode::ReservedName, span, name);
+        (void)index;
+        continue;
+      }
+      if (!duplicate && ast::is_primitive_spelling(name)) {
+        // The spelling names the primitive in type position, so a type
+        // under it would be one no `u8` in a type position could reach.
+        const u32 index = bag.emit<i18n::Key::AnalyzerPrimitiveTypeName>(
             DiagCode::ReservedName, span, name);
         (void)index;
         continue;
@@ -2893,6 +2902,20 @@ ir::TypeIdx Checker::primitive_by_name(std::string_view name) {
   }
   if (name == "usize") {
     return builder.primitive(ir::TypeTag::Usize);
+  }
+  // The non-numeric primitives: a path prefix the head can stand for
+  // (`str::from_utf8`), the way a scalar's spelling already does.
+  if (name == "bool") {
+    return builder.primitive(ir::TypeTag::I1);
+  }
+  if (name == "str") {
+    return builder.primitive(ir::TypeTag::Str);
+  }
+  if (name == "char") {
+    return builder.primitive(ir::TypeTag::Char);
+  }
+  if (name == "rune") {
+    return builder.primitive(ir::TypeTag::Rune);
   }
   return error_type();
 }

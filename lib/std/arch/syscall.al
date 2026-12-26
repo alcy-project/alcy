@@ -40,22 +40,22 @@
   // the output share the register. rcx and r11 are the two the kernel
   // clobbers.
   pub unsafe fn syscall0(nr: i64) -> i64 {
-    ret unsafe { asm ("syscall", inout("rax") nr, clobber("rcx", "r11", "memory")) }
+    ret unsafe { asm("syscall", inout("rax") nr, clobber("rcx", "r11", "memory")) }
   }
 
   pub unsafe fn syscall1(nr: i64, a: i64) -> i64 {
-    ret unsafe { asm ("syscall", inout("rax") nr, in("rdi") a, clobber("rcx", "r11", "memory")) }
+    ret unsafe { asm("syscall", inout("rax") nr, in("rdi") a, clobber("rcx", "r11", "memory")) }
   }
 
   pub unsafe fn syscall2(nr: i64, a: i64, b: i64) -> i64 {
     ret unsafe {
-      asm ("syscall", inout("rax") nr, in("rdi") a, in("rsi") b, clobber("rcx", "r11", "memory"))
+      asm("syscall", inout("rax") nr, in("rdi") a, in("rsi") b, clobber("rcx", "r11", "memory"))
     }
   }
 
   pub unsafe fn syscall3(nr: i64, a: i64, b: i64, c: i64) -> i64 {
     ret unsafe {
-      asm (
+      asm(
         "syscall",
         inout("rax") nr,
         in("rdi") a,
@@ -68,7 +68,7 @@
 
   pub unsafe fn syscall4(nr: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
     ret unsafe {
-      asm (
+      asm(
         "syscall",
         inout("rax") nr,
         in("rdi") a,
@@ -82,7 +82,7 @@
 
   pub unsafe fn syscall6(nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
     ret unsafe {
-      asm (
+      asm(
         "syscall",
         inout("rax") nr,
         in("rdi") a,
@@ -133,26 +133,26 @@
   // The number rides in a7 and the result comes back in a0; the kernel
   // keeps every other register, so only memory is clobbered.
   pub unsafe fn syscall0(nr: i64) -> i64 {
-    ret unsafe { asm ("ecall", in("a7") nr, out("a0"), clobber("memory")) }
+    ret unsafe { asm("ecall", in("a7") nr, out("a0"), clobber("memory")) }
   }
 
   pub unsafe fn syscall1(nr: i64, a: i64) -> i64 {
-    ret unsafe { asm ("ecall", in("a7") nr, inout("a0") a, clobber("memory")) }
+    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, clobber("memory")) }
   }
 
   pub unsafe fn syscall2(nr: i64, a: i64, b: i64) -> i64 {
-    ret unsafe { asm ("ecall", in("a7") nr, inout("a0") a, in("a1") b, clobber("memory")) }
+    ret unsafe { asm("ecall", in("a7") nr, inout("a0") a, in("a1") b, clobber("memory")) }
   }
 
   pub unsafe fn syscall3(nr: i64, a: i64, b: i64, c: i64) -> i64 {
     ret unsafe {
-      asm ("ecall", in("a7") nr, inout("a0") a, in("a1") b, in("a2") c, clobber("memory"))
+      asm("ecall", in("a7") nr, inout("a0") a, in("a1") b, in("a2") c, clobber("memory"))
     }
   }
 
   pub unsafe fn syscall4(nr: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
     ret unsafe {
-      asm (
+      asm(
         "ecall",
         in("a7") nr,
         inout("a0") a,
@@ -166,7 +166,7 @@
 
   pub unsafe fn syscall6(nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
     ret unsafe {
-      asm (
+      asm(
         "ecall",
         in("a7") nr,
         inout("a0") a,
@@ -217,26 +217,24 @@
   // The number rides in x8 and the result comes back in x0; the kernel
   // keeps every other register, so only memory is clobbered.
   pub unsafe fn syscall0(nr: i64) -> i64 {
-    ret unsafe { asm ("svc", in("x8") nr, out("x0"), clobber("memory")) }
+    ret unsafe { asm("svc", in("x8") nr, out("x0"), clobber("memory")) }
   }
 
   pub unsafe fn syscall1(nr: i64, a: i64) -> i64 {
-    ret unsafe { asm ("svc", in("x8") nr, inout("x0") a, clobber("memory")) }
+    ret unsafe { asm("svc", in("x8") nr, inout("x0") a, clobber("memory")) }
   }
 
   pub unsafe fn syscall2(nr: i64, a: i64, b: i64) -> i64 {
-    ret unsafe { asm ("svc", in("x8") nr, inout("x0") a, in("x1") b, clobber("memory")) }
+    ret unsafe { asm("svc", in("x8") nr, inout("x0") a, in("x1") b, clobber("memory")) }
   }
 
   pub unsafe fn syscall3(nr: i64, a: i64, b: i64, c: i64) -> i64 {
-    ret unsafe {
-      asm ("svc", in("x8") nr, inout("x0") a, in("x1") b, in("x2") c, clobber("memory"))
-    }
+    ret unsafe { asm("svc", in("x8") nr, inout("x0") a, in("x1") b, in("x2") c, clobber("memory")) }
   }
 
   pub unsafe fn syscall4(nr: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
     ret unsafe {
-      asm (
+      asm(
         "svc",
         in("x8") nr,
         inout("x0") a,
@@ -250,7 +248,7 @@
 
   pub unsafe fn syscall6(nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
     ret unsafe {
-      asm (
+      asm(
         "svc",
         in("x8") nr,
         inout("x0") a,

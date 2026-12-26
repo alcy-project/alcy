@@ -3,6 +3,7 @@
 
 #include "cst/cst.h"
 
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -83,8 +84,14 @@ bool forces_block_brace(lexer::TokenKind kind) {
 // separator, flat because every nested delimiter is already a node of its
 // own. The summary catches up with the siblings that landed since the
 // previous brace, so a run is read once instead of once per brace.
+// The contextual item markers (`spec`, `intrinsic`, `comp`) are
+// identifiers, so a header that wants to name the construct its brace
+// opens reads them by spelling against the source.
 class Header {
  public:
+  Header() = default;
+  explicit Header(std::string_view source) : source_(source) {}
+
   [[gnu::always_inline]] void add(const Node& node) {
     if (node.kind == NodeKind::Comment) {
       return;
@@ -96,7 +103,7 @@ class Header {
       // the header: `#[when(testing)]` and the brace of its group may sit
       // on different lines, and the brace still belongs to the group.
       const bool after_attribute = last_group_is_attribute_;
-      *this = Header{};
+      *this = Header(source_);
       last_group_is_attribute_ = after_attribute;
       return;
     }
@@ -135,23 +142,33 @@ class Header {
     }
     last_group_is_attribute_ = false;
     last_ = node.token;
+    last_word_ = {};
     has_read_ = node.token != lexer::TokenKind::Error;
+    if (node.token == lexer::TokenKind::Ident) {
+      last_word_ = source_.substr(node.offset, node.length);
+    }
     switch (node.token) {
       case lexer::TokenKind::Match: has_match_ = true; break;
       case lexer::TokenKind::Struct: has_struct_ = true; break;
       case lexer::TokenKind::Enum: has_enum_ = true; break;
       case lexer::TokenKind::Impl: has_impl_ = true; break;
-      case lexer::TokenKind::Spec: has_spec_ = true; break;
       case lexer::TokenKind::Extern: has_extern_ = true; break;
-      case lexer::TokenKind::Fn:
-      case lexer::TokenKind::Intrinsic: has_fn_ = true; break;
+      case lexer::TokenKind::Fn: has_fn_ = true; break;
+      case lexer::TokenKind::Ident:
+        if (last_word_ == "spec") {
+          has_spec_ = true;
+        } else if (last_word_ == "intrinsic") {
+          has_fn_ = true;
+        } else if (last_word_ == "comp") {
+          has_control_ = true;
+        }
+        break;
       case lexer::TokenKind::If:
       case lexer::TokenKind::Else:
       case lexer::TokenKind::While:
       case lexer::TokenKind::For:
       case lexer::TokenKind::Loop:
-      case lexer::TokenKind::Unsafe:
-      case lexer::TokenKind::Comp: has_control_ = true; break;
+      case lexer::TokenKind::Unsafe: has_control_ = true; break;
       default: break;
     }
   }
@@ -187,7 +204,8 @@ class Header {
     }
     // A brace the unsafe or comp keyword opens is the expression the
     // keyword owns, however deeply the line around it is spelled.
-    if (last_ == lexer::TokenKind::Unsafe || last_ == lexer::TokenKind::Comp) {
+    if (last_ == lexer::TokenKind::Unsafe ||
+        (last_ == lexer::TokenKind::Ident && last_word_ == "comp")) {
       return BraceRole::ExprBlock;
     }
     if (has_control_) {
@@ -217,23 +235,27 @@ class Header {
   }
 
  private:
-  bool has_match_;
-  bool has_struct_;
-  bool has_enum_;
-  bool has_impl_;
-  bool has_spec_;
-  bool has_extern_;
-  bool has_fn_;
-  bool has_control_;
-  bool has_any_;
+  bool has_match_ = false;
+  bool has_struct_ = false;
+  bool has_enum_ = false;
+  bool has_impl_ = false;
+  bool has_spec_ = false;
+  bool has_extern_ = false;
+  bool has_fn_ = false;
+  bool has_control_ = false;
+  bool has_any_ = false;
   // Whether the header holds anything the layout itself wrote down: a
   // real token or a closed delimiter. A header of nothing but unread
   // bytes classifies as a block, because whether a separator stood in
   // front of it is exactly what the layout cannot promise to carry
   // into the next pass.
-  bool has_read_;
+  bool has_read_ = false;
   bool last_group_is_attribute_ = false;
-  lexer::TokenKind last_;
+  lexer::TokenKind last_ = lexer::TokenKind::Eof;
+  // The spelling when `last_` is an identifier, empty otherwise: the
+  // contextual markers a header classifies by.
+  std::string_view last_word_;
+  std::string_view source_;
 };
 
 // One open sequence: its header summary and how many of its siblings that
@@ -249,7 +271,8 @@ struct Frame {
 // closer is kept as a leaf, so both halves of an imbalance survive.
 class Builder {
  public:
-  explicit Builder(const std::vector<Lexeme>& lexemes) : lexemes_(lexemes) {}
+  Builder(const std::vector<Lexeme>& lexemes, std::string_view source)
+      : lexemes_(lexemes), source_(source) {}
 
   Node build() {
     pos_ = 0;
@@ -271,7 +294,7 @@ class Builder {
 
   Node build_sequence(lexer::TokenKind expected_closer) {
     Frame& frame = frames_[depth_];
-    frame = Frame{};
+    frame = Frame{Header(source_), 0};
     Node sequence;
     sequence.kind = NodeKind::Sequence;
     while (pos_ < lexemes_.size()) {
@@ -359,14 +382,15 @@ class Builder {
   // array stays unset so a shallow parse does not zero the depth it never
   // opens.
   Frame frames_[base::MAX_NESTING + 1];
+  std::string_view source_;
   usize pos_ = 0;
   u32 depth_ = 0;
 };
 
 }  // namespace
 
-Node build_cst(const std::vector<Lexeme>& lexemes) {
-  Builder builder(lexemes);
+Node build_cst(const std::vector<Lexeme>& lexemes, std::string_view source) {
+  Builder builder(lexemes, source);
   return builder.build();
 }
 

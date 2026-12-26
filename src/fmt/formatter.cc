@@ -17,7 +17,7 @@ namespace alcy_fmt {
 
 std::string format(std::string_view source, const FormatConfig& config) {
   const std::vector<cst::Lexeme> lexemes = cst::lex(source);
-  const cst::Node root = cst::build_cst(lexemes);
+  const cst::Node root = cst::build_cst(lexemes, source);
   Printer printer(source, config);
   const Doc document = printer.run(root);
   // The output carries the source's bytes in their tokens plus the

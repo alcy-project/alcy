@@ -1,0 +1,12 @@
+[package]
+name = "codec"
+version = "0.1.0"
+license = ""
+
+[modules]
+include = ["*"]
+export = ["u8"]
+
+[lib]
+name = "codec"
+path = "lib.al"

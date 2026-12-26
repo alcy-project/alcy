@@ -3,8 +3,8 @@
 
 // `alcy/std/fmt`: formatting into an owned string.
 
-use core::string::str_byte
-use core::string::str_len
+use core::str::str_byte
+use core::str::str_len
 use fmt::display::comp_pieces
 use fmt::display::Display
 use fmt::display::DisplayPrecision

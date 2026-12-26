@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <string_view>
 #include <vector>
 
 #include "cst/lex.h"
@@ -66,6 +67,6 @@ struct Node {
 
 // Builds the tree for a token stream. The result is never empty: an empty
 // input yields a File sequence with no children.
-Node build_cst(const std::vector<Lexeme>& lexemes);
+Node build_cst(const std::vector<Lexeme>& lexemes, std::string_view source);
 
 }  // namespace cst

@@ -69,6 +69,7 @@
   F(ParserCompOnlyOnFunctions, Error, Parser, "`comp` marks a function in item position") \
   F(ParserCompUnsafeCombination, Error, Parser, "`comp` and `unsafe` do not combine yet") \
   F(ParserDuplicateTypeParameter, Error, Parser, "Duplicate type parameter `{}`") \
+  F(ParserPrimitiveTypeName, Error, Parser, "`{}` is a primitive type; name the parameter something else") \
   F(ParserDefaultTypeParameterTrailing, Error, Parser, "A type parameter with a default must be the last one; `{}` writes none") \
   F(ParserExpectedFound, Error, Parser, "Expected {}, found `{}`") \
   F(ParserExpectedFoundEndOfFile, Error, Parser, "Expected {}, found end of file") \
@@ -180,6 +181,7 @@
   F(AnalyzerBreakOutsideLoop, Error, Analyzer, "Break outside of a loop") \
   F(AnalyzerBufferNotMutableSlice, Error, Analyzer, "Buffer must be `&mut [u8]`") \
   F(AnalyzerBuiltinType, Error, Analyzer, "The name `{}` is a built-in type") \
+  F(AnalyzerPrimitiveTypeName, Error, Analyzer, "`{}` is a primitive type; name the type something else") \
   F(AnalyzerCallArityMismatch, Error, Analyzer, "The call to `{}` expects {} argument{}, found {}") \
   F(AnalyzerCallNonPath, Error, Analyzer, "Cannot call a non-path expression") \
   F(AnalyzerCalleeNeedsArguments, Error, Analyzer, "Callee needs arguments") \

@@ -8,7 +8,7 @@
 // wider integer is through an intrinsic whose precondition is checked
 // here. The unchecked intrinsics are unsafe and stay inside this module.
 
-use package::string::error_len_at
+use package::str::error_len_at
 
 pub unsafe intrinsic fn char_from_u8_unchecked(value: u8) -> char
 

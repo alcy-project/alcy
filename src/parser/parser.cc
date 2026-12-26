@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "ast/ast.h"
+#include "ast/primitives.h"
 #include "ast/verify.h"
 #include "base/nesting.h"
 #include "diag/bag.h"
@@ -31,31 +32,6 @@
 namespace parser {
 
 namespace {
-
-// The primitive type tokens, for the declaration a neighboring
-// language spells with the type first.
-bool is_primitive_type_token(lexer::TokenKind kind) {
-  using K = lexer::TokenKind;
-  switch (kind) {
-    case K::I8:
-    case K::I16:
-    case K::I32:
-    case K::I64:
-    case K::I128:
-    case K::Isize:
-    case K::U8:
-    case K::U16:
-    case K::U32:
-    case K::U64:
-    case K::U128:
-    case K::Usize:
-    case K::F32:
-    case K::F64:
-    case K::Bool:
-    case K::Str: return true;
-    default: return false;
-  }
-}
 
 bool is_compound_assign(lexer::TokenKind kind) {
   return (TOKEN_FLAGS[static_cast<u8>(kind)] & TokenCompoundAssign) != 0;
@@ -87,28 +63,42 @@ bool is_path_segment(lexer::TokenKind kind) {
   }
 }
 
-// A scalar spelling, which a path may open with: `i64::parse(text)`
-// reaches a static member of the scalar.
-bool is_primitive_path_head(lexer::TokenKind kind) {
-  switch (kind) {
-    case lexer::TokenKind::I8:
-    case lexer::TokenKind::I16:
-    case lexer::TokenKind::I32:
-    case lexer::TokenKind::I64:
-    case lexer::TokenKind::Isize:
-    case lexer::TokenKind::U8:
-    case lexer::TokenKind::U16:
-    case lexer::TokenKind::U32:
-    case lexer::TokenKind::U64:
-    case lexer::TokenKind::Usize:
-    case lexer::TokenKind::F32:
-    case lexer::TokenKind::F64: return true;
-    default: return false;
-  }
-}
-
 }  // namespace
 
+bool Parser::at_word(std::string_view word, usize ahead) const {
+  usize i = pos_;
+  while (i < tokens_.size()) {
+    const lexer::Token token = tokens_[i];
+    if (is_insignificant(token.kind)) {
+      ++i;
+      continue;
+    }
+    if (ahead != 0) {
+      --ahead;
+      ++i;
+      continue;
+    }
+    if (token.kind != lexer::TokenKind::Ident) {
+      return false;
+    }
+    return bytes_.substr(token.span.offset, token.span.length) == word;
+  }
+  return false;
+}
+
+bool Parser::match_word(std::string_view word) {
+  if (!at_word(word)) {
+    return false;
+  }
+  advance();
+  return true;
+}
+
+namespace {
+
+// A scalar spelling, which a path may open with: `i64::parse(text)`
+// reaches a static member of the scalar.
+}  // namespace
 Parser::Parser(std::span<const lexer::Token> tokens,
                std::string_view bytes,
                source::FileId file,
@@ -1104,7 +1094,7 @@ ast::ItemIdx Parser::parse_item(Attributes attributes) {
   // receiver method keeps the marker for a later slice. The two
   // markers do not combine yet, in either spelling order.
   const lexer::Token comp_token = peek();
-  const bool is_comp = match(lexer::TokenKind::Comp);
+  const bool is_comp = match_word("comp");
   const auto refuse_comp_unsafe = [&] {
     const u32 index = bag_.emit<i18n::Key::ParserCompUnsafeCombination>(
         DiagCode::UnexpectedToken, comp_token.span);
@@ -1144,18 +1134,27 @@ ast::ItemIdx Parser::parse_item(Attributes attributes) {
   switch (peek_kind()) {
     case lexer::TokenKind::Fn:
       return finish(parse_fn(is_pub, is_unsafe, is_comp));
-    case lexer::TokenKind::Intrinsic:
+    case lexer::TokenKind::Ident:
+      // The contextual item markers are identifiers the item position
+      // reads by spelling; any other identifier starts no item.
       // `intrinsic` marks a compiler-owned declaration. It prefixes
       // either a function signature or a spec; the token after it
       // decides which.
-      if (peek_kind(1) == lexer::TokenKind::Spec) {
-        if (!only_functions()) {
-          return finish(ast::ItemIdx::invalid());
+      if (at_word("intrinsic")) {
+        if (at_word("spec", 1)) {
+          if (!only_functions()) {
+            return finish(ast::ItemIdx::invalid());
+          }
+          return finish(parse_spec(is_pub, /*keyword_consumed=*/false,
+                                   /*is_intrinsic=*/true));
         }
-        return finish(parse_spec(is_pub, /*keyword_consumed=*/false,
-                                 /*is_intrinsic=*/true));
+        return finish(parse_intrinsic_fn(is_pub, is_unsafe));
       }
-      return finish(parse_intrinsic_fn(is_pub, is_unsafe));
+      if (at_word("spec")) {
+        only_functions();
+        return finish(parse_spec(is_pub));
+      }
+      break;
     case lexer::TokenKind::Extern: {
       only_functions();
       return finish(parse_extern(is_pub, is_unsafe, is_comp));
@@ -1169,9 +1168,6 @@ ast::ItemIdx Parser::parse_item(Attributes attributes) {
     case lexer::TokenKind::Impl:
       only_functions();
       return finish(parse_impl(is_pub));
-    case lexer::TokenKind::Spec:
-      only_functions();
-      return finish(parse_spec(is_pub));
     case lexer::TokenKind::Static:
       only_functions();
       return finish(parse_static(is_pub));
@@ -1248,14 +1244,8 @@ ast::PathIdx Parser::parse_path(std::vector<ast::TypeIdx>* type_args,
     ++segment_count;
   };
   while (true) {
-    // A scalar may open a path only as a member's prefix: `i64::parse`
-    // parses, a bare `i64` expression stays the spelling error it was.
     const lexer::TokenKind kind = peek_kind();
-    const bool scalar_head =
-        segment_count == 0 && is_primitive_path_head(kind) &&
-        pos_ + 1 < tokens_.size() &&
-        tokens_[pos_ + 1].kind == lexer::TokenKind::ColonColon;
-    if (!is_path_segment(kind) && !scalar_head) {
+    if (!is_path_segment(kind)) {
       if (segment_count == 0) {
         expect(lexer::TokenKind::Ident, "path");
         return ast::PathIdx::invalid();
@@ -1437,7 +1427,9 @@ void mark_binding_context(ast::AstArena& ast, ast::PatternIdx pattern) {
 bool Parser::parse_fn_params(std::vector<ast::ItemFnParam>& params) {
   if (!check(lexer::TokenKind::RParen)) {
     while (true) {
-      const bool is_comp = match(lexer::TokenKind::Comp);
+      // A parameter may carry its own `comp` marker: the compile-time
+      // parameters the checker reads beside the function's.
+      const bool is_comp = match_word("comp");
       ast::PatternIdx pattern = ast::PatternIdx::invalid();
       ast::TypeIdx type = ast::TypeIdx::invalid();
       bool is_variadic = false;
@@ -1559,7 +1551,8 @@ ast::TypeIdx Parser::ref_self_type(bool is_mut, diag::Span span) {
 
 ast::ItemIdx Parser::parse_intrinsic_fn(bool is_pub, bool is_unsafe) {
   const usize mark = pos_;
-  if (!expect(lexer::TokenKind::Intrinsic, "`intrinsic`")) {
+  if (!match_word("intrinsic")) {
+    report_unexpected("`intrinsic`");
     return ast::ItemIdx::invalid();
   }
   if (!expect(lexer::TokenKind::Fn, "function")) {
@@ -1872,6 +1865,15 @@ bool Parser::parse_generic_params(std::vector<ast::GenericParam>& params) {
         return false;
       }
     }
+    // The primitive spellings name the primitive types in type
+    // position, so a parameter under one would shadow nothing: every
+    // read of the spelling is the primitive.
+    if (ast::is_primitive_spelling(name.name)) {
+      const u32 index = bag_.emit<i18n::Key::ParserPrimitiveTypeName>(
+          DiagCode::UnexpectedToken, name.span, name.name);
+      (void)index;
+      return false;
+    }
     ast::TypeIdx type = ast::TypeIdx::invalid();
     std::vector<ast::TypeIdx> extra_bounds;
     if (match(lexer::TokenKind::Colon)) {
@@ -2065,10 +2067,12 @@ ast::ItemIdx Parser::parse_spec(bool is_pub,
                                 bool keyword_consumed,
                                 bool is_intrinsic) {
   const usize mark = pos_;
-  if (is_intrinsic && !expect(lexer::TokenKind::Intrinsic, "`intrinsic`")) {
+  if (is_intrinsic && !match_word("intrinsic")) {
+    report_unexpected("`intrinsic`");
     return ast::ItemIdx::invalid();
   }
-  if (!keyword_consumed && !expect(lexer::TokenKind::Spec, "spec")) {
+  if (!keyword_consumed && !match_word("spec")) {
+    report_unexpected("spec");
     return ast::ItemIdx::invalid();
   }
   base::Result<ast::Ident, diag::Reported> name = parse_ident("spec name");
@@ -2498,8 +2502,9 @@ std::optional<ast::StmtIdx> Parser::parse_spelled_declaration(usize mark) {
       }
       matched = true;
     }
-  } else if (is_primitive_type_token(start.kind) && peek_kind(1) == K::Ident &&
-             (peek_kind(2) == K::Eq || peek_kind(2) == K::ColonEq)) {
+  } else if (start.kind == K::Ident && peek_kind(1) == K::Ident &&
+             (peek_kind(2) == K::Eq || peek_kind(2) == K::ColonEq) &&
+             ast::is_primitive_spelling(word)) {
     const u32 index = bag_.emit<i18n::Key::ParserTypeFirstDeclarationSpelling>(
         DiagCode::Spelling, start.span);
     (void)index;
@@ -2580,8 +2585,7 @@ std::optional<ast::StmtIdx> Parser::parse_spelled_return(usize mark) {
     case K::While:
     case K::For:
     case K::Ret:
-    case K::Unsafe:
-    case K::Comp: break;
+    case K::Unsafe: break;
     default: return std::nullopt;
   }
   const u32 index = bag_.emit<i18n::Key::ParserReturnSpelling>(
@@ -2695,10 +2699,14 @@ ast::StmtIdx Parser::parse_stmt() {
   if (lead == StmtLead::Decl) {
     // `comp` never declares a value. Parse the line as the
     // const declaration it should have been, so the report is the
-    // spelling and not a cascade.
+    // spelling and not a cascade. A `comp` the `:=` does not follow
+    // (`comp := 3`) is a variable of its own, and the declaration
+    // below reads it as one.
     const lexer::Token comp_token = peek();
-    const bool comp_decl = match(lexer::TokenKind::Comp);
+    const bool comp_decl =
+        at_word("comp") && peek_kind(1) != lexer::TokenKind::ColonEq;
     if (comp_decl) {
+      match_word("comp");
       const u32 index = bag_.emit<i18n::Key::ParserCompDeclarationSpelling>(
           DiagCode::Spelling, comp_token.span);
       (void)index;

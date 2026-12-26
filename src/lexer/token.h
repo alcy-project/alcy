@@ -15,7 +15,6 @@ namespace lexer {
 enum class TokenKind : u8 {
   // Declarations.
   Fn,
-  Intrinsic,
   Struct,
   Enum,
   Impl,
@@ -41,46 +40,24 @@ enum class TokenKind : u8 {
   SelfType,
   As,
 
-  // Primitive types.
-  I8,
-  I16,
-  I32,
-  I64,
-  I128,
-  Isize,
-  U8,
-  U16,
-  U32,
-  U64,
-  U128,
-  Usize,
-  F32,
-  F64,
-  Bool,
-  Str,
-  CharType,
-  RuneType,
-
   // Reserved words (parsed, rejected with guidance), plus the
-  // contextual keywords the parser matches in position: `comp` in
-  // signatures and bodies, `spec` in item position, `for` in `impl`
-  // headers and loop position, `asm` in expression position. Those lex
-  // distinctly but are never skipped, so a use outside their position
-  // is an ordinary parse error. `in` is read only by a `for` header and
-  // is an ordinary parse error elsewhere.
+  // positional keywords the parser reads in the position that gives
+  // them meaning: `for` in `impl` headers and loop position, `in`
+  // between a `for` pattern and its head. The primitive type spellings
+  // and the item markers `comp`, `spec`, `intrinsic`, and `asm` are
+  // contextual, not keywords: they lex as identifiers, and the parser
+  // reads them by spelling where their position asks for one (see
+  // primitives.h).
   Async,
   Await,
   Union,
   Register,
-  Comp,
-  Spec,
   Extern,
   Unsafe,
   For,
   In,
   Where,
   Dyn,
-  Asm,
 
   // Literals.
   Integer,

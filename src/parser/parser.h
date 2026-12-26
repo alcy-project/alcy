@@ -221,6 +221,16 @@ class Parser {
   bool doubled_text(usize pos) const;
   lexer::Token peek() const { return tokens_[pos_]; }
   lexer::Token previous() const { return tokens_[pos_ - 1]; }
+  // Whether the token `ahead` past the cursor spells the contextual
+  // word. Contextual words - the primitive type spellings, and the item
+  // markers `comp`, `spec`, `intrinsic`, and `asm` - lex as identifiers;
+  // their meaning comes from the position that reads them, so every
+  // reader names the position and the spelling together (see
+  // lexer/primitives.h).
+  bool at_word(std::string_view word, usize ahead = 0) const;
+  // Consumes the cursor's identifier when it spells the contextual
+  // word, the way `match` consumes a keyword.
+  bool match_word(std::string_view word);
   void advance() {
     previous_span_ = tokens_[pos_].span;
     ++pos_;

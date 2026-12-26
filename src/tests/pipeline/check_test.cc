@@ -316,7 +316,7 @@ TEST_CASE("A suite source checked alone is the member it is") {
   // fileless module above the leaf and the leaf - is what that reading
   // counts; a copy beside the staged one would count its own.
   for (const std::string_view member :
-       {"core/string.al", "core/mem.al", "text/prelude.al"}) {
+       {"core/str.al", "core/mem.al", "text/prelude.al"}) {
     CAPTURE(member);
     PipelineContext ctx{i18n::Language::EnUs};
     const StdSelection selection = full_std_selection();

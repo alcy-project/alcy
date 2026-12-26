@@ -1,8 +1,8 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-use core::string::str_byte
-use core::string::str_len
+use core::str::str_byte
+use core::str::str_len
 use fmt::display::comp_pieces
 use fmt::display::Display
 use fmt::display::DisplayPrecision

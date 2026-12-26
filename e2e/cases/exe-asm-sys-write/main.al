@@ -2,7 +2,7 @@
 // template is straight-line and the output comes back in rax.
 unsafe fn raw_write(fd: i64, buf: *u8, len: i64) -> i64 {
   unsafe {
-    ret asm (
+    ret asm(
       "syscall",
       inout("rax") 1,
       in("rdi") fd,

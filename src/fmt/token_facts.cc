@@ -122,25 +122,7 @@ bool is_path_like(lexer::TokenKind kind) {
   switch (kind) {
     case lexer::TokenKind::Ident:
     case lexer::TokenKind::Self:
-    case lexer::TokenKind::SelfType:
-    case lexer::TokenKind::I8:
-    case lexer::TokenKind::I16:
-    case lexer::TokenKind::I32:
-    case lexer::TokenKind::I64:
-    case lexer::TokenKind::I128:
-    case lexer::TokenKind::Isize:
-    case lexer::TokenKind::U8:
-    case lexer::TokenKind::U16:
-    case lexer::TokenKind::U32:
-    case lexer::TokenKind::U64:
-    case lexer::TokenKind::U128:
-    case lexer::TokenKind::Usize:
-    case lexer::TokenKind::F32:
-    case lexer::TokenKind::F64:
-    case lexer::TokenKind::Bool:
-    case lexer::TokenKind::Str:
-    case lexer::TokenKind::CharType:
-    case lexer::TokenKind::RuneType: return true;
+    case lexer::TokenKind::SelfType: return true;
     default: return false;
   }
 }
@@ -509,8 +491,7 @@ bool looks_like_generic(const std::vector<const cst::Node*>& nodes, usize i) {
       case lexer::TokenKind::Ret:
       case lexer::TokenKind::Struct:
       case lexer::TokenKind::Enum:
-      case lexer::TokenKind::Impl:
-      case lexer::TokenKind::Spec: return false;
+      case lexer::TokenKind::Impl: return false;
       // `=` inside the brackets is a defaulted trailing parameter
       // (`Slot<T = i32>`), not a comparison's tail: `=` is a
       // statement's operator, so it cannot sit inside an expression's

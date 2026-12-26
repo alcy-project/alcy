@@ -81,7 +81,7 @@ bool blank_between(std::string_view text, usize from, usize to) {
 
 text::JsonValue document_folding_ranges(const Document& document) {
   const std::vector<cst::Lexeme> lexemes = cst::lex(document.text());
-  const cst::Node root = cst::build_cst(lexemes);
+  const cst::Node root = cst::build_cst(lexemes, document.text());
   const std::string_view text = document.text();
 
   std::vector<FoldRange> ranges;

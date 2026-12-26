@@ -4,6 +4,14 @@
 
 - Integers `i8`-`i64`, `u8`-`u64`, `isize`/`usize`; floats `f32`/`f64`;
   `bool`. `f16`, 128-bit integers, posits, and decimals are deferred.
+- The primitive spellings are identifiers the type position reads by
+  spelling (see `keywords.md`); everywhere else they are ordinary
+  names, so a path may read `codec::u8::encode` past a module named
+  `u8`. A path prefix may also name the primitive itself, the way a
+  scalar's already does: `str::from_utf8` reaches a member the type
+  declares without a receiver, as `i64::MAX` does today. The spellings
+  are reserved as type names: a struct, an enum, a spec, or a type
+  parameter cannot carry one.
 - `isize` and `usize` are their own types, not spellings of a
   fixed width: a signature declares `usize`, a caller supplies `usize`,
   and a cast is the only spelling of the change. Each carries the

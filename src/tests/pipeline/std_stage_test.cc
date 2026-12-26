@@ -103,10 +103,10 @@ TEST_CASE("Staging names one facade per member") {
 TEST_CASE("A checkout path names the staged source it ends at") {
   const StdSelection selection = full_std_selection();
   const std::optional<StagedMember> member =
-      staged_member("checkout/lib/std/core/string.al", selection);
+      staged_member("checkout/lib/std/core/str.al", selection);
   CHECK(member.has_value());
   if (member.has_value()) {
-    CHECK(member->path == "core/string.al");
+    CHECK(member->path == "core/str.al");
     CHECK(!member->is_facade);
   }
   const std::optional<StagedMember> facade =
@@ -117,13 +117,13 @@ TEST_CASE("A checkout path names the staged source it ends at") {
     CHECK(facade->is_facade);
   }
   CHECK(!staged_member("lib/std/core/string", selection).has_value());
-  CHECK(!staged_member("lib/std/core/string.alt", selection).has_value());
+  CHECK(!staged_member("lib/std/core/str.alt", selection).has_value());
   CHECK(!staged_member("lib/std/strings/core.al", selection).has_value());
 
   StdSelection narrowed{};
   narrowed.members = std::vector<std::string_view>{"text"};
   CHECK(staged_member("lib/std/text/string.al", narrowed).has_value());
-  CHECK(!staged_member("lib/std/core/string.al", narrowed).has_value());
+  CHECK(!staged_member("lib/std/core/str.al", narrowed).has_value());
 }
 
 }  // namespace pipeline

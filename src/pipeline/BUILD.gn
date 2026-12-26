@@ -60,7 +60,7 @@ action("embed_std") {
     "//lib/std/core/result.al",
     "//lib/std/core/slice.al",
     "//lib/std/core/scalar.al",
-    "//lib/std/core/string.al",
+    "//lib/std/core/str.al",
     "//lib/std/alloc/prelude.al",
     "//lib/std/alloc/heap.al",
     "//lib/std/alloc/box.al",

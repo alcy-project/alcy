@@ -1,12 +1,14 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "ast/ast.h"
+#include "ast/primitives.h"
 #include "base/nesting.h"
 #include "diag/bag.h"
 #include "diag/span.h"
@@ -263,13 +265,6 @@ ast::TypeIdx Parser::parse_type() {
       });
       return ast_.types.push_back(node);
     }
-    case T::Str: {
-      advance();
-      ast::TypeNode node;
-      node.kind = ast::TypeKind::Str;
-      node.span = span_from(mark);
-      return ast_.types.push_back(node);
-    }
     case T::LBracket: {
       advance();
       ast::TypeIdx element = parse_type();
@@ -317,52 +312,34 @@ ast::TypeIdx Parser::parse_type() {
       });
       return ast_.types.push_back(node);
     }
-    case T::I8:
-    case T::I16:
-    case T::I32:
-    case T::I64:
-    case T::I128:
-    case T::Isize:
-    case T::U8:
-    case T::U16:
-    case T::U32:
-    case T::U64:
-    case T::U128:
-    case T::Usize:
-    case T::F32:
-    case T::F64:
-    case T::Bool:
-    case T::CharType:
-    case T::RuneType: {
-      const T kind = peek_kind();
+    case T::Ident: {
+      // A primitive type is an identifier that names the primitive in
+      // type position: `u8` here is the type, and the same spelling in
+      // a path (`codec::u8::encode`) or as a value name is a name like
+      // any other. A `::` after the spelling keeps it a path, so a
+      // composite name in type position stays one and answers through
+      // resolution.
+      const lexer::Token token = peek();
+      const std::string_view spelling =
+          bytes_.substr(token.span.offset, token.span.length);
+      if (peek_kind(1) == T::ColonColon) {
+        break;
+      }
+      const std::optional<ast::PrimitiveKind> primitive =
+          ast::primitive_by_spelling(spelling);
+      if (!primitive.has_value()) {
+        break;
+      }
       advance();
       ast::TypeNode node;
-      node.kind = ast::TypeKind::Primitive;
       node.span = span_from(mark);
-
-      using P = ast::PrimitiveKind;
-      P type_kind = P::I8;
-      switch (kind) {
-        case T::I8: type_kind = P::I8; break;
-        case T::I16: type_kind = P::I16; break;
-        case T::I32: type_kind = P::I32; break;
-        case T::I64: type_kind = P::I64; break;
-        case T::I128: type_kind = P::I128; break;
-        case T::Isize: type_kind = P::Isize; break;
-        case T::U8: type_kind = P::U8; break;
-        case T::U16: type_kind = P::U16; break;
-        case T::U32: type_kind = P::U32; break;
-        case T::U64: type_kind = P::U64; break;
-        case T::U128: type_kind = P::U128; break;
-        case T::Usize: type_kind = P::Usize; break;
-        case T::F32: type_kind = P::F32; break;
-        case T::F64: type_kind = P::F64; break;
-        case T::CharType: type_kind = P::Char; break;
-        case T::RuneType: type_kind = P::Rune; break;
-        default: type_kind = P::Bool; break;
+      if (*primitive == ast::PrimitiveKind::Str) {
+        node.kind = ast::TypeKind::Str;
+        return ast_.types.push_back(node);
       }
+      node.kind = ast::TypeKind::Primitive;
       node.payload.set(ast::TypePrimitive{
-          .primitive = type_kind,
+          .primitive = *primitive,
       });
       return ast_.types.push_back(node);
     }

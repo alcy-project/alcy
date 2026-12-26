@@ -132,6 +132,13 @@ module.exports = grammar({
     // token after the `:` is what tells them apart, so both readings of a
     // lone identifier are explored until then.
     [$.identifier_pattern, $.variadic_parameter, $._path_segment],
+    // A primitive spelling is the type in type position and the name
+    // everywhere else; the position settles it, the way the compiler's
+    // parser reads the spelling twice.
+    [$.primitive_type, $.primitive_type_word],
+    [$.str_type, $.primitive_type_word],
+    [$.char_type, $.primitive_type_word],
+    [$.rune_type, $.primitive_type_word],
   ],
 
   supertypes: $ => [
@@ -162,7 +169,7 @@ module.exports = grammar({
     attribute: $ => seq(
       '#',
       '[',
-      field('name', $.identifier),
+      field('name', $._name),
       optional(seq(
         '(',
         choice(
@@ -195,7 +202,7 @@ module.exports = grammar({
     ),
 
     layout_setting: $ => seq(
-      field('key', $.identifier),
+      field('key', $._name),
       '=',
       field('value', $.integer),
     ),
@@ -219,16 +226,16 @@ module.exports = grammar({
       $.string,
       $.integer,
       $.boolean,
-      prec(1, $.identifier),
+      prec(1, $._name),
       $._target_key,
     ),
 
-    _repr_argument: $ => $.identifier,
+    _repr_argument: $ => $._name,
 
     _target_key: $ => seq(
-      field('descriptor', $.identifier),
+      field('descriptor', $._name),
       '.',
-      field('key', $.identifier),
+      field('key', $._name),
     ),
 
     // Items ----------------------------------------------------------------
@@ -271,7 +278,7 @@ module.exports = grammar({
       optional(choice('unsafe', 'comp')),
       optional(seq('extern', field('convention', $.string))),
       'fn',
-      field('name', $.identifier),
+      field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
       optional(field('return_type', $.return_type)),
@@ -286,7 +293,7 @@ module.exports = grammar({
       optional('unsafe'),
       'intrinsic',
       'fn',
-      field('name', $.identifier),
+      field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
       optional(field('return_type', $.return_type)),
@@ -310,7 +317,7 @@ module.exports = grammar({
     // its own, and the signature ends at a newline or a `;`.
     extern_fn_item: $ => seq(
       'fn',
-      field('name', $.identifier),
+      field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
       optional(field('return_type', $.return_type)),
@@ -320,7 +327,7 @@ module.exports = grammar({
     struct_item: $ => seq(
       optional(field('visibility', $.visibility)),
       'struct',
-      field('name', $.identifier),
+      field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       $._block_lbrace,
       // A struct with no fields is valid, like an empty block.
@@ -331,7 +338,7 @@ module.exports = grammar({
     field_declaration: $ => seq(
       repeat($.attribute),
       optional(field('visibility', $.visibility)),
-      field('name', $.identifier),
+      field('name', $._name),
       ':',
       field('type', $._type),
     ),
@@ -339,7 +346,7 @@ module.exports = grammar({
     enum_item: $ => seq(
       optional(field('visibility', $.visibility)),
       'enum',
-      field('name', $.identifier),
+      field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       $._block_lbrace,
       // An enum with no variants is valid, like an empty block.
@@ -349,7 +356,7 @@ module.exports = grammar({
 
     // Unit and tuple variants only; a struct variant is deferred.
     enum_variant: $ => seq(
-      field('name', $.identifier),
+      field('name', $._name),
       optional(seq('(', optional(sepByTrailing($._type, ',')), ')')),
     ),
 
@@ -381,7 +388,7 @@ module.exports = grammar({
       // `unsafe` is refused to specs the same as the compiler does.
       optional('intrinsic'),
       'spec',
-      field('name', $.identifier),
+      field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       optional(seq(':', field('super', $.path_type))),
       $._block_lbrace,
@@ -396,7 +403,7 @@ module.exports = grammar({
       optional(field('visibility', $.visibility)),
       optional('unsafe'),
       'fn',
-      field('name', $.identifier),
+      field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
       optional(field('return_type', $.return_type)),
@@ -406,7 +413,7 @@ module.exports = grammar({
     static_item: $ => seq(
       optional(field('visibility', $.visibility)),
       'static',
-      field('name', $.identifier),
+      field('name', $._name),
       ':',
       field('type', $._type),
       ':=',
@@ -416,7 +423,7 @@ module.exports = grammar({
     const_item: $ => seq(
       optional(field('visibility', $.visibility)),
       'const',
-      field('name', $.identifier),
+      field('name', $._name),
       ':',
       field('type', $._type),
       ':=',
@@ -427,7 +434,7 @@ module.exports = grammar({
       optional(field('visibility', $.visibility)),
       'use',
       field('path', $.path),
-      optional(seq('as', field('alias', $.identifier))),
+      optional(seq('as', field('alias', $._name))),
       optional($._terminator),
     ),
 
@@ -457,7 +464,7 @@ module.exports = grammar({
     // which the parser enforces the same way it enforces the list's
     // commas.
     type_parameter: $ => seq(
-      field('name', $.identifier),
+      field('name', $._name),
       optional(seq(
         ':',
         field('type', $._type),
@@ -495,7 +502,7 @@ module.exports = grammar({
     // token that follows it is read.
     variadic_parameter: $ => prec(1, seq(
       optional(field('comp', 'comp')),
-      field('name', $.identifier),
+      field('name', $._name),
       ':',
       choice(
         '..',
@@ -524,11 +531,28 @@ module.exports = grammar({
       $.path_type,
     ),
 
-    primitive_type: _ => token(choice(
+    // The primitive type spellings are contextual words: a type in
+    // type position, and a name like any other everywhere else (the
+    // compiler reserves them as type names at semantics, not syntax).
+    // Keyword extraction turns each word into a token the identifier
+    // rule never produces, so the name positions list them through
+    // `primitive_type_word`.
+    primitive_type: _ => choice(
       'i8', 'i16', 'i32', 'i64', 'i128', 'isize',
       'u8', 'u16', 'u32', 'u64', 'u128', 'usize',
       'f32', 'f64', 'bool',
-    )),
+    ),
+
+    primitive_type_word: _ => choice(
+      'i8', 'i16', 'i32', 'i64', 'i128', 'isize',
+      'u8', 'u16', 'u32', 'u64', 'u128', 'usize',
+      'f32', 'f64', 'bool', 'str', 'char', 'rune',
+    ),
+
+    // A name in a position that reads one: an identifier, or one of the
+    // primitive spellings. `self` is not one - it is the receiver, and
+    // the rules that read it name it beside the name.
+    _name: $ => choice($.identifier, $.primitive_type_word),
 
     unit_type: _ => seq('(', ')'),
 
@@ -672,10 +696,10 @@ module.exports = grammar({
     // lone `self` is the receiver, and `self::member` is still a path.
     mut_identifier_pattern: $ => seq(
       'mut',
-      field('name', choice($.identifier, alias('self', $.self))),
+      field('name', choice($._name, alias('self', $.self))),
     ),
 
-    identifier_pattern: $ => prec(1, field('name', choice($.identifier, alias('self', $.self)))),
+    identifier_pattern: $ => prec(1, field('name', choice($._name, alias('self', $.self)))),
 
     literal_pattern: $ => $._literal,
 
@@ -731,8 +755,8 @@ module.exports = grammar({
 
     // `Foo { x }` binds the field to a variable of the same name.
     field_pattern: $ => choice(
-      seq(field('name', $.identifier), ':', field('pattern', $._pattern)),
-      field('name', $.identifier),
+      seq(field('name', $._name), ':', field('pattern', $._pattern)),
+      field('name', $._name),
     ),
 
     reference_pattern: $ => seq(
@@ -877,7 +901,7 @@ module.exports = grammar({
     method_call_expression: $ => prec.left(PREC.POSTFIX, seq(
       field('object', postfixOperand($)),
       '.',
-      field('name', $.identifier),
+      field('name', $._name),
       optional(seq('::', field('type_arguments', $.type_arguments))),
       field('arguments', $.arguments),
     )),
@@ -886,7 +910,7 @@ module.exports = grammar({
     field_expression: $ => prec.left(PREC.POSTFIX, seq(
       field('object', postfixOperand($)),
       '.',
-      field('field', choice($.identifier, $.integer)),
+      field('field', choice($._name, $.integer)),
     )),
 
     index_expression: $ => prec.left(PREC.POSTFIX, seq(
@@ -947,7 +971,7 @@ module.exports = grammar({
     )),
 
     field_initializer: $ => seq(
-      field('name', $.identifier),
+      field('name', $._name),
       ':',
       field('value', $._expression),
     ),
@@ -1010,7 +1034,7 @@ module.exports = grammar({
     // "Expressions").
     capture: $ => seq(
       optional(seq('&', optional('mut'))),
-      field('name', choice($.identifier, alias('self', $.self))),
+      field('name', choice($._name, alias('self', $.self))),
     ),
 
     closure_parameters: $ => seq(
@@ -1021,7 +1045,7 @@ module.exports = grammar({
 
     closure_parameter: $ => seq(
       optional(field('mut', 'mut')),
-      field('name', choice($.identifier, $.wildcard_pattern)),
+      field('name', choice($._name, $.wildcard_pattern)),
       optional(seq(':', field('type', $._type))),
     ),
 
@@ -1266,7 +1290,7 @@ module.exports = grammar({
     use_statement: $ => seq(
       'use',
       field('path', $.path),
-      optional(seq('as', field('alias', $.identifier))),
+      optional(seq('as', field('alias', $._name))),
       optional($._terminator),
     ),
 
@@ -1326,7 +1350,7 @@ module.exports = grammar({
       alias('package', $.package),
       alias('self', $.self),
       alias('Self', $.self_type),
-      $.identifier,
+      $._name,
     ),
 
     // Literals -------------------------------------------------------------

@@ -57,25 +57,7 @@ bool inserts_semi(TokenKind kind) {
     case TokenKind::DotDotEq:
     case TokenKind::DotDotLess:
     case TokenKind::Self:
-    case TokenKind::SelfType:
-    case TokenKind::I8:
-    case TokenKind::I16:
-    case TokenKind::I32:
-    case TokenKind::I64:
-    case TokenKind::I128:
-    case TokenKind::Isize:
-    case TokenKind::U8:
-    case TokenKind::U16:
-    case TokenKind::U32:
-    case TokenKind::U64:
-    case TokenKind::U128:
-    case TokenKind::Usize:
-    case TokenKind::F32:
-    case TokenKind::F64:
-    case TokenKind::Bool:
-    case TokenKind::Str:
-    case TokenKind::CharType:
-    case TokenKind::RuneType: return true;
+    case TokenKind::SelfType: return true;
     default: return false;
   }
 }
@@ -327,34 +309,21 @@ struct Keyword {
 constexpr Keyword KEYWORDS[] = {
     {"Self", TokenKind::SelfType},
     {"as", TokenKind::As},
-    {"asm", TokenKind::Asm},
     {"async", TokenKind::Async},
     {"await", TokenKind::Await},
-    {"bool", TokenKind::Bool},
     {"break", TokenKind::Break},
-    {"char", TokenKind::CharType},
-    {"comp", TokenKind::Comp},
     {"const", TokenKind::Const},
     {"continue", TokenKind::Continue},
     {"dyn", TokenKind::Dyn},
     {"else", TokenKind::Else},
     {"enum", TokenKind::Enum},
     {"extern", TokenKind::Extern},
-    {"f32", TokenKind::F32},
-    {"f64", TokenKind::F64},
     {"false", TokenKind::False},
     {"fn", TokenKind::Fn},
     {"for", TokenKind::For},
-    {"i128", TokenKind::I128},
-    {"i16", TokenKind::I16},
-    {"i32", TokenKind::I32},
-    {"i64", TokenKind::I64},
-    {"i8", TokenKind::I8},
     {"if", TokenKind::If},
     {"impl", TokenKind::Impl},
     {"in", TokenKind::In},
-    {"intrinsic", TokenKind::Intrinsic},
-    {"isize", TokenKind::Isize},
     {"loop", TokenKind::Loop},
     {"match", TokenKind::Match},
     {"mut", TokenKind::Mut},
@@ -362,28 +331,18 @@ constexpr Keyword KEYWORDS[] = {
     {"pub", TokenKind::Pub},
     {"register", TokenKind::Register},
     {"ret", TokenKind::Ret},
-    {"rune", TokenKind::RuneType},
     {"self", TokenKind::Self},
-    {"spec", TokenKind::Spec},
     {"static", TokenKind::Static},
-    {"str", TokenKind::Str},
     {"struct", TokenKind::Struct},
     {"true", TokenKind::True},
-    {"u128", TokenKind::U128},
-    {"u16", TokenKind::U16},
-    {"u32", TokenKind::U32},
-    {"u64", TokenKind::U64},
-    {"u8", TokenKind::U8},
     {"union", TokenKind::Union},
     {"unsafe", TokenKind::Unsafe},
     {"use", TokenKind::Use},
-    {"usize", TokenKind::Usize},
     {"where", TokenKind::Where},
     {"while", TokenKind::While},
 };
 
-// Reserved words are read past with guidance, and the two deferred
-// integer widths are reserved the same way (docs/spec/keywords.md).
+// Reserved words are read past with guidance (docs/spec/keywords.md).
 constexpr bool reserved_kind(TokenKind kind) {
   switch (kind) {
     case TokenKind::Async:
@@ -391,9 +350,7 @@ constexpr bool reserved_kind(TokenKind kind) {
     case TokenKind::Union:
     case TokenKind::Register:
     case TokenKind::Where:
-    case TokenKind::Dyn:
-    case TokenKind::I128:
-    case TokenKind::U128: return true;
+    case TokenKind::Dyn: return true;
     default: return false;
   }
 }
@@ -1409,30 +1366,19 @@ bool is_keyword(TokenKind kind) {
     case TokenKind::As:
     case TokenKind::Async:
     case TokenKind::Await:
-    case TokenKind::Bool:
     case TokenKind::Break:
-    case TokenKind::Comp:
     case TokenKind::Const:
     case TokenKind::Continue:
     case TokenKind::Dyn:
     case TokenKind::Else:
     case TokenKind::Enum:
     case TokenKind::Extern:
-    case TokenKind::F32:
-    case TokenKind::F64:
     case TokenKind::False:
     case TokenKind::Fn:
     case TokenKind::For:
-    case TokenKind::I8:
-    case TokenKind::I16:
-    case TokenKind::I32:
-    case TokenKind::I64:
-    case TokenKind::I128:
     case TokenKind::If:
     case TokenKind::Impl:
     case TokenKind::In:
-    case TokenKind::Intrinsic:
-    case TokenKind::Isize:
     case TokenKind::Loop:
     case TokenKind::Match:
     case TokenKind::Mut:
@@ -1441,20 +1387,12 @@ bool is_keyword(TokenKind kind) {
     case TokenKind::Register:
     case TokenKind::Ret:
     case TokenKind::Self:
-    case TokenKind::Spec:
     case TokenKind::Static:
-    case TokenKind::Str:
     case TokenKind::Struct:
     case TokenKind::True:
-    case TokenKind::U8:
-    case TokenKind::U16:
-    case TokenKind::U32:
-    case TokenKind::U64:
-    case TokenKind::U128:
     case TokenKind::Union:
     case TokenKind::Unsafe:
     case TokenKind::Use:
-    case TokenKind::Usize:
     case TokenKind::Where:
     case TokenKind::While: return true;
     default: return false;

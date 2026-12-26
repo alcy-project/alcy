@@ -16,6 +16,7 @@
 #include "analyzer/resolve.h"
 #include "analyzer/types.h"
 #include "ast/ast.h"
+#include "ast/primitives.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "ir/common.h"
@@ -1173,6 +1174,33 @@ text::JsonValue completion_items(const Document& document,
       }
       items.push_back(Item{std::string(keyword.spelling), "",
                            ast::ItemIdx::invalid(), CompletionItemKind::Keyword,
+                           ""});
+    }
+    // The primitive spellings are the type names they read as, so an
+    // editor offers them beside the keywords that carry no meaning of
+    // their own.
+    for (const ast::PrimitiveKind kind : {
+             ast::PrimitiveKind::I8,
+             ast::PrimitiveKind::I16,
+             ast::PrimitiveKind::I32,
+             ast::PrimitiveKind::I64,
+             ast::PrimitiveKind::I128,
+             ast::PrimitiveKind::Isize,
+             ast::PrimitiveKind::U8,
+             ast::PrimitiveKind::U16,
+             ast::PrimitiveKind::U32,
+             ast::PrimitiveKind::U64,
+             ast::PrimitiveKind::U128,
+             ast::PrimitiveKind::Usize,
+             ast::PrimitiveKind::F32,
+             ast::PrimitiveKind::F64,
+             ast::PrimitiveKind::Bool,
+             ast::PrimitiveKind::Str,
+             ast::PrimitiveKind::Char,
+             ast::PrimitiveKind::Rune,
+         }) {
+      items.push_back(Item{std::string(ast::spelling_of(kind)), "",
+                           ast::ItemIdx::invalid(), CompletionItemKind::Struct,
                            ""});
     }
   }

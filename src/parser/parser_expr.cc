@@ -570,14 +570,28 @@ ast::ExprIdx Parser::parse_primary() {
       }
       return parse_array_literal();
     }
-    case lexer::TokenKind::Comp: {
-      return parse_comp_block();
-    }
     case lexer::TokenKind::Unsafe: {
       return parse_unsafe_block();
     }
-    case lexer::TokenKind::Asm: {
-      return parse_asm(mark);
+    case lexer::TokenKind::Ident: {
+      // The contextual expression heads are identifiers the expression
+      // position reads by spelling: `comp` introduces a compile-time
+      // block only before `{`, `if`, or `for`, and `asm` introduces
+      // inline assembly only before `(`. Any other identifier - and a
+      // `comp` or `asm` spelled anywhere else - is the name it reads
+      // as.
+      const lexer::Token token = peek();
+      const std::string_view word =
+          bytes_.substr(token.span.offset, token.span.length);
+      if (word == "comp" && (peek_kind(1) == lexer::TokenKind::LBrace ||
+                             peek_kind(1) == lexer::TokenKind::If ||
+                             peek_kind(1) == lexer::TokenKind::For)) {
+        return parse_comp_block();
+      }
+      if (word == "asm" && peek_kind(1) == lexer::TokenKind::LParen) {
+        return parse_asm(mark);
+      }
+      break;
     }
     case lexer::TokenKind::If: return parse_if();
     case lexer::TokenKind::Match: return parse_match();
@@ -1458,7 +1472,8 @@ static bool asm_operand_keyword(const lexer::Token& token,
 }
 
 ast::ExprIdx Parser::parse_asm(usize mark) {
-  if (!match(lexer::TokenKind::Asm)) {
+  if (!match_word("asm")) {
+    report_unexpected("`asm`");
     return ast::ExprIdx::invalid();
   }
   if (!expect(lexer::TokenKind::LParen, "`(`")) {
@@ -1597,7 +1612,8 @@ ast::ExprIdx Parser::parse_asm(usize mark) {
 
 ast::ExprIdx Parser::parse_comp_block() {
   const usize mark = pos_;
-  if (!match(lexer::TokenKind::Comp)) {
+  if (!match_word("comp")) {
+    report_unexpected("`comp`");
     return ast::ExprIdx::invalid();
   }
   if (check(lexer::TokenKind::If)) {

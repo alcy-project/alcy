@@ -80,9 +80,11 @@ TEST_CASE("Completion offers the lexer's keywords, not reserved words") {
   CHECK(find_item(list, "let") == nullptr);
   CHECK(find_item(list, "async") == nullptr);
   CHECK(find_item(list, "where") == nullptr);
-  CHECK(find_item(list, "i128") == nullptr);
+  // The primitive spellings are type names an editor offers beside the
+  // keywords, the deferred widths among them.
   CHECK(find_item(list, "i32") != nullptr);
   CHECK(find_item(list, "bool") != nullptr);
+  CHECK(find_item(list, "i128") != nullptr);
   CHECK(find_item(list, "Self") != nullptr);
   CHECK(find_item(list, "package") != nullptr);
   CHECK(find_item(list, "test") == nullptr);

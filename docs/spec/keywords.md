@@ -7,16 +7,13 @@ specification update.
 
 ## In use
 
-Declarations: `fn`, `struct`, `enum`, `impl`, `spec`, `static`, `pub`,
+Declarations: `fn`, `struct`, `enum`, `impl`, `static`, `pub`,
 `const`, `mut`, `use`
 
 Control flow: `if`, `else`, `loop`, `while`, `for`, `in`, `break`,
 `continue`, `ret`, `match`
 
 Paths and casts: `package`, `self`, `Self`, `as`
-
-Primitive types: `i8`, `i16`, `i32`, `i64`, `isize`, `u8`,
-`u16`, `u32`, `u64`, `usize`, `f32`, `f64`, `bool`, `str`
 
 ## Reserved (parsed, rejected with guidance)
 
@@ -25,34 +22,42 @@ Primitive types: `i8`, `i16`, `i32`, `i64`, `isize`, `u8`,
 
 A reserved word is read past rather than refused: the diagnostic names it
 and parsing continues, so a program using one is a program with an error
-in it rather than one that fails to read. `i128` and `u128` are reserved
-the same way; the lexer knows them so that naming one produces a
-diagnostic about the type rather than about the token, and `types.md`
-records them as deferred. `f16` is not reserved yet: it lexes as an
-identifier and reports an unknown name.
+in it rather than one that fails to read.
 
 ## Contextual
 
-`comp`, `intrinsic`, `spec`, `for`, `in`, and `asm` are keywords rather
-than reserved words, because each means something in one position and
-nothing outside it: `comp` in a signature, a function item, or a block;
-`intrinsic` and `spec` in item position; `for` in a loop head and in an
-`impl` header; `in` in a `for` head and in an asm operand list; `asm` in
-an `asm(...)` expression. Using one outside its position is an
-ordinary parse error, not a reserved-name diagnostic.
+A contextual word lexes as an identifier and is read by spelling in the
+position that gives it its meaning; outside that position it is the
+name it reads as, and a program may declare one.
 
-`for` introduces a loop and separates the spec from the target in
-`impl S for T` headers (see `items.md`); `in` is read only between a
-`for` pattern and its head (see `control.md`) and in an asm operand
-list; `asm` introduces an inline asm expression; `out`, `inout` and
-`clobber` spell the operands of that expression and are read as
-ordinary identifiers everywhere else.
+The item markers and expression heads: `comp` in item position, in
+parameter lists (`fn f(comp n: usize)`), and before `{`, `if`, or `for`
+in expression position; `intrinsic` and `spec` in item position; `asm`
+before a `(` in expression position. A value named `asm` is called
+through a path (`module::asm(x)`), because a bare `asm(` is the inline
+assembly expression. `for` in a loop head and in an `impl` header, and
+`in` in a `for` head and in an asm operand list, stay keywords in those
+positions; `out`, `inout` and `clobber` spell the operands of an asm
+expression and are read as ordinary identifiers everywhere else.
+
+The primitive type spellings `i8`, `i16`, `i32`, `i64`, `i128`,
+`isize`, `u8`, `u16`, `u32`, `u64`, `u128`, `usize`, `f32`, `f64`,
+`bool`, `str`, `char`, `rune` are contextual the same way. In type
+position a spelling names the primitive (see `types.md`); everywhere
+else it is an ordinary name, so a package may declare a module `u8`
+beside it and a path may read `codec::u8::encode`. The spellings are
+reserved as *type* names: a struct, an enum, a spec, or a type
+parameter cannot carry one, because a declaration under the spelling
+would be a type no `u8` in a type position could reach. `f16` is not a
+primitive yet: it is an ordinary identifier, and a type position that
+reads one reports an unknown name. The deferred widths `i128` and
+`u128` parse as the primitives they are named for and report that the
+type is not supported yet (`types.md` records both).
 
 ## Bootstrap
 
-`comp` (see `comp.md`), `intrinsic` (see `items.md`), `unsafe` and
-`extern` (see `ffi.md`), and the type keywords `char` and `rune`
-(see `types.md`)
+`comp` (see `comp.md`), `intrinsic` (see `items.md`), and `unsafe` and
+`extern` (see `ffi.md`) are the markers the bootstrap path reads.
 
 ## Literals, operators, delimiters, comments
 

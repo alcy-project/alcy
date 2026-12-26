@@ -1425,9 +1425,15 @@ TEST_CASE("Parser accepts comp blocks") {
   CHECK(inner.payload.get<ast::ExprBlock>().is_comp);
 }
 
-TEST_CASE("Parser rejects misplaced comp with guidance") {
+TEST_CASE("Parser reads comp outside its block positions as a name") {
   Fixture f;
   const ParseResult result = parse("fn f() { _ := comp + 1 }", f);
+  CHECK(result.ok);
+}
+
+TEST_CASE("Parser rejects misplaced comp with guidance") {
+  Fixture f;
+  const ParseResult result = parse("comp struct S {}", f);
   CHECK(!result.ok);
   CHECK(f.bag.has_errors());
 }

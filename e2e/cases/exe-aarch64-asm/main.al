@@ -2,7 +2,7 @@
 // statement under test; nothing here executes the syscall.
 unsafe fn raw_write(fd: i64, buf: *u8, len: i64) -> i64 {
   unsafe {
-    ret asm (
+    ret asm(
       "svc",
       inout("x0") fd,
       in("x1") buf as usize,

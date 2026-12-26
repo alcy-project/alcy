@@ -151,6 +151,10 @@ type        = primitive | "()" | "!" | "str" | "char" | "rune"
             | tuple_type | paren_type | array_type | slice_type
             | ref_type | raw_ptr_type | path_type | func_type
             | owning_func_type | extern_func_type ;
+              (* The primitive spellings are identifiers the type
+                 position reads by spelling (keywords.md, "Contextual").
+                 `str`, `char`, and `rune` are the same words in their
+                 own productions. *)
 primitive   = integer_type | float_type | "bool" ;
 tuple_type  = "(" , type , "," , [ type , { "," , type } ] , [ "," ] , ")" ;
               (* The comma is what makes the parens a type of their own:
@@ -336,19 +340,19 @@ LINE_COMMENT  = "//" , { ANY_BUT_NEWLINE } ;
 BLOCK_COMMENT = "/*" , { ANY | BLOCK_COMMENT } , "*/" ;
 DOC_COMMENT   = "///" , { ANY_BUT_NEWLINE } ;
 
-(* Keywords: fn intrinsic extern struct enum impl spec static pub const
+(* Keywords: fn extern struct enum impl static pub const
  *   mut unsafe use
  *   if else loop while for in break continue ret match
  *   package self super Self as
- *   i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 bool str
  * Reserved: async await union register where dyn
- *   i128 u128
- * Contextual, and a keyword rather than a reserved word because it only
- *   has a meaning in one position: `comp` in signatures, function items,
- *   and blocks; `intrinsic` in item position; `spec` in item position;
- *   `for` in a loop head and in an `impl` header; `in` in a `for` head.
- *   Using one outside its position is an ordinary parse error rather
- *   than a reserved-name diagnostic. See docs/spec/keywords.md.
+ * Contextual, read by spelling in the position that gives the word its
+ *   meaning: `comp` in signatures, function items, parameter lists, and
+ *   blocks; `intrinsic` and `spec` in item position; `asm` before a
+ *   `(` in expression position; `for` in a loop head and in an `impl`
+ *   header; `in` in a `for` head. The primitive type spellings
+ *   i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool
+ *   str char rune are contextual the same way: a type in type
+ *   position, a name everywhere else. See docs/spec/keywords.md.
  *
  * Nesting is bounded at 256 levels on expressions, types, blocks,
  * patterns, and items alike; exceeding it reports E3004/E4050/E5005.

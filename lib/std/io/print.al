@@ -6,9 +6,9 @@
 // Each print wrapper is an expansion: it formats its arguments into an
 // owned string and writes that string to the named descriptor.
 
-use core::string::str_byte
-use core::string::str_len
-use core::string::str_slice
+use core::str::str_byte
+use core::str::str_len
+use core::str::str_slice
 use fmt::display::comp_pieces
 use fmt::display::Display
 use fmt::display::DisplayPrecision

@@ -14,6 +14,7 @@
 
 #include "analyzer/types.h"
 #include "ast/ast.h"
+#include "ast/primitives.h"
 #include "cst/lex.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
@@ -61,24 +62,6 @@ class DeltaEncoder {
 
 std::optional<SemanticTokenType> literal_type(lexer::TokenKind kind) {
   switch (kind) {
-    case lexer::TokenKind::I8:
-    case lexer::TokenKind::I16:
-    case lexer::TokenKind::I32:
-    case lexer::TokenKind::I64:
-    case lexer::TokenKind::I128:
-    case lexer::TokenKind::Isize:
-    case lexer::TokenKind::U8:
-    case lexer::TokenKind::U16:
-    case lexer::TokenKind::U32:
-    case lexer::TokenKind::U64:
-    case lexer::TokenKind::U128:
-    case lexer::TokenKind::Usize:
-    case lexer::TokenKind::F32:
-    case lexer::TokenKind::F64:
-    case lexer::TokenKind::Bool:
-    case lexer::TokenKind::Str:
-    case lexer::TokenKind::CharType:
-    case lexer::TokenKind::RuneType: return SemanticTokenType::Type;
     case lexer::TokenKind::Integer:
     case lexer::TokenKind::Float: return SemanticTokenType::Number;
     case lexer::TokenKind::String:
@@ -312,8 +295,17 @@ std::vector<u32> semantic_tokens_in(const Document& document,
       continue;
     }
     if (lexeme.token == lexer::TokenKind::Ident) {
-      const std::optional<SemanticTokenType> type =
+      // A name the checker typed answers first; a primitive spelling it
+      // left untyped is the type the language reads it as.
+      std::optional<SemanticTokenType> type =
           classify_identifier(kinds, source, span.file, span);
+      if (!type.has_value()) {
+        const std::string_view spelling =
+            source.substr(span.offset, span.length);
+        if (ast::is_primitive_spelling(spelling)) {
+          type = SemanticTokenType::Type;
+        }
+      }
       if (type.has_value()) {
         emit_span(span, *type);
       }

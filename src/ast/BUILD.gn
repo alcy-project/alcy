@@ -8,6 +8,8 @@ source_set("ast") {
     "lane.cc",
     "lane.h",
     "node_vec.h",
+    "primitives.cc",
+    "primitives.h",
     "span_arena.h",
     "verify.cc",
     "verify.h",

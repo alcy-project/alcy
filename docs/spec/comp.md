@@ -35,9 +35,12 @@ decl_stmt := "const" pattern [ ":" type ] ":=" expr
 - The initializer is evaluated during compilation and the binding is
   immutable; `mut` in declaration position folds into the pattern but
   does not survive the const rule.
-- `comp` marks parameters and blocks only. A `comp` in declaration
-  position is a spelling diagnostic pointing at `const`, because
-  `comp` says when code runs and `const` says what a value is.
+- `comp` marks parameters and blocks only. It is a contextual word
+  (see `keywords.md`), so a declaration may name a value `comp`; a
+  `comp` that leads a declaration with a pattern after it
+  (`comp const k := 1`, `comp x := 1`) is the spelling diagnostic
+  pointing at `const`, because `comp` says when code runs and `const`
+  says what a value is.
 - `comp if` and `comp for` name a branch and an unrolling the compiler
   performs. Both require a comp context: a comp block, a comp fn, or
   a compiler-expanded body. A plain `if` inside a comp block or comp

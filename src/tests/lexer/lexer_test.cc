@@ -131,13 +131,13 @@ TEST_CASE("Lexer inserts semicolons at newlines") {
   // Closing braces self-delimit: no insertion, and `else` chains.
   CHECK(check_kinds("}\nelse", f.bag,
                     {TokenKind::RBrace, TokenKind::Else, TokenKind::Eof}));
-  // The char and rune type keywords end a statement like every other
-  // primitive type keyword.
-  CHECK(check_kinds("a as char\nb as rune\nc", f.bag,
-                    {TokenKind::Ident, TokenKind::As, TokenKind::CharType,
-                     TokenKind::Semicolon, TokenKind::Ident, TokenKind::As,
-                     TokenKind::RuneType, TokenKind::Semicolon,
-                     TokenKind::Ident, TokenKind::Eof}));
+  // A cast's target ends the statement: the primitive spellings lex as
+  // identifiers, and an identifier after a cast ends it the same way.
+  CHECK(check_kinds(
+      "a as char\nb as rune\nc", f.bag,
+      {TokenKind::Ident, TokenKind::As, TokenKind::Ident, TokenKind::Semicolon,
+       TokenKind::Ident, TokenKind::As, TokenKind::Ident, TokenKind::Semicolon,
+       TokenKind::Ident, TokenKind::Eof}));
   CHECK(!f.bag.has_errors());
 }
 
@@ -176,7 +176,7 @@ TEST_CASE("Lexer distinguishes colons equals and dots") {
                     {TokenKind::Ident, TokenKind::ColonEq, TokenKind::Integer,
                      TokenKind::Eof}));
   CHECK(check_kinds("a: i32 = 1", f.bag,
-                    {TokenKind::Ident, TokenKind::Colon, TokenKind::I32,
+                    {TokenKind::Ident, TokenKind::Colon, TokenKind::Ident,
                      TokenKind::Eq, TokenKind::Integer, TokenKind::Eof}));
   CHECK(check_kinds(
       "a == b", f.bag,
@@ -233,11 +233,13 @@ TEST_CASE("Lexer reads strings and reports unterminated ones") {
   CHECK(f.bag.has_errors());
 }
 
-TEST_CASE("Lexer reads the scalar type keywords") {
+TEST_CASE("Lexer reads the primitive spellings as identifiers") {
   Fixture f;
-  CHECK(
-      check_kinds("char rune", f.bag,
-                  {TokenKind::CharType, TokenKind::RuneType, TokenKind::Eof}));
+  CHECK(check_kinds("char rune", f.bag,
+                    {TokenKind::Ident, TokenKind::Ident, TokenKind::Eof}));
+  CHECK(check_kinds("u8 str bool i128 f64", f.bag,
+                    {TokenKind::Ident, TokenKind::Ident, TokenKind::Ident,
+                     TokenKind::Ident, TokenKind::Ident, TokenKind::Eof}));
   CHECK(!f.bag.has_errors());
 }
 
@@ -417,15 +419,21 @@ TEST_CASE("Token stream verification rejects malformed streams") {
 
 TEST_CASE("The keyword table is the frozen set, with reserved words marked") {
   CHECK_FALSE(has_spelling("let"));
-  CHECK(has_spelling("i32"));
   CHECK(has_spelling("Self"));
   CHECK(has_spelling("package"));
   CHECK_FALSE(has_spelling("test"));
   CHECK(has_spelling("async"));
+  // The primitive spellings and the contextual item markers are
+  // identifiers: the frozen keyword set holds neither.
+  CHECK_FALSE(has_spelling("i32"));
+  CHECK_FALSE(has_spelling("bool"));
+  CHECK_FALSE(has_spelling("i128"));
+  CHECK_FALSE(has_spelling("comp"));
+  CHECK_FALSE(has_spelling("spec"));
+  CHECK_FALSE(has_spelling("asm"));
+  CHECK_FALSE(has_spelling("intrinsic"));
   CHECK_EQ(category_of("fn"), KeywordCategory::Keyword);
-  CHECK_EQ(category_of("i32"), KeywordCategory::Keyword);
   CHECK_EQ(category_of("async"), KeywordCategory::Reserved);
-  CHECK_EQ(category_of("i128"), KeywordCategory::Reserved);
   CHECK(is_keyword(TokenKind::Await));
   CHECK_FALSE(is_keyword(TokenKind::Ident));
   CHECK(is_operator(TokenKind::ColonEq));
