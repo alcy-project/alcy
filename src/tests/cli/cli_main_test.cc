@@ -20,6 +20,7 @@
 #include "fpag/io/file_handle.h"
 #include "fpag/io/io_util.h"
 #include "fpag/io/temp_dir.h"
+#include "path/path.h"
 #include "tests/util/test_util.h"
 
 // The descriptor numbers come from io::, as they do everywhere else in
@@ -949,9 +950,15 @@ TEST_CASE("Build reads the manifest --manifest names from the same root") {
   const std::string_view extra[] = {"--manifest", variant};
   SilencedOutput silenced;
   CHECK(run_build_with(dir, "proj", extra) == 0);
+  // The executable carries the platform's suffix, which the linker
+  // appends and which the build does not strip.
   const std::string triple = codegen::host_triple();
-  CHECK(io::file_size(dir.join("proj/out/" + triple + "/renamed")) > 0);
-  CHECK(!io::is_file(dir.join("proj/out/" + triple + "/app")));
+  std::string renamed = dir.join("proj/out/" + triple + "/renamed");
+  renamed += path::executable_suffix();
+  std::string app = dir.join("proj/out/" + triple + "/app");
+  app += path::executable_suffix();
+  CHECK(io::file_size(renamed) > 0);
+  CHECK(!io::is_file(app));
 }
 
 TEST_CASE("Build reads the linker from toolchain.toml") {
