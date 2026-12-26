@@ -37,6 +37,73 @@ using Builder =
 // The program runtime: the runtime-symbol functions a program's module
 // declares, libc calls and platform split included, built as IR rather
 // than compiled per build (see).
+// The platform family the runtime emits for. The pieces differ by
+// family, not by individual flags: a hosted C runtime answers the POSIX
+// calls, the Linux kernel entry talks to the kernel directly, and the
+// Windows family goes through Win32, the CRT, and the PE markers.
+enum class RuntimePlatform : u8 {
+  HostedPosix,
+  KernelPosix,
+  Windows,
+};
+
+// The facts the runtime's emission branches on, computed once from the
+// target. A fact answers "which spelling"; the pieces whose bodies
+// differ per family stay as the explicit builders beside them.
+struct PlatformFacts {
+  // Where the number a failed call left hides, and whether the slot is
+  // a function returning the number itself (Windows) or a function
+  // returning its address. Null on the kernel entry: the syscall answer
+  // carries the negated number, and nothing is fetched.
+  const char* errno_slot = nullptr;
+  bool errno_slot_returns_number = false;
+  // Whether the panic walker can read this target's frames: the walk
+  // assumes the SysV and AArch64 frame chains, and Windows x64 keeps
+  // its frame pointer at an RSP-relative point in the fixed frame by
+  // design, which is not a chain.
+  bool walkable_frames = false;
+  // The shims the family defines beside the program.
+  bool needs_memcpy_memset = false;
+  bool needs_syscall_shim = false;
+  bool needs_wcslen = false;
+};
+
+RuntimePlatform platform_of(const Target& target, const bool freestanding) {
+  if (target.is_windows()) {
+    return RuntimePlatform::Windows;
+  }
+  return freestanding ? RuntimePlatform::KernelPosix
+                      : RuntimePlatform::HostedPosix;
+}
+
+PlatformFacts platform_facts(const RuntimePlatform platform,
+                             const bool mach_o,
+                             const std::string_view arch) {
+  PlatformFacts facts;
+  facts.walkable_frames =
+      platform != RuntimePlatform::Windows &&
+      (arch == "x86_64" || arch == "aarch64" || arch == "arm64");
+  switch (platform) {
+    case RuntimePlatform::KernelPosix:
+      // The kernel is the only library, so the aggregate copy and fill
+      // the code generator lowers to calls need shims, and every
+      // syscall goes through the shim the runtime defines.
+      facts.needs_memcpy_memset = true;
+      facts.needs_syscall_shim = true;
+      break;
+    case RuntimePlatform::Windows:
+      facts.needs_memcpy_memset = true;
+      facts.needs_wcslen = true;
+      facts.errno_slot = "GetLastError";
+      facts.errno_slot_returns_number = true;
+      break;
+    case RuntimePlatform::HostedPosix:
+      facts.errno_slot = mach_o ? "__error" : "__errno_location";
+      break;
+  }
+  return facts;
+}
+
 class RuntimeBuilder {
  public:
   RuntimeBuilder(::llvm::Module& module,
@@ -45,29 +112,31 @@ class RuntimeBuilder {
                  bool backtrace)
       : module_(module),
         builder_(module.getContext()),
-        windows_(target.is_windows()),
-        freestanding_(freestanding),
+        platform_(platform_of(target, freestanding)),
+        arch_(target.triple.substr(0, target.triple.find('-'))),
+        facts_(
+            platform_facts(platform_,
+                           ::llvm::Triple(target.triple).isOSBinFormatMachO(),
+                           arch_)),
         backtrace_(backtrace),
         comdat_(::llvm::Triple(target.triple).isOSBinFormatCOFF()),
-        mach_o_(::llvm::Triple(target.triple).isOSBinFormatMachO()),
-        arch_(target.triple.substr(0, target.triple.find('-'))),
         usize_(target.width == ir::PointerWidth::W64 ? builder_.getInt64Ty()
                                                      : builder_.getInt32Ty()) {}
 
   void build() {
     empty_text_ = text_constant("");
     newline_text_ = text_constant("\n");
-    if (freestanding_ || windows_) {
+    if (facts_.needs_memcpy_memset) {
       // The code generator lowers an aggregate copy and a fill it will
       // not inline to `memcpy` and `memset` calls; no libc answers
       // for either when the kernel is the only library.
-      if (freestanding_ && !windows_) {
+      if (facts_.needs_syscall_shim) {
         build_syscall();
       }
       build_memcpy();
       build_memset();
     }
-    if (windows_) {
+    if (facts_.needs_wcslen) {
       build_wcslen();
     }
     // A piece is defined only when the program declares it. A module
@@ -119,7 +188,7 @@ class RuntimeBuilder {
       }
       link_once_odr(*environGlobal);
     }
-    if (windows_) {
+    if (platform_ == RuntimePlatform::Windows) {
       // The scratch the environment answer encodes into, and the one
       // the name rides through: both hold one value at a time and are
       // never borrowed past the call.
@@ -165,7 +234,7 @@ class RuntimeBuilder {
     }
     // Windows keeps its own accessor for the wide block; elsewhere the
     // environment entry accessor is defined when something asked for it.
-    if (windows_) {
+    if (platform_ == RuntimePlatform::Windows) {
       build_environ();
     } else if (declared(symbol::runtime_symbol("sys::environ_entry"))) {
       build_environ_entry();
@@ -205,19 +274,12 @@ class RuntimeBuilder {
     return module_.getFunction(name) != nullptr;
   }
 
-  // Whether the panic walker can read this target's frames: the walk
-  // assumes the frame pointer addresses the caller's frame and the
-  // word above it holds the return address, which is the x86-64 SysV
-  // and AArch64 layout (Apple spells the latter `arm64`). Windows x64
-  // keeps its frame pointer at an RSP-relative point in the fixed frame
-  // by design, which is not a chain, so its panic carries its message
-  // and site only.
-  bool walkable_frames() const {
-    if (windows_) {
-      return false;
-    }
-    return arch_ == "x86_64" || arch_ == "aarch64" || arch_ == "arm64";
-  }
+  // Whether the panic walker can read this target's frames, which the
+  // platform facts answer: the walk assumes the frame pointer addresses
+  // the caller's frame and the word above it holds the return address,
+  // which is the x86-64 SysV and AArch64 layout (Apple spells the latter
+  // `arm64`).
+  bool walkable_frames() const { return facts_.walkable_frames; }
 
   // The kernel entry for one architecture: the instruction text and
   // the constraint string that places numbers and arguments. The
@@ -489,7 +551,7 @@ class RuntimeBuilder {
   ::llvm::Value* write_call(::llvm::Value* fd_value,
                             ::llvm::Value* data,
                             ::llvm::Value* len) {
-    if (freestanding_ && !windows_) {
+    if (platform_ == RuntimePlatform::KernelPosix) {
       SyscallAbi abi{};
       CHECK_MSG(syscall_abi(abi),
                 "freestanding runtime on an unsupported target");
@@ -510,7 +572,7 @@ class RuntimeBuilder {
       return builder_.CreateZExtOrTrunc(count, usize_);
     }
     ::llvm::SmallVector<::llvm::Value*, 3> args{fd_value, data};
-    if (windows_) {
+    if (platform_ == RuntimePlatform::Windows) {
       ::llvm::Value* count =
           descriptor_io(/*is_write=*/true, fd_value, data, len);
       if (count->getType() != usize_) {
@@ -847,7 +909,7 @@ class RuntimeBuilder {
   // null pointer past the end of the table; the scan over both lives
   // in the std. Windows keeps its own accessor below.
   void build_environ() {
-    if (!windows_) {
+    if (platform_ != RuntimePlatform::Windows) {
       return;
     }
     if (!declared(symbol::runtime_symbol("sys::environ_exists")) &&
@@ -1703,12 +1765,12 @@ class RuntimeBuilder {
     }
 
     builder_.SetInsertPoint(end);
-    if (freestanding_ && !windows_) {
+    if (platform_ == RuntimePlatform::KernelPosix) {
       // No libc `abort`; exit with the status a hosted abort reports.
       exit_now(134);
       return;
     }
-    if (windows_) {
+    if (platform_ == RuntimePlatform::Windows) {
       ::llvm::Function* quit =
           libc("ExitProcess",
                ::llvm::FunctionType::get(builder_.getVoidTy(),
@@ -2030,7 +2092,7 @@ class RuntimeBuilder {
     ::llvm::Value* fd_value = function->getArg(0);
     ::llvm::Value* data = function->getArg(1);
     ::llvm::Value* len = function->getArg(2);
-    if (freestanding_ && !windows_) {
+    if (platform_ == RuntimePlatform::KernelPosix) {
       // The kernel answers `-errno` itself; there is nothing to fetch.
       SyscallAbi abi{};
       CHECK_MSG(syscall_abi(abi),
@@ -2072,7 +2134,7 @@ class RuntimeBuilder {
                          ::llvm::Value* fd_value,
                          ::llvm::Value* data,
                          ::llvm::Value* len) {
-    if (windows_) {
+    if (platform_ == RuntimePlatform::Windows) {
       return descriptor_io(is_write, fd_value, data, len);
     }
     ::llvm::Function* function =
@@ -2083,20 +2145,20 @@ class RuntimeBuilder {
     return builder_.CreateCall(function, {fd_value, data, len}, "count");
   }
 
-  // The number the last failed call left, read from the C library's
-  // thread-local slot.
+  // The number the last failed call left. Windows answers it from a
+  // call of its own; elsewhere the C library keeps it in a thread-local
+  // slot a function returns the address of.
   ::llvm::Value* errno_code() {
-    if (windows_) {
-      // GetLastError: the last kernel call leaves a number; nothing
-      // here interprets it.
+    CHECK(facts_.errno_slot != nullptr);
+    if (facts_.errno_slot_returns_number) {
       ::llvm::Function* slot =
-          libc("GetLastError",
+          libc(facts_.errno_slot,
                ::llvm::FunctionType::get(builder_.getInt32Ty(), {}, false));
       return builder_.CreateCall(slot, {}, "errno");
     }
-    const char* slot_name = mach_o_ ? "__error" : "__errno_location";
-    ::llvm::Function* slot = libc(
-        slot_name, ::llvm::FunctionType::get(builder_.getPtrTy(), {}, false));
+    ::llvm::Function* slot =
+        libc(facts_.errno_slot,
+             ::llvm::FunctionType::get(builder_.getPtrTy(), {}, false));
     return builder_.CreateLoad(builder_.getInt32Ty(),
                                builder_.CreateCall(slot, {}, "slot"), "errno");
   }
@@ -2152,7 +2214,7 @@ class RuntimeBuilder {
     function->addFnAttr(::llvm::Attribute::getWithAllocKind(
         module_.getContext(),
         ::llvm::AllocFnKind::Alloc | ::llvm::AllocFnKind::Uninitialized));
-    if (freestanding_ && !windows_) {
+    if (platform_ == RuntimePlatform::KernelPosix) {
       build_alloc_mmap(function);
       return;
     }
@@ -2171,7 +2233,7 @@ class RuntimeBuilder {
     // `posix_memalign` writes its result here; `_aligned_malloc` returns
     // it directly, so the slot exists only where it is read.
     ::llvm::AllocaInst* slot = nullptr;
-    if (!windows_) {
+    if (platform_ == RuntimePlatform::HostedPosix) {
       slot = builder_.CreateAlloca(builder_.getPtrTy(), nullptr, "slot");
     }
     ::llvm::Value* zero = ::llvm::ConstantInt::get(usize_, 0);
@@ -2191,7 +2253,7 @@ class RuntimeBuilder {
 
     builder_.SetInsertPoint(prepare);
     ::llvm::Value* effective = align;
-    if (!windows_) {
+    if (platform_ == RuntimePlatform::HostedPosix) {
       // POSIX allocators want at least pointer-sized alignment; Windows
       // takes the requested alignment as it is.
       ::llvm::Value* min_align =
@@ -2214,7 +2276,7 @@ class RuntimeBuilder {
     builder_.SetInsertPoint(allocate);
     ::llvm::Value* requested = size;
 
-    if (windows_) {
+    if (platform_ == RuntimePlatform::Windows) {
       // VirtualAlloc gives page-granular blocks, which answer every
       // alignment the page covers. A request past it is refused: the
       // kernel has nothing to answer with.
@@ -2277,7 +2339,7 @@ class RuntimeBuilder {
     function->setDoesNotThrow();
     function->addFnAttr(::llvm::Attribute::getWithAllocKind(
         module_.getContext(), ::llvm::AllocFnKind::Free));
-    if (freestanding_ && !windows_) {
+    if (platform_ == RuntimePlatform::KernelPosix) {
       build_dealloc_mmap(function);
       return;
     }
@@ -2303,7 +2365,7 @@ class RuntimeBuilder {
     builder_.CreateBr(done);
     builder_.SetInsertPoint(has_bytes);
 
-    if (windows_) {
+    if (platform_ == RuntimePlatform::Windows) {
       release->eraseFromParent();
       // MEM_RELEASE: the pointer is the whole reservation, so the size
       // the caller carries is not needed and the kernel wants none.
@@ -2482,17 +2544,14 @@ class RuntimeBuilder {
 
   ::llvm::Module& module_;
   Builder builder_;
-  bool windows_;
-  bool freestanding_;
+  RuntimePlatform platform_;
+  std::string arch_;
+  PlatformFacts facts_;
   // Whether the panic handler walks the frame chain before it aborts.
   bool backtrace_;
   // Whether a discardable definition needs a comdat to dedup by name:
   // only COFF resolves weak externals through per-object defaults.
   bool comdat_;
-  // Whether the C library's error slot is spelled `__error` (Mach-O)
-  // rather than `__errno_location`.
-  bool mach_o_;
-  std::string arch_;
   ::llvm::IntegerType* usize_;
   ::llvm::Constant* empty_text_ = nullptr;
   ::llvm::Constant* newline_text_ = nullptr;

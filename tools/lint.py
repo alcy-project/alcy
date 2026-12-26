@@ -337,7 +337,7 @@ def lint_files(
         target_os="",
         target_cpu="",
         gen_only=True,
-        fast=False,
+        no_gen=False,
         gn_args_extra="",
     )
     if ret != 0:
