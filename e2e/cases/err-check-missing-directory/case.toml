@@ -1,0 +1,8 @@
+[cli]
+subcommand = "check"
+cwd = "probe"
+args = ["missing-dir"]
+
+[cli.expect]
+exit = 4
+contains = ["No such directory missing-dir"]

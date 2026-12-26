@@ -978,20 +978,32 @@ base::Result<std::string, diag::Reported> build_single_file(
   }();
   if (file.is_err()) {
     const source::SourceError reason = std::move(file).unwrap_err();
+    // The kind the loader reports is what the reader names: an absent
+    // file is a different refusal from one that cannot be opened, and
+    // both differ from a path that is no file at all.
+    const diag::IoErrorKind kind = reason == source::SourceError::NotFound
+                                       ? diag::IoErrorKind::NotFound
+                                   : reason == source::SourceError::OpenFailed
+                                       ? diag::IoErrorKind::OpenFailed
+                                   : reason == source::SourceError::MapFailed
+                                       ? diag::IoErrorKind::MapFailed
+                                   : reason == source::SourceError::NotRegular
+                                       ? diag::IoErrorKind::NotRegular
+                                       : diag::IoErrorKind::ReadFailed;
     diag::DiagnosticBuilder builder =
-        reason == source::SourceError::NotRegular
+        reason == source::SourceError::NotFound
+            ? ctx.bag.build<i18n::Key::PipelineNoSuchFile>(DiagCode::NoSuchFile,
+                                                           input)
+        : reason == source::SourceError::NotRegular
             ? ctx.bag.build<i18n::Key::PipelineSourceNotRegular>(
                   DiagCode::SourceNotRegular, input)
             : ctx.bag.build<i18n::Key::PipelineCannotRead>(DiagCode::IoError,
                                                            input);
-    builder.primary(diag::path_origin(
-        input, diag::PathOperation::Read,
-        diag::IoError{.kind = reason == source::SourceError::NotRegular
-                                  ? diag::IoErrorKind::NotRegular
-                                  : diag::IoErrorKind::ReadFailed,
-                      .system_code = 0,
-                      .system_message = {},
-                      .has_system_code = false}));
+    builder.primary(diag::path_origin(input, diag::PathOperation::Read,
+                                      diag::IoError{.kind = kind,
+                                                    .system_code = 0,
+                                                    .system_message = {},
+                                                    .has_system_code = false}));
     (void)builder.emit();
     return base::make_err(diag::Reported{});
   }

@@ -521,9 +521,14 @@ ResultCode run_fmt(const CliConfig& config,
   std::vector<std::string> failed_names;
   for (const std::string& named : files) {
     if (!io::is_file(named)) {
-      ctx.bag.emit_message(
-          diag::Severity::Error,
-          i18n::format<i18n::Key::CliFmtReadFailed>(config.language, named));
+      // An absent file is a different refusal from one that cannot be
+      // read: the name says which, so the writer can spell it right.
+      const std::string message =
+          io::is_dir(named) ? i18n::format<i18n::Key::PipelineNotADirectory>(
+                                  config.language, named)
+                            : i18n::format<i18n::Key::PipelineNoSuchFile>(
+                                  config.language, named);
+      ctx.bag.emit_message(diag::Severity::Error, message);
       failed = true;
       failed_names.push_back(named);
       continue;

@@ -171,8 +171,15 @@ base::Result<DiscoveredSources, diag::Reported> discover_sources(
     base::Result<source::FileId, source::SourceError> loaded =
         sources.load(path);
     if (loaded.is_err()) {
-      const u32 index = bag.emit<i18n::Key::PipelineCannotReadSource>(
-          DiagCode::IoError, path);
+      // The walk named this file a moment ago, so an absence is a file
+      // that vanished under the run; the message still says so rather
+      // than a reading fault.
+      const bool absent =
+          std::move(loaded).unwrap_err() == source::SourceError::NotFound;
+      const u32 index = absent ? bag.emit<i18n::Key::PipelineNoSuchFile>(
+                                     DiagCode::NoSuchFile, path)
+                               : bag.emit<i18n::Key::PipelineCannotReadSource>(
+                                     DiagCode::IoError, path);
       (void)index;
       return base::make_err(diag::Reported{});
     }

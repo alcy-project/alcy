@@ -130,6 +130,18 @@ TEST_CASE("SourceManager refuses a non-regular file") {
     CHECK(std::move(device).unwrap_err() == SourceError::NotRegular);
   }
 }
+
+TEST_CASE("SourceManager refuses a directory as not regular") {
+  // A directory opens but cannot be mapped, and the mapping fault would
+  // read as a reading problem rather than what it is: the path is no
+  // file at all.
+  SourceManager sources;
+  base::Result<FileId, SourceError> directory = sources.load("/tmp");
+  CHECK(directory.is_err());
+  if (directory.is_err()) {
+    CHECK(std::move(directory).unwrap_err() == SourceError::NotRegular);
+  }
+}
 #endif
 
 }  // namespace source

@@ -43,7 +43,11 @@ base::Result<LintOutcome, diag::Reported> report_load_failure(
     diag::DiagBag& bag,
     source::SourceError reason,
     std::string_view target) {
-  if (reason == source::SourceError::NotRegular) {
+  if (reason == source::SourceError::NotFound) {
+    const u32 index = bag.emit<i18n::Key::PipelineNoSuchFile>(
+        pipeline::DiagCode::NoSuchFile, target);
+    (void)index;
+  } else if (reason == source::SourceError::NotRegular) {
     const u32 index = bag.emit<i18n::Key::PipelineSourceNotRegular>(
         pipeline::DiagCode::SourceNotRegular, target);
     (void)index;

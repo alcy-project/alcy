@@ -512,6 +512,7 @@
   F(PipelineLinkNeedsPe, Note, Pipeline, "If `{}` is an ELF or Mach-O linker, it cannot write the PE/COFF image a `{}` build links; `lld-link`, shipped with lld, is the Windows linker") \
   F(PipelineLinkNeedsElf, Note, Pipeline, "`{}` writes PE/COFF, which a `{}` target does not run; an ELF linker or a compiler driver links this target") \
   F(PipelineCannotRead, Error, Pipeline, "Cannot read `{}`") \
+  F(PipelineCannotReadManifest, Error, Pipeline, "Cannot read manifest `{}`") \
   F(PipelineCannotReadSource, Error, Pipeline, "Cannot read source file `{}`") \
   F(PipelineCannotReadStandardInput, Error, Pipeline, "Cannot read standard input") \
   F(PipelineCannotRunSystemCompiler, Error, Pipeline, "Cannot run the system compiler") \
@@ -563,6 +564,9 @@
   F(PipelineNoManifestWithFileHint, Error, Pipeline, "No manifest found at `{}`; pass a file with --file or add alcy.toml") \
   F(PipelineNoManifestWithFileHintInCurrentDirectory, Error, Pipeline, "No manifest found at current directory; pass a file with --file or add alcy.toml") \
   F(PipelineNoSourceFiles, Error, Pipeline, "No source files found under `{}`") \
+  F(PipelineNoSuchDirectory, Error, Pipeline, "No such directory `{}`") \
+  F(PipelineNoSuchFile, Error, Pipeline, "No such file `{}`") \
+  F(PipelineNotADirectory, Error, Pipeline, "Not a directory `{}`") \
   F(PipelineOptimizeFailed, Error, Pipeline, "Optimized IR failed verification") \
   F(PipelinePathExists, Error, Pipeline, "Path `{}` already exists; refusing to overwrite") \
   F(PipelineSpanArenaExhausted, Error, Pipeline, "Parsing this input needs more arena than the compiler reserves for syntax: {}") \

@@ -58,7 +58,11 @@ base::Result<CheckOutcome, diag::Reported> check_single_file(
   }();
   if (file.is_err()) {
     const source::SourceError reason = std::move(file).unwrap_err();
-    if (reason == source::SourceError::NotRegular) {
+    if (reason == source::SourceError::NotFound) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineNoSuchFile>(
+          DiagCode::NoSuchFile, input);
+      (void)index;
+    } else if (reason == source::SourceError::NotRegular) {
       const u32 index = ctx.bag.emit<i18n::Key::PipelineSourceNotRegular>(
           DiagCode::SourceNotRegular, input);
       (void)index;

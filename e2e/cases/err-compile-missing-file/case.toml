@@ -1,0 +1,8 @@
+[cli]
+subcommand = "compile"
+cwd = "probe"
+args = ["missing.al"]
+
+[cli.expect]
+exit = 3
+contains = ["No such file missing.al"]

@@ -122,6 +122,17 @@ enum class DiagCode : u8 {
   // A dependency does not declare the target the package is being
   // built or checked for, so what it does on that target is unknown.
   DependencyTargetNotDeclared = 39,
+  // The path a command was given names nothing on the filesystem, so
+  // there is no manifest question to ask yet.
+  NoSuchDirectory = 40,
+  // The path a command was given exists but is not a directory, so no
+  // manifest can sit in it.
+  NotADirectory = 41,
+  // The manifest is there, but its bytes cannot be read: an open or
+  // mapping failure, not an absence.
+  CannotReadManifest = 42,
+  // A file a command was pointed at names nothing on the filesystem.
+  NoSuchFile = 43,
 };
 
 }  // namespace pipeline

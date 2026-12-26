@@ -68,9 +68,25 @@ base::Result<ManifestBytes, diag::Reported> load_manifest_bytes(
     PipelineContext& ctx,
     const path::Path& dir,
     const path::Path& manifest_path) {
+  // The directory is the first fact: a `path` that names nothing has no
+  // manifest question to answer.
+  if (!io::is_dir(std::string(dir.as_view()))) {
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineNoSuchDirectory>(
+        DiagCode::NoSuchDirectory, dir.as_view());
+    (void)index;
+    return base::make_err(diag::Reported{});
+  }
   base::Result<source::FileId, source::SourceError> file =
       ctx.sources.load(manifest_path.as_view());
   if (file.is_err()) {
+    // A manifest that cannot be opened is a different refusal from one
+    // that is not there.
+    if (std::move(file).unwrap_err() != source::SourceError::NotFound) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotReadManifest>(
+          DiagCode::CannotReadManifest, manifest_path.as_view());
+      (void)index;
+      return base::make_err(diag::Reported{});
+    }
     const u32 index = ctx.bag.emit<i18n::Key::PipelineNoManifest>(
         DiagCode::NoManifest, dir.as_view());
     (void)index;

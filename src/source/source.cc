@@ -52,16 +52,16 @@ base::Result<FileId, SourceError> SourceManager::load(std::string_view path) {
                                                   : SourceError::NotFound);
   }
 
+  // A pipe, a device, or a directory is not a regular file: the first
+  // two report no size and cannot be mapped, and a directory opens but
+  // fails the mapping in a way that would read as a mapping fault
+  // rather than what it is. Ask what the path is before mapping.
+  if (!io::is_file(entry.path)) {
+    return base::make_err(SourceError::NotRegular);
+  }
   const usize size = handle.get_size();
   if (size > 0 && !entry.mapping.map(handle, 0, size)) {
     return base::make_err(SourceError::MapFailed);
-  }
-  // A pipe or a device reports no size and cannot be mapped, so it
-  // would load as empty, and a program that checks out as nothing is
-  // worse than a refusal: reading one needs a stream the sources do
-  // not have.
-  if (!io::is_file(entry.path)) {
-    return base::make_err(SourceError::NotRegular);
   }
   entries_.push_back(std::move(entry));
   const FileId id = static_cast<FileId>(entries_.size() - 1);

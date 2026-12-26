@@ -151,10 +151,34 @@ base::Result<ManifestProbe, diag::Reported> require_package_manifest(
     return base::make_err(diag::Reported{});
   }
   path::Path root = std::move(dir).unwrap();
+  // The directory is the first fact. A path that names nothing has no
+  // manifest question to answer, and one that names a file cannot hold
+  // one; only a real directory can be missing its manifest.
+  if (!io::is_dir(std::string(root.as_view()))) {
+    if (io::is_file(std::string(root.as_view()))) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineNotADirectory>(
+          DiagCode::NotADirectory, raw);
+      (void)index;
+    } else {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineNoSuchDirectory>(
+          DiagCode::NoSuchDirectory, raw);
+      (void)index;
+    }
+    return base::make_err(diag::Reported{});
+  }
   const path::Path manifest_path = root.join(pkg::MANIFEST_FILE_NAME);
   base::Result<source::FileId, source::SourceError> manifest =
       ctx.sources.load(manifest_path.as_view());
   if (manifest.is_err()) {
+    // A manifest that cannot be opened is a different refusal from one
+    // that is not there: the file exists, and the failure is on the
+    // reader's side.
+    if (std::move(manifest).unwrap_err() != source::SourceError::NotFound) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotReadManifest>(
+          DiagCode::CannotReadManifest, manifest_path.as_view());
+      (void)index;
+      return base::make_err(diag::Reported{});
+    }
     // Naming the artifact is the useful part; when there is none, saying
     // "current directory" reads better than saying ".".
     const bool current = root == ".";

@@ -3,6 +3,8 @@
 
 #include "pipeline/dependencies.h"
 
+#include <sys/stat.h>
+
 #include <cstdio>
 #include <initializer_list>
 #include <optional>
@@ -608,10 +610,40 @@ TEST_CASE("Dependencies report a directory without a manifest") {
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(
-      ctx.bag, "No manifest found at `" + dir.join("proj/vendor/nope") +
-                   "`; add alcy.toml, or compile a single file with "
-                   "`alcy compile <file>`"));
+      ctx.bag, "No such directory `" + dir.join("proj/vendor/nope") + "`"));
 }
+
+#if BUILD_FLAG(IS_OS_POSIX)
+TEST_CASE("Dependencies report a manifest that cannot be read") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_dep_test_");
+  const bool setup = write_package(
+      dir, "proj",
+      "[package]\nname = \"app\"\nversion = \"0.1.0\"\nlicense = \"\"\n\n"
+      "[[bin]]\nname = \"app\"\npath = \"main.al\"\n\n"
+      "[dependencies]\n\"acme/gone\" = { path = \"vendor/nope\" }\n",
+      {{"main.al", "fn main() -> i32 {\n  ret 0\n}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  // The dependency directory exists, so the refusal is about its
+  // manifest's bytes, not about the directory being absent.
+  const std::string vendor = dir.join("proj/vendor/nope");
+  CHECK(io::create_directory(dir.join("proj/vendor")));
+  CHECK(io::create_directory(vendor));
+  const std::string manifest = vendor + "/alcy.toml";
+  const bool written = io::write_file(
+      std::span<const u8>(reinterpret_cast<const u8*>("[package]\n"), 11),
+      manifest);
+  CHECK(written);
+  CHECK(::chmod(manifest.c_str(), 0) == 0);
+
+  PipelineContext ctx{i18n::Language::EnUs};
+  CHECK(tests::check_project(ctx, dir).is_err());
+  CHECK(ctx.bag.has_errors());
+  CHECK(tests::has_message(ctx.bag, "Cannot read manifest `" + manifest + "`"));
+}
+#endif
 
 constexpr std::string_view TOOLS_SUITE_MANIFEST =
     "[suite]\nowner = \"acme\"\nname = \"tools\"\nlicense = \"\"\n"
