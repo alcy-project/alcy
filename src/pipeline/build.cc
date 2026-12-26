@@ -73,7 +73,8 @@ base::Result<lowering::LoweredPackage, diag::Reported> compile_tree_unoptimized(
     analyzer::ModuleTree tree,
     bool needs_entry,
     std::string_view entry_name) {
-  const bool has_main = !needs_entry || has_free_main(ctx, tree);
+  const bool has_main =
+      !needs_entry || has_free_main(ctx, tree) || has_user_start(ctx, tree);
   base::Result<FrontendOutput, diag::Reported> out = run_frontend(ctx, tree);
   if (out.is_err() || ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});

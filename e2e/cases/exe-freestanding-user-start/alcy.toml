@@ -1,0 +1,16 @@
+[package]
+name = "freestanding-user-start"
+version = "0.1.0"
+license = ""
+
+[modules]
+include = ["main"]
+
+[[bin]]
+name = "freestanding-user-start"
+path = "main.al"
+
+[dependencies]
+"alcy/std/arch" = {}
+"alcy/std/sys" = {}
+"alcy/std/core" = {}

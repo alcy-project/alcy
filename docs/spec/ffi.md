@@ -273,7 +273,14 @@ In one place, what the opt-in covers and what it leaves intact:
   kernel-only link. On Linux the hosted default links the system C
   runtime, so the flag is how a Linux build asks for it; the entry
   is `_start` exactly as above, with the same rules, on a package
-  that opted in. A Windows target has
+  that opted in. A program that writes its own
+  `#[mangle(never)] fn _start` takes the kernel's entry itself: the
+  compiler synthesizes no wrapper of that name, gathers no `argc`
+  and `argv`, and the program needs no `main` — everything the
+  kernel hands the image is the program's to read, and everything it
+  must do (the exit syscall among them) is the program's to spell.
+  The signature a user `_start` may take is no parameters and a
+  return of `!`, `()`, or `i32`. A Windows target has
   no separate freestanding mode: the kernel-only link is what a
   hosted build is. A macOS target has no freestanding mode either:
   libSystem is the only sanctioned route to the kernel there, so

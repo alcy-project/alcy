@@ -94,7 +94,8 @@ ConfigReport run_config_build(
       return base::make_err(diag::Reported{});
     }
     const pkg::Toolchain tool = std::move(toolchain).unwrap();
-    build_ctx->freestanding = config.freestanding || tool.freestanding;
+    build_ctx->freestanding =
+        config.freestanding || tool.freestanding || build_ctx->freestanding;
     const pipeline::LinkOptions link =
         resolve_link_options(config, tool, build_ctx->target.triple);
     base::Result<pkg::Profiles, diag::Reported> profiles =

@@ -126,7 +126,10 @@ std::optional<diag::Origin> targets_origin_of(const pkg::PackageManifest& m) {
 }  // namespace
 
 bool check_entry_point(PipelineContext& ctx, const Artifact& target) {
-  if (target.kind == ArtifactKind::Lib || has_free_main(ctx, target.tree)) {
+  // A hosted binary links `main`; a freestanding one can be entered by
+  // the program's own `#[mangle(never)] fn _start` instead.
+  if (target.kind == ArtifactKind::Lib || has_free_main(ctx, target.tree) ||
+      (ctx.freestanding && has_user_start(ctx, target.tree))) {
     return true;
   }
   const u32 index = ctx.bag.emit<i18n::Key::PipelineNoEntryPoint>(

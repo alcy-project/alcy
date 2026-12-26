@@ -66,6 +66,11 @@ base::Result<FrontendOutput, diag::Reported> finish_frontend(
 bool has_free_main(const PipelineContext& ctx,
                    const analyzer::ModuleTree& tree);
 
+// Whether the root module declares `#[mangle(never)] fn _start`, the
+// freestanding entry a program owns instead of the synthesized one.
+bool has_user_start(const PipelineContext& ctx,
+                    const analyzer::ModuleTree& tree);
+
 // Prelude plus module resolution for one root file. A root whose path
 // ends at a staged source is that member: the module the file declares is
 // the tree's root, in its own package, rather than a package of its own

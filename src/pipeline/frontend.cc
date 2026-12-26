@@ -182,4 +182,21 @@ bool has_free_main(const PipelineContext& ctx,
   return false;
 }
 
+// A freestanding binary can be entered by the program's own
+// `#[mangle(never)] fn _start`: it owns the ELF entry, and the
+// compiler synthesizes no wrapper of that name. `main` stays the
+// hosted answer; the attribute is the freestanding one.
+bool has_user_start(const PipelineContext& ctx,
+                    const analyzer::ModuleTree& tree) {
+  for (ast::ItemIdx item : tree.modules[tree.root]->items) {
+    const ast::ItemNode& node = ctx.ast.items[item];
+    if (node.kind == ast::ItemKind::Fn &&
+        node.payload.get<ast::ItemFn>().mangle == ast::MangleKind::Never &&
+        node.payload.get<ast::ItemFn>().name.name == "_start") {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace pipeline
