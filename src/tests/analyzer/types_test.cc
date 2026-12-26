@@ -7478,6 +7478,47 @@ TEST_CASE("Check rejects a register narrower than its operand") {
   CHECK(has_diag_code(f.bag, DiagCode::BadAsm));
 }
 
+TEST_CASE("Check refuses a mangle marker on a generic function") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "#[mangle(never)]\n"
+                                             "fn pick<T>(x: T) -> T {\n"
+                                             "  ret x\n"
+                                             "}\n"
+                                             "\n"
+                                             "fn main() -> i32 {\n"
+                                             "  ret pick(1)\n"
+                                             "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  CHECK(has_diag_code(f.bag, DiagCode::MangleOnGeneric));
+}
+
+TEST_CASE("Check accepts a mangle marker on a free function") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(dir, {{"main.al",
+                                             "#[mangle(never)]\n"
+                                             "fn keep() -> i32 {\n"
+                                             "  ret 0\n"
+                                             "}\n"
+                                             "\n"
+                                             "fn main() -> i32 {\n"
+                                             "  ret keep()\n"
+                                             "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(result.package.has_value());
+}
+
 TEST_CASE("Check accepts an inout result bound and reused") {
   VirtualDir dir;
   const bool setup =

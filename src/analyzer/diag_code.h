@@ -130,6 +130,12 @@ enum class DiagCode : u8 {
   // under one name that resolve differently are AmbiguousImport, which
   // stays an error.
   DuplicateImport = 56,
+  // A `#[mangle(never)]` generic function would write one symbol for
+  // every instantiation.
+  MangleOnGeneric = 57,
+  // `main` is the synthesized entry's input, not a linker name of its
+  // own; a never-mangled `main` would silently lose the attribute.
+  MangleOnMain = 58,
 };
 
 }  // namespace analyzer

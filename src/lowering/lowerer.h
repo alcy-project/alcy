@@ -164,6 +164,9 @@ class Lowerer {
     // written one. Generic instantiations stay mangled, so only a
     // non-generic definition exports its name.
     bool c_export = false;
+    // A `#[mangle(never)]` definition: the written name is the symbol,
+    // under whatever convention the declaration carries.
+    bool never_mangled = false;
     // Type arguments of the instantiation, for the symbol.
     std::vector<ir::TypeIdx> generics;
     // The nominal a member belongs to, for the symbol.

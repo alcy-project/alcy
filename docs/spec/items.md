@@ -386,6 +386,23 @@ changes no semantics: the program behaves the same with or without it.
   `extern "C" fn` definition is such an entry point and exports its
   written name; a generic one keeps its arguments in the symbol, so
   each instantiation links under its own name.
+- `#[mangle(never)]` is the second way a name stays written: the
+  attribute, on a free function or a static, makes the symbol the
+  source spelling itself, whatever calling convention the declaration
+  carries and without the ABI limits `extern "C"` imposes. The
+  declaration is the export's intent: the symbol is external even in
+  a binary, and the image roots reachability at it, so an interrupt
+  handler or a symbol a linker script names from outside the program
+  is kept without any in-program reference. A generic function is
+  refused — its instantiations would collide on the one name — and a
+  method or an associated function is refused, because its owner is
+  part of what the symbol names. A `static` carries the attribute for
+  the day its storage is lowered; nothing reads it yet.
+- A freestanding binary may be entered by the program's own
+  `#[mangle(never)] fn _start`: it then owns the kernel's entry, the
+  compiler synthesizes no wrapper of that name, and the program needs
+  no `main`. A hosted binary always enters through `main`. See
+  `ffi.md`.
 - The compiler's own runtime entries — the panic handler, the
   allocator, the syscall shim, the process accessors, the backtrace
   tables — are encoded under the runtime kind (`ffi.md`), so no source

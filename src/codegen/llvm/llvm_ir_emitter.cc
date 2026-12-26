@@ -504,9 +504,10 @@ EmittedBacktrace LlvmIrEmitter::emit() && noexcept {
     // A binary defines the whole image: nothing outside can call these
     // symbols, so the middle end may drop the instantiations no caller
     // reached. A library keeps its surface external.
-    if (emit_entry_) {
+    if (emit_entry_ && !function.meta.never_mangled) {
       llvm_function->setLinkage(::llvm::GlobalValue::InternalLinkage);
-    } else if (exported_functions_.has_value() && !exported[function_idx.idx]) {
+    } else if (exported_functions_.has_value() && !exported[function_idx.idx] &&
+               !function.meta.never_mangled) {
       // A library's object carries code no dependent reaches by name:
       // only the surface stays external, so a symbol a split part
       // promotes cannot meet another object's copy of it. A
@@ -1114,7 +1115,8 @@ void LlvmIrEmitter::emit_control(const ir::Instruction& instr) {
 // declared with.
 std::string LlvmIrEmitter::linkable_name(
     const ir::FunctionMeta& function_meta) const {
-  if (function_meta.kind == ir::SymbolKind::Foreign || function_meta.c_export) {
+  if (function_meta.kind == ir::SymbolKind::Foreign || function_meta.c_export ||
+      function_meta.never_mangled) {
     return std::string(interner_->get(function_meta.name));
   }
   symbol::Signature signature;
@@ -1563,6 +1565,14 @@ std::vector<bool> LlvmIrEmitter::reachable_functions(
   }
   if (exported_functions_.has_value()) {
     for (const ir::FunctionIdx function_idx : *exported_functions_) {
+      reach(function_idx);
+    }
+  }
+  // A `#[mangle(never)]` definition is linker surface by declaration:
+  // assembly or a linker script may name it without any IR reference,
+  // so it roots the walk like the entry and the exported surface do.
+  for (const ir::FunctionIdx function_idx : storage_->functions().idx_range()) {
+    if (storage_->functions()[function_idx.idx].meta.never_mangled) {
       reach(function_idx);
     }
   }

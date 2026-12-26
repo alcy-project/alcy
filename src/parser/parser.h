@@ -256,6 +256,8 @@ class Parser {
     ast::LayoutSpec layout;
     // The `#[inline(...)]` hint carried to a function declaration.
     ast::InlineKind inline_kind = ast::InlineKind::None;
+    // The `#[mangle(...)]` setting carried to a function or a static.
+    ast::MangleKind mangle_kind = ast::MangleKind::Default;
     // The `#[allow(...)]` entries carried to the declaration.
     std::vector<ast::LintAllow> lint_allows;
 
@@ -284,6 +286,9 @@ class Parser {
       if (other.inline_kind != ast::InlineKind::None) {
         inline_kind = other.inline_kind;
       }
+      if (other.mangle_kind != ast::MangleKind::Default) {
+        mangle_kind = other.mangle_kind;
+      }
       lint_allows.insert(lint_allows.end(), other.lint_allows.begin(),
                          other.lint_allows.end());
     }
@@ -296,6 +301,7 @@ class Parser {
   Attributes parse_repr_attribute(diag::Span name_span);
   Attributes parse_layout_attribute(diag::Span name_span);
   Attributes parse_inline_attribute(diag::Span name_span);
+  Attributes parse_mangle_attribute(diag::Span name_span);
   Attributes parse_allow_attribute(diag::Span name_span);
   void validate_layout(const ast::LayoutSpec& layout, diag::Span span);
   // Skips to the end of an attribute on a malformed spelling, tracking

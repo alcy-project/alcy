@@ -578,7 +578,7 @@ bool read_functions(Parsed& parsed, std::span<const u8> payload) {
     u8 kind = 0;
     u8 inline_kind = 0;
     u8 c_export = 0;
-    u8 pad = 0;
+    u8 never_mangled = 0;
     u32 generics_head = 0;
     u32 generics_size = 0;
     u32 blocks_head = 0;
@@ -587,7 +587,7 @@ bool read_functions(Parsed& parsed, std::span<const u8> payload) {
         !read_range(cursor, param_head, param_size) || !cursor.read_u32(name) ||
         !cursor.read_u32(path) || !cursor.read_u32(owner) ||
         !cursor.read_u8(kind) || !cursor.read_u8(inline_kind) ||
-        !cursor.read_u8(c_export) || !cursor.read_u8(pad) ||
+        !cursor.read_u8(c_export) || !cursor.read_u8(never_mangled) ||
         !read_range(cursor, generics_head, generics_size) ||
         !read_range(cursor, blocks_head, blocks_size)) {
       return false;
@@ -599,6 +599,7 @@ bool read_functions(Parsed& parsed, std::span<const u8> payload) {
                  .path = string_id(parsed, path),
                  .kind = static_cast<SymbolKind>(kind),
                  .c_export = c_export != 0,
+                 .never_mangled = never_mangled != 0,
                  .generics =
                      TypeIdxRange{TypeIdx(generics_head), generics_size},
                  .owner = TypeIdx(owner),

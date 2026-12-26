@@ -42,6 +42,10 @@ struct FunctionMeta {
   // An `extern "C" fn` definition: the linker-visible name is the
   // source name, and a non-generic one exports it.
   bool c_export = false;
+  // A `#[mangle(never)]` definition: the linker-visible name is the
+  // source name whatever the calling convention, and the symbol
+  // stays external and reachable from the image's entry surface.
+  bool never_mangled = false;
   // Type arguments of the instantiation, empty for a non-generic item.
   TypeIdxRange generics;
   // The nominal an associated function or a method is declared on, the

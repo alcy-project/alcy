@@ -166,6 +166,10 @@ struct CheckedModule {
     // The declaration's `pub`; a static or const of another module is
     // reachable only through it.
     bool is_pub = false;
+    // The `#[mangle(...)]` setting, if any. Recorded with the item;
+    // statics carry no lowered storage yet, so it has no symbol
+    // effect until they do.
+    ast::MangleKind mangle = ast::MangleKind::Default;
   };
   std::vector<StaticInfo> statics;
   // A compile-time value owned by a type, declared inside an inherent

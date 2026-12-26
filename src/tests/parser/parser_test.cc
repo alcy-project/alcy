@@ -2526,6 +2526,53 @@ TEST_CASE("Parser rejects an asm operand list without a template") {
   CHECK(!result.ok);
 }
 
+TEST_CASE("A mangle marker reaches the declaration it names") {
+  Fixture f;
+  const ParseResult result =
+      parse("#[mangle(never)]\nfn f() -> i32 {\n  ret 0\n}\n", f);
+  CHECK(result.ok);
+  if (!result.ok || result.items.size() != 1) {
+    return;
+  }
+  CHECK(as_fn(result.items[0], f).mangle == ast::MangleKind::Never);
+}
+
+TEST_CASE("A mangle marker on a static reaches the item") {
+  Fixture f;
+  const ParseResult result =
+      parse("#[mangle(never)]\nstatic COUNT: i32 := 0\n", f);
+  CHECK(result.ok);
+  if (!result.ok || result.items.size() != 1) {
+    return;
+  }
+  CHECK(f.ast.items[result.items[0]].kind == ast::ItemKind::Static);
+  if (f.ast.items[result.items[0]].kind != ast::ItemKind::Static) {
+    return;
+  }
+  CHECK(f.ast.items[result.items[0]].payload.get<ast::ItemStatic>().mangle ==
+        ast::MangleKind::Never);
+}
+
+TEST_CASE("A mangle marker takes one known setting") {
+  struct Case {
+    std::string_view source;
+    std::string_view message;
+  };
+  const Case cases[] = {
+      {"#[mangle()]\nfn f() {\n}\n", "`mangle` takes one setting: `never`"},
+      {"#[mangle(always)]\nfn f() {\n}\n",
+       "Unknown mangle setting `always`; the known settings are `never`"},
+      {"#[mangle]\nfn f() {\n}\n", "Expected `(` after `mangle`, found `]`"},
+  };
+  for (const Case& case_ : cases) {
+    Fixture f;
+    const ParseResult result = parse(case_.source, f);
+    INFO("source: ", case_.source);
+    CHECK(!result.ok);
+    CHECK(tests::has_message(f.bag, case_.message));
+  }
+}
+
 TEST_CASE("Parser accepts operands without a comma after the template") {
   Fixture f;
   const ParseResult result = parse(

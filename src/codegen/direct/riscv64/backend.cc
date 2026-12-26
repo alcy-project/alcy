@@ -182,6 +182,10 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
   // surface was requested.
   std::optional<ir::FunctionIdx> entry_index;
   std::vector<ir::FunctionIdx> roots;
+  // A freestanding binary whose user wrote `#[mangle(never)] fn
+  // _start` owns the ELF entry itself: the compiler synthesizes no
+  // wrapper of the same name.
+  bool user_start = false;
   if (request.emit_entry) {
     for (const ir::FunctionIdx index : storage.functions().idx_range()) {
       if (codegen::is_entry_candidate(storage, *request.strings,
@@ -190,13 +194,32 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
         break;
       }
     }
-    if (!entry_index.has_value()) {
+    if (request.options.freestanding) {
+      for (const ir::FunctionIdx index : storage.functions().idx_range()) {
+        if (storage.functions()[index.idx].meta.never_mangled &&
+            request.strings->get(storage.functions()[index.idx].meta.name) ==
+                "_start") {
+          user_start = true;
+          break;
+        }
+      }
+    }
+    if (!entry_index.has_value() && !user_start) {
       (void)request.bag->emit<i18n::Key::CodegenRiscv64Unsupported>(
           codegen::DiagCode::Unsupported, diag::Span{}, "main");
       return base::make_err(codegen::EmitError::Unsupported);
     }
     roots.push_back(*entry_index);
-  } else {
+  }
+  // A `#[mangle(never)]` definition is linker surface by declaration:
+  // assembly or a linker script may name it without any IR reference.
+  for (const ir::FunctionIdx index : storage.functions().idx_range()) {
+    if (storage.functions()[index.idx].meta.never_mangled &&
+        (!entry_index.has_value() || index != *entry_index)) {
+      roots.push_back(index);
+    }
+  }
+  if (!entry_index.has_value()) {
     for (const ir::FunctionIdx index : storage.functions().idx_range()) {
       if (storage.functions()[index].meta.kind == ir::SymbolKind::Free &&
           !parametric[index.idx]) {
@@ -205,14 +228,16 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
     }
     if (request.exported_functions.has_value()) {
       const auto& surface = *request.exported_functions;
-      roots.erase(std::remove_if(
-                      roots.begin(), roots.end(),
-                      [&](const ir::FunctionIdx index) {
-                        return !storage.functions()[index.idx].meta.c_export &&
-                               std::find(surface.begin(), surface.end(),
-                                         index) == surface.end();
-                      }),
-                  roots.end());
+      roots.erase(
+          std::remove_if(
+              roots.begin(), roots.end(),
+              [&](const ir::FunctionIdx index) {
+                return !storage.functions()[index.idx].meta.c_export &&
+                       !storage.functions()[index.idx].meta.never_mangled &&
+                       std::find(surface.begin(), surface.end(), index) ==
+                           surface.end();
+              }),
+          roots.end());
     }
   }
   const std::vector<bool> reachable = codegen::reachable_functions(
@@ -318,7 +343,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
 
   const i64 start_at = at;
   EntryBody entry;
-  if (request.emit_entry) {
+  if (request.emit_entry && !user_start) {
     entry =
         build_entry(storage.functions()[*entry_index], storage,
                     request.target.width, rodata, request.options.freestanding);
@@ -337,7 +362,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
   }
 
   // Now that function offsets are known, resolve the entry's call.
-  if (request.emit_entry) {
+  if (request.emit_entry && !user_start) {
     const i64 target = offsets.at("main");
     const i64 here = start_at + static_cast<i64>(entry.call_at) * 4;
     const i64 jump = target - here;
@@ -511,7 +536,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
     }
   }
   whole.label_count = label_base + entry.labels;
-  if (want_assembly && request.emit_entry) {
+  if (want_assembly && request.emit_entry && !user_start) {
     Body entry_body;
     entry_body.insts = entry.insts;
     printed.push_back(PrintedBody{
@@ -548,7 +573,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
     }
     text.bytes.insert(text.bytes.end(), bytes.begin(), bytes.end());
   }
-  if (request.emit_entry) {
+  if (request.emit_entry && !user_start) {
     object.symbols.push_back(object::Symbol{
         .name = request.options.freestanding ? "_start" : "main",
         .section = 0,
@@ -571,7 +596,8 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
         continue;
       }
       if (!in_surface &&
-          !storage.functions()[functions[f].index].meta.c_export) {
+          !storage.functions()[functions[f].index].meta.c_export &&
+          !storage.functions()[functions[f].index].meta.never_mangled) {
         continue;
       }
       const u64 size = f + 1 < functions.size()

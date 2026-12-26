@@ -131,6 +131,9 @@
   F(ParserInlineUnknown, Error, Parser, "Unknown inline setting `{}`; the known settings are `always`, `hint`, and `never`") \
   F(ParserDidYouMean, Note, Parser, "did you mean `{}`?") \
   F(ParserInlineNotOnFunction, Error, Parser, "Inline settings apply to functions and methods") \
+  F(ParserMangleMalformed, Error, Parser, "`mangle` takes one setting: `never`") \
+  F(ParserMangleUnknown, Error, Parser, "Unknown mangle setting `{}`; the known settings are `never`") \
+  F(ParserMangleNotApplicable, Error, Parser, "Mangle settings apply to a free function or a static") \
   F(ParserAllowMalformed, Error, Parser, "`allow` takes rule-id strings and one `reason = \"...\"`") \
   F(ParserAllowReasonRequired, Error, Parser, "`allow` requires a reason that says why the rule is silenced") \
   F(ParserTestTakesNoArguments, Error, Parser, "a test takes no arguments") \
@@ -277,6 +280,8 @@
   F(AnalyzerInvalidFormatString, Error, Analyzer, "Invalid format string") \
   F(AnalyzerInvalidUnaryOperand, Error, Analyzer, "Invalid unary operand `{}`") \
   F(AnalyzerMainReturnType, Error, Analyzer, "Function `main` must return `()`, `i32`, or a two-variant enum whose first variant holds `()`") \
+  F(AnalyzerMangleOnGeneric, Error, Analyzer, "A generic function cannot be declared with `#[mangle(never)]`") \
+  F(AnalyzerMangleOnMain, Error, Analyzer, "Function `main` cannot be declared with `#[mangle(never)]`") \
   F(AnalyzerMainTakesParameters, Error, Analyzer, "Function `main` must take no parameters") \
   F(AnalyzerMatchMissingVariant, Error, Analyzer, "Non-exhaustive match: missing `{}`") \
   F(AnalyzerMatchNotCovered, Error, Analyzer, "Non-exhaustive match: `{}` not covered") \

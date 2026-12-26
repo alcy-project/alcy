@@ -3603,7 +3603,9 @@ void Checker::register_static(u32 module, ast::ItemIdx item) {
        .init = init,
        .is_const = is_const,
        .module = module,
-       .is_pub = node.is_pub});
+       .is_pub = node.is_pub,
+       .mangle = is_const ? ast::MangleKind::Default
+                          : node.payload.get<ast::ItemStatic>().mangle});
 }
 
 const CheckedModule::StaticInfo* find_static(
@@ -6130,6 +6132,21 @@ void Checker::check_bodies() {
           if (m == tree.root &&
               node.payload.get<ast::ItemFn>().name.name == "main") {
             check_main(m, item);
+          }
+          if (node.payload.get<ast::ItemFn>().mangle ==
+                  ast::MangleKind::Never &&
+              !node.payload.get<ast::ItemFn>().generic.empty()) {
+            const u32 index = bag.emit<i18n::Key::AnalyzerMangleOnGeneric>(
+                DiagCode::MangleOnGeneric, node.span);
+            (void)index;
+          }
+          if (m == tree.root &&
+              node.payload.get<ast::ItemFn>().name.name == "main" &&
+              node.payload.get<ast::ItemFn>().mangle ==
+                  ast::MangleKind::Never) {
+            const u32 index = bag.emit<i18n::Key::AnalyzerMangleOnMain>(
+                DiagCode::MangleOnMain, node.span);
+            (void)index;
           }
           break;
         }

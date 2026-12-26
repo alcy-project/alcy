@@ -256,12 +256,15 @@ Parser::Attributes Parser::parse_attribute() {
   if (attr_name == "inline") {
     return parse_inline_attribute(name.span);
   }
+  if (attr_name == "mangle") {
+    return parse_mangle_attribute(name.span);
+  }
   if (attr_name == "allow") {
     return parse_allow_attribute(name.span);
   }
   if (attr_name != "when") {
-    constexpr std::string_view KNOWN_ATTRIBUTES[] = {"when",   "repr", "layout",
-                                                     "inline", "test", "allow"};
+    constexpr std::string_view KNOWN_ATTRIBUTES[] = {
+        "when", "repr", "layout", "inline", "test", "allow", "mangle"};
     const u32 index = diag::emit_did_you_mean<i18n::Key::ParserUnknownAttribute,
                                               i18n::Key::ParserDidYouMean>(
         bag_, DiagCode::UnknownAttribute, name.span,
@@ -528,6 +531,47 @@ Parser::Attributes Parser::parse_inline_attribute(diag::Span name_span) {
   if (!match(lexer::TokenKind::RBracket)) {
     const u32 index = bag_.emit<i18n::Key::ParserInlineMalformed>(
         DiagCode::InlineMalformed, name_span);
+    (void)index;
+    synchronize_attribute();
+  }
+  return out;
+}
+
+Parser::Attributes Parser::parse_mangle_attribute(diag::Span name_span) {
+  Attributes out;
+  if (!expect(lexer::TokenKind::LParen, "`(` after `mangle`")) {
+    synchronize_attribute();
+    return out;
+  }
+  const lexer::Token setting = peek();
+  if (setting.kind != lexer::TokenKind::Ident) {
+    const u32 index = bag_.emit<i18n::Key::ParserMangleMalformed>(
+        DiagCode::MangleMalformed, setting.span);
+    (void)index;
+    synchronize_attribute();
+    return out;
+  }
+  advance();
+  const std::string_view spelling =
+      bytes_.substr(setting.span.offset, setting.span.length);
+  if (spelling == "never") {
+    out.mangle_kind = ast::MangleKind::Never;
+  } else {
+    constexpr std::string_view KNOWN_MANGLE_SETTINGS[] = {"never"};
+    const u32 index = diag::emit_did_you_mean<i18n::Key::ParserMangleUnknown,
+                                              i18n::Key::ParserDidYouMean>(
+        bag_, DiagCode::MangleUnknown, setting.span,
+        text::best_match(spelling, KNOWN_MANGLE_SETTINGS), setting.span,
+        spelling);
+    (void)index;
+  }
+  if (!expect(lexer::TokenKind::RParen, "`)` after `mangle`")) {
+    synchronize_attribute();
+    return out;
+  }
+  if (!match(lexer::TokenKind::RBracket)) {
+    const u32 index = bag_.emit<i18n::Key::ParserMangleMalformed>(
+        DiagCode::MangleMalformed, name_span);
     (void)index;
     synchronize_attribute();
   }
@@ -1061,6 +1105,22 @@ ast::ItemIdx Parser::parse_item(Attributes attributes) {
         } else {
           const u32 index = bag_.emit<i18n::Key::ParserInlineNotOnFunction>(
               DiagCode::InlineNotOnFunction, node.span);
+          (void)index;
+        }
+      }
+      if (attributes.mangle_kind != ast::MangleKind::Default) {
+        if (node.kind == ast::ItemKind::Fn &&
+            !node.payload.get<ast::ItemFn>().is_comp) {
+          ast::ItemFn fn = node.payload.get<ast::ItemFn>();
+          fn.mangle = attributes.mangle_kind;
+          node.payload.set(fn);
+        } else if (node.kind == ast::ItemKind::Static) {
+          ast::ItemStatic statik = node.payload.get<ast::ItemStatic>();
+          statik.mangle = attributes.mangle_kind;
+          node.payload.set(statik);
+        } else {
+          const u32 index = bag_.emit<i18n::Key::ParserMangleNotApplicable>(
+              DiagCode::MangleNotApplicable, node.span);
           (void)index;
         }
       }
@@ -2011,6 +2071,11 @@ ast::ItemIdx Parser::parse_impl(bool is_pub, bool is_unsafe) {
     } else if (attributes.inline_kind != ast::InlineKind::None) {
       const u32 index = bag_.emit<i18n::Key::ParserInlineNotOnFunction>(
           DiagCode::InlineNotOnFunction, node.span);
+      (void)index;
+    }
+    if (attributes.mangle_kind != ast::MangleKind::Default) {
+      const u32 index = bag_.emit<i18n::Key::ParserMangleNotApplicable>(
+          DiagCode::MangleNotApplicable, node.span);
       (void)index;
     }
     if (!attributes.when_false) {

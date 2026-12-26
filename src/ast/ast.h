@@ -1002,6 +1002,13 @@ enum class InlineKind : u8 {
   Never,
 };
 
+// The `#[mangle(...)]` setting: whether the linker-visible name is the
+// encoded signature (the default) or the written name itself.
+enum class MangleKind : u8 {
+  Default,
+  Never,
+};
+
 struct ItemFn {
   Ident name;
   // Generic parameters; empty for a non-generic function.
@@ -1021,6 +1028,8 @@ struct ItemFn {
   // An `extern "C" fn`: the definition carries the platform C ABI and,
   // when it is not generic, exports the written name.
   bool is_extern_c = false;
+  // The `#[mangle(...)]` setting, if any.
+  MangleKind mangle = MangleKind::Default;
 };
 
 // A compiler-provided function: signature without a body. Calls
@@ -1155,6 +1164,8 @@ struct ItemStatic {
   Ident name;
   TypeIdx type = TypeIdx::invalid();
   ExprIdx init = ExprIdx::invalid();
+  // The `#[mangle(...)]` setting, if any.
+  MangleKind mangle = MangleKind::Default;
 };
 
 struct ItemConst {

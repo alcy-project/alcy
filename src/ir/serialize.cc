@@ -520,7 +520,7 @@ class Serializer {
       out.put_u8(static_cast<u8>(meta.kind));
       out.put_u8(static_cast<u8>(meta.inline_kind));
       out.put_u8(meta.c_export ? 1 : 0);
-      out.zeros(1);
+      out.put_u8(meta.never_mangled ? 1 : 0);
       write_range(out, meta.generics);
       write_range(out, function.blocks);
     }

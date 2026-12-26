@@ -58,6 +58,10 @@ enum class DiagCode : u8 {
   // `#[allow(...)]` takes rule-id strings and one `reason = "..."`.
   AllowMalformed = 27,
   AllowReasonRequired = 28,
+  // `#[mangle(...)]` takes exactly one setting, `never` today.
+  MangleMalformed = 29,
+  MangleUnknown = 30,
+  MangleNotApplicable = 31,
 };
 
 }  // namespace parser

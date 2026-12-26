@@ -60,6 +60,10 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   // grows from: a program's object carries what it reaches and nothing
   // else.
   std::optional<ir::FunctionIdx> entry;
+  // A freestanding binary whose user wrote `#[mangle(never)] fn
+  // _start` owns the ELF entry itself: the compiler synthesizes no
+  // wrapper of the same name.
+  bool user_start = false;
   if (request.emit_entry) {
     for (const ir::FunctionIdx index : storage.functions().idx_range()) {
       if (is_entry_candidate(storage, strings, storage.functions()[index])) {
@@ -67,7 +71,16 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
         break;
       }
     }
-    if (!entry.has_value()) {
+    if (request.options.freestanding) {
+      for (const ir::FunctionIdx index : storage.functions().idx_range()) {
+        if (storage.functions()[index.idx].meta.never_mangled &&
+            strings.get(storage.functions()[index.idx].meta.name) == "_start") {
+          user_start = true;
+          break;
+        }
+      }
+    }
+    if (!entry.has_value() && !user_start) {
       (void)bag.emit<i18n::Key::CodegenX86Unsupported>(
           codegen::DiagCode::Unsupported, diag::Span{}, "main");
       return base::make_err(codegen::EmitError::Unsupported);
@@ -79,7 +92,16 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   std::vector<ir::FunctionIdx> roots;
   if (entry.has_value()) {
     roots.push_back(*entry);
-  } else {
+  }
+  // A `#[mangle(never)]` definition is linker surface by declaration:
+  // assembly or a linker script may name it without any IR reference.
+  for (const ir::FunctionIdx index : storage.functions().idx_range()) {
+    if (storage.functions()[index.idx].meta.never_mangled &&
+        (!entry.has_value() || index != *entry)) {
+      roots.push_back(index);
+    }
+  }
+  if (!entry.has_value()) {
     std::vector<bool> parametric(storage.functions().size(), false);
     for (const ir::FunctionIdx index : storage.parametric_functions()) {
       parametric[index.idx] = true;
@@ -216,7 +238,7 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
       }
     }
     const bool exported =
-        function.meta.c_export ||
+        function.meta.c_export || function.meta.never_mangled ||
         (request.exported_functions.has_value() &&
          std::find(request.exported_functions->begin(),
                    request.exported_functions->end(),
@@ -285,8 +307,9 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   }
 
   // The wrapper the startup calls. It hands the program's own `main`
-  // the call and answers 0 when `main` returned nothing.
-  if (request.emit_entry) {
+  // the call and answers 0 when `main` returned nothing. A user
+  // `_start` takes the symbol, so the wrapper has nothing to be.
+  if (request.emit_entry && !user_start) {
     Body wrapper;
     wrapper.symbols.push_back(entry_symbol);
     // The C runtime enters `main` with rsp%16==8. A pushed frame pointer

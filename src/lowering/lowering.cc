@@ -2100,6 +2100,8 @@ ir::FunctionIdx Lowerer::fn_index(u32 mod,
   if (item.is_valid() && ast.items[item].kind == ast::ItemKind::Fn) {
     const ast::ItemFn& decl = ast.items[item].payload.get<ast::ItemFn>();
     entry.c_export = decl.is_extern_c && decl.generic.empty();
+    entry.never_mangled =
+        decl.mangle == ast::MangleKind::Never && decl.generic.empty();
   }
   entry.owner = owner;
   if (parametric) {
@@ -2165,6 +2167,7 @@ void Lowerer::reserve_function_row(const FnEntry& entry,
                 .path = intern_name(pkg.tree.modules[entry.mod]->path),
                 .kind = entry.kind,
                 .c_export = entry.c_export,
+                .never_mangled = entry.never_mangled,
                 .generics = generics.finish(),
                 .owner = entry.owner,
                 .inline_kind = entry.inline_kind},
