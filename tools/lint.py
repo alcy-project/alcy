@@ -308,7 +308,7 @@ def lint_files(
             return -1
         changed_set = set(paths)
         if not any(Path(p).suffix in source_extensions for p in changed_set):
-            print(f"lint: no {selection} source files")
+            print(f"lint: no {selection} C++ source files")
             return 0
     elif changed is not None:
         base = changed or default_changed_base()
@@ -325,7 +325,7 @@ def lint_files(
         # reads; running gn gen and a whole-tree format for it is the
         # cost the flag exists to avoid.
         if not sources:
-            print(f"lint: no {selection} source files")
+            print(f"lint: no {selection} C++ source files")
             return 0
 
     ret = build(
@@ -393,7 +393,7 @@ def lint_files(
         # A changed source outside the linted directories leaves nothing
         # to check; that is a pass for this flag, not an empty run.
         if not files and not comp_files and not header_files:
-            print(f"lint: no {selection} source files")
+            print(f"lint: no {selection} C++ source files")
             return 0
 
     if shard is not None:
@@ -405,7 +405,7 @@ def lint_files(
         # shard count; the files exist and another shard lints them, so
         # an empty one is a pass rather than a run that lints nothing.
         if share > 0 and not comp_files and not header_files:
-            print("lint: this shard has no files")
+            print("lint: this shard has no C++ files")
             return 0
     timing.mark("collect files")
     enumerated = len(files) + len(comp_files) + len(header_files)
