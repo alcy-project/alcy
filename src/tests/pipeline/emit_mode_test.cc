@@ -605,7 +605,11 @@ TEST_CASE("A build writes assembly where it was asked for one") {
   const std::optional<std::string> text = io::read_file(asm_path);
   CHECK(text.has_value());
   if (text.has_value()) {
-    CHECK(text->find(".text") != std::string::npos);
+    // ELF spells the code section `.text`; a Mach-O target names it the
+    // Darwin way.
+    const char* code_section =
+        ctx.target.is_linux() ? ".text" : "__TEXT,__text";
+    CHECK(text->find(code_section) != std::string::npos);
     CHECK(text->find("main") != std::string::npos);
   }
 }
