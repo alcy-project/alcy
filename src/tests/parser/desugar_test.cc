@@ -135,6 +135,8 @@ struct NameCollector {
         visit_expr(expr_stmt.value);
         break;
       }
+      // A use imports names; nothing in it desugars.
+      case ast::StmtKind::Use: break;
     }
   }
 
