@@ -60,10 +60,12 @@ def main():
         help="run the binary in out/<subdir> without building it first",
     )
     parser.add_argument(
-        "--fast",
+        "--no-gen",
         action="store_true",
-        help="Skip gn gen, gn check, and compdb before building "
-        "(iteration only, never for CI)",
+        help="Skip gn gen, gn check, and the compdb update, and build with "
+        "the build directory as it stands: a changed lib/std (the embedded "
+        "std), a changed BUILD.gn, and the dependency check are not picked "
+        "up. For iteration on .cc files after a generation, never for CI",
     )
     parser.add_argument(
         "--llvm-dir",
@@ -98,7 +100,7 @@ def main():
             args.target_os,
             args.target_cpu,
             False,
-            args.fast,
+            args.no_gen,
             "",
             args.llvm_dir,
         )

@@ -79,7 +79,7 @@ def build(
     target_os: str = "",
     target_cpu: str = "",
     gen_only: bool = False,
-    fast: bool = False,
+    no_gen: bool = False,
     gn_args_extra: str = "",
     llvm_dir: str = "",
     llvm_cache: bool = True,
@@ -131,7 +131,7 @@ def build(
         gn_args += f" {gn_args_extra}"
 
     try:
-        if not fast:
+        if not no_gen:
             # gn gen
             subprocess.run(
                 [
@@ -161,7 +161,7 @@ def build(
                 return 0
         elif gen_only:
             print(
-                "error: --fast and --gen-only are mutually exclusive",
+                "error: --no-gen and --gen-only are mutually exclusive",
                 file=sys.stderr,
             )
             return 1
@@ -267,10 +267,12 @@ def main():
         help="Run gn gen, gn check, and update compdb only (without building target)",
     )
     parser.add_argument(
-        "--fast",
+        "--no-gen",
         action="store_true",
-        help="Skip gn gen, gn check, and compdb; straight to ninja "
-        "(iteration only, never for CI)",
+        help="Skip gn gen, gn check, and the compdb update, and build with "
+        "the build directory as it stands: a changed lib/std (the embedded "
+        "std), a changed BUILD.gn, and the dependency check are not picked "
+        "up. For iteration on .cc files after a generation, never for CI",
     )
     args = parser.parse_args()
 
@@ -283,7 +285,7 @@ def main():
         args.target_os,
         args.target_cpu,
         args.gen_only,
-        args.fast,
+        args.no_gen,
         args.gn_args_extra,
         args.llvm_dir,
         llvm_cache=not args.no_llvm_cache,

@@ -53,9 +53,6 @@ uv run ./tools/check_treesitter.py --grammar
 # and check.py asks the same checks plus the ones below:
 uv run ./tools/check.py
 
-# Faster iteration (skips gn gen, gn check, and compdb; never for CI):
-uv run ./tools/build.py --target=tests --fast
-
 # Lint only the files this branch changed, against the merge base with
 # main. CI still runs the full tree:
 uv run ./tools/lint.py --changed
