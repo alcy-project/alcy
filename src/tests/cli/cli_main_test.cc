@@ -26,6 +26,7 @@
 // the tree, so only the calls, the open flags and the null device are
 // left to spell differently. Emscripten has the POSIX ones.
 #if BUILD_FLAG(IS_OS_WIN)
+#include <direct.h>
 #include <fcntl.h>
 #include <io.h>
 #include <sys/stat.h>
