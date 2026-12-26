@@ -1856,7 +1856,11 @@ TEST_CASE("fmt --stdout carries the formatted text and nothing else") {
   CHECK(io::read_file(dir.join("one.al")) == UNALIGNED_PROGRAM);
 }
 
+#if BUILD_FLAG(IS_OS_POSIX)
 TEST_CASE("fmt reports a file it cannot read instead of its layout") {
+  // The premise is the file's permission bits, which the CRT cannot pose
+  // on Windows: _chmod reaches only the read-only attribute, and a
+  // read-only file still reads.
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_denied_");
   const bool setup = write_all(dir, "denied.al", UNALIGNED_PROGRAM);
   CHECK(setup);
@@ -1876,6 +1880,7 @@ TEST_CASE("fmt reports a file it cannot read instead of its layout") {
   CHECK(::chmod(path.c_str(), 0644) == 0);
   CHECK(io::read_file(path) == UNALIGNED_PROGRAM);
 }
+#endif
 
 TEST_CASE("fmt --stdout refuses a target that names more than one file") {
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_stdout_many_");
