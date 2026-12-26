@@ -834,12 +834,12 @@ TEST_CASE("Build links the arguments toolchain.toml names") {
   CHECK(run_build_on(dir, "proj") != 0);
 }
 
+#if BUILD_FLAG(IS_OS_POSIX) && ALCY_BACKEND_LLVM
 TEST_CASE("A windows cross-link failure names the windows linker") {
-#if !ALCY_BACKEND_LLVM
-  // The direct backend writes a module, not the PE object this case
-  // links.
-  return;
-#endif
+  // The failure this case asserts is the cross one: a POSIX host whose
+  // clang is a compiler driver with no flag shaping into a PE/COFF
+  // linker. A Windows host links the same command natively and
+  // succeeds, so there is no failure to name there.
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_link_pe_hint_");
   const bool setup =
       write_all(dir, "proj/alcy.toml",
@@ -865,6 +865,7 @@ TEST_CASE("A windows cross-link failure names the windows linker") {
   CHECK(run_build_with(dir, "proj", extra) != 0);
   CHECK(captured.text().find("lld-link") != std::string::npos);
 }
+#endif
 
 namespace {
 
