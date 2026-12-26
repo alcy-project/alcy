@@ -117,6 +117,8 @@ emit_artifacts_with_backend(codegen::Backend backend,
 #else
           return base::make_err(codegen::EmitError::Unsupported);
 #endif
+        case codegen::TargetArch::Arm:
+        case codegen::TargetArch::X86_32:
         case codegen::TargetArch::Unknown:
           return base::make_err(codegen::EmitError::Unsupported);
       }

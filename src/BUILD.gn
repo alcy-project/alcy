@@ -63,6 +63,11 @@ config("alcy_config") {
   } else {
     defines += [ "ALCY_CODEGEN_HAS_LLVM_AARCH64=0" ]
   }
+  if (alcy_has_llvm_arm) {
+    defines += [ "ALCY_CODEGEN_HAS_LLVM_ARM=1" ]
+  } else {
+    defines += [ "ALCY_CODEGEN_HAS_LLVM_ARM=0" ]
+  }
 }
 
 group("base_modules") {

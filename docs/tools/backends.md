@@ -64,7 +64,7 @@ GN selects implementations at backend-architecture granularity:
 
 ```gn
 alcy_backends = [ "all" ]         # all, llvm, direct, or a subset
-alcy_llvm_targets = [ "all" ]     # x86_64, riscv64, wasm32, aarch64
+alcy_llvm_targets = [ "all" ]     # x86_64, riscv64, wasm32, aarch64, arm
 alcy_direct_targets = [ "all" ]   # x86_64, riscv64, aarch64, wasm32
 ```
 

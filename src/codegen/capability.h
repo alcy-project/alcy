@@ -15,9 +15,18 @@ namespace codegen {
 // the operating system stays a capability question because one emitter can
 // be compiled on every host while only writing for one OS's object format.
 // X86_64 is the arch's own name (the triple and EM_X86_64 both say it), so
-// the proper noun keeps its spelling rather than taking a styled one.
-// NOLINTNEXTLINE(readability-identifier-naming)
-enum class TargetArch : u8 { Unknown, X86_64, Riscv64, Wasm32, Aarch64 };
+// the proper nouns keep their spelling rather than taking a styled one.
+enum class TargetArch : u8 {
+  Unknown,
+  // NOLINTNEXTLINE(readability-identifier-naming)
+  X86_64,
+  // NOLINTNEXTLINE(readability-identifier-naming)
+  X86_32,
+  Riscv64,
+  Wasm32,
+  Aarch64,
+  Arm,
+};
 
 [[nodiscard]] TargetArch target_arch(const Target& target);
 

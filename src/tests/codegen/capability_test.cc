@@ -21,6 +21,10 @@ TEST_CASE("Target architecture is read from the triple") {
                            ir::PointerWidth::W32}) == TargetArch::Wasm32);
   CHECK(target_arch(Target{"aarch64-apple-darwin", ir::PointerWidth::W64}) ==
         TargetArch::Aarch64);
+  CHECK(target_arch(Target{"i686-unknown-linux-gnu", ir::PointerWidth::W32}) ==
+        TargetArch::X86_32);
+  CHECK(target_arch(Target{"armv7-unknown-linux-gnueabihf",
+                           ir::PointerWidth::W32}) == TargetArch::Arm);
   CHECK(target_arch(Target{"unknown-unknown-unknown", ir::PointerWidth::W64}) ==
         TargetArch::Unknown);
 }
@@ -127,6 +131,25 @@ TEST_CASE("Suggestions distinguish an OS mismatch from a missing emitter") {
   CHECK(!other.candidates.empty());
 #else
   CHECK(other.candidates.empty());
+#endif
+}
+
+TEST_CASE("Arm32 and x86_32 targets answer through the LLVM pair only") {
+  const Target arm{"armv7-unknown-linux-gnueabihf", ir::PointerWidth::W32};
+  const Target x86_32{"i686-pc-windows-msvc", ir::PointerWidth::W32};
+  // No direct emitter is compiled for either architecture, so
+  // availability is the LLVM pair's alone and selection lands there.
+  CHECK(!is_available(Backend::Direct, arm));
+  CHECK(!is_available(Backend::Direct, x86_32));
+#if ALCY_CODEGEN_HAS_LLVM_ARM
+  CHECK(is_available(Backend::Llvm, arm));
+  CHECK(select_backend(arm, OutputKind::Object, false) == Backend::Llvm);
+#else
+  CHECK(!is_available(Backend::Llvm, arm));
+#endif
+#if ALCY_CODEGEN_HAS_LLVM_X86_64
+  CHECK(is_available(Backend::Llvm, x86_32));
+  CHECK(select_backend(x86_32, OutputKind::Object, false) == Backend::Llvm);
 #endif
 }
 

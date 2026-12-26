@@ -16,6 +16,7 @@ KNOWN_BACKENDS = [
 ]
 KNOWN_LLVM_TARGETS = [
   "aarch64",
+  "arm",
   "riscv64",
   "wasm32",
   "x86_64",
@@ -85,6 +86,7 @@ alcy_has_llvm_wasm32 =
     has_llvm && filter_include(llvm_targets, [ "wasm32" ]) != []
 alcy_has_llvm_aarch64 =
     has_llvm && filter_include(llvm_targets, [ "aarch64" ]) != []
+alcy_has_llvm_arm = has_llvm && filter_include(llvm_targets, [ "arm" ]) != []
 alcy_has_direct_x86_64 =
     has_direct && filter_include(direct_targets, [ "x86_64" ]) != []
 alcy_has_direct_riscv64 =

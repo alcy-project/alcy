@@ -58,6 +58,14 @@ void register_linked_targets() {
   ::LLVMInitializeRISCVTargetMC();
   ::LLVMInitializeRISCVAsmPrinter();
   ::LLVMInitializeRISCVAsmParser();
+
+#if ALCY_CODEGEN_HAS_LLVM_ARM
+  ::LLVMInitializeARMTargetInfo();
+  ::LLVMInitializeARMTarget();
+  ::LLVMInitializeARMTargetMC();
+  ::LLVMInitializeARMAsmPrinter();
+  ::LLVMInitializeARMAsmParser();
+#endif
 #endif
 
   ::LLVMInitializeWebAssemblyTargetInfo();
@@ -70,11 +78,6 @@ void register_linked_targets() {
   // ::LLVMInitializeAMDGPUTarget();
   // ::LLVMInitializeAMDGPUTargetMC();
   // ::LLVMInitializeAMDGPUAsmPrinter();
-
-  // ::LLVMInitializeARMTargetInfo();
-  // ::LLVMInitializeARMTarget();
-  // ::LLVMInitializeARMTargetMC();
-  // ::LLVMInitializeARMAsmPrinter();
 
   // ::LLVMInitializeAVRTargetInfo();
   // ::LLVMInitializeAVRTarget();

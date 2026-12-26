@@ -104,6 +104,14 @@ if (!is_wasm) {
       "LLVMRISCVAsmParser",
     ]
   }
+  if (alcy_has_llvm_arm) {
+    llvm_backend_components += [
+      "LLVMARMCodeGen",
+      "LLVMARMDesc",
+      "LLVMARMInfo",
+      "LLVMARMAsmParser",
+    ]
+  }
 
     # TODO: add all targets
     # "LLVMAMDGPUCodeGen",

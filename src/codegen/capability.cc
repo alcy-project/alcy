@@ -26,7 +26,16 @@ bool has_llvm_pair(TargetArch arch) {
       return false;
 #endif
     case TargetArch::X86_64:
+    // The one X86 backend answers for both widths; the pair boolean
+    // names the 64-bit spelling because that is the host it ships for.
+    case TargetArch::X86_32:
 #if ALCY_CODEGEN_HAS_LLVM_X86_64
+      return true;
+#else
+      return false;
+#endif
+    case TargetArch::Arm:
+#if ALCY_CODEGEN_HAS_LLVM_ARM
       return true;
 #else
       return false;
@@ -65,6 +74,8 @@ bool has_direct_pair(TargetArch arch) {
 #else
       return false;
 #endif
+    case TargetArch::X86_32:
+    case TargetArch::Arm: return false;
     case TargetArch::Riscv64:
 #if ALCY_CODEGEN_HAS_DIRECT_RISCV64
       return true;
@@ -92,11 +103,20 @@ TargetArch target_arch(const Target& target) {
   if (triple.starts_with("x86_64")) {
     return TargetArch::X86_64;
   }
+  if (triple.starts_with("i386") || triple.starts_with("i586") ||
+      triple.starts_with("i686")) {
+    return TargetArch::X86_32;
+  }
   if (triple.starts_with("riscv64")) {
     return TargetArch::Riscv64;
   }
   if (triple.starts_with("aarch64") || triple.starts_with("arm64")) {
     return TargetArch::Aarch64;
+  }
+  // After arm64: the 32-bit ARM spellings (armv7, arm, thumbv7) share
+  // the prefix the 64-bit one is checked by above.
+  if (triple.starts_with("arm") || triple.starts_with("thumb")) {
+    return TargetArch::Arm;
   }
   return TargetArch::Unknown;
 }
@@ -151,6 +171,8 @@ bool supports(Backend backend, OutputKind kind, const Target& target) {
         case TargetArch::Aarch64:
           return (kind == OutputKind::Object || kind == OutputKind::Assembly) &&
                  target.is_linux();
+        case TargetArch::X86_32:
+        case TargetArch::Arm:
         case TargetArch::Unknown: return false;
       }
       return false;
