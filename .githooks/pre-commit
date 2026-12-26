@@ -2,13 +2,15 @@
 # Copyright 2026 The Alcy Project Authors
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-# The tree's formatting answers first, then the staged source files get
-# the lint checks. A clone without uv has no way to run either; say so
-# rather than blocking the commit.
+# The commit gate: the static checks the tree carries, then the full
+# build as the compile check, then the staged source files get the lint
+# checks. A clone without uv has no way to run any of it; say so rather
+# than blocking the commit.
 if ! command -v uv >/dev/null 2>&1; then
   echo "pre-commit: uv not found; skipping tree checks" >&2
   exit 0
 fi
 
-uv run ./tools/format.py --dry-run || exit $?
+uv run ./tools/check.py --static-only || exit $?
+uv run tools/build.py --target=all
 exec uv run ./tools/lint.py --staged

@@ -76,6 +76,15 @@ def main() -> int:
         "tests and the compiler with instrumentation)",
     )
     parser.add_argument(
+        "--static-only",
+        action="store_true",
+        help="run the checks that read the tree — spelling, TOML, "
+        "ast-grep, Markdown, workflows, ruff, the spec and template "
+        "tables, and the tree formatting — and stop before anything "
+        "that builds or reads a build product. This is the set the "
+        "pre-commit hook runs",
+    )
+    parser.add_argument(
         "--no-opt-diff",
         action="store_true",
         help="skip the optimizer soundness and build-time gate",
@@ -192,6 +201,12 @@ def main() -> int:
     tool("check_templates.py")
 
     tool("format.py", "--dry-run")
+
+    if args.static_only:
+        # The build-free set is the whole gate a commit hook needs;
+        # everything past this point builds or reads build products.
+        print("check ok")
+        return 0
 
     if args.nix:
         release_subdir = "build_release_nix"
