@@ -35,6 +35,24 @@ pub unsafe intrinsic fn ptr_offset<T>(ptr: *T, count: isize) -> *T
 
 pub unsafe intrinsic fn ptr_offset_mut<T>(ptr: *mut T, count: isize) -> *mut T
 
+// Exchanges the values two places hold. Both referents stay
+// initialized throughout: the exchange is one copy through a
+// temporary, never a move out that would leave a place uninitialized.
+// This is how a container replaces its buffer field and keeps the old
+// one to release, since moving a value out of a field behind `&mut
+// self` is refused exactly as Rust refuses it.
+pub unsafe intrinsic fn swap<T>(a: &mut T, b: &mut T)
+
+// Writes `value` into the place and hands back the value it held. The
+// two-in-one a field update owes when the old value is still owned:
+// `old := replace(&mut self.block, fresh)` consumes neither side, so
+// the field is never uninitialized between the statements.
+pub fn replace<T>(place: &mut T, value: T) -> T {
+  mut old := value
+  unsafe { swap(place, &mut old) }
+  ret old
+}
+
 pub intrinsic fn panic(msg: str) -> !;
 
 pub intrinsic fn size_of<T>() -> usize

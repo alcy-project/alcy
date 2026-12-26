@@ -2148,6 +2148,9 @@ Val Lowerer::lower_intrinsic_call(ast::ExprIdx expr,
   if (name == "memcopy_bytes") {
     return lower_memcopy_bytes_intrinsic(expr, sig, type_args);
   }
+  if (name == "swap") {
+    return lower_swap_intrinsic(expr, sig, type_args);
+  }
   if (name == "memset") {
     return lower_memset_intrinsic(expr, sig, type_args);
   }
@@ -2670,7 +2673,8 @@ Val Lowerer::lower_wrapping_intrinsic(
 // Byte-level allocation: the arguments are the byte count and the
 // alignment themselves, so there is no element type to query. The
 // runtime symbol is the one the typed `alloc<T>` reaches; only the
-// caller's arithmetic differs.
+// caller's arithmetic differs. The block travels as a slice, and its
+// len is the size the runtime granted.
 Val Lowerer::lower_alloc_bytes_intrinsic(
     ast::ExprIdx expr,
     const analyzer::CheckedModule::FnSig& sig) {
@@ -2678,33 +2682,39 @@ Val Lowerer::lower_alloc_bytes_intrinsic(
   const ast::ExprNode& node = ast.exprs[expr];
   const ast::ExprCall& call = node.payload.get<ast::ExprCall>();
   // `alloc_bytes` takes the layout's two halves; `dealloc_bytes` takes
-  // the block and the same halves again.
-  const usize arity = name == "alloc_bytes" ? 2 : 3;
-  if (call.args.size() != arity) {
+  // the block, whose len carries the size back, and the alignment it
+  // was reserved at.
+  if (call.args.size() != 2) {
     internal(node.span, "intrinsic arity");
     return Val{size_one, error_type(), false, false};
   }
   const ir::TypeIdx ptr_ty = builder.primitive(ir::TypeTag::Ptr);
   const ir::TypeIdx usize_ty = usize_type();
-  std::vector<ir::OperandIdx> args;
-  for (usize i = 0; i < arity; ++i) {
-    Val arg = lower_moved(call.args[i], &sig.params[i]);
-    if (failed || terminated_cur()) {
-      return stopped_value();
-    }
-    args.push_back(arg_for(arg, sig.params[i]));
+  Val first = lower_moved(call.args[0], &sig.params[0]);
+  if (failed || terminated_cur()) {
+    return stopped_value();
+  }
+  Val second = lower_moved(call.args[1], &sig.params[1]);
+  if (failed || terminated_cur()) {
+    return stopped_value();
   }
   if (name == "dealloc_bytes") {
+    const Val material = materialize(first);
+    ir::OperandIdx bytes = ir::OperandIdx::invalid();
+    ir::OperandIdx len = ir::OperandIdx::invalid();
+    if (!slice_parts(material, bytes, len)) {
+      internal(node.span, "dealloc_bytes block is not a slice");
+      return Val{size_one, error_type(), false, false};
+    }
     // The runtime counts bytes: the pointer, the block's size, and the
-    // alignment it was reserved at, the same triple alloc_bytes asked
-    // for.
+    // alignment it was reserved at.
     const ir::ExternalFunctionIdx ext = declare_external(
         symbol::runtime_symbol("dealloc"), builder.primitive(ir::TypeTag::Void),
         {ptr_ty, usize_ty, usize_ty});
     emit_void(ir::Opcode::Call,
               {builder.operand(ir::Operand::from_external_function(
                    ext, builder.primitive(ir::TypeTag::Function))),
-               args[0], args[1], args[2]});
+               bytes, len, use_value(second)});
     return Val{size_one, builder.primitive(ir::TypeTag::Void), false, false};
   }
   const ir::ExternalFunctionIdx ext = declare_external(
@@ -2713,14 +2723,61 @@ Val Lowerer::lower_alloc_bytes_intrinsic(
       emit(ir::Opcode::Call, ptr_ty,
            {builder.operand(ir::Operand::from_external_function(
                 ext, builder.primitive(ir::TypeTag::Function))),
-            args[0], args[1]});
+            use_value(first), use_value(second)});
   if (failed) {
     return Val{size_one, error_type(), false, false};
   }
-  // The declared return is `&mut MaybeUninit<u8>`, checked where the
+  // The declared return is `&mut [MaybeUninit<u8>]`, checked where the
   // intrinsic was declared; the pointer the runtime handed back is the
-  // block's first byte under that spelling.
-  return Val{to_operand(result, sig.ret), sig.ret, false, false};
+  // block's first byte and the granted count is the len.
+  return build_slice_value(to_operand(result, ptr_ty), use_value(first),
+                           sig.ret, node.span);
+}
+
+// Exchanges the values two places hold through one temporary: each
+// referent is initialized before, during, and after, which is what the
+// checker's refusal to move out of a field behind `&mut self` asks a
+// container's grow step to lean on.
+Val Lowerer::lower_swap_intrinsic(ast::ExprIdx expr,
+                                  const analyzer::CheckedModule::FnSig& sig,
+                                  const std::vector<ir::TypeIdx>& type_args) {
+  const ast::ExprNode& node = ast.exprs[expr];
+  const ast::ExprCall& call = node.payload.get<ast::ExprCall>();
+  if (call.args.size() != 2 || type_args.size() != 1) {
+    internal(node.span, "intrinsic arity");
+    return Val{size_one, error_type(), false, false};
+  }
+  Val left = lower_expr(call.args[0], &sig.params[0]);
+  if (failed || terminated_cur()) {
+    return stopped_value();
+  }
+  Val right = lower_expr(call.args[1], &sig.params[1]);
+  if (failed || terminated_cur()) {
+    return stopped_value();
+  }
+  if (is_zst(type_args[0])) {
+    return Val{size_one, builder.primitive(ir::TypeTag::Void), false, false};
+  }
+  const ir::TypeIdx ptr_ty = builder.primitive(ir::TypeTag::Ptr);
+  const ir::RegisterIdx width =
+      emit_type_query(ir::Opcode::TypeSizeOf, type_args[0]);
+  if (failed) {
+    return stopped_value();
+  }
+  const ir::OperandIdx bytes = to_operand(width, usize_type());
+  const ir::OperandIdx left_ptr =
+      to_operand(emit(ir::Opcode::TypeCast, ptr_ty, {use_value(left)}), ptr_ty);
+  const ir::OperandIdx right_ptr = to_operand(
+      emit(ir::Opcode::TypeCast, ptr_ty, {use_value(right)}), ptr_ty);
+  // The temporary holds the first value while the second crosses, so
+  // no place is ever uninitialized mid-swap.
+  const ir::RegisterIdx temp =
+      emit(ir::Opcode::Alloca, type_args[0], {size_one});
+  const ir::OperandIdx temp_ptr = to_operand(temp, ptr_ty);
+  emit_void(ir::Opcode::Memcopy, {temp_ptr, left_ptr, bytes});
+  emit_void(ir::Opcode::Memcopy, {left_ptr, right_ptr, bytes});
+  emit_void(ir::Opcode::Memcopy, {right_ptr, temp_ptr, bytes});
+  return Val{size_one, builder.primitive(ir::TypeTag::Void), false, false};
 }
 
 Val Lowerer::lower_alloc_intrinsic(ast::ExprIdx expr,

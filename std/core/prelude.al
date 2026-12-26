@@ -41,7 +41,9 @@ pub use package::mem::Copy
 pub use package::mem::Zeroable
 pub use package::mem::ptr_offset
 pub use package::mem::ptr_offset_mut
+pub use package::mem::swap
 pub use package::mem::panic
+pub use package::mem::replace
 pub use package::mem::size_of
 pub use package::mem::align_of
 pub use package::mem::drop_in_place

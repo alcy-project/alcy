@@ -7,10 +7,14 @@
 // package's implicit surface. The modules beside this one hold the
 // definitions and are reachable by path.
 //
-// The heap and the raw buffers, `Box` and `Vec`. The string lives in
-// the `text` package above this one and the lookup structures in
-// `collections`.
+// The allocator interface and the default one, the heap and the raw
+// buffers, `Box` and `Vec`. The string lives in the `text` package
+// above this one and the lookup structures in `collections`.
 
+pub use package::allocator::Allocator
+pub use package::allocator::AllocError
+pub use package::allocator::Block
+pub use package::allocator::Global
 pub use package::box::Box
 pub use package::collect::collect
 pub use package::collect::collect_into

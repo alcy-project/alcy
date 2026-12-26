@@ -1788,6 +1788,7 @@ constexpr std::string_view KNOWN_INTRINSICS[] = {
     "slice_from_parts_mut",
     "alloc",
     "dealloc",
+    "swap",
     "elem_ptr",
     "elem_ref",
     "size_of",
@@ -1840,7 +1841,7 @@ static bool intrinsic_is_unsafe(std::string_view name) {
          name == "environ_exists" || name == "environ_value" ||
          name == "char_from_u8_unchecked" ||
          name == "rune_from_u32_unchecked" || name == "alloc_bytes" ||
-         name == "dealloc_bytes";
+         name == "dealloc_bytes" || name == "swap";
 }
 
 // Verifies the parameter and return types of an `extern "C" fn`
@@ -1990,17 +1991,38 @@ bool Checker::check_intrinsic_signature(u32 module,
     return or_wrong(params.empty() && is_usize(ret));
   }
   if (name == "alloc_bytes") {
-    // `alloc_bytes(size: usize, align: usize) -> &mut MaybeUninit<u8>`.
-    return or_wrong(params.size() == 2 && is_usize(params[0]) &&
-                    is_usize(params[1]) &&
-                    builder.types()[ret.idx].tag == ir::TypeTag::MutRef &&
-                    uninit_payload(pointee(ret)).is_valid());
+    // `alloc_bytes(size: usize, align: usize) -> &mut [MaybeUninit<u8>]`,
+    // the slice's len naming the bytes actually granted.
+    if (params.size() != 2 || !is_usize(params[0]) || !is_usize(params[1]) ||
+        builder.types()[ret.idx].tag != ir::TypeTag::MutRef ||
+        tag_of(pointee(ret)) != ir::TypeTag::Slice) {
+      return wrong();
+    }
+    const ir::SliceType slice =
+        builder.slice_types()[builder.types()[pointee(ret)].as_slice()];
+    return or_wrong(uninit_payload(slice.element).is_valid());
   }
   if (name == "dealloc_bytes") {
-    // `dealloc_bytes(ptr: &mut MaybeUninit<u8>, size: usize, align:
-    // usize)`.
-    return or_wrong(params.size() == 3 && uninit_slot(params[0]) &&
-                    is_usize(params[1]) && is_usize(params[2]) &&
+    // `dealloc_bytes(mem: &mut [MaybeUninit<u8>], align: usize)`: the
+    // len is the size the block was reserved at, so the release needs
+    // no remembered layout beyond the alignment.
+    if (params.size() != 2 || !is_usize(params[1]) ||
+        builder.types()[ret.idx].tag != ir::TypeTag::Void ||
+        builder.types()[params[0].idx].tag != ir::TypeTag::MutRef ||
+        tag_of(pointee(params[0])) != ir::TypeTag::Slice) {
+      return wrong();
+    }
+    const ir::SliceType slice =
+        builder.slice_types()[builder.types()[pointee(params[0])].as_slice()];
+    return or_wrong(uninit_payload(slice.element).is_valid());
+  }
+  if (name == "swap") {
+    // `swap<T>(a: &mut T, b: &mut T)`: two places trade values; both
+    // referents stay initialized throughout.
+    return or_wrong(params.size() == 2 &&
+                    builder.types()[params[0].idx].tag == ir::TypeTag::MutRef &&
+                    builder.types()[params[1].idx].tag == ir::TypeTag::MutRef &&
+                    same(pointee(params[0]), pointee(params[1])) &&
                     builder.types()[ret.idx].tag == ir::TypeTag::Void);
   }
   if (name == "elem_ptr") {
