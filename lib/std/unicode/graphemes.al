@@ -294,7 +294,11 @@ impl Iterator < str > for Graphemes {
 
 // A cursor over the extended grapheme clusters of `s`.
 pub fn graphemes(s: str) -> Graphemes {
-  ret Graphemes { rest: s, state: new_state(), pict_chain: false, }
+  ret Graphemes {
+    rest: s,
+    state: new_state(),
+    pict_chain: false,
+  }
 }
 
 // How many extended grapheme clusters `s` contains.

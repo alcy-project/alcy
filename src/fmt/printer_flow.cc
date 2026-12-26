@@ -538,22 +538,31 @@ Doc Printer::print_list(const cst::Node& group,
   for (Item& item : items) {
     item_docs.push_back(print_flow(item.nodes, true));
   }
+  // The comma the source wrote before the closer is the signal that
+  // the list reads broken: a hardline between the items holds the
+  // group open, and the comma itself only ever prints when the group
+  // is broken. A flat list therefore has one spelling, and adding or
+  // removing the comma moves the layout with it. A list of one is
+  // outside the signal: a one-element tuple's comma is the tuple's
+  // own syntax, so it stays and the list reads as it was written.
+  const bool forced = trailing && items.size() >= 2;
   std::vector<Doc> body;
   body.reserve(item_docs.size() * 2 + 1);
   for (usize k = 0; k < item_docs.size(); ++k) {
     if (k > 0) {
       body.push_back(doc_text(","));
-      body.push_back(doc_line());
+      body.push_back(forced ? doc_hardline() : doc_line());
     }
     body.push_back(std::move(item_docs[k]));
   }
   // A comma the source did not write lands inside a delimiter it
   // never closed and grows by one per pass, so an unclosed list
-  // invents none; the comma the source did write is its own byte and
-  // prints whatever the group's shape.
+  // invents none. Flat, the only comma that survives is a
+  // one-element tuple's own.
   if (trailing || (group.has_closer && items.size() >= 2)) {
-    body.push_back(
-        doc_if_break(doc_text(","), trailing ? doc_text(",") : doc_empty()));
+    body.push_back(doc_if_break(doc_text(","), trailing && items.size() < 2
+                                                   ? doc_text(",")
+                                                   : doc_empty()));
   }
   std::vector<Doc> inner_parts;
   inner_parts.reserve(2);
@@ -580,7 +589,7 @@ Doc Printer::print_list(const cst::Node& group,
     }
   }
   if (before_close.empty()) {
-    before_close.push_back(doc_softline());
+    before_close.push_back(forced ? doc_hardline() : doc_softline());
   }
   std::vector<Doc> out;
   out.reserve(4);
@@ -635,21 +644,27 @@ Doc Printer::print_literal(const cst::Node& group) {
   for (Item& item : items) {
     item_docs.push_back(print_flow(item.nodes, true));
   }
+  // The same comma signal a list reads: the comma the source wrote
+  // before the closer holds the literal broken, and a flat literal
+  // never carries one. A one-element literal stays outside the
+  // signal, where its comma is the tuple's own syntax.
+  const bool forced = trailing && items.size() >= 2;
   std::vector<Doc> body;
   body.reserve(item_docs.size() * 2 + 1);
   for (usize k = 0; k < item_docs.size(); ++k) {
     if (k > 0) {
       body.push_back(doc_text(","));
-      body.push_back(doc_line());
+      body.push_back(forced ? doc_hardline() : doc_line());
     }
     body.push_back(std::move(item_docs[k]));
   }
   // An unclosed literal grows an invented comma by one per pass, the
-  // same way an unclosed list does; the comma the source wrote is its
-  // own byte and stays.
+  // same way an unclosed list does. Flat, the only comma that
+  // survives is a one-element tuple's own.
   if (trailing || (group.has_closer && items.size() >= 2)) {
-    body.push_back(
-        doc_if_break(doc_text(","), trailing ? doc_text(",") : doc_empty()));
+    body.push_back(doc_if_break(doc_text(","), trailing && items.size() < 2
+                                                   ? doc_text(",")
+                                                   : doc_empty()));
   }
   std::vector<Doc> inner_parts;
   inner_parts.reserve(2);
@@ -659,7 +674,7 @@ Doc Printer::print_literal(const cst::Node& group) {
   out.push_back(doc_text("{"));
   out.push_back(
       doc_nest(config_.indent_width, doc_concat(std::move(inner_parts))));
-  out.push_back(doc_line());
+  out.push_back(forced ? doc_hardline() : doc_line());
   out.push_back(doc_text(close));
   return doc_group(doc_concat(std::move(out)));
 }

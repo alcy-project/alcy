@@ -5,7 +5,11 @@ struct S {
 }
 
 fn main() -> i32 {
-  mut s := S { a: Vec::<Vec<i32>>::new(), b: Option::Some(Vec::<i32>::new()), }
+  mut s :=
+    S {
+      a: Vec::<Vec<i32>>::new(),
+      b: Option::Some(Vec::<i32>::new()),
+    }
   s.a.push(Vec::<i32>::new())
   if s.a.len() != 1 {
     ret 1

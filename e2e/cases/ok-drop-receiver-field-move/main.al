@@ -33,7 +33,12 @@ impl Bag {
 }
 
 fn bag(keep: bool, tag: i32) -> Bag {
-  mut b := Bag { payloads: Vec::<Payload>::new(), spare: Vec::<Payload>::new(), keep: keep, }
+  mut b :=
+    Bag {
+      payloads: Vec::<Payload>::new(),
+      spare: Vec::<Payload>::new(),
+      keep: keep,
+    }
   b.payloads.push(Payload { id: tag })
   b.spare.push(Payload { id: tag + 10 })
   ret b

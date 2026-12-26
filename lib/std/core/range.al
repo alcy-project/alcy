@@ -155,7 +155,12 @@ impl<T> Range<T> {
   // A range with no start has nowhere to begin, so asking for its
   // cursor panics; `try_into_iter` is the checked spelling.
   pub fn into_iter(self: Self) -> RangeIter<T> {
-    ret RangeIter { current: self.start.first(), end: self.end, stride: 1, done: false, }
+    ret RangeIter {
+      current: self.start.first(),
+      end: self.end,
+      stride: 1,
+      done: false,
+    }
   }
 
   // The cursor, or `None` when the range has no start to begin from.
@@ -181,7 +186,12 @@ impl<T: PartialOrd> Range<T> {
     if stride <= 0 {
       panic("stride must be positive")
     }
-    ret RangeIter { current: self.start.first(), end: self.end, stride: stride, done: false, }
+    ret RangeIter {
+      current: self.start.first(),
+      end: self.end,
+      stride: stride,
+      done: false,
+    }
   }
 }
 
