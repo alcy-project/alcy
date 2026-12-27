@@ -1,4 +1,8 @@
+# The feature the build declares belongs to x86_64, so the case answers
+# for that arch alone: a build for another arch refuses the flag, and
+# every other leg skips.
 [program]
+arch = "x86_64"
 build_args = ["--feature=avx2"]
 
 [program.expect]

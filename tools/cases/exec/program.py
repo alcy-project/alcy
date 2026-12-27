@@ -29,6 +29,29 @@ SANITIZERS = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
 SYSTEM_CLANG = shutil.which("clang")
 
 WASM_TARGET = "wasm32-unknown-emscripten"
+
+
+def leg_arch(mode: str) -> str:
+    """The arch a leg's build targets, in the target table's spellings.
+
+    The native, sanitized, and direct sweeps build for the host, and
+    `machine()` spells one arch three ways across platforms, so the
+    spellings settle here; the wasm and qemu legs name their own.
+    """
+    if mode == "wasm":
+        return "wasm32"
+    if mode == "qemu-riscv64":
+        return "riscv64"
+    if mode == "qemu-aarch64":
+        return "aarch64"
+    machine = platform.machine().lower()
+    if machine in ("amd64", "x86_64"):
+        return "x86_64"
+    if machine in ("arm64", "aarch64"):
+        return "aarch64"
+    return machine
+
+
 WASM_BACKEND = "direct"
 WASM_MODULE = "main.wasm"
 
@@ -370,6 +393,11 @@ def run(
     step = case.program
     if step is None:
         return True, ""
+    # A case that names an arch answers only for a build that targets it:
+    # a feature the build args declare belongs to an arch, and a build
+    # for another arch refuses the flag before any gate reads it.
+    if step.arch and leg_arch(mode) != step.arch:
+        return None, f"the case answers for {step.arch} only"
     # The native sweep runs on every host, so a case whose program the
     # host's own target cannot answer for is skipped by the host it runs
     # on: a darwin host has no file io in the standard library yet, a

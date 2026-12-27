@@ -20,7 +20,17 @@ from pathlib import Path
 
 CLI_KEYS = frozenset({"subcommand", "args", "env", "expect", "cwd"})
 PROGRAM_KEYS = frozenset(
-    {"build_args", "input", "target", "backend", "expect", "sweep", "member", "libc"}
+    {
+        "build_args",
+        "input",
+        "target",
+        "backend",
+        "arch",
+        "expect",
+        "sweep",
+        "member",
+        "libc",
+    }
 )
 EXPECT_KEYS = frozenset(
     {
@@ -80,6 +90,11 @@ class ProgramStep:
     input: str = ""
     target: str = ""
     backend: str = ""
+    # The arch the program answers for, spelled the way the target table
+    # spells it. A build for another arch refuses the build args before
+    # any gate reads them -- a declared feature belongs to an arch -- so
+    # the leg skips instead of failing.
+    arch: str = ""
     # The project member a project-shaped case builds and runs: the case
     # root holds the project manifest, and the member directory under it
     # holds the package the program answers for.
@@ -220,6 +235,7 @@ def read_case(path: Path) -> Case:
             input=step.get("input", ""),
             target=step.get("target", ""),
             backend=step.get("backend", ""),
+            arch=step.get("arch", ""),
             member=step.get("member", ""),
             libc=libc,
             expect=_expect(f"{config}: [program]", step.get("expect")),
