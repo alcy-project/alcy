@@ -3,7 +3,7 @@ subcommand = "build"
 
 [cli.expect]
 exit = 0
-contains = ["built"]
+contains = ["Built     3 packages"]
 
 [program]
 member = "c2f"
