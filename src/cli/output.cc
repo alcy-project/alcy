@@ -208,16 +208,33 @@ bool has_test_summary(const Envelope& envelope) {
                                envelope.outcome == Outcome::Failed);
 }
 
+// Whether the run the receipt summarizes held: a receipt that recorded
+// failures reads its verb in the failure's colour, and names its verb
+// by the outcome. `Summary` said only that the line was a digest; the
+// verdict is what a reader of the last line is scanning for, in colour
+// and in the word itself.
+bool receipt_held(const Envelope& envelope) {
+  return envelope.status != Status::Error;
+}
+
 // The verb each outcome reports itself as. Owned here so the wording
 // lives in one place and a new outcome cannot add a second phrasing of
 // the same result.
 std::string_view verb_for(const Envelope& envelope, i18n::Language language) {
   using i18n::Key;
-  if (envelope.receipt_kind != ReceiptKind::None) {
-    return i18n::text<Key::CliVerbSummary>(language);
-  }
-  if (has_test_summary(envelope)) {
-    return i18n::text<Key::CliVerbSummary>(language);
+  if (envelope.receipt_kind != ReceiptKind::None ||
+      has_test_summary(envelope)) {
+    if (!receipt_held(envelope)) {
+      return i18n::text<Key::CliVerbFailed>(language);
+    }
+    switch (envelope.receipt_kind) {
+      case ReceiptKind::Check: return i18n::text<Key::CliVerbChecked>(language);
+      case ReceiptKind::Build: return i18n::text<Key::CliVerbBuilt>(language);
+      case ReceiptKind::Lint: return i18n::text<Key::CliVerbLinted>(language);
+      case ReceiptKind::Fmt: return i18n::text<Key::CliVerbFormatted>(language);
+      case ReceiptKind::Test: return i18n::text<Key::CliVerbPassed>(language);
+      case ReceiptKind::None: break;
+    }
   }
   switch (envelope.outcome) {
     case Outcome::Failed: return i18n::text<Key::CliVerbFailed>(language);
@@ -329,22 +346,6 @@ std::string join_names(const std::vector<std::string>& names) {
   return joined;
 }
 
-std::string failed_phrase(usize failed,
-                          usize total,
-                          std::string_view many,
-                          const std::string& names,
-                          i18n::Language language) {
-  using i18n::Key;
-  // The noun follows the total, and a share of units is plural even
-  // when the total is one: `1 of 1 checks failed`.
-  const std::string_view word = many;
-  if (names.empty()) {
-    return i18n::format<Key::CliUnitsFailedBare>(language, failed, total, word);
-  }
-  return i18n::format<Key::CliUnitsFailed>(language, failed, total, word,
-                                           names);
-}
-
 // The file, module and function counts a check read, as its subject
 // once spelled them and as its receipt note still does.
 std::string check_counts(const Envelope& envelope, i18n::Language language) {
@@ -371,9 +372,30 @@ std::string check_counts(const Envelope& envelope, i18n::Language language) {
   return subject;
 }
 
-// The receipt's phrase: what ran, and how it ended. A failure names
-// only the failures against the units that ran, so a run stopped
-// partway cannot read as a share of a whole it never reached.
+// The names of the units that failed, comma-joined: the subject's
+// facts name them, so a reader of the last line can go at each one
+// with the log it wants.
+std::string failed_unit_names(const Envelope& envelope) {
+  if (!envelope.configs.empty()) {
+    std::string names;
+    for (const ConfigReport& config : envelope.configs) {
+      if (config.status == Status::Ok) {
+        continue;
+      }
+      if (!names.empty()) {
+        names += ", ";
+      }
+      names += config.target;
+    }
+    return names;
+  }
+  return join_names(envelope.failed_units);
+}
+
+// The receipt's phrase: what ran. A failure states its share of the
+// units that ran - a run stopped partway cannot read as a share of a
+// whole it never reached - and the names ride the note's subject
+// bracket, where the other facts about the units live.
 std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
   using i18n::Key;
   ReceiptKind kind = envelope.receipt_kind;
@@ -386,16 +408,10 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
     case ReceiptKind::Check: {
       if (!envelope.configs.empty()) {
         usize failed = 0;
-        std::string names;
         for (const ConfigReport& config : envelope.configs) {
-          if (config.status == Status::Ok) {
-            continue;
+          if (config.status != Status::Ok) {
+            ++failed;
           }
-          ++failed;
-          if (!names.empty()) {
-            names += ", ";
-          }
-          names += config.target;
         }
         const std::string_view one =
             i18n::text<Key::CliCheckSingular>(language);
@@ -405,15 +421,15 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
               language, envelope.configs.size(),
               noun_for(envelope.configs.size(), one, many));
         }
-        return failed_phrase(failed, envelope.configs.size(), many, names,
-                             language);
+        return i18n::format<Key::CliUnitsFailedBare>(
+            language, failed, envelope.configs.size(), many);
       }
       const std::string_view one = i18n::text<Key::CliCheckSingular>(language);
       const std::string_view many = i18n::text<Key::CliCheckPlural>(language);
       if (!envelope.failed_units.empty()) {
         const usize total = envelope.units_run == 0 ? 1 : envelope.units_run;
-        return failed_phrase(envelope.failed_units.size(), total, many,
-                             join_names(envelope.failed_units), language);
+        return i18n::format<Key::CliUnitsFailedBare>(
+            language, envelope.failed_units.size(), total, many);
       }
       return i18n::format<Key::CliUnitsPassed>(language, 1, one);
     }
@@ -432,24 +448,18 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
       }
       const usize total =
           envelope.units_run == 0 ? envelope.test_count : envelope.units_run;
-      return failed_phrase(failed, total, many,
-                           join_names(envelope.failed_units), language);
+      return i18n::format<Key::CliUnitsFailedBare>(language, failed, total,
+                                                   many);
     }
     case ReceiptKind::Build: {
       // A multi-configuration run reports like a check's: one unit per
       // target, named when it failed.
       if (!envelope.configs.empty()) {
         usize failed = 0;
-        std::string names;
         for (const ConfigReport& config : envelope.configs) {
-          if (config.status == Status::Ok) {
-            continue;
+          if (config.status != Status::Ok) {
+            ++failed;
           }
-          ++failed;
-          if (!names.empty()) {
-            names += ", ";
-          }
-          names += config.target;
         }
         const std::string_view one =
             i18n::text<Key::CliTargetSingular>(language);
@@ -460,16 +470,16 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
               language, envelope.configs.size(),
               noun_for(envelope.configs.size(), one, many));
         }
-        return failed_phrase(failed, envelope.configs.size(), many, names,
-                             language);
+        return i18n::format<Key::CliUnitsFailedBare>(
+            language, failed, envelope.configs.size(), many);
       }
       const std::string_view one =
           i18n::text<Key::CliPackageSingular>(language);
       const std::string_view many = i18n::text<Key::CliPackagePlural>(language);
       if (!envelope.failed_units.empty()) {
         const usize total = envelope.units_run == 0 ? 1 : envelope.units_run;
-        return failed_phrase(envelope.failed_units.size(), total, many,
-                             join_names(envelope.failed_units), language);
+        return i18n::format<Key::CliUnitsFailedBare>(
+            language, envelope.failed_units.size(), total, many);
       }
       if (envelope.built_suite) {
         return i18n::format<Key::CliUnitsBuilt>(
@@ -487,8 +497,8 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
       if (!envelope.failed_units.empty()) {
         const usize total =
             envelope.units_run == 0 ? envelope.file_count : envelope.units_run;
-        return failed_phrase(envelope.failed_units.size(), total, many,
-                             join_names(envelope.failed_units), language);
+        return i18n::format<Key::CliUnitsFailedBare>(
+            language, envelope.failed_units.size(), total, many);
       }
       return i18n::format<Key::CliUnitsFormatted>(
           language, envelope.file_count,
@@ -500,8 +510,8 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
       if (!envelope.failed_units.empty()) {
         const usize total =
             envelope.units_run == 0 ? envelope.file_count : envelope.units_run;
-        return failed_phrase(envelope.failed_units.size(), total, many,
-                             join_names(envelope.failed_units), language);
+        return i18n::format<Key::CliUnitsFailedBare>(
+            language, envelope.failed_units.size(), total, many);
       }
       std::string subject = i18n::format<Key::CliUnitsLinted>(
           language, envelope.file_count,
@@ -549,6 +559,15 @@ std::string receipt_note(const Envelope& envelope, i18n::Language language) {
   using i18n::Key;
   std::vector<std::string> subject_parts;
   std::vector<std::string> run_parts;
+  if (!receipt_held(envelope)) {
+    // The failed units name themselves here: a reader of the last line
+    // goes at each one's log with the name in hand, and the run facts
+    // in the parenthesis stay bounded however many failed.
+    std::string names = failed_unit_names(envelope);
+    if (!names.empty()) {
+      subject_parts.push_back(std::move(names));
+    }
+  }
   if (envelope.receipt_kind == ReceiptKind::Check && envelope.configs.empty()) {
     std::string counts = check_counts(envelope, language);
     if (!counts.empty()) {
@@ -796,7 +815,8 @@ void render_result_line_internal(std::string& out,
   const std::string subject = result_subject(envelope, language);
   const bool scaffolds = envelope.outcome == Outcome::CreatedPackage ||
                          envelope.outcome == Outcome::CreatedSuite;
-  render_labelled(out, verb, subject, !scaffolds, color, false);
+  render_labelled(out, verb, subject, !scaffolds, color, false,
+                  receipt_held(envelope));
 
   if (envelope.receipt_kind != ReceiptKind::None || note_has_size(envelope) ||
       note_has_duration(envelope)) {
@@ -852,15 +872,26 @@ void append_red(std::string& out, std::string_view text) {
   out.append(term::RESET);
 }
 
-// A verb and its subject, in the column every result line uses.
+// A verb and its subject, in the column every result line uses. The
+// verb's colour is the run's verdict: a failing summary opens red, a
+// passing one green, so a scan reads the outcome from the word and the
+// colour together.
 void render_labelled(std::string& out,
                      std::string_view verb,
                      std::string_view subject,
                      bool pad_verb,
                      bool color,
-                     bool newline) {
+                     bool newline,
+                     bool success) {
   if (color) {
-    append_bold_bright_green(out, verb);
+    if (success) {
+      append_bold_bright_green(out, verb);
+    } else {
+      out.append(term::BOLD);
+      out.append(term::FG_RED);
+      out.append(verb);
+      out.append(term::RESET);
+    }
   } else {
     out.append(verb);
   }

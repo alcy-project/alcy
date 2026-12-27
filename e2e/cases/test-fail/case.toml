@@ -6,5 +6,5 @@ exit = 1
 contains = [
   "  PASS    main::passing",
   "  FAILED  main::failing",
-  "Summary   1 of 2 tests failed: main::failing",
+  "Failed    1 of 2 tests  [main::failing]",
 ]

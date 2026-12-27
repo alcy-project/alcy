@@ -3,8 +3,4 @@ subcommand = "test"
 
 [cli.expect]
 exit = 0
-contains = [
-  "  PASS    one/main::one_passes",
-  "  PASS    two/main::two_passes",
-  "Summary   2 tests passed",
-]
+contains = ["  PASS    one/main::one_passes", "  PASS    two/main::two_passes", "Passed    2 tests"]

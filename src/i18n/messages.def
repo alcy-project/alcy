@@ -738,14 +738,14 @@
   F(CliTimingsHelp, Note, Pipeline, "Time the pipeline's phases and report where the run went. `--timings` prints a brief report; `--timings=full` keeps every phase. Without the flag, nothing is printed.") \
   F(CliUnknownSubcommand, Note, Pipeline, "Unknown subcommand `{}`; see `{} --help`") \
   F(CliVcsHelp, Note, Pipeline, "Version control to prepare the package for: git writes .gitignore, none writes no ignore file; neither creates a repository.") \
-  F(CliUnitsBuilt, Note, Pipeline, "{} {} built") \
-  F(CliUnitsFailed, Note, Pipeline, "{} of {} {} failed: {}") \
-  F(CliUnitsFailedBare, Note, Pipeline, "{} of {} {} failed") \
+  F(CliUnitsBuilt, Note, Pipeline, "{} {}") \
+  F(CliUnitsFailed, Note, Pipeline, "{} of {} {}: {}") \
+  F(CliUnitsFailedBare, Note, Pipeline, "{} of {} {}") \
   F(CliWarningSingular, Note, Pipeline, "warning") \
   F(CliWarningPlural, Note, Pipeline, "warnings") \
-  F(CliUnitsFormatted, Note, Pipeline, "{} {} formatted") \
+  F(CliUnitsFormatted, Note, Pipeline, "{} {}") \
   F(CliUnitsLinted, Note, Pipeline, "{} {} linted") \
-  F(CliUnitsPassed, Note, Pipeline, "{} {} passed") \
+  F(CliUnitsPassed, Note, Pipeline, "{} {}") \
   F(CliVerbBuilt, Note, Pipeline, "Built") \
   F(CliVerbBuilding, Note, Pipeline, "Building") \
   F(CliVerbChecked, Note, Pipeline, "Checked") \
@@ -761,6 +761,7 @@
   F(CliVerbRunning, Note, Pipeline, "Running") \
   F(CliVerbSummary, Note, Pipeline, "Summary") \
   F(CliVerbTested, Note, Pipeline, "Tested") \
+  F(CliVerbPassed, Note, Pipeline, "Passed") \
   /* linter */ \
   F(CliLintAbout, Note, Pipeline, "Check a package or suite for lint findings") \
   F(CliLspAbout, Note, Pipeline, "Serve the language server over standard input and output, or a local TCP connection") \

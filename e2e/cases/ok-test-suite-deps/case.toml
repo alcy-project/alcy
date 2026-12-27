@@ -3,4 +3,4 @@ subcommand = "test"
 
 [cli.expect]
 exit = 0
-contains = ["  PASS    app/main::app_uses_sibling", "Summary   1 test passed"]
+contains = ["  PASS    app/main::app_uses_sibling", "Passed    1 test"]

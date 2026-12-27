@@ -1505,7 +1505,7 @@ TEST_CASE("Text result reports the statistics it measured") {
   }
   CHECK(cli_main(static_cast<i32>(argv.size()), argv.data()) == 0);
   const std::string text = captured.text();
-  CHECK(text.find("Summary   1 check passed  [1 file, 1 module, 1 function]") !=
+  CHECK(text.find("Checked   1 check  [1 file, 1 module, 1 function]") !=
         std::string::npos);
 }
 
@@ -1992,8 +1992,7 @@ TEST_CASE("fmt --stdin --check answers clean and dirty by exit code") {
     const std::vector<std::string_view> args{"--check", "--color=never"};
     CHECK(run_fmt_stdin(dir, ALIGNED_PROGRAM,
                         std::span<const std::string_view>(args)) == 0);
-    CHECK(captured.text().find("Summary   1 file formatted") !=
-          std::string::npos);
+    CHECK(captured.text().find("Formatted 1 file") != std::string::npos);
   }
   {
     CapturedStdout captured(dir.join("dirty.txt"));
@@ -2008,7 +2007,7 @@ TEST_CASE("fmt --stdin --check answers clean and dirty by exit code") {
                         std::span<const std::string_view>(args)) ==
           static_cast<i32>(ResultCode::FmtNotClean));
     CHECK(complaints.text() == "error: <stdin> needs formatting\n");
-    CHECK(captured.text().find("1 of 1 files failed: <stdin>") !=
+    CHECK(captured.text().find("Failed    1 of 1 files  [<stdin>]") !=
           std::string::npos);
   }
 }
@@ -2061,8 +2060,7 @@ TEST_CASE("fmt accepts an empty stdin as one clean file") {
   }
   const std::vector<std::string_view> args{"--check", "--color=never"};
   CHECK(run_fmt_stdin(dir, "", std::span<const std::string_view>(args)) == 0);
-  CHECK(captured.text().find("Summary   1 file formatted") !=
-        std::string::npos);
+  CHECK(captured.text().find("Formatted 1 file") != std::string::npos);
 }
 
 TEST_CASE("fmt over a package whose every source is excluded still answers") {
@@ -2082,8 +2080,7 @@ TEST_CASE("fmt over a package whose every source is excluded still answers") {
                                            "--color=never"};
   CHECK(run_fmt_with(dir, "proj", std::span<const std::string_view>(args)) ==
         0);
-  CHECK(captured.text().find("Summary   0 files formatted") !=
-        std::string::npos);
+  CHECK(captured.text().find("Formatted 0 files") != std::string::npos);
 }
 
 TEST_CASE("fmt --exclude skips the files whose path ends with the suffix") {

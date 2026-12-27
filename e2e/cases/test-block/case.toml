@@ -7,5 +7,5 @@ contains = [
   "Running   2 tests (package test-block)",
   "  PASS    main::adds",
   "  PASS    util::doubles",
-  "Summary   2 tests passed",
+  "Passed    2 tests",
 ]

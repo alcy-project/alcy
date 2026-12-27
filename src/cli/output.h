@@ -306,13 +306,16 @@ void append_underline(std::string& out, std::string_view text);
 void append_dim(std::string& out, std::string_view text);
 void append_red(std::string& out, std::string_view text);
 
-// A verb and its subject, in the column every result line uses.
+// A verb and its subject, in the column every result line uses. The
+// verb's colour is the run's verdict: a failing line opens red, a
+// passing one green.
 void render_labelled(std::string& out,
                      std::string_view verb,
                      std::string_view subject,
                      bool pad_verb,
                      bool color,
-                     bool newline);
+                     bool newline,
+                     bool success = true);
 
 // Writes the line that labels what a command is about to do, to
 // `err`, immediately before the command does it.

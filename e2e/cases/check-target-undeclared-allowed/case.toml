@@ -10,4 +10,4 @@ args = [
 
 [cli.expect]
 exit = 0
-contains = ["warning[WI038]", "Summary   2 checks passed"]
+contains = ["warning[WI038]", "Checked   2 checks"]

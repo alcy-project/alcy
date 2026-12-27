@@ -4,8 +4,4 @@ args = ["--filter", "doubles"]
 
 [cli.expect]
 exit = 0
-contains = [
-  "Running   1 test (package test-filter)",
-  "  PASS    util::doubles",
-  "Summary   1 test passed",
-]
+contains = ["Running   1 test (package test-filter)", "  PASS    util::doubles", "Passed    1 test"]

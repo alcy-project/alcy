@@ -102,9 +102,9 @@ TEST_CASE("Result lines start their subject in one column") {
 
   CHECK(subject_column(built_line) == subject_column(compiled_line));
   CHECK(subject_column(built_line) == subject_column(checked_line));
-  CHECK(built_line.starts_with("Summary"));
+  CHECK(built_line.starts_with("Built"));
   CHECK(compiled_line.starts_with("Compiled"));
-  CHECK(checked_line.starts_with("Summary"));
+  CHECK(checked_line.starts_with("Checked"));
 }
 
 TEST_CASE("The JSON reports the SDK a native link resolved") {
@@ -122,12 +122,12 @@ TEST_CASE("A build that read a manifest reports what it built") {
   package.built_name = "proj";
   package.built_count = 2;
 
-  CHECK(text(package).find("Summary   1 package built") == 0);
+  CHECK(text(package).find("Built     1 package") == 0);
   CHECK(render_json(package, i18n::Language::EnUs)
-            .find("\"subject\":\"1 package built\"") != std::string::npos);
+            .find("\"subject\":\"1 package\"") != std::string::npos);
 
   package.built_count = 1;
-  CHECK(text(package).find("Summary   1 package built") == 0);
+  CHECK(text(package).find("Built     1 package") == 0);
 
   Envelope suite = built("out/std", 0, 2000000);
   suite.built_name = "alcy/std";
@@ -135,13 +135,13 @@ TEST_CASE("A build that read a manifest reports what it built") {
   suite.built_suite = true;
 
   const std::string line = text(suite);
-  CHECK(line.find("Summary   17 packages built") == 0);
+  CHECK(line.find("Built     17 packages") == 0);
   // A suite's output is a directory, so the note names the time and
   // the peak, never a byte count.
   CHECK(line.find("KiB") == std::string::npos);
   CHECK(line.find("bytes") == std::string::npos);
   CHECK(render_json(suite, i18n::Language::EnUs)
-            .find("\"subject\":\"17 packages built\"") != std::string::npos);
+            .find("\"subject\":\"17 packages\"") != std::string::npos);
 
   // A check names what it read, so the document carries a subject for
   // the machine reader and the old stats stay for the precise counts.
@@ -152,7 +152,7 @@ TEST_CASE("A build that read a manifest reports what it built") {
   checked.receipt_kind = ReceiptKind::Check;
   checked.file_count = 1;
   CHECK(render_json(checked, i18n::Language::EnUs)
-            .find("\"subject\":\"1 check passed\"") != std::string::npos);
+            .find("\"subject\":\"1 check\"") != std::string::npos);
 }
 
 TEST_CASE("Quiet drops the result line but keeps the diagnostics") {
@@ -233,8 +233,7 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   passed.test_count = 305;
   passed.test_failed = 0;
   passed.wall_ns = 1'470'000'000ull;
-  CHECK(text(passed) ==
-        "Summary   305 tests passed  (debug profile, 1.47 s)\n");
+  CHECK(text(passed) == "Passed    305 tests  (debug profile, 1.47 s)\n");
 
   // A failing run has an Error status, but it still reached its tests:
   // the summary is a result rather than a diagnostic, and it is the
@@ -251,8 +250,8 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   failed.failed_units = {"main::a", "main::b"};
   failed.wall_ns = 1'470'000'000ull;
   CHECK(text(failed) ==
-        "Summary   2 of 305 tests failed: main::a, main::b  (debug "
-        "profile, 1.47 s)\n");
+        "Failed    2 of 305 tests  [main::a, main::b] (debug profile, "
+        "1.47 s)\n");
 
   // A run that stopped inside a test cannot say how many passed, so it
   // names the stop instead of turning the missing verdicts into failures.
@@ -270,8 +269,8 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   stopped.test_ended_early = true;
   stopped.wall_ns = 1'470'000'000ull;
   CHECK(text(stopped) ==
-        "Summary   1 of 2 tests failed: main::failing  (debug profile, "
-        "1.47 s, stopped early)\n");
+        "Failed    1 of 2 tests  [main::failing] (debug profile, 1.47 s, "
+        "stopped early)\n");
 
   // An empty selection still ran: the summary says zero rather than
   // leaving the log without a verdict.
@@ -283,7 +282,7 @@ TEST_CASE("A test summary is the one line a tail of the log shows") {
   empty.receipt_kind = ReceiptKind::Test;
   empty.profile_name = "debug";
   empty.wall_ns = 1'470'000'000ull;
-  CHECK(text(empty) == "Summary   0 tests passed  (debug profile, 1.47 s)\n");
+  CHECK(text(empty) == "Passed    0 tests  (debug profile, 1.47 s)\n");
 }
 
 TEST_CASE("A scaffold reports its own shape, not a padded column") {
@@ -352,10 +351,10 @@ TEST_CASE("A check pluralizes its counts") {
   two.function_count = 4;
 
   CHECK(text(one).starts_with(
-      "Summary   1 check passed  [1 file, 1 module, 1 function] (debug "
+      "Checked   1 check  [1 file, 1 module, 1 function] (debug "
       "profile,"));
   CHECK(text(two).starts_with(
-      "Summary   1 check passed  [2 files, 3 modules, 4 functions] (debug "
+      "Checked   1 check  [2 files, 3 modules, 4 functions] (debug "
       "profile,"));
 }
 
@@ -522,7 +521,7 @@ TEST_CASE("A report splits the diagnostics from the result") {
   envelope.sources = &sources;
 
   const Streams text = report_to(envelope);
-  CHECK(text.out.find("Summary   out/demo") == 0);
+  CHECK(text.out.find("Built     out/demo") == 0);
   CHECK(text.out.find("W2") == std::string::npos);
   CHECK(text.err == "warning[WA002]: unused value\n");
   CHECK(is_block(text.out));
@@ -561,7 +560,7 @@ TEST_CASE("A failure reaches only one stream, and it is the error one") {
 TEST_CASE("A silent success writes nothing to the error stream") {
   const Streams text = report_to(built("out/demo", 2048, 2000000));
   CHECK(text.err.empty());
-  CHECK(text.out.find("Summary") == 0);
+  CHECK(text.out.find("Built") == 0);
 }
 
 TEST_CASE(
@@ -641,14 +640,14 @@ TEST_CASE("Colour reaches the verb, the subject, and nothing else") {
 
   CHECK(plain.find("\x1b[") == std::string::npos);
   CHECK(colored ==
-        "\x1b[1m\x1b[92mSummary\x1b[0m   "
+        "\x1b[1m\x1b[92mBuilt\x1b[0m     "
         "\x1b[4mout/demo\x1b[0m  "
         "\x1b[2m[2.0 KiB] (debug profile, 2.00 ms)\x1b[0m\n");
   // The JSON carries the sentence, not the layout: a consumer wants the
   // text, and a line of escape codes is not text.
   const std::string json =
       render_json(built("out/demo", 2048, 2000000), i18n::Language::EnUs);
-  CHECK(json.find("\"summary\":\"Summary   out/demo  [2.0 KiB] (debug "
+  CHECK(json.find("\"summary\":\"Built     out/demo  [2.0 KiB] (debug "
                   "profile, 2.00 ms)\"") != std::string::npos);
   CHECK(json.find("\"outcome\":\"built\"") != std::string::npos);
   CHECK(json.find("\x1b[") == std::string::npos);
