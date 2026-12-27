@@ -40,8 +40,9 @@ TEST_CASE("every catalog message carries balanced inline markup") {
   // ships (code spans, strong, emphasis), so a marker left open in a
   // message would swallow the rest of the line. The catalog is the one
   // place this can be enforced for every language in one place.
-  const std::array<detail::Entry, KEY_COUNT> entries = detail::EnUs::entries();
-  for (const detail::Entry& entry : entries) {
+  const std::array<i18n::Entry, KEY_COUNT> entries =
+      i18n::entries(Language::EnUs);
+  for (const i18n::Entry& entry : entries) {
     bool in_code = false;
     bool in_strong = false;
     bool in_em = false;
@@ -81,8 +82,9 @@ TEST_CASE("every catalog message carries balanced inline markup") {
 }
 
 TEST_CASE("every catalog has one entry per key, in key order") {
-  static_assert(detail::is_canonical(detail::EnUs::entries()));
-  const std::array<detail::Entry, KEY_COUNT> entries = detail::EnUs::entries();
+  static_assert(detail::is_canonical(detail::EnUs::ENTRIES));
+  const std::array<i18n::Entry, KEY_COUNT> entries =
+      i18n::entries(Language::EnUs);
   CHECK(entries.size() == KEY_COUNT);
   for (u16 i = 0; i < KEY_COUNT; ++i) {
     CHECK(entries[i].key == static_cast<Key>(i));

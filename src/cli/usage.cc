@@ -216,18 +216,14 @@ void render_option_line(std::back_insert_iterator<std::string> out,
 
 }  // namespace
 
-// One set() call per message key, so the constructor grows a statement
-// with every message the catalog gains.
-// NOLINTNEXTLINE(google-readability-function-size)
 UsageText::UsageText(Language language)
     : texts_(static_cast<usize>(i18n::KEY_COUNT)) {
-  // Fill from the catalog's own key list. A key added to messages.def
+  // Fill from the catalog's one table. A key added to messages.def
   // gets its text here without a second edit, so an argument can no
   // longer reach the parser with an empty help string.
-#define ALCY_SET_USAGE_TEXT(Name, Severity, Stage, Text) \
-  set(Key::Name, std::string(i18n::raw_text<Key::Name>(language)));
-  ALCY_I18N_FOREACH_KEY_EN_US(ALCY_SET_USAGE_TEXT)
-#undef ALCY_SET_USAGE_TEXT
+  for (const i18n::Entry& entry : i18n::entries(language)) {
+    set(entry.key, std::string(entry.text));
+  }
 }
 
 const UsageText& usage_text(Language language) {

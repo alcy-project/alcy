@@ -33,32 +33,34 @@ enum class Key : u16 {
 
 inline constexpr u16 KEY_COUNT = static_cast<u16>(Key::Count);
 
-namespace detail {
-
-// A message and the text it has in one language.
+// One row of a catalog: the key and the text it has in one language.
+// A caller that walks every message (the usage table, a test over the
+// catalog) iterates these instead of instantiating one function per
+// key.
 struct Entry {
   Key key;
   std::string_view text;
 };
 
-#define ALCY_I18N_TEXT_CASE(Name, Severity, Stage, Text) \
-  case Key::Name: return Text;
+namespace detail {
+
 #define ALCY_I18N_ENTRY(Name, Severity, Stage, Text) Entry{Key::Name, Text},
 
 // One catalog per language, generated from that language's list: the
-// text of one message as a compile-time constant, and the whole
-// language as a table the build can check.
+// one table every message text lives in, in key order. The text of one
+// message is an index into the table, not a case of a switch, so a
+// catalog that grows does not grow the compile-time work of the calls
+// that read it.
 #define ALCY_I18N_CATALOG(LanguageValue, Catalog, LIST)       \
   struct Catalog {                                            \
+    static constexpr std::array<Entry, KEY_COUNT> ENTRIES = { \
+        LIST(ALCY_I18N_ENTRY)};                               \
+    static consteval std::array<Entry, KEY_COUNT> entries() { \
+      return ENTRIES;                                         \
+    }                                                         \
     template <Key K>                                          \
     static consteval std::string_view text() {                \
-      switch (K) {                                            \
-        LIST(ALCY_I18N_TEXT_CASE)                             \
-        default: UNREACHABLE();                               \
-      }                                                       \
-    }                                                         \
-    static consteval std::array<Entry, KEY_COUNT> entries() { \
-      return {LIST(ALCY_I18N_ENTRY)};                         \
+      return ENTRIES[static_cast<u16>(K)].text;               \
     }                                                         \
   };
 
@@ -67,9 +69,6 @@ struct Entry {
 #define ALCY_I18N_FOREACH_LANGUAGE(F) \
   F(Language::EnUs, EnUs, ALCY_I18N_FOREACH_KEY_EN_US)
 
-// The text function is one switch case per message key, so the catalog
-// gains a statement with every message the compiler learns to print.
-// NOLINTNEXTLINE(google-readability-function-size)
 ALCY_I18N_FOREACH_LANGUAGE(ALCY_I18N_CATALOG)
 
 // A catalog that is not one entry per key, in key order, hands a
@@ -143,6 +142,20 @@ void format_to(OutputIt&& out, Language language, Args&&... args) {
     return;
     ALCY_I18N_FOREACH_LANGUAGE(ALCY_I18N_FORMAT_IN)
 #undef ALCY_I18N_FORMAT_IN
+    default: UNREACHABLE();
+  }
+}
+
+// The catalog of one language, in key order: the one table every
+// message text lives in. A caller that walks every message (the usage
+// table, a test over the catalog) iterates this instead of
+// instantiating one function per key.
+inline std::array<Entry, KEY_COUNT> entries(Language language) {
+  switch (language) {
+#define ALCY_I18N_ENTRIES_IN(LanguageValue, Catalog, LIST) \
+  case LanguageValue: return detail::Catalog::entries();
+    ALCY_I18N_FOREACH_LANGUAGE(ALCY_I18N_ENTRIES_IN)
+#undef ALCY_I18N_ENTRIES_IN
     default: UNREACHABLE();
   }
 }
