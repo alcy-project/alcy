@@ -3,4 +3,4 @@ subcommand = "check"
 
 [cli.expect]
 exit = 4
-contains = ["is declared `unsafe`; the implementation must be too"]
+contains = ["is declared unsafe; the implementation must be too"]
