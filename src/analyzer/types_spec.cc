@@ -1794,11 +1794,16 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
   } else {
     target.nominal = nominal_index(target_entry);
     const ast::TypePath& target_path = target_node.payload.get<ast::TypePath>();
-    if (target_path.args.size() != nominal_params(*target_entry).size()) {
+    const usize target_param_count = nominal_params(*target_entry).size();
+    // A generic impl names one of its own parameters for every target
+    // argument, so its arity is exact; a concrete impl may leave the
+    // declaration's defaulted tail off, the way any use of the type
+    // does.
+    if (target_path.args.size() > target_param_count ||
+        (generic_impl && target_path.args.size() != target_param_count)) {
       const u32 index = bag.emit<i18n::Key::AnalyzerTypeArityMismatch>(
           DiagCode::ArityMismatch, target_node.span, target_entry->name,
-          nominal_params(*target_entry).size(),
-          nominal_params(*target_entry).size() == 1 ? "" : "s");
+          target_param_count, target_param_count == 1 ? "" : "s");
       (void)index;
       return;
     }
@@ -1848,6 +1853,22 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
         }
         args.push_back(resolved);
         target.args.push_back(SpecTarget::Arg{false, {}, resolved});
+      }
+      // The tail the target's declaration defaults fills itself, the
+      // way any use of the type does: `impl Hash for Vec<u8>` reaches
+      // the defaulted allocator argument through the default rather
+      // than by spelling it.
+      if (args.size() < target_param_count &&
+          !fill_default_arguments(target_entry->module,
+                                  nominal_params(*target_entry), args)) {
+        const u32 index = bag.emit<i18n::Key::AnalyzerTypeArityMismatch>(
+            DiagCode::ArityMismatch, target_node.span, target_entry->name,
+            target_param_count, target_param_count == 1 ? "" : "s");
+        (void)index;
+        return;
+      }
+      for (usize i = target_path.args.size(); i < args.size(); ++i) {
+        target.args.push_back(SpecTarget::Arg{false, {}, args[i]});
       }
       // A non-generic nominal interns; instantiating would mint a
       // second type the call site never names.

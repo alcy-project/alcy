@@ -195,7 +195,7 @@ TEST_CASE("Completion offers declared associated functions for a qualifier") {
   const text::JsonValue* make = find_item(for_bool, "new");
   CHECK(make != nullptr);
   if (make != nullptr) {
-    CHECK(make->find("detail")->as_string() == "() -> Vec<T>");
+    CHECK(make->find("detail")->as_string() == "() -> Vec<T, Global>");
   }
   CHECK(find_item(for_bool, "zeros") != nullptr);
   const text::JsonValue* slice = find_item(for_bool, "from_slice");

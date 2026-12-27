@@ -2204,6 +2204,9 @@ Val Lowerer::lower_intrinsic_call(ast::ExprIdx expr,
   if (name == "slice_len") {
     return lower_slice_len_intrinsic(expr, sig, type_args);
   }
+  if (name == "slice_ptr" || name == "slice_ptr_mut") {
+    return lower_slice_ptr_intrinsic(expr, sig, type_args);
+  }
   if (name == "slice_from_parts" || name == "slice_from_parts_mut") {
     return lower_slice_from_parts_intrinsic(expr, sig, type_args);
   }
@@ -2758,22 +2761,29 @@ Val Lowerer::lower_swap_intrinsic(ast::ExprIdx expr,
   if (is_zst(type_args[0])) {
     return Val{size_one, builder.primitive(ir::TypeTag::Void), false, false};
   }
-  const ir::TypeIdx ptr_ty = builder.primitive(ir::TypeTag::Ptr);
+  // The places cross as raw pointers: the exchange is byte traffic,
+  // and the cast is the one the sources spell `place as *mut T`.
+  const ir::TypeIdx referent =
+      builder.ref_types()[builder.types()[sig.params[0].idx].as_ref()].pointee;
+  const ir::TypeIdx left_ptr_ty = builder.raw_pointer_type(referent, true);
+  const ir::TypeIdx right_ptr_ty = builder.raw_pointer_type(referent, true);
+  const ir::TypeIdx temp_ptr_ty = builder.raw_pointer_type(type_args[0], true);
   const ir::RegisterIdx width =
       emit_type_query(ir::Opcode::TypeSizeOf, type_args[0]);
   if (failed) {
     return stopped_value();
   }
   const ir::OperandIdx bytes = to_operand(width, usize_type());
-  const ir::OperandIdx left_ptr =
-      to_operand(emit(ir::Opcode::TypeCast, ptr_ty, {use_value(left)}), ptr_ty);
-  const ir::OperandIdx right_ptr = to_operand(
-      emit(ir::Opcode::TypeCast, ptr_ty, {use_value(right)}), ptr_ty);
+  const ir::OperandIdx left_ptr = to_operand(
+      emit(ir::Opcode::TypeCast, left_ptr_ty, {use_value(left)}), left_ptr_ty);
+  const ir::OperandIdx right_ptr =
+      to_operand(emit(ir::Opcode::TypeCast, right_ptr_ty, {use_value(right)}),
+                 right_ptr_ty);
   // The temporary holds the first value while the second crosses, so
   // no place is ever uninitialized mid-swap.
   const ir::RegisterIdx temp =
       emit(ir::Opcode::Alloca, type_args[0], {size_one});
-  const ir::OperandIdx temp_ptr = to_operand(temp, ptr_ty);
+  const ir::OperandIdx temp_ptr = to_operand(temp, temp_ptr_ty);
   emit_void(ir::Opcode::Memcopy, {temp_ptr, left_ptr, bytes});
   emit_void(ir::Opcode::Memcopy, {left_ptr, right_ptr, bytes});
   emit_void(ir::Opcode::Memcopy, {right_ptr, temp_ptr, bytes});
@@ -2832,6 +2842,33 @@ Val Lowerer::lower_alloc_intrinsic(ast::ExprIdx expr,
     return Val{size_one, error_type(), false, false};
   }
   return Val{to_operand(labelled, sig.ret), sig.ret, false, false};
+}
+
+// The slice's address half. The fat value carries the pointer and the
+// len together; reading the pointer out leaves the len where it is,
+// and an empty slice's dangling base reads out the same way.
+Val Lowerer::lower_slice_ptr_intrinsic(
+    ast::ExprIdx expr,
+    const analyzer::CheckedModule::FnSig& sig,
+    const std::vector<ir::TypeIdx>& type_args) {
+  const ast::ExprNode& node = ast.exprs[expr];
+  const ast::ExprCall& call = node.payload.get<ast::ExprCall>();
+  if (call.args.size() != 1 || type_args.size() != 1) {
+    internal(node.span, "intrinsic arity");
+    return Val{size_one, error_type(), false, false};
+  }
+  Val receiver = lower_moved(call.args[0], &sig.params[0]);
+  if (failed || terminated_cur()) {
+    return stopped_value();
+  }
+  const Val material = materialize(receiver);
+  ir::OperandIdx bytes = ir::OperandIdx::invalid();
+  ir::OperandIdx len = ir::OperandIdx::invalid();
+  if (!slice_parts(material, bytes, len)) {
+    internal(node.span, "slice_ptr over a non-slice");
+    return Val{size_one, error_type(), false, false};
+  }
+  return Val{bytes, sig.ret, false, false};
 }
 
 Val Lowerer::lower_slice_len_intrinsic(

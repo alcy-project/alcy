@@ -19,6 +19,15 @@ pub unsafe intrinsic fn slice_at<T>(s: &[T], i: usize) -> &T
 // The mutable element at `i`; in bounds exactly when `i < slice_len(s)`.
 pub unsafe intrinsic fn slice_at_mut<T>(s: &mut [T], i: usize) -> &mut T
 
+// The slice's data pointer. The len stays with the slice; the pointer
+// is inert until the caller offsets or derefs it, so reading it out of
+// the fat value needs no opt-in. An empty slice hands back the
+// dangling aligned pointer its fat value carries, which is what keeps
+// a zero-length block's base addressable.
+pub intrinsic fn slice_ptr<T>(s: &[T]) -> *T
+
+pub intrinsic fn slice_ptr_mut<T>(s: &mut [T]) -> *mut T
+
 // Search over the raw bytes, for the cases the generic interface does
 // not answer: a needle and a trim, spelled over `&[u8]` directly.
 // The byte offset where `needle` first appears, or `None`. An

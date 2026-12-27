@@ -3,33 +3,84 @@
 
 // `alcy/std/alloc`: an owned, growable sequence.
 
-// A growable sequence of `T` values, owning the buffer it reads
-// through.
+// A growable sequence of `T` values, owning the block it reads
+// through and the allocator that block came from.
 //
-// The buffer is uninitialized storage, so an element is readable only
+// The block is uninitialized storage, so an element is readable only
 // between being pushed and being popped or overwritten. `T` has to be
 // movable by assignment, which is what lets a reallocation move an
-// element from the old buffer to the new one.
+// element from the old block to the new one.
+//
+// The allocator rides in the type: `Vec<T>` is `Vec<T, Global>`, and a
+// vector over another allocator spells `Vec<T, MyAlloc>` and carries
+// the allocator as a value, so the block is released the way it was
+// granted. The block is the allocator's handle and is moved into
+// `deallocate`, which is what makes a released block a moved one: a
+// second release of the same block cannot even be written, unsafe or
+// not.
 //
 // `at` takes `&Self` and hands out `&T`; the mutating accessors take
-// `&mut Self`. A shared reborrow of `*self` reaches the buffer field,
-// so a read-only view is a shared loan of the referent, not a copy of
-// the pointer.
-pub struct Vec<T> {
+// `&mut Self`. A shared reborrow of `*self` reaches the block, so a
+// read-only view is a shared loan of the elements, not a copy.
+pub struct Vec<T, A: Allocator = Global> {
+  block: Block,
   buf: &mut MaybeUninit<T>,
   len: usize,
   cap: usize,
+  alloc: A,
 }
 
-impl<T> Vec<T> {
-  pub fn new() -> Vec<T> {
-    ret Vec { buf: unsafe { alloc::<T>(0) }, len: 0, cap: 0 }
+// The byte count of room for `n` elements, as a layout. A wrapped
+// count would name a far smaller block than the container records, so
+// the multiplication is refused before the allocator sees it.
+fn element_layout<T>(n: usize) -> Layout {
+  limit := wrapping_sub(0 as usize, 1 as usize)
+  if size_of::<T>() > 1 && n > limit / size_of::<T>() {
+    panic("capacity overflow")
+  }
+  ret Layout::new(n * size_of::<T>(), align_of::<T>())
+}
+
+impl<T, A: Allocator> Vec<T, A> {
+  // A new vector over the allocator it is given. The block starts
+  // empty: a zero-size allocation is the container's "no room yet",
+  // the contract the spec states for size 0, and no `Option` wraps it.
+  pub fn new_in(alloc: A) -> Vec<T, A> {
+    block := match alloc.allocate(element_layout::<T>(0)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    buf := unsafe { &mut *(slice_ptr_mut(block.mem) as *mut MaybeUninit<T>) }
+    ret Vec {
+      block: block,
+      buf: buf,
+      len: 0,
+      cap: 0,
+      alloc: alloc,
+    }
   }
 
-  // Reserves room for `n` elements without changing the length. A zero
-  // `n` still yields a distinct, freeable block.
-  pub fn with_capacity(n: usize) -> Vec<T> {
-    ret Vec { buf: unsafe { alloc::<T>(n) }, len: 0, cap: n }
+  // Reserves room for `n` elements over the allocator it is given,
+  // without changing the length.
+  pub fn with_capacity_in(n: usize, alloc: A) -> Vec<T, A> {
+    block := match alloc.allocate(element_layout::<T>(n)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    buf := unsafe { &mut *(slice_ptr_mut(block.mem) as *mut MaybeUninit<T>) }
+    ret Vec {
+      block: block,
+      buf: buf,
+      len: 0,
+      cap: n,
+      alloc: alloc,
+    }
+  }
+
+  // The layout the block was granted at, which the release needs
+  // alongside the block itself.
+  fn layout(self: &Self) -> Layout {
+    ret element_layout::<T>(self.cap)
   }
 
   pub fn len(self: &Self) -> usize {
@@ -44,7 +95,7 @@ impl<T> Vec<T> {
     ret self.len == 0
   }
 
-  // Appends `value`, growing the buffer when it is full.
+  // Appends `value`, growing the block when it is full.
   pub fn push(mut self: &mut Self, value: T) {
     if self.len == self.cap {
       self.grow()
@@ -68,26 +119,36 @@ impl<T> Vec<T> {
   }
 
   // Moves to a block twice the room, or to a first block of four.
-  // Elements are moved to the new buffer, so a `T` carrying a
+  // Elements are moved to the new block, so a `T` carrying a
   // destructor does not get one run for them; see docs/spec/deferred.md.
   // The move is one byte copy of the initialized prefix: every element
   // crosses once and its destructor belongs to the destination.
+  // Allocation comes first and the old block is released only after
+  // the swap, so a failed allocation leaves the vector exactly as it
+  // was.
   fn grow(mut self: &mut Self) {
     mut next := doubled_capacity(self.cap)
     if self.cap == 0 {
       next = 4
     }
-    fresh := unsafe { alloc::<T>(next) }
-    unsafe {
-      memcopy_bytes(
-        elem_ptr(fresh, 0) as *mut u8,
-        elem_ref(self.buf, 0) as *u8,
-        self.len * size_of::<T>(),
-      )
+    old_layout := self.layout()
+    fresh := match self.alloc.allocate(element_layout::<T>(next)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
     }
-    unsafe { dealloc(self.buf, self.cap) }
-    self.buf = fresh
+    if self.len > 0 {
+      unsafe {
+        memcopy_bytes(
+          slice_ptr_mut(fresh.mem) as *mut u8,
+          slice_ptr(self.block.mem) as *u8,
+          self.len * size_of::<T>(),
+        )
+      }
+    }
+    old := replace(&mut self.block, fresh)
+    self.buf = unsafe { &mut *(slice_ptr_mut(self.block.mem) as *mut MaybeUninit<T>) }
     self.cap = next
+    unsafe { self.alloc.deallocate(old, old_layout) }
   }
 
   // The element at `index`, or `None` when `index` is past the end. A
@@ -131,17 +192,6 @@ impl<T> Vec<T> {
   // elements below it must be initialized.
   pub unsafe fn set_len(mut self: &mut Self, n: usize) {
     self.len = n
-  }
-
-  // A new vector holding a copy of `source`.
-  pub fn from_slice(source: &[T]) -> Vec<T> {
-    mut out := Vec::<T>::with_capacity(source.len())
-    mut i := 0 as usize
-    while i < source.len() {
-      out.push(source[i])
-      i = i + 1
-    }
-    ret out
   }
 
   // The whole buffer as an exclusive view. Growing while it is live
@@ -189,7 +239,7 @@ impl<T> Vec<T> {
 
   // A left fold: `acc` starts the state and `step` carries it across
   // every element in order.
-  pub fn fold<A>(self: &Self, acc: A, step: (A, &T) -> A) -> A {
+  pub fn fold<B>(self: &Self, acc: B, step: (B, &T) -> B) -> B {
     mut state := acc
     mut i := 0 as usize
     while i < self.len {
@@ -291,8 +341,6 @@ impl<T> Vec<T> {
     self.len = write
   }
 
-  // The index of a value the comparator answers `Ordering::Equal`
-  // for, assuming the elements are sorted the way it orders them:
   // `Less` means an element sorts before the sought value, so the
   // search moves right. `None` when none matches.
   pub fn binary_search_by(self: &Self, compare: (&T) -> Ordering) -> Option<usize> {
@@ -313,7 +361,7 @@ impl<T> Vec<T> {
     ret Option::None
   }
 
-  // The index of the first element the predicate accepts, or `None`.
+  // The first index the predicate accepts, or `None`.
   pub fn position(self: &Self, pred: (&T) -> bool) -> Option<usize> {
     mut i := 0 as usize
     while i < self.len {
@@ -326,15 +374,16 @@ impl<T> Vec<T> {
   }
 
   // Keeps the elements the predicate accepts and drops the rest, in
-  // order. A write cursor follows a read cursor; the swaps leave the
-  // kept prefix in place, and the rejected tail ends from first to last
-  // like every other sequence.
+  // order: each accepted element moves down to the write position, and
+  // the elements past it end in place.
   pub fn retain(mut self: &mut Self, keep: (&T) -> bool) {
     mut write := 0 as usize
     mut scan := 0 as usize
     while scan < self.len {
       if keep(self.at(scan).or_panic("the index is within the vec")) {
-        self.swap(write, scan)
+        if write != scan {
+          self.swap(write, scan)
+        }
         write = write + 1
       }
       scan = scan + 1
@@ -347,8 +396,10 @@ impl<T> Vec<T> {
     self.len = write
   }
 
-  // Moves every element of `other` onto the end, ending `other`.
-  pub fn extend(mut self: &mut Self, other: Vec<T>) {
+  // Adds the other vector's elements after the last one. The other
+  // vector ends empty and released, so its block travels back to the
+  // allocator it came from.
+  pub fn extend(mut self: &mut Self, other: Vec<T, A>) {
     for value in other {
       self.push(value)
     }
@@ -442,28 +493,17 @@ impl<T> Vec<T> {
     self.len = n
   }
 
-  pub fn drop(mut self: Vec<T>) {
+  pub fn drop(mut self: Vec<T, A>) {
     self.clear()
-    unsafe { dealloc(self.buf, self.cap) }
-  }
-
-  // A new vector of `n` elements, each built by `make` from its index.
-  // The maker is called once per position, from zero upward, so an
-  // element type that is not `Copy` can be built in place without a
-  // source value to replicate.
-  pub fn from_fn(n: usize, make: (usize) -> T) -> Vec<T> {
-    mut out := Vec::<T>::with_capacity(n)
-    mut i := 0 as usize
-    while i < n {
-      out.push(make(i))
-      i = i + 1
-    }
-    ret out
+    layout := self.layout()
+    unsafe { self.alloc.deallocate(self.block, layout) }
   }
 
   // A new vector of each element passed through `f`. The result's
   // element type is the closure's return type, which the call reads
-  // from the closure argument's own signature.
+  // from the closure argument's own signature. The result is
+  // `Global`-backed: a boundary crossing aggregates into the default
+  // allocator.
   pub fn map<U>(self: &Self, f: (&T) -> U) -> Vec<U> {
     mut out := Vec::<U>::new()
     out.reserve(self.len)
@@ -476,27 +516,75 @@ impl<T> Vec<T> {
   }
 
   // Consumes the vector; the cursor owns what is left.
-  pub fn into_iter(self: Vec<T>) -> VecIntoIter<T> {
+  pub fn into_iter(self: Vec<T, A>) -> VecIntoIter<T, A> {
     ret VecIntoIter { v: self, pos: 0 }
+  }
+
+  // Borrows the vector for as long as the cursor lives.
+  pub fn iter(self: &Self) -> VecIter<T> {
+    ret VecIter { buf: unsafe { elem_ref(self.buf, 0) }, len: self.len, pos: 0 }
+  }
+
+  // Borrows the vector exclusively for as long as the cursor lives.
+  pub fn iter_mut(mut self: &mut Self) -> VecIterMut<T> {
+    ret VecIterMut { buf: unsafe { elem_ptr(self.buf, 0) }, len: self.len, pos: 0 }
   }
 }
 
-// Equality has to exist for `contains` to compare elements, so the
-// method sits in a block that says so: `v.contains(&x)` on a
-// `Vec<Plain>` names `Plain` at the call rather than a line in here
-impl<T: Copy + Zeroable> Vec<T> {
-  // A new vector of `n` zeroed elements. The bounds make the fill
-  // safe: a `Copy` value is its bytes, and a `Zeroable` type spells a
-  // valid value when those bytes are all zero.
-  pub fn zeros(n: usize) -> Vec<T> {
-    mut out := Vec::<T>::with_capacity(n)
+// The default allocator's constructors, on the instantiation the
+// omitted argument spells: `new` reads the same without an allocator
+// in hand, and the partial application pins the target.
+impl<T> Vec<T, Global> {
+  pub fn new() -> Vec<T, Global> {
+    ret Vec::<T, Global>::new_in(Global {})
+  }
+
+  // Reserves room for `n` elements without changing the length.
+  pub fn with_capacity(n: usize) -> Vec<T, Global> {
+    ret Vec::<T, Global>::with_capacity_in(n, Global {})
+  }
+
+  // A new vector holding a copy of `source`.
+  pub fn from_slice(source: &[T]) -> Vec<T, Global> {
+    mut out := Vec::<T, Global>::with_capacity(source.len())
+    mut i := 0 as usize
+    while i < source.len() {
+      out.push(source[i])
+      i = i + 1
+    }
+    ret out
+  }
+
+  // A new vector of `n` elements, each built by `make` from its index.
+  // The maker is called once per position, from zero upward, so an
+  // element type that is not `Copy` can be built in place without a
+  // source value to replicate.
+  pub fn from_fn(n: usize, make: (usize) -> T) -> Vec<T, Global> {
+    mut out := Vec::<T, Global>::with_capacity(n)
+    mut i := 0 as usize
+    while i < n {
+      out.push(make(i))
+      i = i + 1
+    }
+    ret out
+  }
+}
+
+// Zeroing fills from the element type's own bytes, and the vec it
+// builds is `Global`-backed like every constructor that starts from
+// nothing: the bounds make the fill safe, a `Copy` value is its bytes,
+// and a `Zeroable` type spells a valid value when those bytes are all
+// zero.
+impl<T: Copy + Zeroable> Vec<T, Global> {
+  pub fn zeros(n: usize) -> Vec<T, Global> {
+    mut out := Vec::<T, Global>::with_capacity(n)
     unsafe { memset(elem_ptr(out.buf, 0), 0u8, n) }
     unsafe { out.set_len(n) }
     ret out
   }
 }
 
-impl<T: PartialEq> Vec<T> {
+impl<T: PartialEq, A: Allocator> Vec<T, A> {
   // Whether some element equals `value`, compared the way `==`
   // compares two elements.
   pub fn contains(self: &Self, value: &T) -> bool {
@@ -515,7 +603,7 @@ impl<T: PartialEq> Vec<T> {
 // a block that says so: `v.sort()` on a `Vec<Plain>` names `Plain` at
 // the call rather than a line in here. A type that only has
 // `PartialOrd` sorts through `sort_by`.
-impl<T: Ord> Vec<T> {
+impl<T: Ord, A: Allocator> Vec<T, A> {
   pub fn sort(mut self: &mut Self) {
     sort::stable::sort(self.as_mut_slice())
   }
@@ -523,28 +611,46 @@ impl<T: Ord> Vec<T> {
 
 // A consuming cursor over a `Vec`. Elements leave one at a time from
 // the front; the cursor's own destructor ends the ones still there and
-// releases the buffer, so a loop that stops early leaks nothing.
-pub struct VecIntoIter<T> {
-  v: Vec<T>,
+// releases the block through the vector's allocator, so a loop that
+// stops early leaks nothing.
+pub struct VecIntoIter<T, A: Allocator = Global> {
+  v: Vec<T, A>,
   pos: usize,
 }
 
-impl<T> VecIntoIter<T> {
-  pub fn into_iter(self: VecIntoIter<T>) -> VecIntoIter<T> {
+impl<T, A: Allocator> VecIntoIter<T, A> {
+  pub fn into_iter(self: VecIntoIter<T, A>) -> VecIntoIter<T, A> {
     ret self
   }
 
-  pub fn drop(self: VecIntoIter<T>) {
+  // Ends the elements the cursor never handed out, then releases the
+  // block through the vector's allocator. The handed-out elements are
+  // already moved into their bindings, so ending them again would free
+  // strings that no longer live there - which is why the vector's own
+  // destructor cannot run here: it would end every element, not just
+  // the tail. The block leaves by exchange rather than by move, since
+  // a field two steps under the receiver cannot move out; the vector
+  // ends holding an empty block, whose release is the no-op the spec
+  // states for size zero.
+  pub fn drop(mut self: VecIntoIter<T, A>) {
     mut i := self.pos
     while i < self.v.len() {
       unsafe { drop_in_place::<T>(uninit_assume(elem_ptr(self.v.buf, i))) }
       i = i + 1
     }
-    unsafe { dealloc(self.v.buf, self.v.cap) }
+    old_layout := element_layout::<T>(self.v.cap)
+    fresh := match self.v.alloc.allocate(element_layout::<T>(0)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    old := replace(&mut self.v.block, fresh)
+    self.v.len = 0
+    self.v.cap = 0
+    unsafe { self.v.alloc.deallocate(old, old_layout) }
   }
 }
 
-impl<T> Iterator < T > for VecIntoIter<T> {
+impl<T, A: Allocator> Iterator < T > for VecIntoIter<T, A> {
   fn next(mut self: &mut Self) -> Option<T> {
     if self.pos >= self.v.len() {
       ret Option::None
@@ -561,13 +667,6 @@ pub struct VecIter<T> {
   buf: &MaybeUninit<T>,
   len: usize,
   pos: usize,
-}
-
-impl<T> Vec<T> {
-  // Borrows the vector for as long as the cursor lives.
-  pub fn iter(self: &Self) -> VecIter<T> {
-    ret VecIter { buf: self.buf, len: self.len, pos: 0 }
-  }
 }
 
 impl<T> VecIter<T> {
@@ -596,13 +695,6 @@ pub struct VecIterMut<T> {
   pos: usize,
 }
 
-impl<T> Vec<T> {
-  // Borrows the vector exclusively for as long as the cursor lives.
-  pub fn iter_mut(mut self: &mut Self) -> VecIterMut<T> {
-    ret VecIterMut { buf: self.buf, len: self.len, pos: 0 }
-  }
-}
-
 impl<T> VecIterMut<T> {
   pub fn into_iter(self: VecIterMut<T>) -> VecIterMut<T> {
     ret self
@@ -622,13 +714,13 @@ impl<T> Iterator < &mut T > for VecIterMut<T> {
 
 // `a[i]` reads through `at` and panics on a miss, which is what array
 // indexing does.
-impl<T> Index < usize, T > for Vec<T> {
+impl<T, A: Allocator> Index < usize, T > for Vec<T, A> {
   fn index(self: &Self, i: usize) -> &T {
     ret self.at(i).or_panic("index out of bounds")
   }
 }
 
-impl<T> IndexMut < usize, T > for Vec<T> {
+impl<T, A: Allocator> IndexMut < usize, T > for Vec<T, A> {
   fn index_mut(mut self: &mut Self, i: usize) -> &mut T {
     ret self.at_mut(i).or_panic("index out of bounds")
   }
@@ -637,7 +729,7 @@ impl<T> IndexMut < usize, T > for Vec<T> {
 // `==` compares lengths and then elements. Whether `T` compares is
 // checked where an instantiation happens, which is what bounds will
 // state up front once they exist.
-impl<T: PartialEq> PartialEq for Vec<T> {
+impl<T: PartialEq, A: Allocator> PartialEq for Vec<T, A> {
   fn eq(self: &Self, other: &Self) -> bool {
     if self.len() != other.len() {
       ret false
@@ -667,6 +759,22 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     v := Vec::<i32>::with_capacity(8)
     assert(v.capacity() == 8, "the room asked for is the room the vec reports")
     assert(v.is_empty(), "reserving room adds no element")
+  }
+
+  #[test]
+  fn new_in_takes_the_allocator_it_is_given() {
+    mut v := Vec::<i32, Global>::new_in(Global {})
+    v.push(3)
+    assert(v.len() == 1, "a vec over an explicit allocator still grows")
+    assert(value(&v, 0) == 3, "and holds what was pushed")
+  }
+
+  #[test]
+  fn with_capacity_in_names_the_room_and_the_allocator() {
+    mut v := Vec::<i32, Global>::with_capacity_in(6, Global {})
+    v.push(1)
+    assert(v.capacity() == 6, "the room asked for is the room the vec reports")
+    assert(value(&v, 0) == 1, "the pushed element is where it belongs")
   }
 
   #[test]
@@ -1091,6 +1199,12 @@ impl<T: PartialEq> PartialEq for Vec<T> {
     *slot = 8
     assert(value(&v, 0) == 1, "the element outside the write is untouched")
     assert(value(&v, 1) == 8, "the write lands in the element at the index")
+  }
+
+  #[test]
+  fn as_slice_of_empty_vec_is_empty() {
+    v := Vec::<i32>::new()
+    assert(v.as_slice().len() == 0, "an empty vec's view holds no element")
   }
 
   #[test]

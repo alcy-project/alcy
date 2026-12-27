@@ -1821,8 +1821,32 @@ const CheckedModule::MethodInfo* Checker::instantiate_method(
     const bool saved_in_fn = in_fn;
     const bool saved_bind = bind_comp_known;
     const u32 saved_inst = cur_inst;
+    // The body dispatches through the receiver's declaration
+    // parameters when the instantiation is the definition site's own -
+    // the drop-glue scan asks with the declaration's parameters as the
+    // arguments - and a parameter's declared bounds live on the
+    // nominal, so the walk needs its parameter nodes in view. A
+    // concrete instantiation binds no parameter; the walk then reads a
+    // scope that holds nothing, which is what every dispatch on a
+    // concrete type already assumes.
+    std::vector<const ast::GenericParam*> saved_param_scope =
+        std::move(param_scope_);
+    param_scope_.clear();
+    usize nominal = nominals.size();
+    if (const GenericInstance* instance = generic_find(self_type)) {
+      nominal = instance->nominal;
+    } else if (const auto declaring = nominal_by_type_.find(self_type.idx);
+               declaring != nominal_by_type_.end()) {
+      nominal = declaring->second;
+    }
+    if (nominal < nominals.size()) {
+      for (const ast::GenericParam& param : nominal_params(nominals[nominal])) {
+        param_scope_.push_back(&param);
+      }
+    }
     cur_inst = inst;
     check_fn(impl_module, method_item, &self_type);
+    param_scope_ = std::move(saved_param_scope);
     cur_inst = saved_inst;
     fn_ret = saved_ret;
     fn_ret_span = saved_ret_span;

@@ -1784,6 +1784,8 @@ constexpr std::string_view KNOWN_INTRINSICS[] = {
     "environ_entry",
     "str_from_parts",
     "slice_len",
+    "slice_ptr",
+    "slice_ptr_mut",
     "slice_from_parts",
     "slice_from_parts_mut",
     "alloc",
@@ -2120,6 +2122,22 @@ bool Checker::check_intrinsic_signature(u32 module,
     const ir::SliceType slice =
         builder.slice_types()[builder.types()[pointee(params[0])].as_slice()];
     return or_wrong(params.size() == 2 && is_usize(params[1]) &&
+                    same(slice.element, pointee(ret)));
+  }
+  if (name == "slice_ptr" || name == "slice_ptr_mut") {
+    // `slice_ptr<T>(s: &[T]) -> *T` and the mutable counterpart: the
+    // fat value's address half, the len left behind with the slice.
+    const ir::TypeTag ref_want =
+        name == "slice_ptr" ? ir::TypeTag::Ref : ir::TypeTag::MutRef;
+    const ir::TypeTag ptr_want =
+        name == "slice_ptr" ? ir::TypeTag::RawPtr : ir::TypeTag::RawMutPtr;
+    if (params.size() != 1 || builder.types()[params[0].idx].tag != ref_want ||
+        tag_of(pointee(params[0])) != ir::TypeTag::Slice) {
+      return wrong();
+    }
+    const ir::SliceType slice =
+        builder.slice_types()[builder.types()[pointee(params[0])].as_slice()];
+    return or_wrong(builder.types()[ret.idx].tag == ptr_want &&
                     same(slice.element, pointee(ret)));
   }
   if (name == "read") {
@@ -4302,8 +4320,12 @@ const CheckedModule::MethodInfo* Checker::lookup_inherent_method(
       }
       // The impl's bounds have to hold for this instantiation before
       // its body specializes: the refusal names the type
-      // the caller passed rather than a line inside the library.
-      if (!check_declared_bounds(m, impl.params, scope, span)) {
+      // the caller passed rather than a line inside the library. The
+      // drop-glue scan asks from the definition site - the receiver is
+      // the self type the block was written with, so the block's own
+      // declaration is the check and there is no caller to refuse.
+      if (module != NO_MODULE &&
+          !check_declared_bounds(m, impl.params, scope, span)) {
         continue;
       }
       const CheckedModule::MethodInfo* method =
@@ -4428,9 +4450,13 @@ const CheckedModule::MethodInfo* Checker::lookup_param_method(
     // The bound's spec provides the method, or one it refines does
     // (`Ord` answers through `PartialOrd`): walk the chain
     // for the node that declares the name and meets the scope the call
-    // asked for.
+    // asked for. The bound's own spec needs no resolution to provide
+    // its methods - the standard library's own generic bodies dispatch
+    // through bounds before the super graph is walked - so the first
+    // node is always read and only the steps past it wait for the
+    // resolved supers.
     u32 dispatch = U32_MAX;
-    for (u32 node = spec; node != U32_MAX && node < spec_supers_.size();) {
+    for (u32 node = spec; node != U32_MAX;) {
       const bool accepted =
           spec_filter != U32_MAX
               ? (node == spec_filter || spec_refines(node, spec_filter))
@@ -4446,6 +4472,11 @@ const CheckedModule::MethodInfo* Checker::lookup_param_method(
         }
       }
       if (dispatch != U32_MAX) {
+        break;
+      }
+      // The steps past the bound's own spec follow the resolved supers;
+      // before they are walked, the own spec is all the dispatch has.
+      if (node >= spec_supers_.size()) {
         break;
       }
       node = spec_supers_[node];

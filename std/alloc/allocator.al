@@ -59,3 +59,12 @@ unsafe impl Allocator for Global {
     unsafe { dealloc_bytes(block.mem, layout.align()) }
   }
 }
+
+// Ends the process when an allocation came back `Err` and the caller
+// cannot do without it. std's collections are infallible by contract,
+// so this is the one path a budgeted allocator's `Err` takes through
+// them; a caller that can proceed without the block matches the `Err`
+// itself instead.
+pub fn handle_alloc_error() -> !{
+  panic("memory allocation failed")
+}

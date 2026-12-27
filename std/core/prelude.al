@@ -42,6 +42,8 @@ pub use package::mem::Zeroable
 pub use package::mem::ptr_offset
 pub use package::mem::ptr_offset_mut
 pub use package::mem::swap
+pub use package::slice::slice_ptr
+pub use package::slice::slice_ptr_mut
 pub use package::mem::panic
 pub use package::mem::replace
 pub use package::mem::size_of
