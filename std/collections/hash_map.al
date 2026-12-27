@@ -34,13 +34,17 @@ const MSB_WORD: u64 := 0x8080808080808080u64
 const EMPTY_BYTE: u64 := 0x80u64
 const REMOVED_BYTE: u64 := 0xfeu64
 
-pub struct HashMap<K, V> {
+pub struct HashMap<K, V, A: Allocator = Global> {
+  key_block: Block,
   keys: &mut MaybeUninit<K>,
+  value_block: Block,
   values: &mut MaybeUninit<V>,
+  state_block: Block,
   states: &mut MaybeUninit<u64>,
   len: usize,
   growth_left: usize,
   cap: usize,
+  alloc: A,
 }
 
 // The power of two that backs `n` inserts at the seven-eighths load,
@@ -147,32 +151,66 @@ fn fresh_slot(states: &MaybeUninit<u64>, groups: usize, digest: u64) -> usize {
   ret slot
 }
 
-impl<K: Hash + Eq, V> HashMap<K, V> {
-  pub fn new() -> HashMap<K, V> {
-    ret HashMap::<K, V>::with_capacity(0)
+impl<K, V, A: Allocator> HashMap<K, V, A> {
+  // A new table over the allocator it is given. The regions start
+  // empty, which is the container's "no room yet" the spec grants for
+  // size zero.
+  pub fn new_in(alloc: A) -> HashMap<K, V, A> {
+    ret HashMap::<K, V, A>::with_capacity_in(0, alloc)
   }
 
-  // Reserves room for `n` entries without changing the length. The
-  // table grows at seven eighths occupancy, so the slots are the
-  // smallest power of two that keeps `n` inserts from rehashing, and
-  // one group is the floor. A zero `n` still yields a distinct,
-  // freeable block, like `Vec`.
-  pub fn with_capacity(n: usize) -> HashMap<K, V> {
+  // Reserves room for `n` entries over the allocator it is given,
+  // without changing the length. The table grows at seven eighths
+  // occupancy, so the slots are the smallest power of two that keeps
+  // `n` inserts from rehashing, and one group is the floor. A zero
+  // `n` still yields a distinct, freeable block, like `Vec`.
+  pub fn with_capacity_in(n: usize, alloc: A) -> HashMap<K, V, A> {
     cap := slots_for(n)
-    keys := unsafe { alloc::<K>(cap) }
-    values := unsafe { alloc::<V>(cap) }
-    states := unsafe { alloc::<u64>(cap / 8) }
+    key_block := match alloc.allocate(element_layout::<K>(cap)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    keys := unsafe { &mut *(slice_ptr_mut(key_block.mem) as *mut MaybeUninit<K>) }
+    value_block := match alloc.allocate(element_layout::<V>(cap)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    values := unsafe { &mut *(slice_ptr_mut(value_block.mem) as *mut MaybeUninit<V>) }
+    state_block := match alloc.allocate(element_layout::<u64>(cap / 8)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    states := unsafe { &mut *(slice_ptr_mut(state_block.mem) as *mut MaybeUninit<u64>) }
     unsafe { memset(&mut *states, 0x80 as u8, cap / 8) }
     ret HashMap {
+      key_block: key_block,
       keys: keys,
+      value_block: value_block,
       values: values,
+      state_block: state_block,
       states: states,
       len: 0,
       growth_left: growth_for(cap),
       cap: cap,
+      alloc: alloc,
     }
   }
+}
 
+// The default allocator's constructors, on the instantiation the
+// omitted argument spells.
+impl<K: Hash + Eq, V> HashMap<K, V, Global> {
+  pub fn new() -> HashMap<K, V, Global> {
+    ret HashMap::<K, V, Global>::with_capacity(0)
+  }
+
+  // Reserves room for `n` entries without changing the length.
+  pub fn with_capacity(n: usize) -> HashMap<K, V, Global> {
+    ret HashMap::<K, V, Global>::with_capacity_in(n, Global {})
+  }
+}
+
+impl<K: Hash + Eq, V, A: Allocator> HashMap<K, V, A> {
   pub fn len(self: &Self) -> usize {
     ret self.len
   }
@@ -364,7 +402,7 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
 
   // The entry for `key`: the value when present, or the map and key to
   // fill when absent.
-  pub fn entry(mut self: &mut Self, key: K) -> Entry<K, V> {
+  pub fn entry(mut self: &mut Self, key: K) -> Entry<K, V, A> {
     if self.cap != 0 {
       match self.locate(&key, key.hash()) {
         Probe::Present(slot) => {
@@ -468,9 +506,24 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     if self.cap == 0 {
       next = 8
     }
-    keys := unsafe { alloc::<K>(next) }
-    values := unsafe { alloc::<V>(next) }
-    states := unsafe { alloc::<u64>(next / 8) }
+    old_key_layout := element_layout::<K>(self.cap)
+    old_value_layout := element_layout::<V>(self.cap)
+    old_state_layout := element_layout::<u64>(self.cap / 8)
+    key_block := match self.alloc.allocate(element_layout::<K>(next)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    keys := unsafe { &mut *(slice_ptr_mut(key_block.mem) as *mut MaybeUninit<K>) }
+    value_block := match self.alloc.allocate(element_layout::<V>(next)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    values := unsafe { &mut *(slice_ptr_mut(value_block.mem) as *mut MaybeUninit<V>) }
+    state_block := match self.alloc.allocate(element_layout::<u64>(next / 8)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    states := unsafe { &mut *(slice_ptr_mut(state_block.mem) as *mut MaybeUninit<u64>) }
     unsafe { memset(&mut *states, 0x80 as u8, next / 8) }
     groups := next / 8
     mut g := 0 as usize
@@ -489,12 +542,15 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
       }
       g = g + 1
     }
-    unsafe { dealloc(self.states, self.cap / 8) }
-    unsafe { dealloc(self.values, self.cap) }
-    unsafe { dealloc(self.keys, self.cap) }
-    self.keys = keys
-    self.values = values
-    self.states = states
+    old_states := replace(&mut self.state_block, state_block)
+    old_values := replace(&mut self.value_block, value_block)
+    old_keys := replace(&mut self.key_block, key_block)
+    self.keys = unsafe { &mut *(slice_ptr_mut(self.key_block.mem) as *mut MaybeUninit<K>) }
+    self.values = unsafe { &mut *(slice_ptr_mut(self.value_block.mem) as *mut MaybeUninit<V>) }
+    self.states = unsafe { &mut *(slice_ptr_mut(self.state_block.mem) as *mut MaybeUninit<u64>) }
+    unsafe { self.alloc.deallocate(old_states, old_state_layout) }
+    unsafe { self.alloc.deallocate(old_values, old_value_layout) }
+    unsafe { self.alloc.deallocate(old_keys, old_key_layout) }
     self.cap = next
     self.growth_left = growth_for(next) - self.len
   }
@@ -506,7 +562,7 @@ enum Probe {
   Insert(usize),
 }
 
-impl<K, V> HashMap<K, V> {
+impl<K, V, A: Allocator> HashMap<K, V, A> {
   fn states_word(self: &Self, group: usize) -> u64 {
     ret *unsafe { uninit_ref(elem_ref(self.states, group)) }
   }
@@ -548,9 +604,12 @@ impl<K, V> HashMap<K, V> {
       }
       g = g + 1
     }
-    unsafe { dealloc(self.states, self.cap / 8) }
-    unsafe { dealloc(self.values, self.cap) }
-    unsafe { dealloc(self.keys, self.cap) }
+    state_layout := element_layout::<u64>(self.cap / 8)
+    value_layout := element_layout::<V>(self.cap)
+    key_layout := element_layout::<K>(self.cap)
+    unsafe { self.alloc.deallocate(self.state_block, state_layout) }
+    unsafe { self.alloc.deallocate(self.value_block, value_layout) }
+    unsafe { self.alloc.deallocate(self.key_block, key_layout) }
   }
 }
 
@@ -653,57 +712,48 @@ impl<K, V> Iterator < &V > for HashMapValues<K, V> {
 }
 
 // Consumes the map; the cursor owns the entries that remain.
-impl<K, V> HashMap<K, V> {
-  pub fn into_iter(self: HashMap<K, V>) -> HashMapIntoIter<K, V> {
-    ret into_iter_of::<K, V>(self)
+impl<K: Hash + Eq, V, A: Allocator> HashMap<K, V, A> {
+  pub fn into_iter(self: HashMap<K, V, A>) -> HashMapIntoIter<K, V, A> {
+    ret into_iter_of::<K, V, A>(self)
   }
 }
 
 // Free constructor so generic code in another module can take a
 // consuming cursor without method lookup on a generic receiver.
-pub fn into_iter_of<K, V>(m: HashMap<K, V>) -> HashMapIntoIter<K, V> {
+pub fn into_iter_of<K, V, A: Allocator>(m: HashMap<K, V, A>) -> HashMapIntoIter<K, V, A> {
   ret HashMapIntoIter { m: m, pos: 0 }
 }
 
 // A consuming cursor over a map. The taken entry leaves as its key and
-// value; the cursor's destructor ends the entries a loop never took
-// and releases the block.
-pub struct HashMapIntoIter<K, V> {
-  m: HashMap<K, V>,
+// value, and the slot it held reads empty again, so the map's own
+// destructor ends exactly the entries a loop never took and releases
+// the three regions through the stored allocator.
+pub struct HashMapIntoIter<K, V, A: Allocator = Global> {
+  m: HashMap<K, V, A>,
   pos: usize,
 }
 
-impl<K, V> HashMapIntoIter<K, V> {
-  pub fn into_iter(self: HashMapIntoIter<K, V>) -> HashMapIntoIter<K, V> {
+impl<K, V, A: Allocator> HashMapIntoIter<K, V, A> {
+  pub fn into_iter(self: HashMapIntoIter<K, V, A>) -> HashMapIntoIter<K, V, A> {
     ret self
   }
 
-  pub fn drop(self: HashMapIntoIter<K, V>) {
-    mut at := self.pos
-    while at < self.m.cap {
-      word := *unsafe { uninit_ref(elem_ref(self.m.states, at / 8)) }
-      mut bits := (~word) & MSB_WORD
-      bits = bits & ~((1u64 << (((at % 8) * 8) as u64)) - 1u64)
-      while bits != 0u64 {
-        slot := (at / 8) * 8 + first_slot(bits)
-        unsafe { drop_in_place::<K>(uninit_assume(elem_ptr(self.m.keys, slot))) }
-        unsafe { drop_in_place::<V>(uninit_assume(elem_ptr(self.m.values, slot))) }
-        bits = bits & wrapping_sub(bits, 1u64)
-      }
-      at = (at / 8 + 1) * 8
-    }
-    unsafe { dealloc(self.m.states, self.m.cap / 8) }
-    unsafe { dealloc(self.m.values, self.m.cap) }
-    unsafe { dealloc(self.m.keys, self.m.cap) }
+  pub fn drop(self: HashMapIntoIter<K, V, A>) {
+    unsafe { drop_in_place::<HashMap<K, V, A>>(&mut self.m) }
   }
 }
 
-impl<K, V> Iterator < (K, V) > for HashMapIntoIter<K, V> {
+impl<K, V, A: Allocator> Iterator < (K, V) > for HashMapIntoIter<K, V, A> {
   fn next(mut self: &mut Self) -> Option<(K, V)> {
     at := next_live(self.m.states, self.m.cap, self.pos)
     if at >= self.m.cap {
       ret Option::None
     }
+    // The slot reads empty before the pair moves out, so the map's own
+    // destructor - which this cursor's ends with - walks only the
+    // entries nobody took, and the moved pair carries no loan against
+    // the write.
+    self.m.set_ctrl(at, EMPTY_BYTE)
     k := unsafe { *uninit_assume(elem_ptr(self.m.keys, at)) }
     v := unsafe { *uninit_assume(elem_ptr(self.m.values, at)) }
     self.pos = at + 1
@@ -714,7 +764,7 @@ impl<K, V> Iterator < (K, V) > for HashMapIntoIter<K, V> {
 // `m[key]` reads and writes the value under `key`, panicking when the
 // key is absent. The lookup is the table's own: the digest opens a
 // group and equality resolves the candidates inside it.
-impl<K: Hash + Eq, V> Index < K, V > for HashMap<K, V> {
+impl<K: Hash + Eq, V, A: Allocator> Index < K, V > for HashMap<K, V, A> {
   fn index(self: &Self, i: K) -> &V {
     if self.cap == 0 {
       panic("HashMap has no entry for the key")
@@ -730,7 +780,7 @@ impl<K: Hash + Eq, V> Index < K, V > for HashMap<K, V> {
   }
 }
 
-impl<K: Hash + Eq, V> IndexMut < K, V > for HashMap<K, V> {
+impl<K: Hash + Eq, V, A: Allocator> IndexMut < K, V > for HashMap<K, V, A> {
   fn index_mut(mut self: &mut Self, i: K) -> &mut V {
     if self.cap == 0 {
       panic("HashMap has no entry for the key")
@@ -749,7 +799,7 @@ impl<K: Hash + Eq, V> IndexMut < K, V > for HashMap<K, V> {
 // `==` compares the live entries: same length, and every key of one
 // map present in the other with an equal value. Keys compare through
 // `Eq` and values through `PartialEq`.
-impl<K: Hash + Eq, V: PartialEq> PartialEq for HashMap<K, V> {
+impl<K: Hash + Eq, V: PartialEq, A: Allocator> PartialEq for HashMap<K, V, A> {
   fn eq(self: &Self, other: &Self) -> bool {
     if self.len() != other.len() {
       ret false
@@ -793,12 +843,12 @@ impl<K: Hash + Eq, V: PartialEq> PartialEq for HashMap<K, V> {
 // A place in a map's table: the value when the key is present, or the
 // map and key to insert into when it is not. `or_insert` is the single
 // call that fills an absent key.
-pub enum Entry<K, V> {
+pub enum Entry<K, V, A: Allocator = Global> {
   Occupied(&mut V),
-  Vacant(&mut HashMap<K, V>, K),
+  Vacant(&mut HashMap<K, V, A>, K),
 }
 
-impl<K: Hash + Eq, V> Entry<K, V> {
+impl<K: Hash + Eq, V, A: Allocator> Entry<K, V, A> {
   // The value the entry names, inserting `default` first when the key
   // was absent.
   pub fn or_insert(self: Entry<K, V>, default: V) -> &mut V {
