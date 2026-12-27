@@ -251,10 +251,7 @@ std::string_view verb_for(const Envelope& envelope, i18n::Language language) {
       return i18n::text<Key::CliVerbCreatedProject>(language);
     case Outcome::Formatted:
     case Outcome::Piped: return i18n::text<Key::CliVerbFormatted>(language);
-    case Outcome::Cleaned:
-      return envelope.clean_dry_run
-                 ? i18n::text<Key::CliVerbWouldClean>(language)
-                 : i18n::text<Key::CliVerbCleaned>(language);
+    case Outcome::Cleaned: return i18n::text<Key::CliVerbCleaned>(language);
   }
   return i18n::text<Key::CliVerbFailed>(language);
 }
@@ -640,16 +637,6 @@ bool note_has_duration(const Envelope& envelope) {
   return envelope.outcome != Outcome::Ran;
 }
 
-bool note_has_size(const Envelope& envelope) {
-  // A directory's size is not what a project build wrote.
-  if (envelope.built_project) {
-    return false;
-  }
-  return envelope.outcome == Outcome::Built ||
-         envelope.outcome == Outcome::Compiled ||
-         envelope.outcome == Outcome::Cleaned;
-}
-
 // The subject of a result line: what was written, what was created, or
 // what was counted.
 std::string result_subject(const Envelope& envelope, i18n::Language language) {
@@ -765,9 +752,20 @@ std::string result_note(const Envelope& envelope, i18n::Language language) {
   if (envelope.receipt_kind != ReceiptKind::None) {
     return receipt_note(envelope, language);
   }
-  std::string note = "(";
-  if (note_has_size(envelope) && envelope.output_bytes > 0) {
+  std::string note;
+  // The bytes a clean frees are a fact about the paths, not a cost of
+  // the run, so they sit in the subject's brackets the way a build's
+  // written size does. A dry run frees nothing, and says so in the run
+  // metadata instead: the word leads the parens, where a caveat reads
+  // before the costs it qualifies.
+  if (envelope.outcome == Outcome::Cleaned && envelope.output_bytes > 0) {
+    note += '[';
     append_size(note, envelope.output_bytes, language);
+    note += "] ";
+  }
+  note += '(';
+  if (envelope.clean_dry_run) {
+    note += i18n::text<i18n::Key::CliDryRunWord>(language);
     note += ", ";
   }
   if (envelope.gitignore_appended) {
@@ -819,7 +817,7 @@ void render_result_line_internal(std::string& out,
   render_labelled(out, verb, subject, !scaffolds, color, false,
                   receipt_held(envelope));
 
-  if (envelope.receipt_kind != ReceiptKind::None || note_has_size(envelope) ||
+  if (envelope.receipt_kind != ReceiptKind::None ||
       note_has_duration(envelope)) {
     out.append("  ");
     const std::string note = result_note(envelope, language);

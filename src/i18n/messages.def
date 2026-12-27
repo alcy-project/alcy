@@ -641,6 +641,7 @@
   F(CliCleanDirectory, Note, Pipeline, "directory") \
   F(CliCleanDirectories, Note, Pipeline, "directories") \
   F(CliCleanCacheWithTarget, Note, Pipeline, "`--cache` cleans the whole cache; it cannot be narrowed to one `--target`") \
+  F(CliDryRunWord, Note, Pipeline, "dry run") \
   F(CliCheckFileHelp, Note, Pipeline, "Check one source file instead of a package or project directory.") \
   F(CliAllTargetsHelp, Note, Pipeline, "Every target the package declares, or the toolchain default set. With --target, the named targets are selected in addition.") \
   F(CliAllowUnsupportedTargetsHelp, Note, Pipeline, "Warn instead of failing when the package or a dependency does not declare the target") \
@@ -772,7 +773,6 @@
   F(CliVerbFailed, Note, Pipeline, "Failed") \
   F(CliVerbFormatted, Note, Pipeline, "Formatted") \
   F(CliVerbCleaned, Note, Pipeline, "Cleaned") \
-  F(CliVerbWouldClean, Note, Pipeline, "Would clean") \
   F(CliVerbListed, Note, Pipeline, "Listed") \
   F(CliVerbRan, Note, Pipeline, "Ran") \
   F(CliVerbRunning, Note, Pipeline, "Running") \
