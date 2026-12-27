@@ -34,3 +34,4 @@ pub use package::vec::VecIntoIter
 pub use package::vec::VecIter
 pub use package::vec::VecIterMut
 pub use package::allocator::handle_alloc_error
+pub use package::layout::element_layout

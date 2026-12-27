@@ -35,3 +35,15 @@ impl Layout {
     ret self.align
   }
 }
+
+// The layout of room for `n` elements of `T`: the count times the
+// element's size at its alignment. A wrapped count would name a far
+// smaller block than the container records, so the multiplication is
+// refused before the allocator sees it.
+pub fn element_layout<T>(n: usize) -> Layout {
+  limit := wrapping_sub(0 as usize, 1 as usize)
+  if size_of::<T>() > 1 && n > limit / size_of::<T>() {
+    panic("capacity overflow")
+  }
+  ret Layout::new(n * size_of::<T>(), align_of::<T>())
+}
