@@ -22,7 +22,9 @@ presentation.
 - Rendering turns a diagnostic plus a `SourceFetch` callback into
   human-readable text. `RenderOptions` supplies the invocation's path base
   and configuration view explicitly; the renderer never probes the
-  environment.
+  environment. A gap of up to two lines between two annotated blocks prints
+  as context lines; a longer one prints a bare `...` omission marker, which
+  the line numbers on either side already size.
 
 ## Entry points
 

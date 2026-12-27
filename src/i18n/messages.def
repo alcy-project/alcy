@@ -878,8 +878,6 @@
   F(RenderSeverityWarning, Note, Pipeline, "warning") \
   F(RenderUnknownFile, Note, Pipeline, "[unknown file]") \
   F(RenderContextIncomplete, Note, Pipeline, "additional context could not be stored") \
-  F(RenderLinesOmittedSingular, Note, Pipeline, "{} line omitted") \
-  F(RenderLinesOmittedPlural, Note, Pipeline, "{} lines omitted") \
   F(RenderSeverityHelp, Note, Pipeline, "help") \
   F(RenderOperation, Note, Pipeline, "operation") \
   F(RenderOperationRead, Note, Pipeline, "read") \

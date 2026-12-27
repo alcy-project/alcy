@@ -78,6 +78,9 @@ constexpr u32 TAB_WIDTH = 4;
 constexpr u32 MAX_CARET_RUN = 80;
 constexpr usize SNIPPET_MAX_CELLS = 120;
 constexpr u32 MAX_MULTILINE_LINES = 8;
+// Lines between two annotated blocks that print as context instead of
+// collapsing into an omitted marker.
+constexpr u32 MAX_GAP_LINES = 2;
 
 std::string_view severity_text(Severity severity, i18n::Language language) {
   switch (severity) {
@@ -615,6 +618,24 @@ class Renderer {
     out_.push_back('\n');
   }
 
+  // A source line printed for context between two annotated blocks:
+  // its number and text, with no marker row.
+  void append_context_line(const SourceLine& info) {
+    const SnippetWindow window = snippet_window(info.text, 0);
+    begin_style(out_, options_.color, term::FG_BLUE);
+    append_number(out_, info.number);
+    end_style(out_, options_.color);
+    append_text(out_, " | ");
+    if (window.clipped_left) {
+      append_text(out_, "...");
+    }
+    append_expanded(info.text.substr(window.begin, window.end - window.begin));
+    if (window.clipped_right) {
+      append_text(out_, "...");
+    }
+    out_.push_back('\n');
+  }
+
   void append_single_line(const SourceText& text,
                           const SourceLine& info,
                           const std::vector<Entry>& entries,
@@ -662,16 +683,12 @@ class Renderer {
     }
   }
 
-  void append_omitted(u32 gutter, u32 count) {
+  // A gap of lines the snippet does not print. The line numbers on
+  // either side say how many were skipped, so the note carries no
+  // count of its own.
+  void append_omitted(u32 gutter) {
     write_gutter(out_, gutter);
-    append_text(out_, " ... ");
-    if (count == 1) {
-      i18n::format_to<i18n::Key::RenderLinesOmittedSingular>(
-          std::back_inserter(out_), options_.language, count);
-    } else {
-      i18n::format_to<i18n::Key::RenderLinesOmittedPlural>(
-          std::back_inserter(out_), options_.language, count);
-    }
+    append_text(out_, " ...");
     out_.push_back('\n');
   }
 
@@ -699,7 +716,7 @@ class Renderer {
     for (u32 i = 0; i < numbers.size(); ++i) {
       const u32 number = numbers[i];
       if (i != 0 && number > previous + 1) {
-        append_omitted(gutter, number - previous - 1);
+        append_omitted(gutter);
       }
       const SourceLine info =
           lines_.line_at_number(entry.span.file, text.bytes, number);
@@ -753,11 +770,28 @@ class Renderer {
     write_gutter(out_, gutter);
     out_.push_back('\n');
 
+    u32 previous_line = 0;
+    const auto append_gap = [&](u32 first_number) {
+      if (previous_line == 0 || first_number <= previous_line + 1) {
+        return;
+      }
+      const u32 gap = first_number - previous_line - 1;
+      if (gap > MAX_GAP_LINES) {
+        append_omitted(gutter);
+        return;
+      }
+      for (u32 number = previous_line + 1; number < first_number; ++number) {
+        append_context_line(
+            lines_.line_at_number(group.file, text.bytes, number));
+      }
+    };
+
     usize at = 0;
     while (at < group.entries.size()) {
       const Entry& entry = group.entries[at];
       const SourceLine first_line =
           lines_.line_at(group.file, text.bytes, entry.span.offset);
+      append_gap(first_line.number);
       const u64 requested_end =
           static_cast<u64>(entry.span.offset) + entry.span.length;
       const u32 end_offset =
@@ -767,6 +801,7 @@ class Renderer {
       if (first_line.number != last_line.number) {
         append_multiline(text, entry, first_line.number, last_line.number,
                          gutter, false);
+        previous_line = last_line.number;
         ++at;
         continue;
       }
@@ -790,6 +825,7 @@ class Renderer {
         ++at;
       }
       append_single_line(text, first_line, same_line, gutter, false);
+      previous_line = first_line.number;
     }
     write_gutter(out_, gutter);
     out_.push_back('\n');

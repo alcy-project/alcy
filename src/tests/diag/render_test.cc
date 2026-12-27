@@ -41,6 +41,17 @@ constexpr std::string_view MULTILINE_SRC =
     "  ninth\n"
     "}\n";
 constexpr std::string_view MAPPED_SRC = "x := @\n";
+// A declaration every few lines apart, so a diagnostic spanning one
+// pair leaves a gap whose size the renderer decides how to print.
+constexpr std::string_view GAPPED_SRC =
+    "a := 1\n"
+    "b := 2\n"
+    "c := 3\n"
+    "d := 4\n"
+    "e := 5\n"
+    "f := 6\n"
+    "g := 7\n"
+    "h := 8\n";
 // A tab after text: it starts at column 3 and the `@` follows at the
 // next stop, column 5.
 constexpr std::string_view MIDTAB_SRC = "ab\t@\n";
@@ -80,6 +91,9 @@ std::optional<SourceText> fetch_source(u32 file, const void*) {
   }
   if (file == 10) {
     return SourceText{"/work/project/src/main.al", MAPPED_SRC, true};
+  }
+  if (file == 11) {
+    return SourceText{"gapped.al", GAPPED_SRC};
   }
   return std::nullopt;
 }
@@ -381,8 +395,53 @@ TEST_CASE("Render bounds a multi-line span without dropping its endpoints") {
   const std::string rendered = render_str(*f.bag.at(i));
   CHECK(rendered.find("first") != std::string::npos);
   CHECK(rendered.find("ninth") != std::string::npos);
-  CHECK(rendered.find("1 line omitted") != std::string::npos);
+  CHECK(rendered.find("  | ...\n") != std::string::npos);
   CHECK(rendered.find("fifth") == std::string::npos);
+}
+
+TEST_CASE("Render prints a small gap between annotations as context") {
+  BagFixture f;
+  DiagnosticBuilder builder = f.bag.build_untranslated(
+      Severity::Error, Stage::Analyzer, 1,
+      Span{.file = 11, .offset = 0, .length = 1}, "bad");
+  // Line 3, leaving line 2 between the two annotated lines.
+  builder.related(Span{.file = 11, .offset = 14, .length = 1}, "also bad");
+  const u32 i = builder.emit();
+  CHECK(render_str(*f.bag.at(i)) ==
+        "error[EC001]: bad\n"
+        " --> gapped.al:1:1\n"
+        "  |\n"
+        "1 | a := 1\n"
+        "  | ^\n"
+        "2 | b := 2\n"
+        "3 | c := 3\n"
+        "  | - also bad\n"
+        "  |\n");
+}
+
+TEST_CASE("Render prints two gap lines as context and omits three") {
+  BagFixture f;
+  DiagnosticBuilder two = f.bag.build_untranslated(
+      Severity::Error, Stage::Analyzer, 1,
+      Span{.file = 11, .offset = 0, .length = 1}, "bad");
+  // Line 4 leaves lines 2 and 3 between: the limit of context.
+  two.related(Span{.file = 11, .offset = 21, .length = 1}, "also bad");
+  const u32 i = two.emit();
+  const std::string small = render_str(*f.bag.at(i));
+  CHECK(small.find("2 | b := 2\n") != std::string::npos);
+  CHECK(small.find("3 | c := 3\n") != std::string::npos);
+  CHECK(small.find(" ...") == std::string::npos);
+
+  DiagnosticBuilder three = f.bag.build_untranslated(
+      Severity::Error, Stage::Analyzer, 1,
+      Span{.file = 11, .offset = 0, .length = 1}, "bad");
+  // Line 5 leaves lines 2, 3 and 4: one past the limit, omitted.
+  three.related(Span{.file = 11, .offset = 28, .length = 1}, "also bad");
+  const u32 j = three.emit();
+  const std::string large = render_str(*f.bag.at(j));
+  CHECK(large.find(" ...\n") != std::string::npos);
+  CHECK(large.find("b := 2") == std::string::npos);
+  CHECK(large.find("5 | e := 5\n") != std::string::npos);
 }
 
 TEST_CASE("Render merges labels on one source line") {
