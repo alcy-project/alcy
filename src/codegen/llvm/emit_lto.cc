@@ -26,6 +26,7 @@
 #include "llvm/Support/ThreadPool.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/AssignGUID.h"
+#include "opt/options.h"
 
 namespace codegen::llvm {
 
@@ -52,11 +53,26 @@ optimize_in_parts(std::vector<std::unique_ptr<::llvm::Module>>& split,
                   u32 workers,
                   bool freestanding,
                   debug::Profiler* profiler,
-                  std::string_view part_prefix) {
+                  std::string_view part_prefix,
+                  opt::OptLevel level) {
   ::llvm::lto::Config config;
   config.CPU = GENERIC_CPU;
-  config.OptLevel = 3;
-  config.PTO.InlinerThreshold = O3_INLINER_THRESHOLD;
+  // The thin link spells the level as a number, with `s` and `z` for
+  // the size levels.
+  switch (level) {
+    case opt::OptLevel::O0: config.OptLevel = 0; break;
+    case opt::OptLevel::O1: config.OptLevel = 1; break;
+    case opt::OptLevel::O2: config.OptLevel = 2; break;
+    case opt::OptLevel::O3: config.OptLevel = 3; break;
+    case opt::OptLevel::Os:
+      // The fork's levels carry no size spelling; the size intent
+      // rides on the definitions' attributes instead.
+      config.OptLevel = 2;
+      break;
+    case opt::OptLevel::Oz: config.OptLevel = 1; break;
+  }
+  config.CGOptLevel = codegen_level(level);
+  tune_pipeline(config.PTO, level);
   // The whole-module stage already made the devirtualization decisions
   // this profile would repeat.
   config.PTO.CallGraphProfile = false;

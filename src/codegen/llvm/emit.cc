@@ -33,6 +33,7 @@
 #include "llvm/Support/MemoryBufferRef.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/SplitModule.h"
+#include "opt/options.h"
 
 namespace codegen::llvm {
 namespace {
@@ -137,13 +138,13 @@ struct EmittedModule {
     if (this->llvm_error) {
       return base::make_err(codegen::EmitError::CannotOptimize);
     }
-    if (!request.options.optimize) {
+    if (request.options.opt_level == opt::OptLevel::O0) {
       return base::make_ok();
     }
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(request.options.profiler,
                                              "optimize", "backend");
     if (optimize_module(*module, request.target, request.options.profiler,
-                        request.options.freestanding)
+                        request.options.opt_level, request.options.freestanding)
             .is_err()) {
       return base::make_err(codegen::EmitError::CannotOptimize);
     }
@@ -184,7 +185,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Llvm::emit(
                                                "emit-object", "backend");
       base::Result<std::vector<u8>, ObjectEmitError> object =
           emit_object(*emitted.module, request.target, request.options.profiler,
-                      request.options.optimize, request.options.asm_syntax);
+                      request.options.opt_level, request.options.asm_syntax);
       if (object.is_err()) {
         return base::make_err(codegen::EmitError::CannotEmit);
       }
@@ -195,7 +196,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Llvm::emit(
                                                "emit-asm", "backend");
       base::Result<std::vector<u8>, ObjectEmitError> assembly = emit_assembly(
           *emitted.module, request.target, request.options.profiler,
-          request.options.optimize, request.options.asm_syntax);
+          request.options.opt_level, request.options.asm_syntax);
       if (assembly.is_err()) {
         return base::make_err(codegen::EmitError::CannotEmit);
       }
@@ -243,9 +244,10 @@ Llvm::emit_artifacts(codegen::EmitRequest request) {
   // no link step and only code generation is spread over the parts.
   // `SplitModule` writes partitions a linker accepts, which is what lets
   // the caller link them back into one image.
-  const bool optimize_parts = request.options.optimize;
+  const opt::OptLevel parts_level = request.options.opt_level;
+  const bool optimize_parts = parts_level != opt::OptLevel::O0;
   if (optimize_parts) {
-    request.options.optimize = false;
+    request.options.opt_level = opt::OptLevel::O0;
   }
   EmittedModule emitted;
   base::Result<void, codegen::EmitError> built = emitted.build(request);
@@ -253,7 +255,7 @@ Llvm::emit_artifacts(codegen::EmitRequest request) {
     return base::make_err(std::move(built).unwrap_err());
   }
   if (optimize_parts) {
-    if (inline_module(*emitted.module, request.target).is_err()) {
+    if (inline_module(*emitted.module, request.target, parts_level).is_err()) {
       return base::make_err(codegen::EmitError::CannotOptimize);
     }
   }
@@ -277,7 +279,8 @@ Llvm::emit_artifacts(codegen::EmitRequest request) {
         request.options.freestanding ||
         request.target.triple.find("windows") != std::string::npos;
     return optimize_in_parts(split, workers_of(request), no_libc,
-                             request.options.profiler, module_name_of(request));
+                             request.options.profiler, module_name_of(request),
+                             parts_level);
   }
   std::vector<std::vector<u8>> bitcode(split.size());
   std::vector<std::unique_ptr<::llvm::LLVMContext>> contexts(split.size());
@@ -323,7 +326,7 @@ Llvm::emit_artifacts(codegen::EmitRequest request) {
           part_scope_name("emit-object-part", at, bitcode.size()), "backend");
       base::Result<std::vector<u8>, ObjectEmitError> object =
           emit_object(*parsed_module, request.target, request.options.profiler,
-                      request.options.optimize, request.options.asm_syntax);
+                      request.options.opt_level, request.options.asm_syntax);
       if (object.is_err()) {
         failed.store(true);
         return;

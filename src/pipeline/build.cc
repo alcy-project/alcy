@@ -321,15 +321,38 @@ void attach_backend_suggestions(diag::DiagnosticBuilder& builder,
   builder.help<i18n::Key::PipelineBackendSuggestions>(text);
 }
 
+// The most debug information the chosen backend, target and output
+// kind can carry. No backend carries any yet; the LLVM backend gains
+// `line` first and `full` after it, the direct backends theirs after
+// that, and wasm last.
+pkg::DebugInfoLevel supported_debug_info(PipelineContext& ctx,
+                                         codegen::OutputKind kind) {
+  (void)ctx;
+  (void)kind;
+  return pkg::DebugInfoLevel::Off;
+}
+
+// The level an emission actually carries: the requested level lowered
+// to what the chosen backend, target and kind support.
+pkg::DebugInfoLevel effective_debug_info(PipelineContext& ctx,
+                                         codegen::OutputKind kind,
+                                         const BuildProfile& profile) {
+  const pkg::DebugInfoLevel supported = supported_debug_info(ctx, kind);
+  return profile.debug_info <= supported ? profile.debug_info : supported;
+}
+
 // Refuses an emission the context cannot answer: no backend, a backend
-// this build does not carry, a kind the backend does not support, and a
-// freestanding executable on a target with no exit sequence. Every
-// object path runs it, single-part or split, so a refusal names the
-// reason rather than reaching an emitter that would guess.
+// this build does not carry, a kind the backend does not support, a
+// debug-info level the backend cannot carry when one was asked for
+// explicitly, and a freestanding executable on a target with no exit
+// sequence. Every object path runs it, single-part or split, so a
+// refusal names the reason rather than reaching an emitter that would
+// guess.
 base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
                                                   codegen::OutputKind kind,
                                                   bool is_lib,
-                                                  bool optimize) {
+                                                  const BuildProfile& profile) {
+  const bool optimize = profile.optimize();
   if (ctx.backend == codegen::Backend::None) {
     const u32 index =
         ctx.bag.emit<i18n::Key::PipelineNoBackend>(DiagCode::NoBackend);
@@ -361,6 +384,23 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
                                codegen::UnsupportedReason::Incapable, optimize);
     (void)builder.emit();
     return base::make_err(diag::Reported{});
+  }
+  {
+    const pkg::DebugInfoLevel supported = supported_debug_info(ctx, kind);
+    if (profile.debug_info > supported) {
+      if (profile.debug_info_explicit) {
+        const u32 index = ctx.bag.emit<i18n::Key::PipelineDebugInfoUnsupported>(
+            DiagCode::DebugInfoUnsupported, codegen::backend_name(ctx.backend),
+            pkg::debug_info_name(profile.debug_info));
+        (void)index;
+        return base::make_err(diag::Reported{});
+      }
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineDebugInfoLowered>(
+          DiagCode::DebugInfoUnsupported,
+          pkg::debug_info_name(profile.debug_info),
+          pkg::debug_info_name(supported), codegen::backend_name(ctx.backend));
+      (void)index;
+    }
   }
   if (ctx.freestanding && !is_lib) {
     // The exit sequence is written per architecture, so a target with
@@ -464,7 +504,8 @@ struct Emission {
                 .freestanding = ctx.freestanding,
                 .asm_syntax = ctx.asm_syntax,
                 .backtrace = profile.on_panic == pkg::OnPanic::Backtrace,
-                .optimize = profile.optimize(),
+                .opt_level = profile.opt_level,
+                .debug_info = effective_debug_info(ctx, kind, profile),
                 .optimizations = profile.optimizations,
                 .parts = parts,
                 .workers = workers,
@@ -510,7 +551,7 @@ base::Result<void, diag::Reported> emit_package_output(
     std::string_view what) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, emission_scope(kind),
                                            "backend");
-  if (check_emission(ctx, kind, is_lib, profile.optimize()).is_err()) {
+  if (check_emission(ctx, kind, is_lib, profile).is_err()) {
     return base::make_err(diag::Reported{});
   }
   Emission emission(ctx, package, profile, kind, is_lib, /*parts=*/1,
@@ -552,8 +593,7 @@ base::Result<std::vector<std::string>, diag::Reported> emit_package_objects(
     u32 parts) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "emit-object",
                                            "backend");
-  if (check_emission(ctx, codegen::OutputKind::Object, is_lib,
-                     plan.profile.optimize())
+  if (check_emission(ctx, codegen::OutputKind::Object, is_lib, plan.profile)
           .is_err()) {
     return base::make_err(diag::Reported{});
   }
@@ -1272,7 +1312,8 @@ base::Result<std::string, diag::Reported> emit_target(
     const base::Digest128 object_key = object_cache_key(ObjectCacheInputs{
         .lowered = front_cache->key,
         .opt_level = plan.profile.opt_level,
-        .debug_info = plan.profile.debug_info,
+        .debug_info = effective_debug_info(ctx, codegen::OutputKind::Object,
+                                           plan.profile),
         .overflow_checks = plan.profile.overflow_checks,
         .backtrace = plan.profile.on_panic == pkg::OnPanic::Backtrace,
         .optimizations = plan.profile.optimizations,

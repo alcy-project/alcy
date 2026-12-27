@@ -21,6 +21,7 @@
 #include "ir/symbol_table.h"
 #include "opt/options.h"
 #include "overlay/overlay.h"
+#include "pkg/profile.h"
 
 namespace opt {
 class OptimizationTable;
@@ -77,10 +78,13 @@ struct EmitOptions {
   // table the walk reads; the direct wasm backend writes the message and
   // its site and no frames.
   bool backtrace = false;
-  // Whether to run the middle end. A backend without one answers
-  // `NoOptimizer` rather than emitting unoptimized code under a release
-  // command.
-  bool optimize = false;
+  // The optimization level requested. `o0` runs no middle end
+  // anywhere; a backend without one of its own still runs the
+  // pipeline's IR passes above `o0` and ignores the gradations.
+  opt::OptLevel opt_level = opt::OptLevel::O0;
+  // How much debug information the emission carries, already lowered
+  // to the most this backend, target and output kind support.
+  pkg::DebugInfoLevel debug_info = pkg::DebugInfoLevel::Off;
   // The resolved optimizer configuration. Backends without a middle end
   // ignore it; the LLVM backend uses it to gate individual features.
   opt::OptimizationOptions optimizations;

@@ -24,6 +24,7 @@ source_set("codegen") {
     "//src/ir",
     "//src/opt",
     "//src/overlay",
+    "//src/pkg",
     "//src/symbol",
     "//src/target",
   ]

@@ -139,6 +139,10 @@ enum class DiagCode : u8 {
   // A `--feature` or a manifest feature the toolchain's table does not
   // spell.
   UnknownFeature = 45,
+  // An explicitly requested debug-info level the chosen backend and
+  // target cannot carry for the requested output; a level that only a
+  // built-in default asked for is lowered with a note instead.
+  DebugInfoUnsupported = 46,
 };
 
 }  // namespace pipeline

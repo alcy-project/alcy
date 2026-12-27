@@ -17,6 +17,7 @@
 #include "codegen/llvm/target.h"
 #include "config/build_config.h"
 #include "ir/type.h"
+#include "opt/options.h"
 
 namespace bench {
 
@@ -113,7 +114,7 @@ void run_codegen_cases(Runner<SteadyClock>& runner,
                                            /*emit_entry=*/true, {});
       std::move(emitter).emit();
       static_cast<void>(codegen::llvm::emit_object(
-          *warm, host_target(), /*profiler=*/nullptr, /*optimize=*/true));
+          *warm, host_target(), /*profiler=*/nullptr, opt::OptLevel::O3));
     }
     emit(CaseId{"backend", "emit-object"}, EMIT_OBJECT,
          runner.measure(EMIT_OBJECT, rebuild, [&] {
@@ -125,7 +126,7 @@ void run_codegen_cases(Runner<SteadyClock>& runner,
            std::move(emitter).emit();
            static_cast<void>(codegen::llvm::emit_object(*module, host_target(),
                                                         /*profiler=*/nullptr,
-                                                        /*optimize=*/true));
+                                                        opt::OptLevel::O3));
          }));
   }
 #endif  // !BUILD_FLAG(IS_OS_ASMJS)

@@ -18,13 +18,15 @@ that still carries LLVM's default layout answers those for the host.
   `emit()`. `storage` is `ir::VerifiedStorage` proof: the emitter never sees
   unverified IR, and the unreachable opcode/shape cases rely on it. The only way
   to build a proof is `StorageBuilder::build`.
-- `optimize_module(module, target)` runs the middle-end pipeline;
-  `emit_object(module, target)` writes a relocatable object buffer into
-  memory, `emit_ir` and `emit_bitcode` the module in the two forms a tool
-  outside the compiler can read. An optimized executable with enough
-  functions is optimized in two stages: cross-function inlining before
-  partitioning, then a ThinLTO O3 in each part. Both stages use
-  `O3_INLINER_THRESHOLD` in `llvm_backend.h`. The x86 targets accept an
+- `optimize_module(module, target, profiler, level)` runs the
+  middle-end pipeline at the requested level;
+  `emit_object(module, target, profiler, level)` writes a relocatable
+  object buffer into memory, `emit_ir` and `emit_bitcode` the module
+  in the two forms a tool outside the compiler can read. An optimized
+  executable with enough functions is optimized in two stages:
+  cross-function inlining before partitioning, then a ThinLTO pass in
+  each part, both at the requested level. The release levels use
+  `RELEASE_INLINER_THRESHOLD` in `llvm_backend.h`. The x86 targets accept an
   `AsmSyntax` on the emit calls, which is the spelling the assembly
   streamer prints in; every other target has one writer and keeps it.
 - `add_runtime_definitions(module, target, freestanding, backtrace)` defines the

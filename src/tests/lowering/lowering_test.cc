@@ -37,6 +37,7 @@
 #include "ir/type.h"
 #include "ir/verifier.h"
 #include "lowering/diag_code.h"
+#include "opt/options.h"
 #include "symbol/mangle.h"
 #include "tests/lowering/lowering_fixture.h"
 
@@ -389,7 +390,7 @@ TEST_CASE("Lower emits relocatable objects") {
 
   base::Result<std::vector<u8>, codegen::llvm::ObjectEmitError> emitted =
       codegen::llvm::emit_object(*module, host_target(),
-                                 /*profiler=*/nullptr, /*optimize=*/true);
+                                 /*profiler=*/nullptr, opt::OptLevel::O3);
   CHECK(emitted.is_ok());
   if (emitted.is_err()) {
     return;
@@ -408,7 +409,7 @@ TEST_CASE("Lower emits relocatable objects") {
         triple_emitted = codegen::llvm::emit_object(
             *module,
             codegen::llvm::Target{std::string(triple), ir::PointerWidth::W64},
-            /*profiler=*/nullptr, /*optimize=*/true);
+            /*profiler=*/nullptr, opt::OptLevel::O3);
     CHECK(triple_emitted.is_ok());
     if (triple_emitted.is_err()) {
       continue;
@@ -443,10 +444,11 @@ TEST_CASE("Optimization promotes stack allocas") {
   std::move(emitter).emit();
   CHECK(!llvm::verifyModule(*module));
 
-  // The emitter spills every local; mem2reg in the O3 pipeline is what
-  // promotes this one, so its absence says the pipeline ran.
+  // The emitter spills every local; mem2reg in the optimized pipeline
+  // is what promotes this one, so its absence says the pipeline ran.
   base::Result<void, codegen::llvm::ObjectEmitError> optimized =
-      codegen::llvm::optimize_module(*module, host_target(), nullptr);
+      codegen::llvm::optimize_module(*module, host_target(), nullptr,
+                                     opt::OptLevel::O2);
   CHECK(optimized.is_ok());
   CHECK(!llvm::verifyModule(*module));
   CHECK(codegen::llvm::emit_ir(*module).find("alloca") == std::string::npos);
@@ -455,7 +457,7 @@ TEST_CASE("Optimization promotes stack allocas") {
   CHECK(codegen::llvm::optimize_module(
             *module,
             codegen::llvm::Target{"no-such-triple", ir::PointerWidth::W64},
-            nullptr)
+            nullptr, opt::OptLevel::O2)
             .is_err());
 }
 
@@ -485,7 +487,8 @@ TEST_CASE("Optimization records its passes when profiled") {
 
   debug::Profiler profiler;
   profiler.start();
-  CHECK(codegen::llvm::optimize_module(*module, host_target(), &profiler)
+  CHECK(codegen::llvm::optimize_module(*module, host_target(), &profiler,
+                                       opt::OptLevel::O2)
             .is_ok());
   profiler.stop();
 

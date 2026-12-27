@@ -11,6 +11,7 @@
 #include "codegen/backend.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
+#include "opt/options.h"
 
 namespace llvm {
 class Module;
@@ -40,6 +41,7 @@ optimize_in_parts(std::vector<std::unique_ptr<::llvm::Module>>& split,
                   u32 workers,
                   bool freestanding,
                   debug::Profiler* profiler,
-                  std::string_view part_prefix);
+                  std::string_view part_prefix,
+                  opt::OptLevel level);
 
 }  // namespace codegen::llvm

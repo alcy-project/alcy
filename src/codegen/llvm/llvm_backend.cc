@@ -32,6 +32,7 @@
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Passes/StandardInstrumentations.h"
 #include "llvm/Support/raw_ostream.h"
+#include "opt/options.h"
 
 namespace codegen::llvm {
 
@@ -221,8 +222,69 @@ base::Result<void, ObjectEmitError> configure_target(::llvm::Module& module,
   return base::make_ok();
 }
 
+// The pipeline level a requested level names. `o0` never reaches a
+// pipeline: callers skip the middle end there.
+::llvm::OptimizationLevel pipeline_level(opt::OptLevel level) {
+  switch (level) {
+    case opt::OptLevel::O0: return ::llvm::OptimizationLevel::O0;
+    case opt::OptLevel::O1: return ::llvm::OptimizationLevel::O1;
+    case opt::OptLevel::O2: return ::llvm::OptimizationLevel::O2;
+    case opt::OptLevel::O3: return ::llvm::OptimizationLevel::O3;
+    case opt::OptLevel::Os:
+      // The fork's level enum has no size levels: `os` runs the `o2`
+      // pipeline and stamps the size intent on every definition
+      // (`stamp_size_level`), `oz` the `o1` pipeline likewise.
+      return ::llvm::OptimizationLevel::O2;
+    case opt::OptLevel::Oz: return ::llvm::OptimizationLevel::O1;
+  }
+  return ::llvm::OptimizationLevel::O0;
+}
+
+// The code-generation level a requested level names: `o1` is `Less`,
+// `o2` and the size levels are `Default`, `o3` is `Aggressive` - the
+// mapping the clang driver itself uses.
+::llvm::CodeGenOptLevel codegen_level(opt::OptLevel level) {
+  switch (level) {
+    case opt::OptLevel::O0: return ::llvm::CodeGenOptLevel::None;
+    case opt::OptLevel::O1: return ::llvm::CodeGenOptLevel::Less;
+    case opt::OptLevel::O2: return ::llvm::CodeGenOptLevel::Default;
+    case opt::OptLevel::O3: return ::llvm::CodeGenOptLevel::Aggressive;
+    case opt::OptLevel::Os: return ::llvm::CodeGenOptLevel::Default;
+    case opt::OptLevel::Oz: return ::llvm::CodeGenOptLevel::Default;
+  }
+  return ::llvm::CodeGenOptLevel::None;
+}
+
+// The inliner budget the release levels run with; the other levels
+// keep the pipeline builder's own thresholds, which is what makes
+// them cheaper to run and, for the size levels, to keep.
+// The size levels stamp their intent on every definition, so the
+// inliner and the code generator honor it wherever they read the
+// level for themselves.
+void stamp_size_level(::llvm::Module& module, opt::OptLevel level) {
+  if (level != opt::OptLevel::Os && level != opt::OptLevel::Oz) {
+    return;
+  }
+  for (::llvm::Function& function : module) {
+    if (function.isDeclaration()) {
+      continue;
+    }
+    function.addFnAttr("optsize");
+    if (level == opt::OptLevel::Oz) {
+      function.addFnAttr("minsize");
+    }
+  }
+}
+
+void tune_pipeline(::llvm::PipelineTuningOptions& tuning, opt::OptLevel level) {
+  if (level == opt::OptLevel::O2 || level == opt::OptLevel::O3) {
+    tuning.InlinerThreshold = RELEASE_INLINER_THRESHOLD;
+  }
+}
+
 base::Result<void, ObjectEmitError> inline_module(::llvm::Module& module,
-                                                  const Target& target) {
+                                                  const Target& target,
+                                                  opt::OptLevel level) {
   // The backtrace call-site table holds BlockAddress constants naming
   // blocks in user functions. Cloning for a split cannot remap them
   // once the inliner has run: the clone asserts on the mismatch. Skip
@@ -256,8 +318,7 @@ base::Result<void, ObjectEmitError> inline_module(::llvm::Module& module,
     }
   }
   base::Result<std::unique_ptr<::llvm::TargetMachine>, ObjectEmitError>
-      machine = target_machine(target, ::llvm::CodeGenOptLevel::Default,
-                               std::nullopt);
+      machine = target_machine(target, codegen_level(level), std::nullopt);
   if (machine.is_err()) {
     return base::make_err(std::move(machine).unwrap_err());
   }
@@ -269,7 +330,7 @@ base::Result<void, ObjectEmitError> inline_module(::llvm::Module& module,
   ::llvm::StandardInstrumentations si(module.getContext(), false);
   si.registerCallbacks(pic, &mam);
   ::llvm::PipelineTuningOptions tuning;
-  tuning.InlinerThreshold = O3_INLINER_THRESHOLD;
+  tune_pipeline(tuning, level);
   std::unique_ptr<::llvm::TargetMachine> owned = std::move(machine).unwrap();
   ::llvm::PassBuilder pb(owned.get(), tuning, std::nullopt, &pic);
   pb.registerModuleAnalyses(mam);
@@ -277,8 +338,9 @@ base::Result<void, ObjectEmitError> inline_module(::llvm::Module& module,
   pb.registerFunctionAnalyses(fam);
   pb.registerLoopAnalyses(lam);
   pb.crossRegisterProxies(lam, fam, cgam, mam);
+  stamp_size_level(module, level);
   ::llvm::ModulePassManager mpm;
-  mpm.addPass(pb.buildModuleInlinerPipeline(::llvm::OptimizationLevel::O3,
+  mpm.addPass(pb.buildModuleInlinerPipeline(pipeline_level(level),
                                             ::llvm::ThinOrFullLTOPhase::None));
   mpm.run(module, mam);
   return base::make_ok();
@@ -287,6 +349,7 @@ base::Result<void, ObjectEmitError> inline_module(::llvm::Module& module,
 base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
                                                     const Target& target,
                                                     debug::Profiler* profiler,
+                                                    opt::OptLevel level,
                                                     bool freestanding) {
   // A target the host links no C library for is one the optimizer
   // may not synthesize calls against: no libc exists to answer them.
@@ -298,8 +361,7 @@ base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
     return base::make_err(std::move(configured).unwrap_err());
   }
   base::Result<std::unique_ptr<::llvm::TargetMachine>, ObjectEmitError>
-      machine = target_machine(target, ::llvm::CodeGenOptLevel::Default,
-                               std::nullopt);
+      machine = target_machine(target, codegen_level(level), std::nullopt);
   if (machine.is_err()) {
     return base::make_err(std::move(machine).unwrap_err());
   }
@@ -382,7 +444,7 @@ base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
   // so taking .get() off it would dangle past this statement.
   std::unique_ptr<::llvm::TargetMachine> owned = std::move(machine).unwrap();
   ::llvm::PipelineTuningOptions tuning;
-  tuning.InlinerThreshold = O3_INLINER_THRESHOLD;
+  tune_pipeline(tuning, level);
   ::llvm::PassBuilder pb(owned.get(), tuning, std::nullopt, &pic);
   pb.registerModuleAnalyses(mam);
   pb.registerCGSCCAnalyses(cgam);
@@ -398,8 +460,9 @@ base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
   }
   pb.registerLoopAnalyses(lam);
   pb.crossRegisterProxies(lam, fam, cgam, mam);
+  stamp_size_level(module, level);
   ::llvm::ModulePassManager mpm =
-      pb.buildPerModuleDefaultPipeline(::llvm::OptimizationLevel::O3);
+      pb.buildPerModuleDefaultPipeline(pipeline_level(level));
   mpm.run(module, mam);
   return base::make_ok();
 }
@@ -412,7 +475,7 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_code(
     ::llvm::Module& module,
     const Target& target,
     debug::Profiler* profiler,
-    bool optimize,
+    opt::OptLevel opt_level,
     AsmSyntax syntax,
     ::llvm::CodeGenFileType file_type) {
   base::Result<void, ObjectEmitError> configured =
@@ -426,9 +489,7 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_code(
   // end's expensive level: unoptimized IR is the largest form, and
   // aggressive selection and allocation on it is the emit phase's
   // dominant cost.
-  const ::llvm::CodeGenOptLevel level = optimize
-                                            ? ::llvm::CodeGenOptLevel::Default
-                                            : ::llvm::CodeGenOptLevel::None;
+  const ::llvm::CodeGenOptLevel level = codegen_level(opt_level);
   base::Result<std::unique_ptr<::llvm::TargetMachine>, ObjectEmitError>
       machine =
           target_machine(target, level, output_dialect_of(target, syntax));
@@ -463,9 +524,9 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_object(
     ::llvm::Module& module,
     const Target& target,
     debug::Profiler* profiler,
-    bool optimize,
+    opt::OptLevel level,
     AsmSyntax syntax) {
-  return emit_code(module, target, profiler, optimize, syntax,
+  return emit_code(module, target, profiler, level, syntax,
                    ::llvm::CodeGenFileType::ObjectFile);
 }
 
@@ -473,9 +534,9 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_assembly(
     ::llvm::Module& module,
     const Target& target,
     debug::Profiler* profiler,
-    bool optimize,
+    opt::OptLevel level,
     AsmSyntax syntax) {
-  return emit_code(module, target, profiler, optimize, syntax,
+  return emit_code(module, target, profiler, level, syntax,
                    ::llvm::CodeGenFileType::AssemblyFile);
 }
 

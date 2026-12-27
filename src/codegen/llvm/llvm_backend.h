@@ -11,17 +11,29 @@
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/debug/profiler/profiler.h"
+#include "opt/options.h"
 
 namespace llvm {
 class Module;
+enum class OptimizationLevel;
+enum class CodeGenOptLevel;
+struct PipelineTuningOptions;
 }  // namespace llvm
 
 namespace codegen::llvm {
 
-// The default O3 budget leaves small helpers as calls, so their bounds
-// checks cannot fold across the call boundary. Both the whole-module
-// and the per-part middle ends use this budget.
-inline constexpr i32 O3_INLINER_THRESHOLD = 2000;
+// The default inliner budget leaves small helpers as calls, so their
+// bounds checks cannot fold across the call boundary. The release
+// levels (`o2` and `o3`) use this budget in both the whole-module and
+// the per-part middle ends; the other levels keep the pipeline
+// builder's own thresholds.
+inline constexpr i32 RELEASE_INLINER_THRESHOLD = 2000;
+
+// The pipeline and code-generation levels a requested level names,
+// and the inliner tuning the release levels run with.
+::llvm::OptimizationLevel pipeline_level(opt::OptLevel level);
+::llvm::CodeGenOptLevel codegen_level(opt::OptLevel level);
+void tune_pipeline(::llvm::PipelineTuningOptions& tuning, opt::OptLevel level);
 // The baseline target is what the host guarantees, not a
 // micro-architecture the binary may not run on.
 inline constexpr char GENERIC_CPU[] = "generic";
@@ -54,7 +66,7 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_object(
     ::llvm::Module& module,
     const Target& target,
     debug::Profiler* profiler,
-    bool optimize,
+    opt::OptLevel level,
     AsmSyntax syntax = AsmSyntax::Att);
 
 // Emits the module as its target's textual assembly, from the same target
@@ -68,29 +80,31 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_assembly(
     ::llvm::Module& module,
     const Target& target,
     debug::Profiler* profiler,
-    bool optimize,
+    opt::OptLevel level,
     AsmSyntax syntax = AsmSyntax::Att);
 
 // A freestanding program has no libc for the pipeline to synthesize
 // calls to; passing true says so.
 //
-// Runs the O3 middle-end pipeline over the module in place. The module must
-// verify clean; the pipeline preserves that. Unknown triples fail the same
-// way emission does.
+// Runs the middle-end pipeline at `level` over the module in place.
+// The module must verify clean; the pipeline preserves that. Unknown
+// triples fail the same way emission does.
 //
 // With a profiler, each pass run gets its own event under "llvm-pass":
-// an O3 pipeline is hundreds of runs, and the cheapest part of a release
-// build hides there. Without one - tests that only ask whether the
-// pipeline ran - nothing is recorded.
+// an optimized pipeline is hundreds of runs, and the cheapest part of
+// a release build hides there. Without one - tests that only ask
+// whether the pipeline ran - nothing is recorded.
 base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
                                                     const Target& target,
                                                     debug::Profiler* profiler,
+                                                    opt::OptLevel level,
                                                     bool freestanding = false);
 
-// Cross-function inlining before a module is split. Cheaper than the full
-// O3 pipeline, but keeps the inlining decisions that the parts need.
+// Cross-function inlining before a module is split. Cheaper than the
+// full pipeline, but keeps the inlining decisions that the parts need.
 base::Result<void, ObjectEmitError> inline_module(::llvm::Module& module,
-                                                  const Target& target);
+                                                  const Target& target,
+                                                  opt::OptLevel level);
 
 // The module as LLVM's textual IR. This is the only output that can be
 // read, diffed, and checked by a tool outside this compiler: an object
