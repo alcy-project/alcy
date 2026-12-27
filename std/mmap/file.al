@@ -1048,20 +1048,44 @@ impl MmapMut {
 }
 
 // ---------------------------------------------------------------------------
-// Everything else: the mapping calls name no concept the target has.
+// Everything else: the targets without a mapping implementation.
 // ---------------------------------------------------------------------------
 
-#[when(target.os != "linux" && target.os != "windows")]
+#[
+  when(
+    target.os != "windows" &&
+    !(target.os == "linux" &&
+      (target.arch == "x86_64" ||
+       target.arch == "riscv64" ||
+       target.arch == "aarch64"))
+  )
+]
 pub struct Mmap {
   len: usize,
 }
 
-#[when(target.os != "linux" && target.os != "windows")]
+#[
+  when(
+    target.os != "windows" &&
+    !(target.os == "linux" &&
+      (target.arch == "x86_64" ||
+       target.arch == "riscv64" ||
+       target.arch == "aarch64"))
+  )
+]
 pub struct MmapMut {
   len: usize,
 }
 
-#[when(target.os != "linux" && target.os != "windows")]
+#[
+  when(
+    target.os != "windows" &&
+    !(target.os == "linux" &&
+      (target.arch == "x86_64" ||
+       target.arch == "riscv64" ||
+       target.arch == "aarch64"))
+  )
+]
 impl Mmap {
   pub fn map(path: &Path) -> Result<Mmap, OsError> {
     _ := path
@@ -1090,7 +1114,15 @@ impl Mmap {
   fn drop(self: Self) {}
 }
 
-#[when(target.os != "linux" && target.os != "windows")]
+#[
+  when(
+    target.os != "windows" &&
+    !(target.os == "linux" &&
+      (target.arch == "x86_64" ||
+       target.arch == "riscv64" ||
+       target.arch == "aarch64"))
+  )
+]
 impl MmapMut {
   pub fn map(path: &Path) -> Result<MmapMut, OsError> {
     _ := path
