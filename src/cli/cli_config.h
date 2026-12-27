@@ -55,6 +55,8 @@ struct ConfigProvenance {
   ConfigOrigin backend;
   ConfigOrigin profile;
   ConfigOrigin release;
+  ConfigOrigin optimize;
+  ConfigOrigin opt_level;
   ConfigOrigin linker;
   ConfigOrigin output;
   ConfigOrigin emit;
@@ -136,9 +138,15 @@ struct CliConfig {
   // A panic-behavior override for this invocation; unset keeps what the
   // selected profile says.
   std::optional<pkg::OnPanic> on_panic = std::nullopt;
-  // The boolean keys an explicit flag overrides on the resolved profile.
+  // The profile keys an explicit flag overrides on the resolved
+  // profile. `--optimize` is the coarse spelling of `--opt-level`
+  // (on selects `o2`, off selects `o0`); validation refuses the two
+  // together, and `effective_opt_level` resolves the alias.
   std::optional<bool> optimize = std::nullopt;
+  std::optional<opt::OptLevel> opt_level = std::nullopt;
+  std::optional<pkg::DebugInfoLevel> debug_info = std::nullopt;
   std::optional<bool> overflow_checks = std::nullopt;
+  std::optional<bool> asserts = std::nullopt;
   // Individual optimizer feature overrides, in command-line order. A
   // later occurrence of the same feature wins.
   std::vector<opt::OptOverride> opt_overrides;
@@ -303,6 +311,12 @@ struct CliConfig {
 // elsewhere; everywhere else, the package's `freestanding` choice stands
 // alone.
 bool freestanding_elf_runnable(std::string_view triple);
+
+// The optimization level this invocation asks for: `--opt-level` when
+// given, else the `--optimize` alias read as a level (`on` is `o2`,
+// the release built-in's level; `off` is `o0`), else nothing, which
+// leaves the selected profile's level standing.
+std::optional<opt::OptLevel> effective_opt_level(const CliConfig& config);
 
 // What the link step gets for this invocation: the goal package's
 // toolchain file, overridden wherever the command named something. An

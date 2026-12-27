@@ -44,6 +44,9 @@ enum class ConfigError : u8 {
   // `--release` is the release profile under another name; naming both
   // it and `--profile` leaves neither standing.
   ReleaseWithProfile,
+  // `--optimize` is the coarse spelling of `--opt-level`; naming both
+  // leaves neither standing.
+  OptimizeWithOptLevel,
   // Reading the pipe and also naming files is a contradiction.
   FmtStdinWithFiles,
   // A module scope names modules of one manifest, so it needs one

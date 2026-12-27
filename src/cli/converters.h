@@ -166,6 +166,33 @@ struct arg::Converter<pipeline::Vcs> {
 };
 
 template <>
+struct arg::Converter<opt::OptLevel> {
+  static base::Result<opt::OptLevel, arg::GetError> from_string(
+      std::string_view v) {
+    using arg::GetError, base::make_err, base::make_ok;
+    const std::optional<opt::OptLevel> found = opt::opt_level_from_name(v);
+    if (!found.has_value()) {
+      return make_err(GetError::InvalidArgument);
+    }
+    return make_ok(*found);
+  }
+};
+
+template <>
+struct arg::Converter<pkg::DebugInfoLevel> {
+  static base::Result<pkg::DebugInfoLevel, arg::GetError> from_string(
+      std::string_view v) {
+    using arg::GetError, base::make_err, base::make_ok;
+    const std::optional<pkg::DebugInfoLevel> found =
+        pkg::debug_info_from_name(v);
+    if (!found.has_value()) {
+      return make_err(GetError::InvalidArgument);
+    }
+    return make_ok(*found);
+  }
+};
+
+template <>
 struct arg::Converter<pkg::OnPanic> {
   static base::Result<pkg::OnPanic, arg::GetError> from_string(
       std::string_view v) {

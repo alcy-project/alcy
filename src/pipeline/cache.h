@@ -14,6 +14,7 @@
 #include "ir/type.h"
 #include "ir/write_input.h"
 #include "opt/options.h"
+#include "pkg/profile.h"
 
 namespace lowering {
 struct LoweredPackage;
@@ -101,7 +102,8 @@ struct ObjectCacheInputs {
   // The frontend entry's key: the sources, the manifest, the target,
   // and the compiler version ride inside it.
   base::Digest128 lowered;
-  bool optimize = false;
+  opt::OptLevel opt_level = opt::OptLevel::O0;
+  pkg::DebugInfoLevel debug_info = pkg::DebugInfoLevel::Off;
   bool overflow_checks = false;
   bool backtrace = false;
   // Each optimizer feature participates in the key: a build that turned

@@ -102,7 +102,8 @@ base::Digest128 object_cache_key(const ObjectCacheInputs& inputs) {
   for (const std::array<u8, 16> part : {inputs.lowered.bytes()}) {
     canonical.insert(canonical.end(), part.begin(), part.end());
   }
-  canonical.push_back(inputs.optimize ? 1 : 0);
+  canonical.push_back(static_cast<u8>(inputs.opt_level));
+  canonical.push_back(static_cast<u8>(inputs.debug_info));
   canonical.push_back(inputs.overflow_checks ? 1 : 0);
   canonical.push_back(inputs.backtrace ? 1 : 0);
   canonical.push_back(inputs.optimizations.enabled ? 1 : 0);

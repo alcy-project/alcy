@@ -1380,7 +1380,7 @@ TEST_CASE("Build accepts a profile the package declares") {
                                    "fn main() -> i32 {\n"
                                    "  ret 0\n"
                                    "}\n") &&
-                     write_profile(dir, "proj", "[fast]\noptimize = true\n");
+                     write_profile(dir, "proj", "[fast]\nopt-level = \"o2\"\n");
   CHECK(setup);
   if (!setup) {
     return;

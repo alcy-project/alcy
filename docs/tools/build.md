@@ -88,8 +88,11 @@ several targets or several roots.
 | `--release` | flag | off | The built-in `release` profile. The same as `--profile release` |
 | `--profile` | name | `debug` | A profile by name: built-in `debug`/`release`, or one `.alcy/profile.toml` declares |
 | `--on-panic` | `abort`, `backtrace` | `abort` | What a panic does before the process ends; overrides the profile's `on-panic` |
-| `--optimize` | `on`, `off` | on | Run the optimizer; overrides the profile's `optimize` |
+| `--optimize` | `on`, `off` | on | Run the optimizer: `on` selects `o2`, `off` selects `o0`. The coarse spelling of `--opt-level`; give one or the other |
+| `--opt-level` | `o0`, `o1`, `o2`, `o3`, `os`, `oz` | (profile) | The optimization level; overrides the profile's `opt-level` |
+| `--debug-info` | `off`, `line`, `full` | `off` | How much debug information the output carries; overrides the profile's `debug-info` |
 | `--overflow-checks` | `on`, `off` | on | Abort on integer overflow; overrides the profile's `overflow-checks` |
+| `--asserts` | `on`, `off` | on | Whether `debug_assert` expands to a check; overrides the profile's `asserts` |
 | `--opt NAME=on\|off` | name | (profile) | Override one optimizer feature. Repeatable; a later occurrence wins. |
 | `--list-optimizations` | flag | off | List the optimizer feature names and their defaults, then exit. |
 
@@ -179,18 +182,21 @@ PE/COFF image a Windows build links, whatever flags it is handed.
 [debug]
 on-panic = "backtrace"
 overflow-checks = true
+debug-info = "full"
 
 [release]
 on-panic = "abort"
-optimize = true
+opt-level = "o3"
 
 [fast]
-optimize = true
+opt-level = "o2"
 overflow-checks = false
 ```
 
-Known keys are `on-panic` (`abort` or `backtrace`), `optimize`,
-`overflow-checks`, and `opt`, and the value grammar for booleans is the
+Known keys are `on-panic` (`abort` or `backtrace`), `opt-level`
+(`o0`, `o1`, `o2`, `o3`, `os`, or `oz`), `debug-info` (`off`, `line`,
+or `full`), `overflow-checks`, `asserts`, and `opt`, and the value
+grammar for booleans is the
 TOML-native `true`/`false`. A `[<profile>.opt]` table overrides individual
 optimizer features, named as `--opt` spells them; an unknown key anywhere in the
 file is an error. A declared `[fast]` is what `alcy build --profile fast`

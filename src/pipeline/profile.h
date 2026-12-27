@@ -23,13 +23,29 @@ constexpr std::string_view DEFAULT_PROFILE_NAME = "debug";
 // The resolved settings one build runs with. Backends see these values,
 // never a profile name.
 struct BuildProfile {
-  bool optimize = false;
+  // The optimization level the build asked for; `o0` runs no middle
+  // end anywhere.
+  opt::OptLevel opt_level = opt::OptLevel::O0;
+  // How much debug information the emission carries.
+  pkg::DebugInfoLevel debug_info = pkg::DebugInfoLevel::Off;
+  // Whether the debug-info level came from a table key or an explicit
+  // flag rather than a built-in default. A backend that cannot honor
+  // an explicit level refuses the build; a default it cannot honor is
+  // lowered to the closest level it carries.
+  bool debug_info_explicit = false;
   pkg::OnPanic on_panic = pkg::OnPanic::Abort;
   // Whether the source arithmetic's checks are materialized; `debug` and
   // a profile the file defines say on, `release` says off.
   bool overflow_checks = true;
+  // Whether `debug_assert` expands to a check; `debug` and a profile
+  // the file defines say on, `release` says off.
+  bool asserts = true;
   // The resolved optimizer configuration; backends see this, not names.
   opt::OptimizationOptions optimizations;
+
+  // Whether any optimization runs at all: the level read as a switch,
+  // for the gates that only care about that much.
+  [[nodiscard]] bool optimize() const { return opt_level != opt::OptLevel::O0; }
 };
 
 // What the command line selected: a profile name, and the keys an
@@ -41,8 +57,10 @@ struct ProfileRequest {
   // origin an unknown profile points at.
   std::optional<diag::Origin> name_origin = std::nullopt;
   std::optional<pkg::OnPanic> on_panic = std::nullopt;
-  std::optional<bool> optimize = std::nullopt;
+  std::optional<opt::OptLevel> opt_level = std::nullopt;
+  std::optional<pkg::DebugInfoLevel> debug_info = std::nullopt;
   std::optional<bool> overflow_checks = std::nullopt;
+  std::optional<bool> asserts = std::nullopt;
   // Invocation-scoped overrides, applied after the profile's own table.
   std::span<const opt::OptOverride> opt_overrides;
 };

@@ -26,6 +26,9 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config) {
   if (config.release && config.profile_given) {
     return base::make_err(ConfigError::ReleaseWithProfile);
   }
+  if (config.optimize.has_value() && config.opt_level.has_value()) {
+    return base::make_err(ConfigError::OptimizeWithOptLevel);
+  }
   if (!config.program_args.empty() && config.subcommand != Subcommand::Run) {
     return base::make_err(ConfigError::UnexpectedProgramArgs);
   }
@@ -134,6 +137,21 @@ void append_config_error_diagnostic_impl(
       return;
     }
   }
+  if (error == ConfigError::OptimizeWithOptLevel) {
+    const std::optional<diag::Origin> optimize =
+        origin_for(config.provenance.optimize, args);
+    const std::optional<diag::Origin> opt_level =
+        origin_for(config.provenance.opt_level, args);
+    if (optimize.has_value() && opt_level.has_value()) {
+      const bool level_later = config.provenance.opt_level.argument_index >=
+                               config.provenance.optimize.argument_index;
+      builder.primary(level_later ? *opt_level : *optimize)
+          .related(level_later ? *optimize : *opt_level,
+                   i18n::text<i18n::Key::CliOtherOptSelection>(bag.language()));
+      (void)builder.emit();
+      return;
+    }
+  }
   const ConfigOrigin* origin = nullptr;
   switch (error) {
     case ConfigError::JsonWithoutResult:
@@ -154,6 +172,7 @@ void append_config_error_diagnostic_impl(
     case ConfigError::ManifestWithMultipleRoots:
     case ConfigError::ModsWithInput:
     case ConfigError::ReleaseWithProfile:
+    case ConfigError::OptimizeWithOptLevel:
     case ConfigError::CleanCacheWithTarget: break;
     case ConfigError::MissingSubcommand:
     case ConfigError::UnexpectedProgramArgs:
@@ -205,6 +224,8 @@ std::string describe_config_error(ConfigError error, i18n::Language language) {
       return i18n::format<Key::CliJsonOnlyForResultVerbs>(language);
     case ConfigError::ReleaseWithProfile:
       return i18n::format<Key::CliReleaseWithProfile>(language);
+    case ConfigError::OptimizeWithOptLevel:
+      return i18n::format<Key::CliOptimizeWithOptLevel>(language);
     case ConfigError::FmtStdinWithFiles:
       return i18n::format<Key::CliFmtStdinTakesNoFiles>(language);
     case ConfigError::ModsWithInput:

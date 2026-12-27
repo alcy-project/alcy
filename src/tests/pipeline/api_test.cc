@@ -160,7 +160,7 @@ TEST_CASE("Pipeline release build produces a working executable") {
   auto res = pipeline::build_single_file(
       ctx, dir.join("main.al"), exe_path,
       BuildPlan{
-          .profile = BuildProfile{.optimize = true,
+          .profile = BuildProfile{.opt_level = opt::OptLevel::O2,
                                   .optimizations = opt::default_options(true)},
           .link = LinkOptions{}},
 
@@ -169,7 +169,7 @@ TEST_CASE("Pipeline release build produces a working executable") {
   if (res.is_err()) {
     return;
   }
-  // Release runs the O3 pipeline; the binary must still exit 3.
+  // Release runs the optimized pipeline; the binary must still exit 3.
   base::Result<SpawnOutcome, SpawnError> ran = run_command({exe_path});
   CHECK(ran.is_ok());
   if (ran.is_ok()) {
@@ -178,12 +178,12 @@ TEST_CASE("Pipeline release build produces a working executable") {
 }
 
 // The emitter spills every local, so an unoptimized module has an alloca
-// per one and the O3 pipeline's mem2reg promotes them. That makes the
+// per one and the optimized pipeline's mem2reg promotes them. That makes the
 // program's spills the difference between the flag reaching the IR and
 // the flag reaching only the object file, which is how a release build
 // once produced byte-identical IR either way. A release build's own
-// symbols are internal, so O3 also inlines the program into the entry
-// and drops what nothing calls.
+// symbols are internal, so the optimized pipeline also inlines the program into
+// the entry and drops what nothing calls.
 TEST_CASE("Release optimizes the textual IR, not only the object") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
@@ -228,16 +228,17 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
     const std::string plain = outputs.join("plain.ll");
     const std::string released = outputs.join("released.ll");
 
-    for (const auto& [optimize, path] :
-         {std::pair{false, plain}, std::pair{true, released}}) {
+    for (const auto& [level, path] : {std::pair{opt::OptLevel::O0, plain},
+                                      std::pair{opt::OptLevel::O2, released}}) {
       PipelineContext ctx{i18n::Language::EnUs};
       ctx.target = test.target;
       base::Result<std::string, diag::Reported> built = build_single_file(
           ctx, dir.join("main.al"), path,
-          BuildPlan{.profile = BuildProfile{.optimize = optimize,
-                                            .optimizations =
-                                                opt::default_options(optimize)},
-                    .link = LinkOptions{}},
+          BuildPlan{
+              .profile = BuildProfile{.opt_level = level,
+                                      .optimizations = opt::default_options(
+                                          level != opt::OptLevel::O0)},
+              .link = LinkOptions{}},
 
           pipeline::EmitMode::LlvmIr, pipeline::full_std_selection());
       CHECK(built.is_ok());
@@ -284,8 +285,9 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
 
     CHECK(plain_ir.find(test.plain_entry) != std::string::npos);
     CHECK(plain_ir.find("ret i32 0") != std::string::npos);
-    // A binary's own symbols are internal, so O3 inlines the whole program
-    // into the entry and drops what nothing calls: one definition remains.
+    // A binary's own symbols are internal, so the optimized pipeline inlines
+    // the whole program into the entry and drops what nothing calls: one
+    // definition remains.
     CHECK(released_ir.find(test.released_entry) != std::string::npos);
     if (test.released_init.empty()) {
       // A hosted entry returns to the C caller with the program's answer.

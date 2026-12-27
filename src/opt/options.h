@@ -63,7 +63,8 @@ struct OptimizationOptions {
 };
 
 // Defaults for a built-in profile. Release turns the standard feature
-// set on; debug turns it off, matching the existing `--optimize` split.
+// set on; debug turns it off, matching the opt-level split (`o0`
+// against every other level).
 OptimizationOptions default_options(bool release);
 
 }  // namespace opt

@@ -29,15 +29,24 @@ namespace pipeline {
 namespace {
 
 // What `release` sets before any table or flag speaks. Every other
-// profile, built-in `debug` and the file's own alike, starts from
-// nothing: a custom profile never inherits the release profile's
-// values, and says `optimize = true` itself.
+// profile starts from the `debug` built-in's values: a custom profile
+// never inherits the release profile's values, and says
+// `opt-level = "o2"` itself when it wants them. The debug-info level
+// stays `off` here until both backends carry `full`; the level then
+// flips with the defaults that name it.
 pkg::ProfileSettings builtin_base(std::string_view name) {
   if (name == "release") {
-    return pkg::ProfileSettings{
-        .optimize = true, .overflow_checks = false, .opt_overrides = {}};
+    return pkg::ProfileSettings{.opt_level = opt::OptLevel::O2,
+                                .overflow_checks = false,
+                                .debug_info = pkg::DebugInfoLevel::Off,
+                                .asserts = false,
+                                .opt_overrides = {}};
   }
-  return pkg::ProfileSettings{};
+  return pkg::ProfileSettings{.opt_level = opt::OptLevel::O0,
+                              .overflow_checks = true,
+                              .debug_info = pkg::DebugInfoLevel::Off,
+                              .asserts = true,
+                              .opt_overrides = {}};
 }
 
 bool is_builtin(std::string_view name) {
@@ -120,9 +129,10 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
     return base::make_err(diag::Reported{});
   }
   pkg::ProfileSettings settings = builtin_base(name);
+  bool debug_info_explicit = false;
   if (table != nullptr) {
-    if (table->settings.optimize.has_value()) {
-      settings.optimize = table->settings.optimize;
+    if (table->settings.opt_level.has_value()) {
+      settings.opt_level = table->settings.opt_level;
     }
     if (table->settings.on_panic.has_value()) {
       settings.on_panic = table->settings.on_panic;
@@ -130,18 +140,33 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
     if (table->settings.overflow_checks.has_value()) {
       settings.overflow_checks = table->settings.overflow_checks;
     }
+    if (table->settings.debug_info.has_value()) {
+      settings.debug_info = table->settings.debug_info;
+      debug_info_explicit = true;
+    }
+    if (table->settings.asserts.has_value()) {
+      settings.asserts = table->settings.asserts;
+    }
   }
   if (request.on_panic.has_value()) {
     settings.on_panic = request.on_panic;
   }
-  if (request.optimize.has_value()) {
-    settings.optimize = request.optimize;
+  if (request.opt_level.has_value()) {
+    settings.opt_level = request.opt_level;
+  }
+  if (request.debug_info.has_value()) {
+    settings.debug_info = request.debug_info;
+    debug_info_explicit = true;
   }
   if (request.overflow_checks.has_value()) {
     settings.overflow_checks = request.overflow_checks;
   }
-  const bool release = settings.optimize.value_or(name == "release");
-  opt::OptimizationOptions optimizations = opt::default_options(release);
+  if (request.asserts.has_value()) {
+    settings.asserts = request.asserts;
+  }
+  const opt::OptLevel level = settings.opt_level.value_or(opt::OptLevel::O0);
+  const bool optimized = level != opt::OptLevel::O0;
+  opt::OptimizationOptions optimizations = opt::default_options(optimized);
 
   if (table != nullptr) {
     for (const opt::OptOverride& override : table->settings.opt_overrides) {
@@ -151,12 +176,15 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
   for (const opt::OptOverride& override : request.opt_overrides) {
     optimizations.features[static_cast<u32>(override.feature)] = override.on;
   }
-  optimizations.enabled = settings.optimize.value_or(false);
-  return base::make_ok(
-      BuildProfile{.optimize = settings.optimize.value_or(false),
-                   .on_panic = settings.on_panic.value_or(pkg::OnPanic::Abort),
-                   .overflow_checks = settings.overflow_checks.value_or(true),
-                   .optimizations = optimizations});
+  optimizations.enabled = optimized;
+  return base::make_ok(BuildProfile{
+      .opt_level = level,
+      .debug_info = settings.debug_info.value_or(pkg::DebugInfoLevel::Off),
+      .debug_info_explicit = debug_info_explicit,
+      .on_panic = settings.on_panic.value_or(pkg::OnPanic::Abort),
+      .overflow_checks = settings.overflow_checks.value_or(true),
+      .asserts = settings.asserts.value_or(true),
+      .optimizations = optimizations});
 }
 
 }  // namespace pipeline

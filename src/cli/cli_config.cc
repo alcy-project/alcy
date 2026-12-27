@@ -3,11 +3,13 @@
 
 #include "cli/cli_config.h"
 
+#include <optional>
 #include <span>
 #include <string_view>
 
 #include "codegen/backend.h"
 #include "codegen/capability.h"
+#include "opt/options.h"
 #include "pipeline/backend_emit.h"
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
@@ -15,6 +17,16 @@
 #include "pkg/toolchain.h"
 
 namespace cli {
+
+std::optional<opt::OptLevel> effective_opt_level(const CliConfig& config) {
+  if (config.opt_level.has_value()) {
+    return config.opt_level;
+  }
+  if (config.optimize.has_value()) {
+    return *config.optimize ? opt::OptLevel::O2 : opt::OptLevel::O0;
+  }
+  return std::nullopt;
+}
 
 bool freestanding_elf_runnable(std::string_view triple) {
   if (triple.find("linux") == std::string_view::npos) {
@@ -54,9 +66,9 @@ void resolve_backend_options(const CliConfig& config,
   }
   const codegen::OutputKind kind =
       pipeline::output_kind_for(config.emit, ctx.target);
-  ctx.backend = pipeline::select_backend(ctx.target, kind, profile.optimize);
+  ctx.backend = pipeline::select_backend(ctx.target, kind, profile.optimize());
   ctx.backend_fallback =
-      codegen::selection_fell_back(ctx.target, kind, profile.optimize);
+      codegen::selection_fell_back(ctx.target, kind, profile.optimize());
 }
 
 }  // namespace cli

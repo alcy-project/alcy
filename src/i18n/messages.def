@@ -487,7 +487,6 @@
   F(PkgProfileOptNotBool, Error, Pkg, "Profile `{}`: optimizer feature `{}` must be a bool") \
   F(PkgProfileOptNotTable, Error, Pkg, "Profile `{}`: opt must be a table") \
   F(PkgProfileOnPanicUnknown, Error, Pkg, "Profile `{}`: on-panic must be `abort` or `backtrace`") \
-  F(PkgProfileOptimizeNotBool, Error, Pkg, "Profile `{}`: optimize must be a bool") \
   F(PkgProfileOptLevelUnknown, Error, Pkg, "Profile `{}`: opt-level must be `o0`, `o1`, `o2`, `o3`, `os` or `oz`") \
   F(PkgProfileDebugInfoUnknown, Error, Pkg, "Profile `{}`: debug-info must be `off`, `line` or `full`") \
   F(PkgProfileAssertsNotBool, Error, Pkg, "Profile `{}`: asserts must be a bool") \
@@ -712,7 +711,10 @@
   F(CliNoCacheHelp, Note, Pipeline, "Skip the build cache for this invocation: no lookup and no store.") \
   F(CliNoSubcommand, Note, Pipeline, "No subcommand given") \
   F(CliOnPanicHelp, Note, Pipeline, "What a panic does before it aborts: abort writes the message, backtrace names the frames it can walk.") \
-  F(CliOptimizeHelp, Note, Pipeline, "Whether the middle end and the release passes run. Overrides the selected profile's optimize.") \
+  F(CliOptimizeHelp, Note, Pipeline, "Whether optimization runs: on selects `o2`, off selects `o0`. The coarse spelling of `--opt-level`; give one or the other.") \
+  F(CliOptLevelHelp, Note, Pipeline, "The optimization level to build at: `o0`, `o1`, `o2`, `o3`, `os` or `oz`. Overrides the selected profile's opt-level.") \
+  F(CliDebugInfoHelp, Note, Pipeline, "How much debug information the output carries: `off`, `line` or `full`. Overrides the selected profile's debug-info.") \
+  F(CliAssertsHelp, Note, Pipeline, "Whether `debug_assert` expands to a check. Overrides the selected profile's asserts.") \
   F(CliOptHelp, Note, Pipeline, "Override one optimizer feature, spelled NAME=on or NAME=off. Repeatable; a later occurrence of the same feature wins.") \
   F(CliListOptimizationsHelp, Note, Pipeline, "List the optimizer feature names and their defaults, then exit without compiling.") \
   F(CliOverflowChecksHelp, Note, Pipeline, "Whether source arithmetic aborts on overflow. Overrides the selected profile's overflow-checks.") \
@@ -723,6 +725,8 @@
   F(CliProgramArgsOnlyForRun, Note, Pipeline, "Program arguments are only accepted by `run`") \
   F(CliReleaseHelp, Note, Pipeline, "The built-in `release` profile; the same as `--profile release`.") \
   F(CliReleaseWithProfile, Note, Pipeline, "`--release` is the same as `--profile release`; give one or the other") \
+  F(CliOptimizeWithOptLevel, Note, Pipeline, "`--optimize` is the coarse spelling of `--opt-level`; give one or the other") \
+  F(CliOtherOptSelection, Note, Pipeline, "the other optimization selection is here") \
   F(CliRunAbout, Note, Pipeline, "Build and run a package or project directory") \
   F(CliRunProjectSummary, Note, Pipeline, "{} programs run, {} failed") \
   F(CliRunTakesDirectory, Note, Pipeline, "The `run` command takes a package or project directory; use `compile` for a file") \

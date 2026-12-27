@@ -81,5 +81,6 @@ Start with `values.md`, then `ownership.md` and `summaries.md`
 (the thesis), then `errors.md`. `modules.md` through `control.md`
 define the static structure (`grammar.md` is the exact grammar);
 `targets.md` defines what a package declares about the targets it
-builds for and how a check run covers them;
+builds for and how a check run covers them; `debug.md` states the
+build profile keys and the debug information a build carries;
 `ffi.md`, `deferred.md`, and `keywords.md` record boundaries.

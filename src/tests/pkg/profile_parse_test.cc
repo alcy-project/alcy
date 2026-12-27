@@ -38,7 +38,7 @@ base::Result<Profiles, diag::Reported> parse(Fixture& f,
 TEST_CASE("Profile parses an optimizing table") {
   Fixture f;
   base::Result<Profiles, diag::Reported> result =
-      parse(f, "[fast]\noptimize = true\n");
+      parse(f, "[fast]\nopt-level = \"o2\"\n");
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
@@ -49,7 +49,7 @@ TEST_CASE("Profile parses an optimizing table") {
     return;
   }
   CHECK(profiles.tables[0].name == "fast");
-  CHECK(profiles.tables[0].settings.optimize == true);
+  CHECK(profiles.tables[0].settings.opt_level == opt::OptLevel::O2);
   CHECK(!f.bag.has_errors());
 }
 
@@ -76,14 +76,16 @@ TEST_CASE("Profile without a key leaves it unset") {
   if (profiles.tables.size() != 1) {
     return;
   }
-  CHECK(!profiles.tables[0].settings.optimize.has_value());
+  CHECK(!profiles.tables[0].settings.opt_level.has_value());
+  CHECK(!profiles.tables[0].settings.debug_info.has_value());
+  CHECK(!profiles.tables[0].settings.asserts.has_value());
   CHECK(!f.bag.has_errors());
 }
 
 TEST_CASE("Profile rejects unknown keys") {
   Fixture f;
   base::Result<Profiles, diag::Reported> result =
-      parse(f, "[release]\noptimize = true\nfrobnicator = 3\n");
+      parse(f, "[release]\nopt-level = \"o2\"\nfrobnicator = 3\n");
   CHECK(result.is_err());
   CHECK(f.bag.has_errors());
 }
@@ -91,7 +93,7 @@ TEST_CASE("Profile rejects unknown keys") {
 TEST_CASE("Profile parses optimizer feature overrides") {
   Fixture f;
   base::Result<Profiles, diag::Reported> result =
-      parse(f, "[release]\noptimize = true\n[release.opt]\ndce = false\n");
+      parse(f, "[release]\nopt-level = \"o2\"\n[release.opt]\ndce = false\n");
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
@@ -114,7 +116,7 @@ TEST_CASE("Profile rejects unknown optimizer features") {
 TEST_CASE("Profile keeps table order") {
   Fixture f;
   base::Result<Profiles, diag::Reported> result =
-      parse(f, "[first]\noptimize = false\n[second]\noptimize = true\n");
+      parse(f, "[first]\nopt-level = \"o0\"\n[second]\nopt-level = \"o3\"\n");
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
@@ -125,15 +127,15 @@ TEST_CASE("Profile keeps table order") {
     return;
   }
   CHECK(profiles.tables[0].name == "first");
-  CHECK(profiles.tables[0].settings.optimize == false);
+  CHECK(profiles.tables[0].settings.opt_level == opt::OptLevel::O0);
   CHECK(profiles.tables[1].name == "second");
-  CHECK(profiles.tables[1].settings.optimize == true);
+  CHECK(profiles.tables[1].settings.opt_level == opt::OptLevel::O3);
   CHECK(!f.bag.has_errors());
 }
 
-TEST_CASE("Profile rejects a mistyped optimize") {
+TEST_CASE("Profile rejects a mistyped opt-level value") {
   Fixture f;
-  CHECK(parse(f, "[fast]\noptimize = \"yes\"\n").is_err());
+  CHECK(parse(f, "[fast]\nopt-level = \"yes\"\n").is_err());
   CHECK(f.bag.has_errors());
 }
 
@@ -185,7 +187,7 @@ TEST_CASE("Profile rejects a mistyped on-panic behavior") {
 
 TEST_CASE("Profile rejects a key that is not a table") {
   Fixture f;
-  CHECK(parse(f, "optimize = true\n").is_err());
+  CHECK(parse(f, "opt-level = \"o2\"\n").is_err());
   CHECK(f.bag.has_errors());
 }
 
@@ -226,7 +228,7 @@ TEST_CASE("Profile names the on/off spellings the flags take") {
 
 TEST_CASE("Profile type errors point at the value") {
   Fixture f;
-  constexpr std::string_view BYTES = "[debug]\noptimize = \"yes\"\n";
+  constexpr std::string_view BYTES = "[debug]\ndebug-info = \"yes\"\n";
   CHECK(parse_profile(BYTES, ".alcy/profile.toml", 3, f.bag, f.arena).is_err());
   const diag::Diagnostic* const diagnostic = f.bag.at(0);
   CHECK(diagnostic != nullptr);

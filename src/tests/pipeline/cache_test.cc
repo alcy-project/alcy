@@ -24,6 +24,7 @@
 #include "pipeline/emit_mode.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
+#include "pkg/profile.h"
 
 namespace pipeline {
 
@@ -348,7 +349,8 @@ TEST_CASE("A package's configuration does not steer its entry") {
   // the entry the last build stored: a settings change rebuilds nothing.
   io::TempDir dir = io::TempDir::create_unique("alcy_cache_config_test_");
   CHECK(write_package(dir, PROGRAM));
-  CHECK(dir.write_file("proj/.alcy/profile.toml", "[fast]\noptimize = true\n"));
+  CHECK(dir.write_file("proj/.alcy/profile.toml",
+                       "[fast]\nopt-level = \"o2\"\n"));
   CHECK(dir.write_file("proj/.alcy/toolchain.toml", "linker = \"lld\"\n"));
 
   const Built first = build_configured(dir, "proj");
@@ -356,8 +358,8 @@ TEST_CASE("A package's configuration does not steer its entry") {
   CHECK(first.outcome == CacheOutcome::Miss);
   CHECK(!first.bytes.empty());
 
-  CHECK(
-      dir.write_file("proj/.alcy/profile.toml", "[fast]\noptimize = false\n"));
+  CHECK(dir.write_file("proj/.alcy/profile.toml",
+                       "[fast]\nopt-level = \"o0\"\n"));
   CHECK(dir.write_file("proj/.alcy/toolchain.toml", "linker = \"cc\"\n"));
   const Built second = build_configured(dir, "proj");
   CHECK(second.ok);
@@ -489,7 +491,9 @@ TEST_CASE("The object key carries the backend axis") {
                            .optimizations = opt::default_options(true),
                            .backend = "llvm"};
   const base::Digest128 plain = object_cache_key(inputs);
-  inputs.optimize = true;
+  inputs.opt_level = opt::OptLevel::O2;
+  CHECK(object_cache_key(inputs) != plain);
+  inputs.debug_info = pkg::DebugInfoLevel::Line;
   CHECK(object_cache_key(inputs) != plain);
   inputs = ObjectCacheInputs{.lowered = base::hash128("lowered"),
                              .backtrace = true,

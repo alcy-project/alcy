@@ -254,7 +254,7 @@ TEST_CASE("The ir mode answers a release build the same artifact") {
   const base::Result<std::string, diag::Reported> built = build_single_file(
       ctx, dir.join("main.al"), "",
       BuildPlan{
-          .profile = BuildProfile{.optimize = true,
+          .profile = BuildProfile{.opt_level = opt::OptLevel::O2,
                                   .optimizations = opt::default_options(true)},
           .link = LinkOptions{}},
       EmitMode::Ir, full_std_selection());
@@ -267,7 +267,7 @@ TEST_CASE("The ir mode answers a release build the same artifact") {
   const base::Result<std::string, diag::Reported> binary = build_single_file(
       binary_ctx, dir.join("main.al"), "",
       BuildPlan{
-          .profile = BuildProfile{.optimize = true,
+          .profile = BuildProfile{.opt_level = opt::OptLevel::O2,
                                   .optimizations = opt::default_options(true)},
           .link = LinkOptions{}},
       EmitMode::IrBinary, full_std_selection());

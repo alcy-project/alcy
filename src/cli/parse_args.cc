@@ -89,6 +89,8 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   c.provenance.backend = origin_for(matches, "backend");
   c.provenance.profile = origin_for(matches, "profile");
   c.provenance.release = origin_for(matches, "release");
+  c.provenance.optimize = origin_for(matches, "optimize");
+  c.provenance.opt_level = origin_for(matches, "opt-level");
   c.provenance.linker = origin_for(matches, "linker");
   c.provenance.output = origin_for(matches, "output");
   c.provenance.emit = origin_for(matches, "emit");
@@ -166,13 +168,24 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
     c.on_panic = std::move(behavior).unwrap();
   }
   // The boolean profile keys, spelled on/off like every other key's
-  // override.
+  // override. `--optimize` stays as the coarse spelling of
+  // `--opt-level`; validation refuses the two together.
   if (auto setting = matches.get<pkg::OnOff>("optimize"); setting.is_ok()) {
     c.optimize = std::move(setting).unwrap() == pkg::OnOff::On;
+  }
+  if (auto level = matches.get<opt::OptLevel>("opt-level"); level.is_ok()) {
+    c.opt_level = std::move(level).unwrap();
+  }
+  if (auto level = matches.get<pkg::DebugInfoLevel>("debug-info");
+      level.is_ok()) {
+    c.debug_info = std::move(level).unwrap();
   }
   if (auto setting = matches.get<pkg::OnOff>("overflow-checks");
       setting.is_ok()) {
     c.overflow_checks = std::move(setting).unwrap() == pkg::OnOff::On;
+  }
+  if (auto setting = matches.get<pkg::OnOff>("asserts"); setting.is_ok()) {
+    c.asserts = std::move(setting).unwrap() == pkg::OnOff::On;
   }
   c.opt_list = matches.get<bool>("list-optimizations").unwrap_or(false);
   if (auto overrides = matches.get_all<opt::OptOverride>("opt");
@@ -519,8 +532,20 @@ void add_profile_args(arg::CommandBuilder& cmd, const UsageText& usage) {
                    .help(usage.text(i18n::Key::CliOptimizeHelp))
                    .choices({"on", "off"})
                    .build())
+      .add_arg(arg::ArgBuilder("opt-level")
+                   .help(usage.text(i18n::Key::CliOptLevelHelp))
+                   .choices({"o0", "o1", "o2", "o3", "os", "oz"})
+                   .build())
+      .add_arg(arg::ArgBuilder("debug-info")
+                   .help(usage.text(i18n::Key::CliDebugInfoHelp))
+                   .choices({"off", "line", "full"})
+                   .build())
       .add_arg(arg::ArgBuilder("overflow-checks")
                    .help(usage.text(i18n::Key::CliOverflowChecksHelp))
+                   .choices({"on", "off"})
+                   .build())
+      .add_arg(arg::ArgBuilder("asserts")
+                   .help(usage.text(i18n::Key::CliAssertsHelp))
                    .choices({"on", "off"})
                    .build())
       .add_arg(arg::ArgBuilder("freestanding")

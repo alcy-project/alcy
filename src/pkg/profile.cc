@@ -104,16 +104,7 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
   std::vector<opt::OptOverride> opt_overrides;
   for (const auto& [key, node] : table) {
     const std::string_view name = key.str();
-    if (name == "optimize") {
-      const auto flag = node.value<bool>();
-      if (!flag.has_value()) {
-        const u32 index = emit_profile<i18n::Key::PkgProfileOptimizeNotBool>(
-            bag, bytes, file, node, DiagCode::ProfileSemanticError, filename);
-        (void)index;
-        return base::make_err(diag::Reported{});
-      }
-      settings.optimize = *flag;
-    } else if (name == "on-panic") {
+    if (name == "on-panic") {
       const auto text = node.value<std::string_view>();
       const std::optional<OnPanic> value =
           text.has_value() ? on_panic_from_name(*text) : std::nullopt;
@@ -200,8 +191,8 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
       }
     } else {
       constexpr std::string_view PROFILE_KEYS[] = {
-          "optimize",   "opt-level", "on-panic", "overflow-checks",
-          "debug-info", "asserts",   "opt"};
+          "opt-level",  "on-panic", "overflow-checks",
+          "debug-info", "asserts",  "opt"};
       (void)emit_profile_key_suggestion<i18n::Key::PkgProfileUnknownKey>(
           bag, bytes, file, key, node, text::best_match(name, PROFILE_KEYS),
           DiagCode::ProfileSemanticError, filename, name);

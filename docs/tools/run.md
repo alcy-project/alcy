@@ -8,7 +8,8 @@ exit status stand.
 
 ```console
 $ alcy run [--release | --profile <NAME>] [--linker DRIVER] [--link-args ARG]...
-         [--on-panic abort|backtrace] [--optimize on|off] [--overflow-checks on|off]
+         [--on-panic abort|backtrace] [--optimize on|off] [--opt-level LEVEL]
+         [--debug-info off|line|full] [--overflow-checks on|off] [--asserts on|off]
          [--opt NAME=on|off]... [--list-optimizations] [--backend llvm|direct]
          [--target TRIPLE] [--no-cache] [--freestanding]
          [DIR] [-- ARGS...]

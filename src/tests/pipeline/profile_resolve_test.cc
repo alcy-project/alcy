@@ -44,7 +44,12 @@ TEST_CASE("Profile defaults to the debug built-in") {
   if (!result.is_ok()) {
     return;
   }
-  CHECK(!std::move(result).unwrap().optimize);
+  const BuildProfile profile = std::move(result).unwrap();
+  CHECK(profile.opt_level == opt::OptLevel::O0);
+  CHECK(!profile.optimize());
+  CHECK(profile.debug_info == pkg::DebugInfoLevel::Off);
+  CHECK(!profile.debug_info_explicit);
+  CHECK(profile.asserts);
   CHECK(!f.bag.has_errors());
 }
 
@@ -57,7 +62,10 @@ TEST_CASE("Profile resolves the release built-in") {
   if (!result.is_ok()) {
     return;
   }
-  CHECK(std::move(result).unwrap().optimize);
+  const BuildProfile profile = std::move(result).unwrap();
+  CHECK(profile.opt_level == opt::OptLevel::O2);
+  CHECK(profile.optimize());
+  CHECK(!profile.asserts);
   CHECK(!f.bag.has_errors());
 }
 
@@ -65,7 +73,8 @@ TEST_CASE("Profile applies the keys a declared table lists") {
   Fixture f;
   const pkg::ProfileTable table{
       .name = "fast",
-      .settings = pkg::ProfileSettings{.optimize = true, .opt_overrides = {}}};
+      .settings = pkg::ProfileSettings{.opt_level = opt::OptLevel::O2,
+                                       .opt_overrides = {}}};
   const std::span<const pkg::ProfileTable> tables(&table, 1);
   base::Result<BuildProfile, diag::Reported> result =
       resolve_profile(ProfileRequest{.name = "fast", .opt_overrides = {}},
@@ -74,7 +83,7 @@ TEST_CASE("Profile applies the keys a declared table lists") {
   if (!result.is_ok()) {
     return;
   }
-  CHECK(std::move(result).unwrap().optimize);
+  CHECK(std::move(result).unwrap().optimize());
   CHECK(!f.bag.has_errors());
 }
 
@@ -82,7 +91,8 @@ TEST_CASE("Profile lets a table override a built-in key") {
   Fixture f;
   const pkg::ProfileTable table{
       .name = "debug",
-      .settings = pkg::ProfileSettings{.optimize = true, .opt_overrides = {}}};
+      .settings = pkg::ProfileSettings{.opt_level = opt::OptLevel::O2,
+                                       .opt_overrides = {}}};
   const std::span<const pkg::ProfileTable> tables(&table, 1);
   base::Result<BuildProfile, diag::Reported> result =
       resolve_profile(ProfileRequest{.name = "debug", .opt_overrides = {}},
@@ -91,7 +101,7 @@ TEST_CASE("Profile lets a table override a built-in key") {
   if (!result.is_ok()) {
     return;
   }
-  CHECK(std::move(result).unwrap().optimize);
+  CHECK(std::move(result).unwrap().optimize());
   CHECK(!f.bag.has_errors());
 }
 
@@ -106,7 +116,7 @@ TEST_CASE("Profile keeps a built-in key a table leaves unset") {
   if (!result.is_ok()) {
     return;
   }
-  CHECK(std::move(result).unwrap().optimize);
+  CHECK(std::move(result).unwrap().optimize());
   CHECK(!f.bag.has_errors());
 }
 
@@ -121,7 +131,7 @@ TEST_CASE("Profile does not inherit the release keys") {
   if (!result.is_ok()) {
     return;
   }
-  CHECK(!std::move(result).unwrap().optimize);
+  CHECK(!std::move(result).unwrap().optimize());
   CHECK(!f.bag.has_errors());
 }
 
@@ -296,13 +306,71 @@ TEST_CASE("Profile lets a flag override the checks") {
 TEST_CASE("Profile lets a flag override optimize") {
   Fixture f;
   base::Result<BuildProfile, diag::Reported> result = resolve_profile(
-      ProfileRequest{.name = "debug", .optimize = true, .opt_overrides = {}},
+      ProfileRequest{
+          .name = "debug", .opt_level = opt::OptLevel::O3, .opt_overrides = {}},
       pkg::Profiles{}, f.bag);
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
   }
-  CHECK(std::move(result).unwrap().optimize);
+  const BuildProfile profile = std::move(result).unwrap();
+  CHECK(profile.opt_level == opt::OptLevel::O3);
+  CHECK(profile.optimize());
+  CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("Profile marks a declared debug-info level explicit") {
+  Fixture f;
+  const pkg::ProfileTable table{
+      .name = "fast",
+      .settings = pkg::ProfileSettings{.debug_info = pkg::DebugInfoLevel::Line,
+                                       .opt_overrides = {}}};
+  const std::span<const pkg::ProfileTable> tables(&table, 1);
+  base::Result<BuildProfile, diag::Reported> result =
+      resolve_profile(ProfileRequest{.name = "fast", .opt_overrides = {}},
+                      pkg::Profiles{.tables = tables}, f.bag);
+  CHECK(result.is_ok());
+  if (!result.is_ok()) {
+    return;
+  }
+  const BuildProfile profile = std::move(result).unwrap();
+  CHECK(profile.debug_info == pkg::DebugInfoLevel::Line);
+  CHECK(profile.debug_info_explicit);
+  CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("Profile lets a flag override the declared debug-info") {
+  Fixture f;
+  const pkg::ProfileTable table{
+      .name = "fast",
+      .settings = pkg::ProfileSettings{.debug_info = pkg::DebugInfoLevel::Line,
+                                       .opt_overrides = {}}};
+  const std::span<const pkg::ProfileTable> tables(&table, 1);
+  base::Result<BuildProfile, diag::Reported> result =
+      resolve_profile(ProfileRequest{.name = "fast",
+                                     .debug_info = pkg::DebugInfoLevel::Full,
+                                     .opt_overrides = {}},
+                      pkg::Profiles{.tables = tables}, f.bag);
+  CHECK(result.is_ok());
+  if (!result.is_ok()) {
+    return;
+  }
+  const BuildProfile profile = std::move(result).unwrap();
+  CHECK(profile.debug_info == pkg::DebugInfoLevel::Full);
+  CHECK(profile.debug_info_explicit);
+  CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("Profile lets a flag override asserts") {
+  Fixture f;
+  base::Result<BuildProfile, diag::Reported> result = resolve_profile(
+      ProfileRequest{.name = "release", .asserts = true, .opt_overrides = {}},
+      pkg::Profiles{}, f.bag);
+  CHECK(result.is_ok());
+  if (!result.is_ok()) {
+    return;
+  }
+  CHECK(std::move(result).unwrap().asserts);
   CHECK(!f.bag.has_errors());
 }
 

@@ -47,7 +47,6 @@ std::string_view debug_info_name(DebugInfoLevel level);
 // profile it belongs to already had: the built-in value for `debug` and
 // `release`, the baseline for a profile the file defines.
 struct ProfileSettings {
-  std::optional<bool> optimize = std::nullopt;
   std::optional<opt::OptLevel> opt_level = std::nullopt;
   std::optional<OnPanic> on_panic = std::nullopt;
   std::optional<bool> overflow_checks = std::nullopt;

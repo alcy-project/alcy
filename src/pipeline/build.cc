@@ -124,7 +124,7 @@ base::Result<lowering::LoweredPackage, diag::Reported> compile_tree(
     return base::make_err(diag::Reported{});
   }
   lowering::LoweredPackage lowered = std::move(package).unwrap();
-  if ((plan.profile.optimize &&
+  if ((plan.profile.optimize() &&
        optimize_package(ctx, lowered, plan).is_err()) ||
       ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
@@ -422,7 +422,7 @@ struct Emission {
     if (profile.overflow_checks) {
       checks = overlay::build(*package.storage, true, site_names);
     }
-    if (profile.optimize) {
+    if (profile.optimize()) {
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "analyze", "opt");
       facts =
           opt::analyze(*package.storage, profile.optimizations, ctx.profiler);
@@ -457,14 +457,14 @@ struct Emission {
         .exported_functions = surface,
         .module_name = ctx.module_name,
         .overlay = profile.overflow_checks ? &checks : nullptr,
-        .facts = profile.optimize ? &*facts : nullptr,
+        .facts = profile.optimize() ? &*facts : nullptr,
         .kind = kind,
         .options =
             codegen::EmitOptions{
                 .freestanding = ctx.freestanding,
                 .asm_syntax = ctx.asm_syntax,
                 .backtrace = profile.on_panic == pkg::OnPanic::Backtrace,
-                .optimize = profile.optimize,
+                .optimize = profile.optimize(),
                 .optimizations = profile.optimizations,
                 .parts = parts,
                 .workers = workers,
@@ -510,7 +510,7 @@ base::Result<void, diag::Reported> emit_package_output(
     std::string_view what) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, emission_scope(kind),
                                            "backend");
-  if (check_emission(ctx, kind, is_lib, profile.optimize).is_err()) {
+  if (check_emission(ctx, kind, is_lib, profile.optimize()).is_err()) {
     return base::make_err(diag::Reported{});
   }
   Emission emission(ctx, package, profile, kind, is_lib, /*parts=*/1,
@@ -519,7 +519,7 @@ base::Result<void, diag::Reported> emit_package_output(
       emit_with_backend(ctx.backend, emission.take_request());
   if (bytes.is_err()) {
     return report_emit_failure(ctx, std::move(bytes).unwrap_err(), kind,
-                               output_path, profile.optimize);
+                               output_path, profile.optimize());
   }
   return write_output(ctx, what, output_path, std::move(bytes).unwrap());
 }
@@ -553,7 +553,7 @@ base::Result<std::vector<std::string>, diag::Reported> emit_package_objects(
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "emit-object",
                                            "backend");
   if (check_emission(ctx, codegen::OutputKind::Object, is_lib,
-                     plan.profile.optimize)
+                     plan.profile.optimize())
           .is_err()) {
     return base::make_err(diag::Reported{});
   }
@@ -565,7 +565,7 @@ base::Result<std::vector<std::string>, diag::Reported> emit_package_objects(
   if (emitted.is_err()) {
     (void)report_emit_failure(ctx, std::move(emitted).unwrap_err(),
                               codegen::OutputKind::Object, "object",
-                              plan.profile.optimize);
+                              plan.profile.optimize());
     return base::make_err(diag::Reported{});
   }
   std::vector<std::vector<u8>> objects = std::move(emitted).unwrap();
@@ -951,7 +951,7 @@ base::Result<std::string, diag::Reported> emit_output(
     io::TempDir scratch = io::TempDir::create_unique("alcy_build_");
     base::Result<std::vector<std::string>, diag::Reported> objects =
         emit_package_objects(ctx, lowered, plan, scratch, is_lib,
-                             codegen_parts(lowered, plan.profile.optimize,
+                             codegen_parts(lowered, plan.profile.optimize(),
                                            ctx.requested_jobs()));
     if (objects.is_err()) {
       return base::make_err(diag::Reported{});
@@ -1271,7 +1271,8 @@ base::Result<std::string, diag::Reported> emit_target(
        ctx.backend == codegen::Backend::Direct)) {
     const base::Digest128 object_key = object_cache_key(ObjectCacheInputs{
         .lowered = front_cache->key,
-        .optimize = plan.profile.optimize,
+        .opt_level = plan.profile.opt_level,
+        .debug_info = plan.profile.debug_info,
         .overflow_checks = plan.profile.overflow_checks,
         .backtrace = plan.profile.on_panic == pkg::OnPanic::Backtrace,
         .optimizations = plan.profile.optimizations,
@@ -1312,7 +1313,7 @@ base::Result<std::string, diag::Reported> emit_target(
     }
   }
 
-  if ((plan.profile.optimize &&
+  if ((plan.profile.optimize() &&
        optimize_package(ctx, lowered, plan).is_err()) ||
       ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});

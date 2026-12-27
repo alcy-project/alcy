@@ -91,6 +91,10 @@ Tracked here so decisions stay compatible with one another. Items marked
 - Struct variants for enums; tuple struct declarations.
 - `async`, parallel constructs, `union` types, `register` operations.
 - Error conversion across types; debug printing.
+- `debug_assert`, the `file()`/`line()`/`column()` position
+  intrinsics, and a `trap` spelling for a stated unreachable. The
+  `asserts` profile key that gates the first is in force (see
+  `debug.md`); the primitives that read it are not.
 - `HashMap` key ergonomics, the rest: the map is generic over
   `K: Hash + Eq`, `String` hashes through its bytes, and `Entry` fills
   absent keys. `get`, `get_mut`, `contains`, and `remove` borrow the

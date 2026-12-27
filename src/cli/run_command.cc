@@ -178,8 +178,10 @@ i32 run_run(const CliConfig& config,
                 .name = config.profile,
                 .name_origin = config.provenance.profile_origin,
                 .on_panic = config.on_panic,
-                .optimize = config.optimize,
+                .opt_level = effective_opt_level(config),
+                .debug_info = config.debug_info,
                 .overflow_checks = config.overflow_checks,
+                .asserts = config.asserts,
                 .opt_overrides = config.opt_overrides},
 
             tables, ctx.bag);
