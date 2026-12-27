@@ -124,7 +124,15 @@ bool eval_package(const char* path, Census& census) {
       ++census.params;
       continue;
     }
-    u64 quota = comp::COMP_BRANCH_QUOTA;
+    // The probe calls every function out of contract, with fabricated
+    // zero-filled arguments, so a function whose body loops on a
+    // precondition it declares would spend the full evaluation budget
+    // here, once per package. A probe only needs to reach the refusal
+    // or the return, which is work the small budget bounds: a budget
+    // hit is counted, not failed, so what the smaller number gives up
+    // is depth of coverage, not a verdict.
+    constexpr u64 PROBE_QUOTA = 20'000;
+    u64 quota = PROBE_QUOTA;
     u32 depth = 0;
     base::Result<comp::CompVal, comp::IrRunError> result =
         comp::interpret_function(state, strings, package.width,
