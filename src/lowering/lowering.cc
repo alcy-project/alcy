@@ -1476,29 +1476,87 @@ Val Lowerer::lower_static_ref(const analyzer::CheckedModule::StaticInfo& info,
   return Val{size_one, error_type(), false, false};
 }
 
+// The records a body reads carry the key its check ran under. A body
+// the checker checked at its definition site - a pinned inherent
+// block's methods are concrete code whose self type happens to be an
+// instantiation - carries the definition-site key, and the lowering
+// that reaches it under an instantiation's own number reads the
+// definition-site records the way the definition wrote them.
 const analyzer::CheckedModule::CallTarget* Lowerer::call_target(
     ast::ExprIdx callee) const {
-  return pkg.modules[module].callee_of(callee, cur_inst_);
+  if (const auto* found = pkg.modules[module].callee_of(callee, cur_inst_)) {
+    return found;
+  }
+  if (cur_inst_ != analyzer::NO_INST && cur_inst_ != analyzer::PARAM_INST) {
+    if (const auto* defined =
+            pkg.modules[module].callee_of(callee, analyzer::NO_INST)) {
+      return defined;
+    }
+    return pkg.modules[module].callee_of(callee, analyzer::PARAM_INST);
+  }
+  return nullptr;
 }
 
 const analyzer::CheckedModule::CallTarget* Lowerer::display_target(
     ast::ExprIdx arg) const {
-  return pkg.modules[module].display_target_of(arg, cur_inst_);
+  if (const auto* found =
+          pkg.modules[module].display_target_of(arg, cur_inst_)) {
+    return found;
+  }
+  if (cur_inst_ != analyzer::NO_INST && cur_inst_ != analyzer::PARAM_INST) {
+    if (const auto* defined =
+            pkg.modules[module].display_target_of(arg, analyzer::NO_INST)) {
+      return defined;
+    }
+    return pkg.modules[module].display_target_of(arg, analyzer::PARAM_INST);
+  }
+  return nullptr;
 }
 
 const analyzer::CheckedModule::IndirectCall* Lowerer::indirect_call(
     ast::ExprIdx callee) const {
-  return pkg.modules[module].indirect_call_of(callee, cur_inst_);
+  if (const auto* found =
+          pkg.modules[module].indirect_call_of(callee, cur_inst_)) {
+    return found;
+  }
+  if (cur_inst_ != analyzer::NO_INST && cur_inst_ != analyzer::PARAM_INST) {
+    if (const auto* defined =
+            pkg.modules[module].indirect_call_of(callee, analyzer::NO_INST)) {
+      return defined;
+    }
+    return pkg.modules[module].indirect_call_of(callee, analyzer::PARAM_INST);
+  }
+  return nullptr;
 }
 
 const analyzer::CheckedModule::ClosureFn* Lowerer::closure_fn(
     ast::ExprIdx expr) const {
-  return pkg.modules[module].closure_fn_of(expr, cur_inst_);
+  if (const auto* found = pkg.modules[module].closure_fn_of(expr, cur_inst_)) {
+    return found;
+  }
+  if (cur_inst_ != analyzer::NO_INST && cur_inst_ != analyzer::PARAM_INST) {
+    if (const auto* defined =
+            pkg.modules[module].closure_fn_of(expr, analyzer::NO_INST)) {
+      return defined;
+    }
+    return pkg.modules[module].closure_fn_of(expr, analyzer::PARAM_INST);
+  }
+  return nullptr;
 }
 
 const analyzer::CheckedModule::ClosureLit* Lowerer::closure_lit(
     ast::ExprIdx expr) const {
-  return pkg.modules[module].closure_of(expr, cur_inst_);
+  if (const auto* found = pkg.modules[module].closure_of(expr, cur_inst_)) {
+    return found;
+  }
+  if (cur_inst_ != analyzer::NO_INST && cur_inst_ != analyzer::PARAM_INST) {
+    if (const auto* defined =
+            pkg.modules[module].closure_of(expr, analyzer::NO_INST)) {
+      return defined;
+    }
+    return pkg.modules[module].closure_of(expr, analyzer::PARAM_INST);
+  }
+  return nullptr;
 }
 
 std::vector<u32> Lowerer::comp_positions(ast::ItemIdx item) const {

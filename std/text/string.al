@@ -3,15 +3,20 @@
 
 // `alcy/std/text`: an owned string.
 
-// A growable sequence of bytes, owning the buffer it reads through.
-// The shape mirrors `Vec<u8>`: `buf` is uninitialized storage, `len`
-// counts the initialized prefix, and `cap` counts the reserved room.
-// Pushing past capacity reallocates, so a `str` view into the buffer
-// is a loan of the string like any `&T` into a `Vec<T>` is.
-pub struct String {
+// A growable sequence of bytes, owning the block it reads through and
+// the allocator that block came from. The shape mirrors `Vec<u8>`:
+// `buf` is uninitialized storage, `len` counts the initialized prefix,
+// and `cap` counts the reserved room. Pushing past capacity
+// reallocates, so a `str` view into the buffer is a loan of the string
+// like any `&T` into a `Vec<T>` is. The block is the allocator's
+// handle and moves into `deallocate`; `buf`, the element view, is what
+// the byte accessors borrow through.
+pub struct String<A: Allocator = Global> {
+  block: Block,
   buf: &mut MaybeUninit<u8>,
   len: usize,
   cap: usize,
+  alloc: A,
 }
 
 // Why a byte edit refused: the position is past the length (the
@@ -22,15 +27,89 @@ pub enum TextEditError {
   NotCharBoundary(usize),
 }
 
-impl String {
-  pub fn new() -> String {
-    ret String { buf: unsafe { alloc::<u8>(0) }, len: 0, cap: 0 }
+impl<A: Allocator> String<A> {
+  // A new string over the allocator it is given. The block starts
+  // empty, which is the container's "no room yet" the spec grants for
+  // size zero.
+  pub fn new_in(alloc: A) -> String<A> {
+    block := match alloc.allocate(Layout::new(0, 1)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    buf := unsafe { &mut *(slice_ptr_mut(block.mem) as *mut MaybeUninit<u8>) }
+    ret String {
+      block: block,
+      buf: buf,
+      len: 0,
+      cap: 0,
+      alloc: alloc,
+    }
   }
 
-  // Reserves room for `n` bytes without changing the length. A zero
-  // `n` still yields a distinct, freeable block.
-  pub fn with_capacity(n: usize) -> String {
-    ret String { buf: unsafe { alloc::<u8>(n) }, len: 0, cap: n }
+  // A new string over the default allocator, which the omitted
+  // argument names: the spelling a call site reads without an
+  // allocator in hand. The result is the concrete instantiation the
+  // default spells, whatever `A` the receiver's own block came from.
+  pub fn new() -> String<Global> {
+    ret String::<Global>::new_in(Global {})
+  }
+
+  // Reserves room for `n` bytes over the default allocator, without
+  // changing the length.
+  pub fn with_capacity(n: usize) -> String<Global> {
+    ret String::<Global>::with_capacity_in(n, Global {})
+  }
+
+  // A new string holding a copy of `text`, over the default allocator.
+  pub fn from(text: str) -> String<Global> {
+    mut s := String::<Global>::with_capacity(str_len(text))
+    s.push_str(text)
+    ret s
+  }
+
+  // A new string holding a copy of the bytes in `bytes`, or the
+  // first offset that did not decode. The bytes are checked like any
+  // bytes that cross into the type.
+  pub fn try_from_slice(bytes: &[u8]) -> Result<String<Global>, Utf8Error> {
+    match from_utf8(bytes) {
+      Result::Ok(text) => {
+        ret Result::Ok(String::from(text))
+      }
+      Result::Err(e) => {
+        ret Result::Err(e)
+      }
+    }
+  }
+
+  // A new string holding a copy of the bytes in `bytes`, or `None`
+  // when they spell no scalars. The failure's offset is dropped;
+  // `try_from_slice` keeps it.
+  pub fn from_slice(bytes: &[u8]) -> Option<String<Global>> {
+    match String::try_from_slice(bytes) {
+      Result::Ok(text) => {
+        ret Option::Some(text)
+      }
+      Result::Err(_) => {
+        ret Option::None
+      }
+    }
+  }
+
+  // Reserves room for `n` bytes over the allocator it is given,
+  // without changing the length.
+  pub fn with_capacity_in(n: usize, alloc: A) -> String<A> {
+    block := match alloc.allocate(Layout::new(n, 1)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    buf := unsafe { &mut *(slice_ptr_mut(block.mem) as *mut MaybeUninit<u8>) }
+    ret String {
+      block: block,
+      buf: buf,
+      len: 0,
+      cap: n,
+      alloc: alloc,
+    }
   }
 
   // The number of bytes.
@@ -40,7 +119,7 @@ impl String {
 
   // A new string with `A`-`Z` folded to lower case; other bytes copy.
   pub fn to_ascii_lowercase(self: &Self) -> String {
-    mut out := String::with_capacity(self.len)
+    mut out := String::<Global>::with_capacity(self.len)
     s := self.as_str()
     mut i := 0 as usize
     while i < str_len(s) {
@@ -57,7 +136,7 @@ impl String {
 
   // A new string with `a`-`z` folded to upper case; other bytes copy.
   pub fn to_ascii_uppercase(self: &Self) -> String {
-    mut out := String::with_capacity(self.len)
+    mut out := String::<Global>::with_capacity(self.len)
     s := self.as_str()
     mut i := 0 as usize
     while i < str_len(s) {
@@ -105,11 +184,11 @@ impl String {
   // answers a copy.
   pub fn replace(self: &Self, from: str, to: str) -> String {
     if str_len(from) == 0 {
-      mut copy := String::with_capacity(self.len)
+      mut copy := String::<Global>::with_capacity(self.len)
       copy.push_str(self.as_str())
       ret copy
     }
-    mut out := String::new()
+    mut out := String::<Global>::new()
     mut rest := self.as_str()
     loop {
       match rest.find(from) {
@@ -130,12 +209,12 @@ impl String {
   // an empty string — is empty.
   pub fn repeat(self: &Self, n: usize) -> String {
     if n == 0 || self.len == 0 {
-      ret String::new()
+      ret String::<Global>::new()
     }
     if n > usize::MAX / self.len {
       panic("capacity overflow")
     }
-    mut out := String::with_capacity(self.len * n)
+    mut out := String::<Global>::with_capacity(self.len * n)
     mut k := 0 as usize
     while k < n {
       out.push_str(self.as_str())
@@ -242,11 +321,22 @@ impl String {
     if next < needed {
       next = needed
     }
-    fresh := unsafe { alloc::<u8>(next) }
-    unsafe { memcopy_bytes(elem_ptr(fresh, 0) as *mut u8, elem_ref(self.buf, 0) as *u8, self.len) }
-    unsafe { dealloc(self.buf, self.cap) }
-    self.buf = fresh
+    old_layout := Layout::new(self.cap, 1)
+    fresh := match self.alloc.allocate(Layout::new(next, 1)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    unsafe {
+      memcopy_bytes(
+        slice_ptr_mut(fresh.mem) as *mut u8,
+        slice_ptr(self.block.mem) as *u8,
+        self.len,
+      )
+    }
+    old := replace(&mut self.block, fresh)
+    self.buf = unsafe { &mut *(slice_ptr_mut(self.block.mem) as *mut MaybeUninit<u8>) }
     self.cap = next
+    unsafe { self.alloc.deallocate(old, old_layout) }
   }
 
   // Moves to a block twice the room, or to a first block of four. The
@@ -256,11 +346,22 @@ impl String {
     if self.cap == 0 {
       next = 4
     }
-    fresh := unsafe { alloc::<u8>(next) }
-    unsafe { memcopy_bytes(elem_ptr(fresh, 0) as *mut u8, elem_ref(self.buf, 0) as *u8, self.len) }
-    unsafe { dealloc(self.buf, self.cap) }
-    self.buf = fresh
+    old_layout := Layout::new(self.cap, 1)
+    fresh := match self.alloc.allocate(Layout::new(next, 1)) {
+      Result::Ok(block) => block,
+      Result::Err(_) => handle_alloc_error(),
+    }
+    unsafe {
+      memcopy_bytes(
+        slice_ptr_mut(fresh.mem) as *mut u8,
+        slice_ptr(self.block.mem) as *u8,
+        self.len,
+      )
+    }
+    old := replace(&mut self.block, fresh)
+    self.buf = unsafe { &mut *(slice_ptr_mut(self.block.mem) as *mut MaybeUninit<u8>) }
     self.cap = next
+    unsafe { self.alloc.deallocate(old, old_layout) }
   }
 
   pub fn as_str(self: &Self) -> str {
@@ -269,41 +370,6 @@ impl String {
 
   pub fn bytes(self: &Self) -> StrIter {
     ret self.as_str().bytes()
-  }
-
-  // A new string holding a copy of `text`.
-  pub fn from(text: str) -> String {
-    mut s := String::with_capacity(str_len(text))
-    s.push_str(text)
-    ret s
-  }
-
-  // A new string holding a copy of the bytes in `bytes`, or the
-  // first offset that did not decode. The bytes are checked like any
-  // bytes that cross into the type.
-  pub fn try_from_slice(bytes: &[u8]) -> Result<String, Utf8Error> {
-    match from_utf8(bytes) {
-      Result::Ok(text) => {
-        ret Result::Ok(String::from(text))
-      }
-      Result::Err(e) => {
-        ret Result::Err(e)
-      }
-    }
-  }
-
-  // A new string holding a copy of the bytes in `bytes`, or `None`
-  // when they spell no scalars. The failure's offset is dropped;
-  // `try_from_slice` keeps it.
-  pub fn from_slice(bytes: &[u8]) -> Option<String> {
-    match String::try_from_slice(bytes) {
-      Result::Ok(text) => {
-        ret Option::Some(text)
-      }
-      Result::Err(_) => {
-        ret Option::None
-      }
-    }
   }
 
   // The byte at `at`; `at` must be below the length.
@@ -462,14 +528,14 @@ impl String {
     self.len = 0
   }
 
-  pub fn drop(self: String) {
-    unsafe { dealloc(self.buf, self.cap) }
+  pub fn drop(self: String<A>) {
+    unsafe { self.alloc.deallocate(self.block, Layout::new(self.cap, 1)) }
   }
 }
 
 // `s[i]` reads a byte and `s[i] = b` writes one, panicking past the
 // end the way array indexing does.
-impl Index < usize, u8 > for String {
+impl<A: Allocator> Index < usize, u8 > for String<A> {
   fn index(self: &Self, i: usize) -> &u8 {
     if i >= self.len {
       panic("String index out of bounds")
@@ -478,19 +544,19 @@ impl Index < usize, u8 > for String {
   }
 }
 
-impl PartialOrd for String {
+impl<A: Allocator> PartialOrd for String<A> {
   fn partial_cmp(self: &Self, other: &Self) -> Option<Ordering> {
     ret self.as_str().partial_cmp(&other.as_str())
   }
 }
 
-impl Ord for String {
+impl<A: Allocator> Ord for String<A> {
   fn cmp(self: &Self, other: &Self) -> Ordering {
     ret self.as_str().cmp(&other.as_str())
   }
 }
 
-impl PartialEq for String {
+impl<A: Allocator> PartialEq for String<A> {
   fn eq(self: &Self, other: &Self) -> bool {
     if self.len_bytes() != other.len_bytes() {
       ret false
@@ -507,7 +573,7 @@ impl PartialEq for String {
 }
 
 // Byte equality is reflexive, so `String` is `Eq`.
-impl Eq for String {
+impl<A: Allocator> Eq for String<A> {
 }
 
 // A view can build a replacement too, so a reader need not own the
@@ -515,7 +581,7 @@ impl Eq for String {
 impl str {
   // A new string with `A`-`Z` folded to lower case; other bytes copy.
   pub fn to_ascii_lowercase(self: str) -> String {
-    mut out := String::with_capacity(str_len(self))
+    mut out := String::<Global>::with_capacity(str_len(self))
     mut i := 0 as usize
     while i < str_len(self) {
       mut b := str_byte(self, i)
@@ -530,7 +596,7 @@ impl str {
 
   // A new string with `a`-`z` folded to upper case; other bytes copy.
   pub fn to_ascii_uppercase(self: str) -> String {
-    mut out := String::with_capacity(str_len(self))
+    mut out := String::<Global>::with_capacity(str_len(self))
     mut i := 0 as usize
     while i < str_len(self) {
       mut b := str_byte(self, i)
@@ -547,7 +613,7 @@ impl str {
   // replaced by `to`. An empty pattern would never advance, so it
   // answers a copy.
   pub fn replace(self: str, from: str, to: str) -> String {
-    mut out := String::new()
+    mut out := String::<Global>::new()
     if str_len(from) == 0 {
       out.push_str(self)
       ret out
@@ -572,7 +638,7 @@ impl str {
 // A new string that joins string elements with `sep` between each.
 // An empty vector answers an empty string.
 pub fn join(parts: &Vec<String>, sep: str) -> String {
-  mut out := String::new()
+  mut out := String::<Global>::new()
   mut i := 0 as usize
   while i < parts.len() {
     if i > 0 {
@@ -589,7 +655,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn new_string_is_empty() {
-    s := String::new()
+    s := String::<Global>::new()
     assert_count(s.len_bytes(), 0, "a new string has no bytes")
     assert(s.is_empty(), "a new string is empty")
     assert_text(s.as_str(), "", "the view over no bytes is empty text")
@@ -597,7 +663,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn string_from_text_holds_source() {
-    s := String::from("héllo")
+    s := String::<Global>::from("héllo")
     assert_text(s.as_str(), "héllo", "the text survives the copy")
     assert_count(s.len_bytes(), 6, "the length counts bytes, not scalars")
     assert_count(s.count_chars(), 5, "five scalars were copied")
@@ -605,7 +671,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn with_capacity_reserves_room() {
-    s := String::with_capacity(16)
+    s := String::<Global>::with_capacity(16)
     assert(s.capacity() >= 16, "sixteen bytes of room were reserved")
     assert_count(s.len_bytes(), 0, "reserving room writes no bytes")
     assert(s.is_empty(), "the string is empty until something is pushed")
@@ -614,7 +680,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn capacity_covers_length() {
-    mut s := String::new()
+    mut s := String::<Global>::new()
     assert(s.capacity() >= s.len_bytes(), "on an empty string")
     s.push_str("abcdefghijklmnopqrstuvwxyz")
     assert(s.capacity() >= s.len_bytes(), "after growing past the empty room")
@@ -628,7 +694,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn push_str_appends_whole_text() {
-    mut s := String::from("wid")
+    mut s := String::<Global>::from("wid")
     s.push_str("get")
     assert_text(s.as_str(), "widget", "the whole run lands after the last byte")
     assert_count(s.len_bytes(), 6, "three bytes were added")
@@ -636,7 +702,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn push_str_empty_changes_nothing() {
-    mut s := String::from("abc")
+    mut s := String::<Global>::from("abc")
     s.push_str("")
     assert_text(s.as_str(), "abc", "the text is untouched")
     assert_count(s.len_bytes(), 3, "the length is untouched")
@@ -645,7 +711,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
   #[test]
   fn piecewise_build_keeps_bytes() {
     text := "abcdefghij"
-    mut s := String::new()
+    mut s := String::<Global>::new()
     mut i := 0 as usize
     while i < str_len(text) {
       piece := str_slice(text, i, i + 1)
@@ -658,7 +724,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn push_past_room_keeps_prefix() {
-    mut s := String::from("abc")
+    mut s := String::<Global>::from("abc")
     s.push_str("defghijklmnopqrstuvwxyz")
     assert_text(
       s.as_str(),
@@ -670,7 +736,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn reserve_keeps_text_makes_room() {
-    mut s := String::from("abc")
+    mut s := String::<Global>::from("abc")
     s.reserve(64)
     assert(s.capacity() >= 67, "room for the length and the extra bytes")
     assert_text(s.as_str(), "abc", "reserving moves the bytes but not their text")
@@ -681,28 +747,28 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn insert_str_at_start_prefixes() {
-    mut s := String::from("world")
+    mut s := String::<Global>::from("world")
     s.insert_str(0, "hello ").or_panic("the offset is a boundary")
     assert_text(s.as_str(), "hello world", "the run is now the prefix")
   }
 
   #[test]
   fn insert_str_between_halves() {
-    mut s := String::from("ac")
+    mut s := String::<Global>::from("ac")
     s.insert_str(1, "b").or_panic("the offset is a boundary")
     assert_text(s.as_str(), "abc", "the halves stay on their sides of the run")
   }
 
   #[test]
   fn insert_str_at_end_appends() {
-    mut s := String::from("ab")
+    mut s := String::<Global>::from("ab")
     s.insert_str(2, "cd").or_panic("the offset is a boundary")
     assert_text(s.as_str(), "abcd", "inserting at the length appends")
   }
 
   #[test]
   fn insert_str_into_empty_string() {
-    mut s := String::new()
+    mut s := String::<Global>::new()
     s.insert_str(0, "hi").or_panic("the offset is a boundary")
     assert_text(s.as_str(), "hi", "an empty string takes the run whole")
     assert_count(s.len_bytes(), 2, "two bytes arrived")
@@ -710,7 +776,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn insert_str_into_full_buffer_shifts() {
-    mut s := String::with_capacity(2)
+    mut s := String::<Global>::with_capacity(2)
     s.push_str("ab")
     s.insert_str(1, "XYZ").or_panic("the offset is a boundary")
     assert_text(s.as_str(), "aXYZb", "the tail moved past the end of the old room")
@@ -719,7 +785,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn insert_str_empty_changes_nothing() {
-    mut s := String::from("abc")
+    mut s := String::<Global>::from("abc")
     s.insert_str(1, "").or_panic("the offset is a boundary")
     assert_text(s.as_str(), "abc", "an empty run moves nothing")
     assert_count(s.len_bytes(), 3, "the length is untouched")
@@ -729,7 +795,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn truncate_keeps_first_bytes() {
-    mut s := String::from("abcdef")
+    mut s := String::<Global>::from("abcdef")
     s.truncate(3).or_panic("the offset is a boundary")
     assert_text(s.as_str(), "abc", "the kept prefix is the first bytes")
     assert_count(s.len_bytes(), 3, "the length is the new one")
@@ -737,7 +803,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn truncate_to_zero_empties_string() {
-    mut s := String::from("abc")
+    mut s := String::<Global>::from("abc")
     s.truncate(0).or_panic("the offset is a boundary")
     assert(s.is_empty(), "nothing is left")
     assert_text(s.as_str(), "", "the view is empty")
@@ -745,7 +811,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn truncate_to_length_changes_nothing() {
-    mut s := String::from("abc")
+    mut s := String::<Global>::from("abc")
     s.truncate(3).or_panic("the offset is a boundary")
     assert_text(s.as_str(), "abc", "the length is already n")
     assert_count(s.len_bytes(), 3, "the length is unchanged")
@@ -753,7 +819,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn truncate_past_length_answers_none() {
-    mut s := String::from("abc")
+    mut s := String::<Global>::from("abc")
     assert(s.truncate(99).is_err(), "a longer n is refused")
     assert_text(s.as_str(), "abc", "a longer n keeps everything")
     assert_count(s.len_bytes(), 3, "the length is unchanged")
@@ -761,7 +827,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn push_after_truncate_lands_at_new_end() {
-    mut s := String::from("abcd")
+    mut s := String::<Global>::from("abcd")
     s.truncate(2).or_panic("the offset is a boundary")
     s.push_str("X")
     assert_text(s.as_str(), "abX", "the byte replaced the first dropped one")
@@ -770,7 +836,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn clear_empties_string_keeps_room() {
-    mut s := String::from("a text with room")
+    mut s := String::<Global>::from("a text with room")
     room := s.capacity()
     s.clear()
     assert(s.is_empty(), "clear leaves nothing")
@@ -780,7 +846,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn push_after_clear_starts_over() {
-    mut s := String::from("abc")
+    mut s := String::<Global>::from("abc")
     s.clear()
     s.push_str("xy")
     assert_text(s.as_str(), "xy", "the pushed bytes are the whole text")
@@ -791,7 +857,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn as_bytes_holds_multibyte_bytes() {
-    s := String::from("日本")
+    s := String::<Global>::from("日本")
     bytes := s.as_bytes()
     assert_count(bytes.len(), 6, "the view is as long as the byte length")
     first := bytes.at(0).or_panic("the byte is within the view")
@@ -802,20 +868,20 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn byte_reads_text_ends() {
-    s := String::from("abc")
+    s := String::<Global>::from("abc")
     assert_byte(s.byte(0), 0x61u8, "the first byte")
     assert_byte(s.byte(2), 0x63u8, "the last byte")
   }
 
   #[test]
   fn as_mut_slice_spans_length_bytes() {
-    mut s := String::from("abc")
+    mut s := String::<Global>::from("abc")
     assert_count(unsafe { s.as_mut_slice().len() }, 3, "the view stops at the length")
   }
 
   #[test]
   fn spare_capacity_offers_room_past_length() {
-    mut s := String::with_capacity(8)
+    mut s := String::<Global>::with_capacity(8)
     assert_count(unsafe { s.spare_capacity_mut().len() }, 8, "a fresh buffer is all spare")
     s.push_str("abc")
     assert_count(unsafe { s.spare_capacity_mut().len() }, 5, "the used bytes are no longer spare")
@@ -823,7 +889,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn byte_slice_past_end_is_none() {
-    s := String::from("abc")
+    s := String::<Global>::from("abc")
     assert(s.byte_slice(1, 100).is_none(), "an end past the last byte is refused")
     match s.byte_slice(0, 2) {
       Option::Some(view) => {
@@ -839,37 +905,37 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn equal_text_compares_equal() {
-    a := String::from("abc")
-    b := String::from("abc")
+    a := String::<Global>::from("abc")
+    b := String::<Global>::from("abc")
     assert(a == b, "the same bytes read as equal")
   }
 
   #[test]
   fn different_lengths_compare_unequal() {
-    a := String::from("abc")
-    b := String::from("abcd")
+    a := String::<Global>::from("abc")
+    b := String::<Global>::from("abcd")
     assert(a != b, "a longer string is not equal")
   }
 
   #[test]
   fn differing_last_byte_compares_unequal() {
-    a := String::from("abd")
-    b := String::from("abc")
+    a := String::<Global>::from("abd")
+    b := String::<Global>::from("abc")
     assert(a != b, "the comparison reaches the last byte")
   }
 
   #[test]
   fn ordering_follows_bytes() {
-    a := String::from("abc")
-    b := String::from("abd")
+    a := String::<Global>::from("abc")
+    b := String::<Global>::from("abd")
     assert(a.cmp(&b).is_lt(), "the first differing byte decides")
     assert(a.cmp(&a).is_eq(), "a string compares equal to itself")
   }
 
   #[test]
   fn prefix_sorts_before_longer_text() {
-    a := String::from("ab")
-    b := String::from("abc")
+    a := String::<Global>::from("ab")
+    b := String::<Global>::from("abc")
     assert(a.cmp(&b).is_lt(), "the shorter text is the smaller one")
   }
 
@@ -877,20 +943,20 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn to_ascii_lowercase_folds_uppercase_letters() {
-    s := String::from("AbC")
+    s := String::<Global>::from("AbC")
     assert_text(s.to_ascii_lowercase().as_str(), "abc", "every uppercase letter was folded")
     assert_text(s.as_str(), "AbC", "the source is unchanged")
   }
 
   #[test]
   fn to_ascii_uppercase_folds_lowercase_letters() {
-    s := String::from("aBc")
+    s := String::<Global>::from("aBc")
     assert_text(s.to_ascii_uppercase().as_str(), "ABC", "every lowercase letter was folded")
   }
 
   #[test]
   fn to_ascii_lowercase_leaves_non_ascii_alone() {
-    s := String::from("É")
+    s := String::<Global>::from("É")
     assert_text(
       s.to_ascii_lowercase().as_str(),
       "É",
@@ -900,7 +966,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn to_ascii_lowercase_copies_remaining_bytes() {
-    s := String::from("Hi 42! Å")
+    s := String::<Global>::from("Hi 42! Å")
     assert_text(
       s.to_ascii_lowercase().as_str(),
       "hi 42! Å",
@@ -917,62 +983,62 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn replace_substitutes_all_occurrences() {
-    s := String::from("a-b-c")
+    s := String::<Global>::from("a-b-c")
     assert_text(s.replace("-", "+").as_str(), "a+b+c", "each occurrence was replaced")
   }
 
   #[test]
   fn replace_disjoint_occurrences() {
-    s := String::from("aaa")
+    s := String::<Global>::from("aaa")
     assert_text(s.replace("aa", "bb").as_str(), "bba", "the first match takes both bytes")
   }
 
   #[test]
   fn replace_empty_pattern_copies_text() {
-    s := String::from("abc")
+    s := String::<Global>::from("abc")
     assert_text(s.replace("", "-").as_str(), "abc", "an empty pattern has no occurrence to replace")
   }
 
   #[test]
   fn replace_missing_pattern_copies_text() {
-    s := String::from("abc")
+    s := String::<Global>::from("abc")
     assert_text(s.replace("zz", "-").as_str(), "abc", "nothing occurred, so nothing changed")
   }
 
   #[test]
   fn replace_empty_replacement_deletes() {
-    s := String::from("abc")
+    s := String::<Global>::from("abc")
     assert_text(s.replace("b", "").as_str(), "ac", "the neighbours close up")
   }
 
   #[test]
   fn repeat_zero_times_is_empty() {
-    s := String::from("ab")
+    s := String::<Global>::from("ab")
     assert(s.repeat(0).is_empty(), "no repetition leaves nothing")
   }
 
   #[test]
   fn repeat_empty_text_any_count_is_empty() {
-    s := String::new()
+    s := String::<Global>::new()
     assert(s.repeat(usize::MAX).is_empty(), "an empty text stays empty however often it repeats")
   }
 
   #[test]
   fn repeat_once_copies_text() {
-    s := String::from("ab")
+    s := String::<Global>::from("ab")
     assert_text(s.repeat(1).as_str(), "ab", "one repetition is the text itself")
   }
 
   #[test]
   fn repeat_three_times_repeats_text() {
-    s := String::from("ab")
+    s := String::<Global>::from("ab")
     assert_text(s.repeat(3).as_str(), "ababab", "each repetition follows the previous one")
   }
 
   #[test]
   fn extend_appends_another_string() {
-    mut s := String::from("ab")
-    s.extend(String::from("cd"))
+    mut s := String::<Global>::from("ab")
+    s.extend(String::<Global>::from("cd"))
     assert_text(s.as_str(), "abcd", "the other string's bytes follow")
     assert_count(s.len_bytes(), 4, "both lengths were counted")
   }
@@ -988,16 +1054,16 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
   #[test]
   fn join_puts_separator_between_parts() {
     mut parts := Vec::<String>::new()
-    parts.push(String::from("a"))
-    parts.push(String::from("bb"))
-    parts.push(String::from("ccc"))
+    parts.push(String::<Global>::from("a"))
+    parts.push(String::<Global>::from("bb"))
+    parts.push(String::<Global>::from("ccc"))
     assert_text(join(&parts, ", ").as_str(), "a, bb, ccc", "the separator sits only between parts")
   }
 
   #[test]
   fn join_one_part_has_no_separator() {
     mut parts := Vec::<String>::new()
-    parts.push(String::from("x"))
+    parts.push(String::<Global>::from("x"))
     assert_text(join(&parts, "-").as_str(), "x", "a single part has no neighbour")
   }
 
@@ -1005,7 +1071,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn from_slice_holds_given_bytes() {
-    source := String::from("abc")
+    source := String::<Global>::from("abc")
     match String::from_slice(source.as_bytes()) {
       Option::Some(copy) => {
         assert_text(copy.as_str(), "abc", "each byte was copied")
@@ -1019,7 +1085,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn from_slice_empty_is_empty() {
-    source := String::new()
+    source := String::<Global>::new()
     match String::from_slice(source.as_bytes()) {
       Option::Some(copy) => {
         assert(copy.is_empty(), "an empty slice builds an empty string")
@@ -1034,27 +1100,27 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn find_answers_byte_offset() {
-    s := String::from("héllo")
+    s := String::<Global>::from("héllo")
     at := s.find("llo").or_panic("the needle is in the text")
     assert_count(at, 3, "the offset counts bytes")
   }
 
   #[test]
   fn find_missing_needle_answers_none() {
-    s := String::from("abc")
+    s := String::<Global>::from("abc")
     assert(s.find("zz").is_none(), "an absent needle has no offset")
   }
 
   #[test]
   fn trim_answers_view_without_touching() {
-    s := String::from("  ab  ")
+    s := String::<Global>::from("  ab  ")
     assert_text(s.trim(), "ab", "the view drops the surrounding blanks")
     assert_count(s.len_bytes(), 6, "the string keeps its bytes")
   }
 
   #[test]
   fn strip_prefix_answers_remainder() {
-    s := String::from("abc")
+    s := String::<Global>::from("abc")
     rest := s.strip_prefix("ab").or_panic("the prefix is there")
     assert_text(rest, "c", "the remainder follows the prefix")
     assert(s.strip_prefix("zz").is_none(), "a missing prefix has no remainder")
@@ -1062,7 +1128,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn split_at_answers_both_halves() {
-    s := String::from("abcd")
+    s := String::<Global>::from("abcd")
     match s.split_at(2) {
       Option::Some((left, right)) => {
         assert_text(left, "ab", "the left half ends at the position")
@@ -1076,7 +1142,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
 
   #[test]
   fn eq_ignore_ascii_case_ignores_case() {
-    s := String::from("AbC")
+    s := String::<Global>::from("AbC")
     assert(s.eq_ignore_ascii_case("aBc"), "case is the only difference")
     assert(!s.eq_ignore_ascii_case("abd"), "a differing letter is a difference")
   }
@@ -1087,7 +1153,7 @@ pub fn join(parts: &Vec<String>, sep: str) -> String {
   fn dropping_loop_built_strings_balances() {
     mut i := 0 as usize
     while i < 200 {
-      mut s := String::new()
+      mut s := String::<Global>::new()
       s.push_str("first ")
       s.push_str("second")
       assert_text(s.as_str(), "first second", "the buffer survived two growths")
@@ -1145,7 +1211,7 @@ fn normalize_string(s: str, decomposed: bool, compat: bool) -> String {
   } else {
     compose_codes(codes.as_slice())
   }
-  mut out := String::new()
+  mut out := String::<Global>::new()
   mut i := 0usize
   while i < final_codes.len() {
     push_encoded(&mut out, final_codes[i])
@@ -1370,34 +1436,34 @@ fn push_encoded(out: &mut String, cp: u32) {
 #[when(testing)] {
   #[test]
   fn nfc_composes_decomposed_text() {
-    s := String::from("e\u{0301}")
+    s := String::<Global>::from("e\u{0301}")
     assert(s.nfc().as_str() == "\u{00e9}", "e-acute composes")
-    assert(s.nfc().as_str() == String::from("\u{00e9}").as_str(), "matches precomposed")
+    assert(s.nfc().as_str() == String::<Global>::from("\u{00e9}").as_str(), "matches precomposed")
   }
 
   #[test]
   fn nfd_decomposes_precomposed_text() {
-    s := String::from("\u{00e9}")
+    s := String::<Global>::from("\u{00e9}")
     assert(s.nfd().as_str() == "e\u{0301}", "e-acute decomposes")
   }
 
   #[test]
   fn nfc_keeps_compatibility_text_alone() {
-    s := String::from("\u{FB03}")
+    s := String::<Global>::from("\u{FB03}")
     assert(s.nfc().as_str() == "\u{FB03}", "ligature stays in nfc")
     assert(s.nfkc().as_str() == "ffi", "ligature folds in nfkc")
   }
 
   #[test]
   fn nfkd_folds_compatibility_text() {
-    s := String::from("\u{FF21}")
+    s := String::<Global>::from("\u{FF21}")
     assert(s.nfkc().as_str() == "A", "fullwidth A folds")
     assert(s.nfkd().as_str() == "A", "fullwidth A decomposes")
   }
 
   #[test]
   fn ascii_is_unchanged_by_every_form() {
-    s := String::from("hello")
+    s := String::<Global>::from("hello")
     assert(s.nfc().as_str() == "hello", "nfc ascii")
     assert(s.nfd().as_str() == "hello", "nfd ascii")
     assert(s.nfkc().as_str() == "hello", "nfkc ascii")

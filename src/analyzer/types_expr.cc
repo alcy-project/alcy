@@ -1551,7 +1551,21 @@ ir::TypeIdx Checker::check_fmt_format(u32 module,
     (void)index;
     return error_type();
   }
-  const ir::TypeIdx result = intern_nominal(*string_type);
+  // The result is the default allocator's String: the declaration's
+  // defaults name the instantiation, resolved where the declaration
+  // lives, which is what keeps a generic String's fields from being
+  // read as the bare template.
+  const u32 nominal = static_cast<u32>(string_type - nominals.data());
+  const std::span<const ast::GenericParam> string_params =
+      nominal_params(*string_type);
+  std::vector<ir::TypeIdx> string_args;
+  if (!fill_default_arguments(string_type->module, string_params,
+                              string_args)) {
+    return error_type();
+  }
+  const ir::TypeIdx result =
+      string_args.empty() ? intern_nominal(*string_type)
+                          : instantiate_generic(nominal, string_args, span);
   if (expected != nullptr) {
     return unify(*expected, result, span, "call");
   }

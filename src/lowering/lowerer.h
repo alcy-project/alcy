@@ -708,6 +708,13 @@ class Lowerer {
   [[gnu::always_inline]] ir::TypeIdx expr_type(ast::ExprIdx expr) {
     const analyzer::CheckedModule::ExprType* entry =
         pkg.modules[module].expr_type_of(expr, cur_inst_);
+    if (entry == nullptr && cur_inst_ != analyzer::NO_INST) {
+      // A body the checker checked at its definition site carries its
+      // records under that key: a pinned inherent block's methods are
+      // concrete code whose self type happens to be an instantiation,
+      // and the lowering reads them the way the definition wrote them.
+      entry = pkg.modules[module].expr_type_of(expr, analyzer::NO_INST);
+    }
     return entry != nullptr ? entry->type : error_type();
   }
   const analyzer::CheckedModule::CallTarget* call_target(

@@ -2646,13 +2646,14 @@ void Checker::process_module(u32 module) {
         const ast::TypeNode& self_node =
             ast.types[node.payload.get<ast::ItemImpl>().type];
         if (self_node.kind == ast::TypeKind::Path) {
-          if (!self_node.payload.get<ast::TypePath>().args.empty() &&
-              node.payload.get<ast::ItemImpl>().params.empty()) {
-            const u32 index =
-                bag.emit<i18n::Key::AnalyzerGenericImplUnsupported>(
-                    DiagCode::GenericArguments, self_node.span);
-            (void)index;
-          } else {
+          {
+            // A target argument either names one of the block's own
+            // parameters - the generic block, which waits for a call -
+            // or pins a concrete type, matched by equality where the
+            // calls land. A block with no parameters of its own pins
+            // every argument and registers under the instantiation it
+            // spells; an argument that resolves to nothing is reported
+            // where the resolution failed.
             bool resolved = false;
             NominalEntry* entry =
                 find_impl_target(module, node.payload.get<ast::ItemImpl>().type,
@@ -2677,6 +2678,13 @@ void Checker::process_module(u32 module) {
                   node.payload.get<ast::ItemImpl>().params.empty()) {
                 self_type = intern_nominal(*entry);
                 self_ok = true;
+              } else if (node.payload.get<ast::ItemImpl>().params.empty()) {
+                // No parameters of the block's own, and the target
+                // spells arguments: every one is pinned, and the block
+                // registers under the instantiation it spells.
+                self_type = resolve_type(
+                    module, node.payload.get<ast::ItemImpl>().type, nullptr);
+                self_ok = !is_error(self_type);
               } else {
                 generic_impl = true;
               }
@@ -5495,29 +5503,37 @@ bool Checker::resolve_nominal_member(u32 module,
     const bool generic_owner = !nominal_params(*nominal).empty();
     ir::TypeIdx self = error_type();
     if (generic_owner) {
-      // `Name::<T>::member` names the member of one instantiation.
-      if (!owner_args) {
+      // `Name::<T>::member` names the member of one instantiation. A
+      // use that spells no arguments reads the declaration's defaults,
+      // resolved where the declaration lives, the way a type position
+      // does; an argument the defaults cannot fill is what the demand
+      // names.
+      const std::span<const ast::GenericParam> params =
+          nominal_params(*nominal);
+      std::vector<ir::TypeIdx> args;
+      if (owner_args) {
+        args.reserve(params.size());
+        for (usize i = 0; i < type_args.size(); ++i) {
+          if (i < params.size() && is_value_param(ast, params[i])) {
+            u64 value = 0;
+            if (!resolve_value_argument(module, type_args[i],
+                                        params[i].name.name, node.span,
+                                        value)) {
+              return false;
+            }
+            args.push_back(builder.const_type(value));
+          } else {
+            args.push_back(resolve_type(module, type_args[i], nullptr));
+          }
+        }
+      } else if (fill_default_arguments(nominal->module, params, args)) {
+        // The defaults answered.
+      } else {
         const u32 index =
             bag.emit<i18n::Key::AnalyzerAssociatedFunctionNeedsTypeArguments>(
                 DiagCode::GenericArguments, node.span, head, head, member);
         (void)index;
         return false;
-      }
-      const std::span<const ast::GenericParam> params =
-          nominal_params(*nominal);
-      std::vector<ir::TypeIdx> args;
-      args.reserve(type_args.size());
-      for (usize i = 0; i < type_args.size(); ++i) {
-        if (i < params.size() && is_value_param(ast, params[i])) {
-          u64 value = 0;
-          if (!resolve_value_argument(module, type_args[i], params[i].name.name,
-                                      node.span, value)) {
-            return false;
-          }
-          args.push_back(builder.const_type(value));
-        } else {
-          args.push_back(resolve_type(module, type_args[i], nullptr));
-        }
       }
       self = instantiate_generic(static_cast<u32>(nominal - nominals.data()),
                                  args, node.span);
@@ -6143,6 +6159,16 @@ void Checker::check_bodies() {
                 self = intern_nominal(*entry);
                 self_ptr = &self;
               }
+            }
+          } else if (self_node.kind == ast::TypeKind::Path &&
+                     !self_node.payload.get<ast::TypePath>().args.empty()) {
+            // A pinned inherent block: the target spells its arguments
+            // concretely, and the bodies check under the instantiation
+            // the block spells, the way the registration reads them.
+            self = resolve_type(m, node.payload.get<ast::ItemImpl>().type,
+                                nullptr);
+            if (!is_error(self)) {
+              self_ptr = &self;
             }
           } else if (self_node.kind == ast::TypeKind::Primitive) {
             self = resolve_type(m, node.payload.get<ast::ItemImpl>().type,

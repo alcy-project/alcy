@@ -833,7 +833,14 @@ bool CompEval::try_ir_eval(u32 mod,
     return false;
   }
   --quota_;
-  const ir::TypeIdx type = expr_type_in(mod, expr);
+  ir::TypeIdx type = expr_type_in(mod, expr);
+  if (tag_of(type) == ir::TypeTag::Error && inst_ != NO_INST) {
+    // An associated const's initializer is checked once, at its
+    // definition site, and the records carry that key. A parametric
+    // lowering of the same initializer reads the declared types, so
+    // the definition-site record is the answer here too.
+    type = expr_type_at(mod, NO_INST, expr);
+  }
   if (tag_of(type) == ir::TypeTag::Error) {
     fail_internal(ast.exprs[expr].span, "comp operand without a type");
     return false;
