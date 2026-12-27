@@ -1,0 +1,8 @@
+[cli]
+cwd = "probe"
+subcommand = "completion"
+args = ["bash"]
+
+[cli.expect]
+exit = 0
+contains = ["_alcy()", "complete -o default -F _alcy alcy", "__complete"]

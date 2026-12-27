@@ -603,6 +603,7 @@
   F(PipelineWasmExecutableNeedsModule, Error, Pipeline, "A wasm executable is one final module; the `{}` backend writes an object instead. Use --emit=object, or --backend=direct") \
   /* cli */ \
   F(CliAbout, Note, Pipeline, "The Alcy language toolchain") \
+  F(CliCompletionAbout, Note, Pipeline, "Emit the completion script for a shell: bash, zsh, fish, or powershell. Source it in the shell's startup file") \
   F(CliBackendHelp, Note, Pipeline, "Which backend writes the machine code: direct (Alcy's own emitter) or llvm.") \
   F(CliBuildAbout, Note, Pipeline, "Build a package or suite directory") \
   F(CliBuildFileHelp, Note, Pipeline, "Build one source file instead of a package or suite directory.") \

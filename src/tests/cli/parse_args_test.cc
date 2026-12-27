@@ -67,6 +67,7 @@ TEST_CASE("Parse build subcommand") {
                             .file = "",
                             .manifest = "",
                             .output = "",
+                            .completion_shell = "",
                             .linker = "",
                             .link_args = {},
                             .program_args = {},

@@ -30,6 +30,7 @@ namespace cli {
 enum class Subcommand : u8 {
   None,
   Build,
+  Completion,
   Compile,
   Run,
   New,
@@ -173,6 +174,8 @@ struct CliConfig {
   codegen::Backend backend = codegen::Backend::None;
   // The spelling of an assembly output. Only --emit=asm reads it.
   codegen::AsmSyntax asm_syntax = codegen::AsmSyntax::Att;
+  // The shell `alcy completion` writes its script for.
+  std::string completion_shell;
   // The machine to build for, from --target; the host when unnamed.
   codegen::Target target = codegen::host_target();
   // Compile the program on standard input rather than a file. The name it

@@ -3,12 +3,14 @@
 
 #include "cli/cli_main.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -18,6 +20,7 @@
 #include "cli/clean_command.h"
 #include "cli/cli_config.h"
 #include "cli/compile_command.h"
+#include "cli/completion.h"
 #include "cli/fmt_command.h"
 #include "cli/init_command.h"
 #include "cli/init_handler.h"
@@ -36,6 +39,7 @@
 #include "codegen/backend.h"
 #include "config/build_config.h"
 #include "debug/fatal.h"
+#include "diag/bag.h"
 #include "diag/diagnostic.h"
 #include "fmt/format.h"
 #include "fpag/arg/parser.h"
@@ -45,8 +49,11 @@
 #include "i18n/language.h"
 #include "i18n/messages.h"
 #include "opt/features.h"
+#include "pipeline/artifact.h"
 #include "pipeline/emit_mode.h"
 #include "pipeline/pipeline_context.h"
+#include "pipeline/profile.h"
+#include "pkg/profile.h"
 
 #if BUILD_FLAG(IS_OS_WIN)
 #include <direct.h>
@@ -87,10 +94,13 @@ i32 dispatch(const CliConfig& config,
     case Subcommand::Fmt: return result_code(run_fmt(config, ctx, envelope));
     case Subcommand::Lint: return result_code(run_lint(config, ctx, envelope));
     case Subcommand::Lsp: return run_lsp(config, ctx, envelope);
+    case Subcommand::Completion: break;
     case Subcommand::None: break;
   }
   // parse_args maps a missing subcommand to NoSubcommand/UnknownSubcommand,
-  // so only interruption outcomes carry Subcommand::None here.
+  // so only interruption outcomes carry Subcommand::None here. The
+  // completion verb never reaches dispatch: cli_main answers it before
+  // the pipeline is built.
   UNREACHABLE();
 }
 
@@ -109,6 +119,7 @@ std::string_view command_name(Subcommand subcommand) {
     case Subcommand::Fmt: return "fmt";
     case Subcommand::Lint: return "lint";
     case Subcommand::Lsp: return "lsp";
+    case Subcommand::Completion: return "completion";
     case Subcommand::None: break;
   }
   UNREACHABLE();
@@ -214,6 +225,56 @@ i32 cli_main(i32 argc, char** argv) {
   // is read off the raw arguments first. A value that names no catalog is
   // the parser's error to report, in the default language.
   const i18n::Language language = scan_language(argc, argv);
+
+  // The completion engine's hook, which the shell scripts call back:
+  // the words after this verb are the partial command line, the
+  // incomplete last word included. It sits outside the parser so no
+  // verb or flag it names can collide with one the user is completing.
+  if (argc >= 2 && std::string_view(argv[1]) == "__complete") {
+    arg::Parser parser = build_parser(language);
+    const std::vector<std::string> words(argv + 2, argv + argc);
+    const auto profiles = [&]() -> std::vector<std::string> {
+      std::vector<std::string> names;
+      pipeline::PipelineContext ctx(language);
+      base::Result<pipeline::ManifestProbe, diag::Reported> probe =
+          pipeline::require_package_manifest(ctx, ".", false);
+      if (probe.is_ok()) {
+        base::Result<pkg::Profiles, diag::Reported> loaded =
+            pipeline::load_profiles(ctx, std::move(probe).unwrap().root);
+        if (loaded.is_ok()) {
+          for (const pkg::ProfileTable& table :
+               std::move(loaded).unwrap().tables) {
+            names.emplace_back(table.name);
+          }
+        }
+      }
+      for (const std::string_view builtin : {"debug", "release"}) {
+        const bool present =
+            std::find(names.begin(), names.end(), builtin) != names.end();
+        if (!present) {
+          names.emplace_back(builtin);
+        }
+      }
+      std::unordered_set<std::string> seen;
+      std::vector<std::string> unique;
+      unique.reserve(names.size());
+      for (std::string& name : names) {
+        if (seen.insert(name).second) {
+          unique.push_back(std::move(name));
+        }
+      }
+      return unique;
+    };
+    std::string candidates;
+    for (const std::string& candidate :
+         completion_candidates(parser.root_command(), words, profiles)) {
+      candidates += candidate;
+      candidates.push_back('\n');
+    }
+    io::write(io::STDOUT_FD, candidates.data(), candidates.size());
+    return result_code(ResultCode::Success);
+  }
+
   arg::Parser parser = build_parser(language);
   ParseOutcome outcome = parse_args(parser, argc, argv);
 
@@ -227,6 +288,13 @@ i32 cli_main(i32 argc, char** argv) {
     FdSink err_sink{io::STDERR_FD};
     const Logger out{&FdSink::write, &out_sink};
     const Logger err{&FdSink::write, &err_sink};
+    if (config.subcommand == Subcommand::Completion) {
+      // A script is text for a shell to source, not a report: it goes
+      // to standard output unwrapped, whatever --json or --quiet said.
+      const std::string script = completion_script(config.completion_shell);
+      io::write(io::STDOUT_FD, script.data(), script.size());
+      return result_code(ResultCode::Success);
+    }
     if (config.opt_list) {
       std::string features;
       for (const opt::FeatureInfo& info : opt::FEATURES) {

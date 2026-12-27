@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "cli/cli_config.h"
+#include "cli/completion.h"
 #include "cli/converters.h"  // IWYU pragma: keep
 #include "cli/suggest.h"
 #include "cli/usage.h"
@@ -147,6 +148,8 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
     c.subcommand = Subcommand::Lint;
   } else if (selected == "lsp") {
     c.subcommand = Subcommand::Lsp;
+  } else if (selected == "completion") {
+    c.subcommand = Subcommand::Completion;
   }
   c.release = matches.get<bool>("release").unwrap_or(false);
   // `--release` selects the release profile; `--profile` names a profile
@@ -300,6 +303,22 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   }
 
   const std::span<const std::string_view> positionals = matches.positionals();
+  if (c.subcommand == Subcommand::Completion) {
+    if (positionals.size() != 1) {
+      ParseFailure failure;
+      failure.errors.emplace_back(arg::ErrorCode::InvalidValue, "positional",
+                                  "the completion takes one shell argument");
+      return base::make_err(std::move(failure));
+    }
+    c.completion_shell = std::string(positionals[0]);
+    if (!known_completion_shell(c.completion_shell)) {
+      ParseFailure failure;
+      failure.errors.emplace_back(arg::ErrorCode::InvalidValue, "positional",
+                                  "must be one of bash, zsh, fish, powershell");
+      return base::make_err(std::move(failure));
+    }
+    return base::make_ok(c);
+  }
   if (c.subcommand == Subcommand::Fmt) {
     // `--file` names the (possibly single) file to format; positionals
     // are the package directory.
@@ -918,6 +937,10 @@ arg::Parser build_parser(i18n::Language language) {
                        .value_name("PORT")
                        .default_value("")
                        .build())
+          .build());
+  builder.add_subcommand(
+      build_subcommand("completion",
+                       std::string(usage.text(i18n::Key::CliCompletionAbout)))
           .build());
   return arg::Parser(std::move(builder).build());
 }

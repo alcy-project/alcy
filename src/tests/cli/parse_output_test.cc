@@ -181,8 +181,9 @@ TEST_CASE("Help wraps at one width and elides long choice lists") {
     const Interruption asked =
         render_outcome(parser, outcome, term::ColorMode::Never);
     CHECK(lines_fit(asked.text));
-    // Command descriptions sit two columns past the widest name.
-    CHECK(asked.text.find("  compile  Compile a single source file") !=
+    // Command descriptions sit two columns past the widest name, which
+    // `completion` (the verb this test's own subject added) sets.
+    CHECK(asked.text.find("  compile     Compile a single source file") !=
           std::string::npos);
     // The root title and its about center on the same (80-column) axis.
     CHECK(asked.text.starts_with(std::string(38, ' ') + "alcy\n"));

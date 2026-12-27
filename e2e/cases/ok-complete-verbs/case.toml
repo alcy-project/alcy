@@ -1,0 +1,9 @@
+[cli]
+cwd = "probe"
+subcommand = "__complete"
+args = ["ch"]
+
+[cli.expect]
+exit = 0
+contains = ["check"]
+not_contains = ["build", "lsp"]

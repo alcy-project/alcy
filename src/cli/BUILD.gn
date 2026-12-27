@@ -38,6 +38,8 @@ source_set("cli") {
     "cli_main.h",
     "compile_command.cc",
     "compile_command.h",
+    "completion.cc",
+    "completion.h",
     "converters.cc",
     "converters.h",
     "duration.cc",

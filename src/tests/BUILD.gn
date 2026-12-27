@@ -17,6 +17,7 @@ executable("tests") {
     "benchmarks/generator_test.cc",
     "borrow/borrow_test.cc",
     "cli/build_progress_test.cc",
+    "cli/cli_completion_test.cc",
     "cli/cli_config_test.cc",
     "cli/cli_main_test.cc",
     "cli/fmt_command_test.cc",
