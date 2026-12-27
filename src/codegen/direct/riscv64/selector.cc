@@ -251,6 +251,23 @@ class Selector final
     body_.insts.push_back(inst);
   }
 
+  // Brings a pointer operand into a register. An `alloca` names its
+  // slot as the storage, so the value a scalar read asks for is the
+  // slot's address; the slot itself never holds it, and reading it
+  // would yield stale frame bytes.
+  void emit_pointer_into(const ir::Operand& operand,
+                         const Operand& scalar,
+                         const Reg into) {
+    if (operand.is<ir::RegisterIdx>()) {
+      const u32 vreg = vreg_of(operand.as_register(), operand.type);
+      if (alloca_storage_.contains(vreg)) {
+        push(make_inst(MOp::Addr, 8, Operand{into}, Operand{SlotRef{vreg, 0}}));
+        return;
+      }
+    }
+    emit_move(Operand{into}, scalar);
+  }
+
   void emit_move(Operand dst, Operand src, u8 width = 8) {
     if (std::holds_alternative<Imm>(src)) {
       push(make_inst(MOp::Addi, width, dst, Operand{ZERO}, src));
@@ -1658,8 +1675,8 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     constexpr Reg DST_REG = Reg::X25;
     constexpr Reg SRC_REG = Reg::X26;
     constexpr Reg LEN_REG = Reg::X27;
-    emit_move(Operand{DST_REG}, *dst);
-    emit_move(Operand{SRC_REG}, *src);
+    emit_pointer_into(at(instr, 0), *dst, DST_REG);
+    emit_pointer_into(at(instr, 1), *src, SRC_REG);
     emit_move(Operand{LEN_REG}, *len);
     const u32 loop = body_.label_count++;
     const u32 done = body_.label_count++;
@@ -1700,7 +1717,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
     constexpr Reg CURSOR = Reg::X25;
     constexpr Reg REMAINING = Reg::X26;
     constexpr Reg BYTE_VALUE = Reg::X27;
-    emit_move(Operand{CURSOR}, *dst);
+    emit_pointer_into(at(instr, 0), *dst, CURSOR);
     emit_move(Operand{REMAINING}, *len);
     emit_move(Operand{BYTE_VALUE}, *value);
     const u32 loop = body_.label_count++;
@@ -1771,8 +1788,18 @@ bool Selector::emit_inner(const ir::Instruction& instr,
                      Operand{Imm{static_cast<i64>(stride)}}));
       push(make_inst(MOp::Mul, 8, Operand{SCALED}, Operand{IDX},
                      Operand{SCALED}));
-      push(make_inst(MOp::Add, 8, dst_of(instr), Operand{VReg{base_vreg}},
-                     Operand{SCALED}));
+      // An `alloca` base names its slot as storage, so the address is
+      // materialized before the scaled index rides on it.
+      if (alloca_storage_.contains(base_vreg)) {
+        push(make_inst(MOp::Addr, 8, dst_of(instr),
+                       Operand{SlotRef{base_vreg, 0}}));
+        push(make_inst(MOp::Add, 8, dst_of(instr),
+                       Operand{VReg{vreg_of(instr.dst, dst_type)}},
+                       Operand{SCALED}));
+      } else {
+        push(make_inst(MOp::Add, 8, dst_of(instr), Operand{VReg{base_vreg}},
+                       Operand{SCALED}));
+      }
     }
     pointee_of_vreg_.insert_or_assign(vreg_of(instr.dst, dst_type), element);
     return true;
