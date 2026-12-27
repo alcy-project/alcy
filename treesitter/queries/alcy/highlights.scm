@@ -89,6 +89,7 @@
 (intrinsic_fn_item "intrinsic" @keyword)
 (spec_item "intrinsic" @keyword)
 (spec_item "spec" @keyword)
+(asm_expression "asm" @keyword)
 
 ; `break` and `continue` are whole nodes rather than anonymous tokens,
 ; because each names an expression.
@@ -113,6 +114,8 @@
 
 (primitive_type) @type.builtin
 (str_type) @type.builtin
+(char_type) @type.builtin
+(rune_type) @type.builtin
 (never_type) @type.builtin
 (unit_type) @type.builtin
 
