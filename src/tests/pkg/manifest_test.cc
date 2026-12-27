@@ -338,7 +338,7 @@ TEST_CASE("Manifest rejects bad [spec] tables") {
 
 TEST_CASE("Suite manifest parses the std suite") {
   Fixture f;
-  // The [suite] table of lib/std/alcy.toml, comments aside: the parser
+  // The [suite] table of std/alcy.toml, comments aside: the parser
   // must accept the suite the compiler embeds.
   constexpr std::string_view BYTES =
       "[suite]\nname = \"std\"\nlicense = \"\"\nowner = \"alcy\"\n"

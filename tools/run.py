@@ -63,7 +63,7 @@ def main():
         "--no-gen",
         action="store_true",
         help="Skip gn gen, gn check, and the compdb update, and build with "
-        "the build directory as it stands: a changed lib/std (the embedded "
+        "the build directory as it stands: a changed std (the embedded "
         "std), a changed BUILD.gn, and the dependency check are not picked "
         "up. For iteration on .cc files after a generation, never for CI",
     )

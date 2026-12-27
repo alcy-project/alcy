@@ -34,7 +34,7 @@ def main() -> int:
         fresh.ensure_fresh(args.build_subdir, "alcy")
     alcy = fresh.binary_path(args.build_subdir, "alcy")
     result = subprocess.run(
-        [str(alcy), "check", "--all-targets", str(project_root_dir / "lib" / "std")],
+        [str(alcy), "check", "--all-targets", str(project_root_dir / "std")],
     )
     return result.returncode
 

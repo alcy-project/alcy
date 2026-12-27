@@ -330,7 +330,7 @@ TEST_CASE("A suite source checked alone is the member it is") {
     if (!bytes.has_value()) {
       continue;
     }
-    const std::string name = "lib/std/" + std::string(member);
+    const std::string name = "std/" + std::string(member);
     const source::FileId root = ctx.sources.add_virtual(name, *bytes);
     base::Result<CheckOutcome, diag::Reported> outcome = check_root(ctx, root);
     CAPTURE(ctx.bag.error_count());

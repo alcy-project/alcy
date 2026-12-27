@@ -22,10 +22,10 @@ its own contract — what it provides, what it promises, and where the
 promises stop — and the standard library's part of the specification
 is only what the language itself states about them.
 
-- [Modules](../../docs/spec/modules.md) covers packages, dependencies,
+- [Modules](../docs/spec/modules.md) covers packages, dependencies,
   and how a dependency is staged.
-- [Deferred features](../../docs/spec/deferred.md) records what of the
+- [Deferred features](../docs/spec/deferred.md) records what of the
   suite is not implemented yet.
 - The language a program is written against is [the specification]
-  (../../docs/spec/overview.md); this documentation states what the
+  (../docs/spec/overview.md); this documentation states what the
   library adds to it.

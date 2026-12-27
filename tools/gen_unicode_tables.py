@@ -10,7 +10,7 @@ and writes the same tables twice:
 
   * a C++ header fragment for the compiler (binaries into $target_gen_dir),
     from --inc-out DIR
-  * an .al module for the standard library (lib/std/unicode/tables.al),
+  * an .al module for the standard library (std/unicode/tables.al),
     from --al-out (default; --check verifies it is current instead)
 
 Never fetches anything; the vendored files are the input of record.
@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 UCD = ROOT / "third_party" / "unicode"
-AL_OUT = ROOT / "lib" / "std" / "unicode" / "tables.al"
+AL_OUT = ROOT / "std" / "unicode" / "tables.al"
 
 VERSION = "18.0.0"
 SENTINEL = 0xFFFFFFFF  # "no second scalar" in the canonical table

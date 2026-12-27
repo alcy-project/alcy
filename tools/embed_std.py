@@ -5,7 +5,7 @@
 
 """Embeds the toolchain standard library sources as byte arrays.
 
-Reads `lib/std/alcy.toml` and each member's manifest, then emits a
+Reads `std/alcy.toml` and each member's manifest, then emits a
 translation unit exposing the bytes of every staged `.al` file, the
 suite's dependency edges, and the public names of each member. Byte
 arrays stay portable across hosts without external tools or
@@ -50,7 +50,7 @@ def main():
     with open(std_dir / "alcy.toml", "rb") as f:
         suite = tomllib.load(f)["suite"]
     if suite["owner"] != "alcy" or suite["name"] != "std":
-        raise SystemExit("lib/std/alcy.toml is not the alcy/std suite")
+        raise SystemExit("std/alcy.toml is not the alcy/std suite")
     members = suite["packages"]
     # A member is a directory with a manifest: the manifests are the
     # single source of truth, so a build-output directory (`out/`) is
@@ -60,7 +60,7 @@ def main():
         q.name for q in std_dir.iterdir() if q.is_dir() and (q / "alcy.toml").is_file()
     )
     if sorted(members) != listed:
-        raise SystemExit("suite members and lib/std directories disagree")
+        raise SystemExit("suite members and std directories disagree")
     pkg_modules = {}
     pkg_deps = {}
     pkg_specs = {}
@@ -69,7 +69,7 @@ def main():
             manifest = tomllib.load(f)
         read_files.append(std_dir / name / "alcy.toml")
         if manifest["package"]["name"] != name:
-            raise SystemExit(f"lib/std/{name}/alcy.toml names another package")
+            raise SystemExit(f"std/{name}/alcy.toml names another package")
         pkg_modules[name] = manifest["modules"]["include"]
         # The [spec] table's declaring side, read the way the manifest
         # parser reads it: only `suite-only`, a list of spec names. The
@@ -79,19 +79,17 @@ def main():
         unknown = set(spec_table) - {"suite-only"}
         if unknown:
             raise SystemExit(
-                f"lib/std/{name}/alcy.toml [spec] has unknown keys: {sorted(unknown)}"
+                f"std/{name}/alcy.toml [spec] has unknown keys: {sorted(unknown)}"
             )
         seals = spec_table.get("suite-only", [])
         if not isinstance(seals, list) or any(
             not isinstance(seal, str) or not seal for seal in seals
         ):
             raise SystemExit(
-                f"lib/std/{name}/alcy.toml [spec] suite-only must be a list of names"
+                f"std/{name}/alcy.toml [spec] suite-only must be a list of names"
             )
         if len(set(seals)) != len(seals):
-            raise SystemExit(
-                f"lib/std/{name}/alcy.toml [spec] suite-only repeats a name"
-            )
+            raise SystemExit(f"std/{name}/alcy.toml [spec] suite-only repeats a name")
         pkg_specs[name] = seals
         deps = []
         for spec in manifest.get("dependencies", {}):
@@ -100,12 +98,10 @@ def main():
             # for a resolver the compiler does not have yet.
             if len(parts) != 3 or parts[0] != "alcy" or parts[1] != "std":
                 raise SystemExit(
-                    f"lib/std/{name}/alcy.toml depends outside the suite: {spec}"
+                    f"std/{name}/alcy.toml depends outside the suite: {spec}"
                 )
             if parts[2] == "*":
-                raise SystemExit(
-                    f"lib/std/{name}/alcy.toml globs the suite; name members"
-                )
+                raise SystemExit(f"std/{name}/alcy.toml globs the suite; name members")
             deps.append(parts[2])
         pkg_deps[name] = deps
     # Every dependency edge must name a member, and the graph must be
@@ -114,7 +110,7 @@ def main():
         for dep in deps:
             if dep not in members:
                 raise SystemExit(
-                    f"lib/std/{name}/alcy.toml depends on unknown member {dep}"
+                    f"std/{name}/alcy.toml depends on unknown member {dep}"
                 )
     visiting = set()
     visited = set()

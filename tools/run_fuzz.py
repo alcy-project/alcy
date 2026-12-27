@@ -51,7 +51,7 @@ SEED_SOURCES = {
     "fuzz_pipeline": ["*.al"],
     "fuzz_manifest": ["*.toml"],
 }
-SEED_ROOTS = ["lib", "e2e", "samples", "benchmarks"]
+SEED_ROOTS = ["std", "e2e", "samples", "benchmarks"]
 
 # Seeds a target must not inherit, keyed by target name. The named case's
 # whole point is to exhaust the compile-time evaluation budget, so every

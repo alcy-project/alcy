@@ -5,7 +5,7 @@
 
 """Check the toolchain standard library with its own tests.
 
-Every package under `lib/std/` holds `#[test] fn`s beside the definitions
+Every package under `std/` holds `#[test] fn`s beside the definitions
 they cover, and `alcy test` runs them. This check asks each
 package for the tests it names and then for its verdict:
 
@@ -44,7 +44,7 @@ from utils import fresh, log, timing
 from utils.env import run_environment
 from utils.paths import project_root_dir
 
-STD_DIR = project_root_dir / "lib" / "std"
+STD_DIR = project_root_dir / "std"
 
 # The packages that name no test, each with the reason it names none.
 # Every other member of the suite has to name at least one, so a package
@@ -81,7 +81,7 @@ def staged_std() -> Path:
     staged alone. Running the suite from this copy keeps the compiler's
     own output placement, which then lands under out/ as well.
     """
-    target = project_root_dir / "out" / "std" / "lib" / "std"
+    target = project_root_dir / "out" / "std"
     if target.exists():
         shutil.rmtree(target)
     target.parent.mkdir(parents=True, exist_ok=True)

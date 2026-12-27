@@ -34,7 +34,7 @@ struct StagedMember {
 };
 
 // The staged source `path` is, or nothing when it is none. A checkout
-// keeps a member at `lib/std/<path>`, so a path ending in a staged
+// keeps a member at `std/<path>`, so a path ending in a staged
 // source's path on a segment boundary is that member as the suite holds
 // it, and checking it by that name checks the member rather than a file
 // that merely resembles it.

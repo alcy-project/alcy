@@ -145,7 +145,7 @@ what implements it lives in `src/`.
   `all`.
   The toolchain's own documentation is in `src/docs/`.
 - `lib/` - the toolchain standard library as source suites
-  (`lib/std/<member>/`); embedded into the compiler binary and
+  (`std/<member>/`); embedded into the compiler binary and
   injected as prelude modules, never built as separate packages.
 - `e2e/`, `samples/` - the acceptance cases. Each case is a directory with
   a `case.toml`: `[cli]` names the compiler invocation and its answer,

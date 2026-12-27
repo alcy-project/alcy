@@ -174,7 +174,7 @@ def lint_one_case(
 def lint_std(alcy: Path) -> tuple[bool, str]:
     proc = subprocess.run(
         [str(alcy), "lint", "--deny-warnings"],
-        cwd=project_root_dir / "lib" / "std",
+        cwd=project_root_dir / "std",
         capture_output=True,
         text=True,
     )

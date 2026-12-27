@@ -33,7 +33,7 @@ from utils import fresh, timing
 from utils.env import run_environment
 from utils.paths import project_root_dir
 
-SOURCE_ROOTS = ["lib", "e2e", "samples", "benchmarks"]
+SOURCE_ROOTS = ["std", "e2e", "samples", "benchmarks"]
 
 # Files the tree holds unformatted on purpose: a fixture whose bytes a
 # case reads, like the tab-indented package an fmt --check case is
