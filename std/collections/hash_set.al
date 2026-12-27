@@ -8,18 +8,20 @@
 // owned by the table, so the set ends them when they are removed or
 // when the set itself ends. `insert` reports whether the key was new.
 // See `hash_map.al` for the table.
-pub struct HashSet<T> {
-  map: HashMap<T, ()>,
+pub struct HashSet<T, A: Allocator = Global> {
+  map: HashMap<T, (), A>,
 }
 
-impl<T: Hash + Eq> HashSet<T> {
-  pub fn new() -> HashSet<T> {
-    ret HashSet { map: HashMap::<T, ()>::new() }
+impl<T: Hash + Eq, A: Allocator> HashSet<T, A> {
+  // A new set over the allocator it is given.
+  pub fn new_in(alloc: A) -> HashSet<T, A> {
+    ret HashSet { map: HashMap::<T, (), A>::new_in(alloc) }
   }
 
-  // Reserves room for `n` keys without changing the length.
-  pub fn with_capacity(n: usize) -> HashSet<T> {
-    ret HashSet { map: HashMap::<T, ()>::with_capacity(n) }
+  // Reserves room for `n` keys over the allocator it is given, without
+  // changing the length.
+  pub fn with_capacity_in(n: usize, alloc: A) -> HashSet<T, A> {
+    ret HashSet { map: HashMap::<T, (), A>::with_capacity_in(n, alloc) }
   }
 
   pub fn len(self: &Self) -> usize {
@@ -40,8 +42,8 @@ impl<T: Hash + Eq> HashSet<T> {
   }
 
   // Moves every key of `other` in, ending `other`.
-  pub fn extend(mut self: &mut Self, other: HashSet<T>) {
-    mut keys := keys_of(other)
+  pub fn extend(mut self: &mut Self, other: HashSet<T, A>) {
+    mut keys := keys_of::<T, A>(other)
     loop {
       match keys.next() {
         Option::Some(key) => {
@@ -88,8 +90,8 @@ impl<T: Hash + Eq> HashSet<T> {
   // A new set with every key of either. Both inputs are consumed, so
   // non-`Copy` keys move rather than being duplicated.
   pub fn union_with(mut self: HashSet<T>, other: HashSet<T>) -> HashSet<T> {
-    mut out := HashSet::<T>::with_capacity(self.len() + other.len())
-    mut left := keys_of(self)
+    mut out := HashSet::<T, Global>::with_capacity(self.len() + other.len())
+    mut left := keys_of::<T, Global>(self)
     loop {
       match left.next() {
         Option::Some(key) => {
@@ -100,7 +102,7 @@ impl<T: Hash + Eq> HashSet<T> {
         }
       }
     }
-    mut right := keys_of(other)
+    mut right := keys_of::<T, Global>(other)
     loop {
       match right.next() {
         Option::Some(key) => {
@@ -116,8 +118,8 @@ impl<T: Hash + Eq> HashSet<T> {
 
   // A new set with only the keys both hold. Both inputs are consumed.
   pub fn intersection(self: HashSet<T>, other: HashSet<T>) -> HashSet<T> {
-    mut out := HashSet::<T>::with_capacity(self.len())
-    mut keys := keys_of(self)
+    mut out := HashSet::<T, Global>::with_capacity(self.len())
+    mut keys := keys_of::<T, Global>(self)
     loop {
       match keys.next() {
         Option::Some(key) => {
@@ -140,24 +142,37 @@ impl<T: Hash + Eq> HashSet<T> {
 }
 
 // Consumes the set and yields its keys, moving them out of the table.
-pub fn keys_of<T>(set: HashSet<T>) -> HashSetIntoIter<T> {
+pub fn keys_of<T, A: Allocator>(set: HashSet<T, A>) -> HashSetIntoIter<T, A> {
   ret HashSetIntoIter { set: set, pos: 0 }
+}
+
+// The default allocator's constructors, on the instantiation the
+// omitted argument spells.
+impl<T: Hash + Eq> HashSet<T, Global> {
+  pub fn new() -> HashSet<T, Global> {
+    ret HashSet { map: HashMap::<T, (), Global>::new() }
+  }
+
+  // Reserves room for `n` keys without changing the length.
+  pub fn with_capacity(n: usize) -> HashSet<T, Global> {
+    ret HashSet { map: HashMap::<T, (), Global>::with_capacity(n) }
+  }
 }
 
 // A consuming cursor over a set's keys. It owns the whole set, so no
 // field is moved out from under the set's destructor.
-pub struct HashSetIntoIter<T> {
-  set: HashSet<T>,
+pub struct HashSetIntoIter<T, A: Allocator = Global> {
+  set: HashSet<T, A>,
   pos: usize,
 }
 
-impl<T> HashSetIntoIter<T> {
+impl<T, A: Allocator> HashSetIntoIter<T, A> {
   pub fn into_iter(self: HashSetIntoIter<T>) -> HashSetIntoIter<T> {
     ret self
   }
 }
 
-impl<T> Iterator < T > for HashSetIntoIter<T> {
+impl<T, A: Allocator> Iterator < T > for HashSetIntoIter<T, A> {
   fn next(mut self: &mut Self) -> Option<T> {
     match self.set.map.take_key(self.pos) {
       Option::Some((next, key)) => {
@@ -173,13 +188,13 @@ impl<T> Iterator < T > for HashSetIntoIter<T> {
 
 // The backing map's equality is the set's: same length and every key of
 // one present in the other.
-impl<T: Hash + Eq> PartialEq for HashSet<T> {
+impl<T: Hash + Eq, A: Allocator> PartialEq for HashSet<T, A> {
   fn eq(self: &Self, other: &Self) -> bool {
     ret self.map == other.map
   }
 }
 
-impl<T: Hash + Eq> Eq for HashSet<T> {
+impl<T: Hash + Eq, A: Allocator> Eq for HashSet<T, A> {
 }
 
 // Tests for the set: one entry per property `HashSet` promises.
