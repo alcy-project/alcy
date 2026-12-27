@@ -57,6 +57,17 @@ fn main() -> i32 {
     }
     Result::Err(_) => ret 9,
   }
+  // A path that names no file refuses the mapping rather than mapping
+  // one.
+  missing := Path::from_str("/tmp/alcy_mmap_e2e_missing.bin")
+  match Mmap::map(&missing) {
+    Result::Ok(_) => ret 12,
+    Result::Err(_) => {}
+  }
+  match MmapMut::map(&missing) {
+    Result::Ok(_) => ret 13,
+    Result::Err(_) => {}
+  }
   // A mapping written through the pages, then flushed, is the file.
   match MmapMut::map(&p) {
     Result::Ok(mut m) => {
