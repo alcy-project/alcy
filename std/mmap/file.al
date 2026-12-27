@@ -277,14 +277,17 @@ impl Mmap {
       )
     }
     // The bytes the file holds past the offset, and the caller's range
-    // clamped to them.
-    mut avail := size - offset as i64
-    if avail < 0 {
-      avail = 0
+    // clamped to them. The arithmetic runs in the file's own unsigned
+    // units: an offset of two to the sixty-third names an empty view,
+    // not a negative count that wraps into one.
+    size_u := size as u64
+    mut avail := 0u64
+    if offset < size_u {
+      avail = size_u - offset
     }
     mut want := len
-    if avail as u64 < want {
-      want = avail as u64
+    if avail < want {
+      want = avail
     }
     if want == 0u64 {
       _ := unsafe { syscall1(SYS_CLOSE, fd) }
@@ -487,14 +490,17 @@ impl Mmap {
       )
     }
     // The bytes the file holds past the offset, and the caller's range
-    // clamped to them.
-    mut avail := size - offset as i64
-    if avail < 0 {
-      avail = 0
+    // clamped to them. The arithmetic runs in the file's own unsigned
+    // units: an offset of two to the sixty-third names an empty view,
+    // not a negative count that wraps into one.
+    size_u := size as u64
+    mut avail := 0u64
+    if offset < size_u {
+      avail = size_u - offset
     }
     mut want := len
-    if avail as u64 < want {
-      want = avail as u64
+    if avail < want {
+      want = avail
     }
     if want == 0u64 {
       _ := unsafe { syscall1(SYS_CLOSE, fd) }
@@ -847,13 +853,14 @@ impl Mmap {
             _ := CloseHandle(file)
             ret Result::Err(last_error())
           }
-          mut avail := size - offset as i64
-          if avail < 0 {
-            avail = 0
+          size_u := size as u64
+          mut avail := 0u64
+          if offset < size_u {
+            avail = size_u - offset
           }
           mut want := len
-          if avail as u64 < want {
-            want = avail as u64
+          if avail < want {
+            want = avail
           }
           if want == 0u64 {
             _ := CloseHandle(file)
@@ -867,14 +874,16 @@ impl Mmap {
           }
           // The line the range's offset lands in, in the units the
           // mapping call splits it into.
-          base := offset - offset % MAP_ALIGN
+          skip := offset % MAP_ALIGN
+          base := offset - skip
+          end := base + skip + want
           mapping :=
             CreateFileMappingW(
               file,
               0 as *u8,
               PAGE_READONLY,
-              (base >> 32) as u32,
-              base as u32,
+              (end >> 32) as u32,
+              end as u32,
               0 as *u8,
             )
           if mapping == 0 as *u8 {
@@ -899,7 +908,7 @@ impl Mmap {
           _ := CloseHandle(file)
           ret Result::Ok(
             Mmap {
-              view: unsafe { ptr_offset(view, (offset - base) as isize) },
+              view: unsafe { ptr_offset(view, skip as isize) },
               len: want as usize,
               mapping: mapping,
             }
@@ -949,13 +958,14 @@ impl MmapMut {
             _ := CloseHandle(file)
             ret Result::Err(last_error())
           }
-          mut avail := size - offset as i64
-          if avail < 0 {
-            avail = 0
+          size_u := size as u64
+          mut avail := 0u64
+          if offset < size_u {
+            avail = size_u - offset
           }
           mut want := len
-          if avail as u64 < want {
-            want = avail as u64
+          if avail < want {
+            want = avail
           }
           if want == 0u64 {
             _ := CloseHandle(file)
@@ -968,14 +978,16 @@ impl MmapMut {
               }
             )
           }
-          base := offset - offset % MAP_ALIGN
+          skip := offset % MAP_ALIGN
+          base := offset - skip
+          end := base + skip + want
           mapping :=
             CreateFileMappingW(
               file,
               0 as *u8,
               PAGE_READWRITE,
-              (base >> 32) as u32,
-              base as u32,
+              (end >> 32) as u32,
+              end as u32,
               0 as *u8,
             )
           if mapping == 0 as *u8 {
@@ -997,7 +1009,7 @@ impl MmapMut {
           }
           ret Result::Ok(
             MmapMut {
-              view: unsafe { ptr_offset_mut(view as *mut u8, (offset - base) as isize) },
+              view: unsafe { ptr_offset_mut(view as *mut u8, skip as isize) },
               len: want as usize,
               mapping: mapping,
               file: file,
