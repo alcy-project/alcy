@@ -62,6 +62,10 @@ UNTESTED = {
     # reads as empty wherever those gates close: the entries above name
     # packages that are empty everywhere, this one only there.
     "process": "the spawn surface is gated to the unix targets",
+    # The mapping surface exercises real kernel calls against real
+    # files, which the mmap and file-sync acceptance cases drive end
+    # to end.
+    "mmap": "the mapping surface is covered by the file cases",
 }
 
 # The packages whose libc calls are the point: hosted-only code that a
