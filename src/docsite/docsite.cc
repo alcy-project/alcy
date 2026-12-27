@@ -61,6 +61,8 @@ arg::Command build_command() {
       "spec", "the specification's source directory, under --repo-root"));
   builder.add_arg(path_arg(
       "tools", "the tools pages' source directory, under --repo-root"));
+  builder.add_arg(path_arg(
+      "std", "the standard library's documentation, under --repo-root"));
   builder.add_arg(
       path_arg("roadmap", "the roadmap page's source file, under --repo-root"));
   builder.add_arg(arg::ArgBuilder("stamp")
@@ -90,6 +92,7 @@ struct Options {
   std::string repo_root = ".";
   std::string spec = "docs/spec";
   std::string tools = "docs/tools";
+  std::string std = "std";
   std::string roadmap = "docs/roadmap.md";
   std::string stamp = "unknown";
   std::string stamp_url;
@@ -120,6 +123,10 @@ base::Result<std::optional<Options>, std::string> parse_args(i32 argc,
   options.site = get("site");
   options.spec = get("spec");
   options.tools = get("tools");
+  const std::string named_std = get("std");
+  if (!named_std.empty()) {
+    options.std = named_std;
+  }
   options.roadmap = get("roadmap");
   options.stamp = get("stamp");
   options.stamp_url = get("stamp-url");
@@ -455,6 +462,8 @@ i32 run(i32 argc, char** argv) {
       ssg::join_posix({context.options.repo_root, context.options.spec});
   const std::string tools_dir =
       ssg::join_posix({context.options.repo_root, context.options.tools});
+  const std::string std_dir =
+      ssg::join_posix({context.options.repo_root, context.options.std});
   base::Result<std::vector<ssg::DocSource>, std::string> guide =
       ssg::discover_guide(docs_dir, context.catalog);
   if (guide.is_err() || guide.value().empty()) {
@@ -491,6 +500,12 @@ i32 run(i32 argc, char** argv) {
     std::cerr << "alcy-docsite: " << message << "\n";
     return 1;
   }
+  base::Result<std::vector<ssg::DocSource>, std::string> std_pages =
+      ssg::discover_std(std_dir);
+  if (std_pages.is_err()) {
+    std::cerr << "alcy-docsite: " << std::move(std_pages).unwrap_err() << "\n";
+    return 1;
+  }
   const std::string roadmap_path =
       ssg::join_posix({context.options.repo_root, context.options.roadmap});
   base::Result<std::vector<ssg::DocSource>, std::string> roadmap =
@@ -502,12 +517,14 @@ i32 run(i32 argc, char** argv) {
   std::vector<ssg::DocSource> guide_pages = std::move(guide).unwrap();
   std::vector<ssg::DocSource> spec_pages = std::move(spec).unwrap();
   std::vector<ssg::DocSource> tools_pages = std::move(tools).unwrap();
+  std::vector<ssg::DocSource> std_docs = std::move(std_pages).unwrap();
   std::vector<ssg::DocSource> roadmap_pages = std::move(roadmap).unwrap();
 
   std::vector<ssg::DocSource> all_sources;
   all_sources.insert(all_sources.end(), guide_pages.begin(), guide_pages.end());
   all_sources.insert(all_sources.end(), spec_pages.begin(), spec_pages.end());
   all_sources.insert(all_sources.end(), tools_pages.begin(), tools_pages.end());
+  all_sources.insert(all_sources.end(), std_docs.begin(), std_docs.end());
   all_sources.insert(all_sources.end(), roadmap_pages.begin(),
                      roadmap_pages.end());
   const FenceResult fenced = fence_validate_all(all_sources);
@@ -534,6 +551,7 @@ i32 run(i32 argc, char** argv) {
     add(guide_pages);
     add(spec_pages);
     add(tools_pages);
+    add(std_docs);
     add(roadmap_pages);
   }
 
@@ -620,6 +638,7 @@ i32 run(i32 argc, char** argv) {
           {&ssg::GUIDE_TREE, &guide_pages},
           {&ssg::REFERENCE_TREE, &spec_pages},
           {&ssg::TOOLS_TREE, &tools_pages},
+          {&ssg::STD_TREE, &std_docs},
   };
   for (const auto& [tree, sources] : trees) {
     base::Result<void, std::string> written =
@@ -691,6 +710,7 @@ i32 run(i32 argc, char** argv) {
     sitemap_routes.push_back(prefix + "guide/index.html");
     sitemap_routes.push_back(prefix + "reference/index.html");
     sitemap_routes.push_back(prefix + "tools/index.html");
+    sitemap_routes.push_back(prefix + "std/index.html");
     sitemap_routes.push_back(prefix + "roadmap.html");
     sitemap_routes.push_back(prefix + "playground/index.html");
   }
@@ -713,7 +733,7 @@ i32 run(i32 argc, char** argv) {
   search_json += "[\n";
   std::vector<ssg::DocSource> indexed;
   for (const std::vector<ssg::DocSource>* sources :
-       {&guide_pages, &spec_pages, &tools_pages, &roadmap_pages}) {
+       {&guide_pages, &spec_pages, &tools_pages, &std_docs, &roadmap_pages}) {
     indexed.insert(indexed.end(), sources->begin(), sources->end());
   }
   for (usize index = 0; index < indexed.size(); index++) {

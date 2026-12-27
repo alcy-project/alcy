@@ -49,6 +49,12 @@ Blocks link_sibling_references(Blocks blocks,
 base::Result<std::vector<DocSource>, std::string> discover_tools(
     std::string_view tools_dir);
 
+// The standard library's own documentation: the suite's README as the
+// overview, and one page per package that carries a README. A package
+// without one adds no page, so the tree grows as the contracts land.
+base::Result<std::vector<DocSource>, std::string> discover_std(
+    std::string_view std_dir);
+
 // The roadmap is a single page at the root of the site, not a tree:
 // `docs/roadmap.md` becomes `roadmap.html`, published unchanged in
 // every language.

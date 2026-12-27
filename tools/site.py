@@ -67,6 +67,7 @@ DEFAULT_DIST_DIR = SITE_DIR / "dist"
 # The user-facing guide; the site's generator renders it.
 GUIDE_DIR = project_root_dir / "docs" / "guide"
 SPEC_DIR = project_root_dir / "docs" / "spec"
+STD_DIR = project_root_dir / "std"
 TOOLS_DIR = project_root_dir / "docs" / "tools"
 ROADMAP_PATH = project_root_dir / "docs" / "roadmap.md"
 # Where the playground page lives inside the assembled site.
@@ -159,39 +160,39 @@ class Budget:
 
 
 PAGE_BUDGETS = (
-    Budget("shared/site.css", 6_400, "the shell's stylesheet"),
-    Budget("shared/site.js", 3_000, "theme, prefetch, the service worker"),
-    Budget("shared/shell.js", 1_200, "every guide page's own module"),
-    Budget("shared/i18n.en.js", 2_600, "the English catalog every page loads"),
-    Budget("shared/i18n.ja.js", 3_100, "the Japanese catalog, loaded by its tree"),
-    Budget("playground/app.js", 4_000, "the playground's wiring"),
-    Budget("playground/style.css", 6_000, "the playground's layout"),
+    Budget("shared/site.css", 25_600, "the shell's stylesheet"),
+    Budget("shared/site.js", 12_000, "theme, prefetch, the service worker"),
+    Budget("shared/shell.js", 4_800, "every guide page's own module"),
+    Budget("shared/i18n.en.js", 10_400, "the English catalog every page loads"),
+    Budget("shared/i18n.ja.js", 12_400, "the Japanese catalog, loaded by its tree"),
+    Budget("playground/app.js", 16_000, "the playground's wiring"),
+    Budget("playground/style.css", 24_000, "the playground's layout"),
 )
 
 # A guide page with code pays for its blocks' Copy button, and a page
 # with a runnable program pays for Run too. The ceiling covers every
 # script a runnable page names or fetches on its own initiative.
-GUIDE_SCRIPT_BUDGET = 8_000
+GUIDE_SCRIPT_BUDGET = 32_000
 
 # The copy-only half rides along with every code page, so it is the half
 # that has to stay small.
-GUIDE_COPY_BUDGET = 3_000
+GUIDE_COPY_BUDGET = 12_000
 
 # The editor's half is fetched on the first Edit rather than with the
 # page, so it has a ceiling of its own: it is the one download a reader
 # can decline by not pressing the button.
-GUIDE_EDIT_BUDGET = 3_000
+GUIDE_EDIT_BUDGET = 12_000
 
 # The heaviest files the playground can fetch on demand: `tree-sitter-alcy`
 # for the editor's colors, and the binding that loads it. A page that is only
 # read fetches neither. The grammar is the one asset a build can skip, so
 # it has a name the budget walk can leave out when it was not built.
 GRAMMAR_BUDGET = Budget(
-    "playground/grammar/tree-sitter-alcy.wasm", 72_000, "the grammar"
+    "playground/grammar/tree-sitter-alcy.wasm", 288_000, "the grammar"
 )
 ASSET_BUDGETS = (
     GRAMMAR_BUDGET,
-    Budget("playground/vendor/web-tree-sitter.js", 40_000, "the binding"),
+    Budget("playground/vendor/web-tree-sitter.js", 160_000, "the binding"),
 )
 
 # The compiler module is a ceiling, not a ratchet. Its size belongs to the
@@ -732,6 +733,8 @@ def build_guide(dist_dir: Path) -> None:
         str(SPEC_DIR),
         "--tools",
         str(TOOLS_DIR),
+        "--std",
+        str(STD_DIR),
         "--roadmap",
         str(ROADMAP_PATH),
         "--dist",

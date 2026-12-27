@@ -2,9 +2,9 @@
 
 The standard library is the `alcy/std` suite: a named set of packages,
 one directory per package beside this file. The suite's own
-[manifest](alcy.toml) lists the members. Each package's `alcy.toml`
-says what the package is and what it depends on, so the member list
-and the dependency graph are read from the manifests, not from here.
+`alcy.toml` lists the members. Each package's `alcy.toml` says what
+the package is and what it depends on, so the member list and the
+dependency graph are read from the manifests, not from here.
 
 A package that depends on the library names it in its manifest:
 

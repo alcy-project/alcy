@@ -421,6 +421,8 @@ std::string site_header(const Catalog& catalog,
          t("site.guide") + "</a>\n";
   nav += "        <a href=\"" + home + "reference/\"" + current("reference") +
          ">" + t("site.reference") + "</a>\n";
+  nav += "        <a href=\"" + home + "std/\"" + current("std") + ">" +
+         t("site.std") + "</a>\n";
   nav += "        <a href=\"" + home + "tools/\"" + current("tools") + ">" +
          t("site.tools") + "</a>\n";
   nav += "        <a href=\"" + home + "roadmap.html\"" + current("roadmap") +

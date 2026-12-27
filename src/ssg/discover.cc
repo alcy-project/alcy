@@ -377,6 +377,69 @@ base::Result<std::vector<DocSource>, std::string> discover_roadmap(
   return base::make_ok(std::move(pages));
 }
 
+base::Result<std::vector<DocSource>, std::string> discover_std(
+    std::string_view std_dir) {
+  // The overview first, then the packages in name order: a README per
+  // package that carries one, each published at `std/<package>.html`.
+  std::vector<DocSource> pages;
+  base::Result<DocSource, std::string> overview =
+      make_doc_source(std_dir, "std", "std", "", "README.md", 0);
+  if (overview.is_err()) {
+    return base::make_err(std::move(overview).unwrap_err());
+  }
+  DocSource index_page = std::move(overview).unwrap();
+  index_page.source_rel = "overview.md";
+  index_page.path = join_posix({"std", "overview.html"});
+  pages.push_back(std::move(index_page));
+
+  std::vector<std::string> package_dirs;
+  base::Result<std::vector<std::string>, std::string> listed =
+      list_directory(std_dir, &package_dirs);
+  if (listed.is_err()) {
+    return base::make_err(std::move(listed).unwrap_err());
+  }
+  std::set<std::string> published;
+  published.insert("overview.md");
+  struct Package {
+    std::string name;
+    std::string readme;
+  };
+  std::vector<Package> packages;
+  for (const std::string& name : package_dirs) {
+    const std::string readme = join_posix({std_dir, name, "README.md"});
+    base::Result<Blocks, std::string> parsed =
+        parse_source(readme, std::string("std/") + name + ".md");
+    if (parsed.is_err()) {
+      continue;
+    }
+    packages.push_back({name, readme});
+    published.insert(name + ".md");
+  }
+  for (const Package& package : packages) {
+    base::Result<Blocks, std::string> parsed =
+        parse_source(package.readme, "std/" + package.name + ".md");
+    if (parsed.is_err()) {
+      return base::make_err(std::move(parsed).unwrap_err());
+    }
+    Blocks blocks = std::move(parsed).unwrap();
+    blocks = link_sibling_references(std::move(blocks), published);
+    base::Result<std::string, std::string> title =
+        title_of(blocks, "std/" + package.name);
+    if (title.is_err()) {
+      return base::make_err(std::move(title).unwrap_err());
+    }
+    DocSource page;
+    page.source_rel = package.name + ".md";
+    page.language = "";
+    page.path = join_posix({"std", package.name + ".html"});
+    page.order = 1;
+    page.title = std::move(title).unwrap();
+    page.blocks = std::move(blocks);
+    pages.push_back(std::move(page));
+  }
+  return base::make_ok(std::move(pages));
+}
+
 base::Result<std::vector<DocSource>, std::string> discover_tools(
     std::string_view tools_dir) {
   static const std::vector<std::string> tools_order = {

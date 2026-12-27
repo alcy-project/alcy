@@ -63,6 +63,9 @@ std::string tree_source_root(std::string_view tree) {
   if (tree == "tools") {
     return "docs/tools";
   }
+  if (tree == "std") {
+    return "std";
+  }
   return std::string();
 }
 
