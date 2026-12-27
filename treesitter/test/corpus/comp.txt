@@ -327,3 +327,66 @@ fn main() -> i32 { ret 0 }
     (block
       (return_expression
         (integer)))))
+
+================================================================================
+An item marker spelling as a name
+================================================================================
+
+pub fn asm() {}
+
+pub fn comp() {}
+
+pub fn spec() {}
+
+pub fn intrinsic() {}
+
+fn main() {
+  asm := 1usize
+  comp := 2usize
+  spec := 3usize
+  intrinsic := 4usize
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (visibility)
+    (item_marker_word)
+    (parameters)
+    (block))
+  (function_item
+    (visibility)
+    (item_marker_word)
+    (parameters)
+    (block))
+  (function_item
+    (visibility)
+    (item_marker_word)
+    (parameters)
+    (block))
+  (function_item
+    (visibility)
+    (item_marker_word)
+    (parameters)
+    (block))
+  (function_item
+    (identifier)
+    (parameters)
+    (block
+      (declaration_statement
+        (identifier_pattern
+          (item_marker_word))
+        (integer))
+      (declaration_statement
+        (identifier_pattern
+          (item_marker_word))
+        (integer))
+      (declaration_statement
+        (identifier_pattern
+          (item_marker_word))
+        (integer))
+      (declaration_statement
+        (identifier_pattern
+          (item_marker_word))
+        (integer)))))

@@ -139,6 +139,11 @@ module.exports = grammar({
     [$.str_type, $.primitive_type_word],
     [$.char_type, $.primitive_type_word],
     [$.rune_type, $.primitive_type_word],
+    // A marker spelling opens either the parameter or branch it marks or
+    // names it, and the tokens after the word say which.
+    [$.item_marker_word, $.parameter],
+    [$.item_marker_word, $.if_expression],
+    [$.item_marker_word, $.for_expression],
   ],
 
   supertypes: $ => [
@@ -549,10 +554,20 @@ module.exports = grammar({
       'f32', 'f64', 'bool', 'str', 'char', 'rune',
     ),
 
-    // A name in a position that reads one: an identifier, or one of the
-    // primitive spellings. `self` is not one - it is the receiver, and
-    // the rules that read it name it beside the name.
-    _name: $ => choice($.identifier, $.primitive_type_word),
+    // The item markers are contextual words the same way: each marks the
+    // item, parameter, or branch that follows it, and reads as a name
+    // like any other everywhere else. The compiler's parser reads the
+    // spelling in the position that gives the word its meaning, and so
+    // does this one.
+    item_marker_word: _ => choice(
+      'asm', 'comp', 'intrinsic', 'spec',
+    ),
+
+    // A name in a position that reads one: an identifier, one of the
+    // primitive spellings, or one of the item markers. `self` is not
+    // one - it is the receiver, and the rules that read it name it
+    // beside the name.
+    _name: $ => choice($.identifier, $.primitive_type_word, $.item_marker_word),
 
     unit_type: _ => seq('(', ')'),
 
@@ -1055,7 +1070,12 @@ module.exports = grammar({
     // `_block_lbrace` instead.
     block_expression: $ => seq('{', optional(blockBody($)), '}'),
 
-    comp_block: $ => seq('comp', $.block),
+    // The precedence settles a `comp` followed by a brace as this block
+    // rather than a name the marker spelling also reads as: the spelling
+    // marks the block, the way the compiler reads it. A marker spelling
+    // before anything else still reads as a name, so `comp := 1` and a
+    // `comp` that stands alone stay names.
+    comp_block: $ => prec(1, seq('comp', $.block)),
 
     // `unsafe { ... }` carries the opt-in for the operations inside and its
     // value is the block's (ffi.md, "Unsafe (Bootstrap)").
@@ -1077,15 +1097,18 @@ module.exports = grammar({
     // out("r"), clobber("r", "memory"))`. The compiler checks the
     // operands against the instruction set; the tree records their
     // shape (grammar.ebnf, "asm_expr"). `asm` is not an expression on its
-    // own and carries no operand-less form beyond `asm("nop")`.
-    asm_expression: $ => seq(
+    // own and carries no operand-less form beyond `asm("nop")`. The
+    // precedence settles `asm(` as this expression rather than a call of
+    // a name the marker spelling also reads as: the spelling marks the
+    // expression, and a call of an asm-named value has no spelling.
+    asm_expression: $ => prec(1, seq(
       'asm',
       '(',
       field('template', $.string),
       optional(','),
       optional(sepByTrailing($.asm_operand, ',')),
       ')',
-    ),
+    )),
 
     asm_operand: $ => choice(
       $.asm_input,
