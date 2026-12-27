@@ -84,7 +84,7 @@ TEST_CASE("Parse build subcommand") {
                             .fmt_diff = false,
                             .fmt_exclude = {},
                             .vcs = pipeline::Vcs::Git,
-                            .suite = "",
+                            .project = "",
                             .json = false,
                             .test_filter = "",
                             .test_list = false,
@@ -207,12 +207,12 @@ TEST_CASE("Parse compile standard library flags") {
   CHECK(config.deps[1] == "acme/json = { version = \"1\" }");
 }
 
-TEST_CASE("Parse new suite flag") {
-  const std::string_view args[] = {"alcy", "new", "--suite", "acme/tools",
+TEST_CASE("Parse new project flag") {
+  const std::string_view args[] = {"alcy", "new", "--project", "acme/tools",
                                    "my-tools"};
   const CliConfig config = parse_ok(args);
   CHECK(config.subcommand == Subcommand::New);
-  CHECK(config.suite == "acme/tools");
+  CHECK(config.project == "acme/tools");
   CHECK(config.input == "my-tools");
 }
 

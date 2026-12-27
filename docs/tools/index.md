@@ -13,7 +13,7 @@ and is not repeated here.
 
 | Command | Purpose |
 | --- | --- |
-| `alcy build` | Build a package or suite; emit an object, an executable, or the IR |
+| `alcy build` | Build a package or project; emit an object, an executable, or the IR |
 | `alcy compile` | Build one source file, or standard input |
 | `alcy check` | Analyze without emitting artifacts |
 | `alcy test` | Build a package with its test items and run them |
@@ -23,14 +23,14 @@ and is not repeated here.
 | `alcy lsp` | Speak the Language Server Protocol on standard input/output |
 | `alcy new` | Create a new package directory |
 | `alcy init` | Create a package in an existing directory |
-| `alcy clean` | Remove the build output a package or suite wrote |
+| `alcy clean` | Remove the build output a package or project wrote |
 
 ## Invocation basics
 
 `alcy` reads the directory it is run in unless the first positional
 argument says otherwise. A positional naming an existing directory is
 the package directory verbatim; an absent positional means the current
-directory. A command that takes a package or suite never takes a bare
+directory. A command that takes a package or project never takes a bare
 `.al` file as its positional - use `--file` when the verb documents
 it, and `compile` for a single file.
 
@@ -158,27 +158,27 @@ serves until the client closes the channel.
 
 ## The package model
 
-A package is a directory with an `alcy.toml`. A suite is a directory
-with an `alcy.toml` whose `[suite]` table names member paths, one
+A package is a directory with an `alcy.toml`. A project is a directory
+with an `alcy.toml` whose `[project]` table names member paths, one
 name per package. Neither is required to recompile anything:
 `build`/`run`/`check`/`test` read the nearest ancestor manifest,
 or the positional directory you gave them.
 
-A positional package applies to that package. A positional suite applies
+A positional package applies to that package. A positional project applies
 to every listed member: `build`, `check`, `lint`, `fmt`, and `test` walk
 the members in declared order, and `test` names the member in each test
-label. `run` needs an explicit choice, because a suite does not say which
-of its programs a reader means: add `[suite] default_run` listing the
+label. `run` needs an explicit choice, because a project does not say which
+of its programs a reader means: add `[project] default_run` listing the
 member paths to run in order. Without it, or with an empty list, `run`
 stops rather than guessing.
 
 The manifest a verb reads can be named with `--manifest <file>`: the
 root stays where the run found it, and every path inside the manifest -
-modules, dependencies, suite members - resolves against that root, so
+modules, dependencies, project members - resolves against that root, so
 the same tree can be built under a manifest held anywhere else.
 
 The trailing operand of `new` names what to create: a package name, an
-owner/name pair, or (with `--suite`) a suite name in the same grammar.
+owner/name pair, or (with `--project`) a project name in the same grammar.
 Subdirectory paths create the directories they name; the last segment
 is the package name.
 
@@ -186,8 +186,8 @@ is the package name.
 
 `.alcy/` beside the goal package's manifest holds the files that are not
 the program's own description of itself. For each file the compiler
-looks at the goal package first, then at an enclosing suite root, then
-at built-in defaults. A package-level file replaces the suite's file of
+looks at the goal package first, then at an enclosing project root, then
+at built-in defaults. A package-level file replaces the project's file of
 the same name; the two are not merged by key. A dependency's `.alcy/`
 is invisible. `--config-dir` names one more directory the compiler
 reads first, whatever it is called and wherever it lives; its files

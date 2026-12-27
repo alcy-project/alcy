@@ -83,9 +83,9 @@ base::Result<CheckOutcome, diag::Reported> check_source(
   return check_root(ctx, ctx.sources.add_virtual(name, bytes));
 }
 
-// Single-file checks name the whole suite: there is no manifest to
+// Single-file checks name the whole project: there is no manifest to
 // select from, and no flags to narrow it with. A file that is one of the
-// suite's own sources checks as the member it is.
+// project's own sources checks as the member it is.
 base::Result<CheckOutcome, diag::Reported> check_root(PipelineContext& ctx,
                                                       source::FileId root) {
   return check_root_selected(ctx, root, full_std_selection());
@@ -158,7 +158,7 @@ base::Result<CheckOutcome, diag::Reported> check_package(
   return base::make_ok(outcome);
 }
 
-base::Result<CheckOutcome, diag::Reported> check_suite(
+base::Result<CheckOutcome, diag::Reported> check_project(
     PipelineContext& ctx,
     const path::Path& root,
     source::FileId manifest_file,
@@ -171,30 +171,30 @@ base::Result<CheckOutcome, diag::Reported> check_suite(
     (void)index;
     return base::make_err(diag::Reported{});
   }
-  base::Result<pkg::SuiteManifest, diag::Reported> parsed =
-      pkg::parse_suite_manifest(*bytes, manifest_name, manifest_file, ctx.bag,
-                                ctx.arena);
+  base::Result<pkg::ProjectManifest, diag::Reported> parsed =
+      pkg::parse_project_manifest(*bytes, manifest_name, manifest_file, ctx.bag,
+                                  ctx.arena);
   if (parsed.is_err()) {
     return base::make_err(diag::Reported{});
   }
-  const pkg::SuiteManifest suite = std::move(parsed).unwrap();
-  base::Result<void, pkg::SuiteError> verified =
-      pkg::verify_suite_manifest(suite);
+  const pkg::ProjectManifest project = std::move(parsed).unwrap();
+  base::Result<void, pkg::ProjectError> verified =
+      pkg::verify_project_manifest(project);
   if (verified.is_err()) {
-    pkg::report_suite_error(std::move(verified).unwrap_err(), manifest_name,
-                            ctx.bag);
+    pkg::report_project_error(std::move(verified).unwrap_err(), manifest_name,
+                              ctx.bag);
     return base::make_err(diag::Reported{});
   }
-  if (suite.package_count == 0) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineSuiteEmpty>(
+  if (project.package_count == 0) {
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineProjectEmpty>(
         DiagCode::NoTargets, manifest_name);
     (void)index;
     return base::make_err(diag::Reported{});
   }
   CheckOutcome total{0, 0, 0};
-  for (u32 i = 0; i < suite.package_count; ++i) {
+  for (u32 i = 0; i < project.package_count; ++i) {
     base::Result<ManifestProbe, diag::Reported> probe =
-        require_package_manifest(ctx, root.join(suite.packages[i]).as_view(),
+        require_package_manifest(ctx, root.join(project.packages[i]).as_view(),
                                  false);
     if (probe.is_err()) {
       return base::make_err(diag::Reported{});

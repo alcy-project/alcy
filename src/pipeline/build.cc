@@ -1212,7 +1212,7 @@ base::Result<lowering::LoweredPackage, diag::Reported> lower_target(
     // Only a quiet build stores: a hit rebuilds no diagnostics, so a
     // stored entry stays silent when it is read back. The window is
     // this target's own build - the bag the caller started with - not
-    // the whole run: in a suite, one member's warning sits in the
+    // the whole run: in a project, one member's warning sits in the
     // shared bag while the later members compile, and their entries
     // are theirs to earn.
     if (!ctx.no_cache && ctx.bag.size() == diagnostics_before) {
@@ -1372,7 +1372,7 @@ base::Result<BuildResult, diag::Reported> build_package(
     if (output.empty()) {
       // Everything a build writes goes to the out/ the scaffold's own
       // `.gitignore` names, whatever the mode: the package's own, or
-      // the member's directory under its suite's. An object or a
+      // the member's directory under its project's. An object or a
       // module beside the manifest landed outside the one region the
       // compiler told git to ignore, so `git status` reported the
       // build's own output as untracked.
@@ -1461,13 +1461,13 @@ base::Result<BuildResult, diag::Reported> build_package(
   return base::make_ok(BuildResult{
       .output_path = std::move(first_output),
       .name = std::move(package_name),
-      .suite = false,
+      .project = false,
       .count = planned.size(),
       .cached = targets_cached,
   });
 }
 
-base::Result<BuildResult, diag::Reported> build_suite(
+base::Result<BuildResult, diag::Reported> build_project(
     PipelineContext& ctx,
     const path::Path& root,
     source::FileId manifest_file,
@@ -1484,28 +1484,28 @@ base::Result<BuildResult, diag::Reported> build_suite(
     (void)index;
     return base::make_err(diag::Reported{});
   }
-  base::Result<pkg::SuiteManifest, diag::Reported> parsed =
-      pkg::parse_suite_manifest(*bytes, manifest_name, manifest_file, ctx.bag,
-                                ctx.arena);
+  base::Result<pkg::ProjectManifest, diag::Reported> parsed =
+      pkg::parse_project_manifest(*bytes, manifest_name, manifest_file, ctx.bag,
+                                  ctx.arena);
   if (parsed.is_err()) {
     return base::make_err(diag::Reported{});
   }
-  const pkg::SuiteManifest suite = std::move(parsed).unwrap();
-  base::Result<void, pkg::SuiteError> verified =
-      pkg::verify_suite_manifest(suite);
+  const pkg::ProjectManifest project = std::move(parsed).unwrap();
+  base::Result<void, pkg::ProjectError> verified =
+      pkg::verify_project_manifest(project);
   if (verified.is_err()) {
-    pkg::report_suite_error(std::move(verified).unwrap_err(), manifest_name,
-                            ctx.bag);
+    pkg::report_project_error(std::move(verified).unwrap_err(), manifest_name,
+                              ctx.bag);
     return base::make_err(diag::Reported{});
   }
-  std::string suite_display_name;
-  if (!suite.owner.empty()) {
-    suite_display_name += suite.owner;
-    suite_display_name += '/';
+  std::string project_display_name;
+  if (!project.owner.empty()) {
+    project_display_name += project.owner;
+    project_display_name += '/';
   }
-  suite_display_name += suite.name;
-  if (suite.package_count == 0) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineSuiteEmpty>(
+  project_display_name += project.name;
+  if (project.package_count == 0) {
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineProjectEmpty>(
         DiagCode::NoTargets, manifest_name);
     (void)index;
     return base::make_err(diag::Reported{});
@@ -1519,13 +1519,13 @@ base::Result<BuildResult, diag::Reported> build_suite(
     return base::make_err(diag::Reported{});
   }
   if (progress != nullptr && progress->begin != nullptr) {
-    progress->begin(progress->ctx, suite_display_name, suite.package_count,
+    progress->begin(progress->ctx, project_display_name, project.package_count,
                     true);
   }
-  bool suite_cached = true;
-  for (u32 i = 0; i < suite.package_count; ++i) {
+  bool project_cached = true;
+  for (u32 i = 0; i < project.package_count; ++i) {
     base::Result<ManifestProbe, diag::Reported> probe =
-        require_package_manifest(ctx, root.join(suite.packages[i]).as_view(),
+        require_package_manifest(ctx, root.join(project.packages[i]).as_view(),
                                  false);
     if (probe.is_err()) {
       return base::make_err(diag::Reported{});
@@ -1540,13 +1540,13 @@ base::Result<BuildResult, diag::Reported> build_suite(
       if (progress != nullptr && progress->member_failed != nullptr) {
         const std::chrono::steady_clock::duration elapsed =
             std::chrono::steady_clock::now() - started;
-        progress->member_failed(progress->ctx, suite.packages[i],
+        progress->member_failed(progress->ctx, project.packages[i],
                                 static_cast<u64>(elapsed.count()));
       }
       return base::make_err(diag::Reported{});
     }
     const BuildResult member_result = std::move(built).unwrap();
-    suite_cached = suite_cached && member_result.cached;
+    project_cached = project_cached && member_result.cached;
     if (progress != nullptr && progress->member_done != nullptr) {
       const std::chrono::steady_clock::duration elapsed =
           std::chrono::steady_clock::now() - started;
@@ -1555,17 +1555,17 @@ base::Result<BuildResult, diag::Reported> build_suite(
                             member_result.cached);
     }
   }
-  std::string suite_name = std::move(suite_display_name);
-  // A member is not more the build than its siblings, so the suite
-  // reports the one directory its artifacts share, and names the suite
+  std::string project_name = std::move(project_display_name);
+  // A member is not more the build than its siblings, so the project
+  // reports the one directory its artifacts share, and names the project
   // rather than any member's output.
   return base::make_ok(BuildResult{
       .output_path = std::string(
           root.join(path::DEFAULT_OUT_DIR).join(ctx.target.triple).as_view()),
-      .name = std::move(suite_name),
-      .suite = true,
-      .count = suite.package_count,
-      .cached = suite_cached,
+      .name = std::move(project_name),
+      .project = true,
+      .count = project.package_count,
+      .cached = project_cached,
   });
 }
 

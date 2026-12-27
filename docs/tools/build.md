@@ -1,6 +1,6 @@
 # `alcy build`
 
-Build the package or suite in the current directory (or the one you
+Build the package or project in the current directory (or the one you
 name).
 `alcy build` is the verb you run after `alcy check` says the source
 is correct and you want to run it; it produces the artifact, writes
@@ -17,7 +17,7 @@ $ alcy build [--release | --profile <NAME>] [--emit MODE]
 ```
 
 `DIR` defaults to the current directory; it names a package or a
-suite. A positional that
+project. A positional that
 ends in `.al` is rejected - use `--file` or `alcy compile`.
 
 ## What it reads
@@ -25,7 +25,7 @@ ends in `.al` is rejected - use `--file` or `alcy compile`.
 `alcy build` reads the nearest `alcy.toml` under the argument
 (including the argument). Its `[[bin]]` and `[lib]` entries are what
 get built; `[dependencies]` are resolved closed to the package. A
-suite (`alcy.toml` with a `[suite]` table naming members) builds
+project (`alcy.toml` with a `[project]` table naming members) builds
 every listed member.
 
 For a package with several targets, everything is built; the positional
@@ -43,14 +43,14 @@ the target triple it was built for, in the `out/` the scaffold's
 | --- | --- |
 | Package with one `[[bin]]` | `<package>/out/<triple>/<name>` |
 | Package with `[lib]` | `<package>/out/<triple>/<name>.o` |
-| Suite | `<suite>/out/<triple>/<member>/<name>` per member |
+| Project | `<project>/out/<triple>/<member>/<name>` per member |
 
 The triple is the one the build resolved: a `--target host` build
 writes under the host's real triple, never the word `host`. The build
 cache stays in the shared `out/.cache`; its entries key on the triple,
 so the targets never meet inside it.
 
-`--output` names one artifact, so it is rejected for a suite and
+`--output` names one artifact, so it is rejected for a project and
 rejected for a package with more than one target. A run that selects
 several targets - repeated `--target`, or `--all-targets` - is such a
 run, and `--output` is refused beside either. `-o -` means stop
@@ -68,7 +68,7 @@ artifact it cannot verify.
 | `--target` with `--all-targets` | Built in addition to the set `--all-targets` selects; the named targets are built first. |
 | `--allow-unsupported-targets` | Downgrade the "dependency does not declare support" error to a warning and still run the build. See [targets.md](../spec/targets.md) for the contract. |
 
-The run opens with a `Building` line naming the package, suite, or
+The run opens with a `Building` line naming the package, project, or
 file - with the target count when there are several - and closes each
 configuration with a line naming its triple and its time, `FAILED`
 appended when it failed, followed by its own diagnostics. With several
@@ -108,7 +108,7 @@ artifacts into.
 | `--x86-asm-syntax` | `att`, `intel` | `att` | The spelling an x86 `--emit=asm` output writes. Every other target prints its own assembly and ignores it |
 | `--backend` | `llvm`, `direct` | native x86_64/riscv64/aarch64 Linux debug and wasm targets: `direct`; otherwise `llvm` | Which backend writes the code. `--emit=ir`/`--emit=ir-bc` need no backend at all and ignore the flag. See [Backends and output formats](backends.md) |
 | `--target` | `<triple>` | `host` | The machine to build for (`wasm32-unknown-emscripten` is a real target). Repeatable; see [Targets](#targets) above |
-| `--manifest` | `<file>` | (root's alcy.toml) | Read the goal package's manifest from this file. The root does not move: module paths, dependency paths, and suite member paths in it resolve against the root, and `.alcy/` is still looked up beside it |
+| `--manifest` | `<file>` | (root's alcy.toml) | Read the goal package's manifest from this file. The root does not move: module paths, dependency paths, and project member paths in it resolve against the root, and `.alcy/` is still looked up beside it |
 | `--no-cache` | flag | off | Neither read nor write the build cache for this invocation |
 | `--allow-unsupported-targets` | flag | off | Warn instead of failing when this package or a dependency does not declare the target being built |
 

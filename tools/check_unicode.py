@@ -3,7 +3,7 @@
 # Copyright 2026 The Alcy Project Authors
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Checks the standard library's Unicode code against the UCD suites.
+"""Checks the standard library's Unicode code against the UCD projects.
 
 Builds a small scratch program around the `unicode` and `text`
 packages and runs the two conformance files vendored under
@@ -16,7 +16,7 @@ packages and runs the two conformance files vendored under
     segmentation the `unicode` package returns.
 
 The runner reads one case per stdin line (`N CP...` or `G CP...`) and
-writes one verdict line per case, so the whole suite is one process.
+writes one verdict line per case, so the whole project is one process.
 """
 
 import argparse

@@ -18,4 +18,4 @@ path = "main.al"
 
 # A library target is `[lib]` with a `path`; a package holds at most one
 # bin and one lib. Add it when this package is a library as well.
-# A `[spec]` table names `suite-only` and `implement` lists.
+# A `[spec]` table names `project-only` and `implement` lists.

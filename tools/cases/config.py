@@ -80,8 +80,8 @@ class ProgramStep:
     input: str = ""
     target: str = ""
     backend: str = ""
-    # The suite member a suite-shaped case builds and runs: the case
-    # root holds the suite manifest, and the member directory under it
+    # The project member a project-shaped case builds and runs: the case
+    # root holds the project manifest, and the member directory under it
     # holds the package the program answers for.
     member: str = ""
     # Link the C runtime instead of a bare freestanding link. Only the

@@ -87,10 +87,10 @@ TEST_CASE("A clean manifest reports nothing") {
   CHECK(diagnostics.as_array().empty());
 }
 
-TEST_CASE("A suite manifest reads the suite's key surface") {
+TEST_CASE("A project manifest reads the project's key surface") {
   DocumentStore documents;
   const Document document = manifest_document_with(
-      "[suite]\nname = \"tools\"\nlicense = \"\"\npackages = [\"cli\"]\n");
+      "[project]\nname = \"tools\"\nlicense = \"\"\npackages = [\"cli\"]\n");
   const text::JsonValue diagnostics = manifest_diagnostics(document, documents);
   CHECK(diagnostics.as_array().empty());
 }

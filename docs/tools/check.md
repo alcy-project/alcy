@@ -1,6 +1,6 @@
 # `alcy check`
 
-Analyze a package or suite and stop before writing any artifact.
+Analyze a package or project and stop before writing any artifact.
 `check` runs the whole frontend - parse, resolve, type-check, drop
 elaboration, borrow check - and reports what it finds. It is the
 command you run in your editor's save hook and the one a CI check
@@ -14,15 +14,15 @@ alcy check [--file FILE] [DIR]
 ```
 
 `DIR` defaults to the current directory; it names a package or a
-suite. `.al`-suffixed
+project. `.al`-suffixed
 positionals are rejected - use `--file` for a single source.
 
 ## Targets
 
 | Form | Meaning |
 | --- | --- |
-| `alcy check` | The package or suite in the current directory |
-| `alcy check path/to/pkg` | The package or suite at the given path |
+| `alcy check` | The package or project in the current directory |
+| `alcy check path/to/pkg` | The package or project at the given path |
 | `alcy check --file main.al` | That one source file - the package is not consulted |
 
 `--file FILE` names one source directly; the directory is
@@ -46,7 +46,7 @@ the host triple. Two flags widen that:
 The descriptor `#[when]` reads is exactly the one the named triple
 carries; `testing` is always false under `check`, and `freestanding`
 comes from the goal package's `.alcy/toolchain.toml`. The run opens
-with a `Checking` line naming the package, suite, or file, and closes
+with a `Checking` line naming the package, project, or file, and closes
 each configuration with a line naming its triple and its time --
 `FAILED` appended when it failed -- followed by its own diagnostics.
 With several configurations the run checks every one of them, in the

@@ -156,7 +156,7 @@ base::Result<ParsedFiles, diag::Reported> parse_files(
 
   // Every file the run has parsed before is the same arena nodes now;
   // parsing it again would append a second copy of everything it holds.
-  // A suite pays that once per dependent otherwise. Files already parsed
+  // A project pays that once per dependent otherwise. Files already parsed
   // are copied out of the cache; the rest are admitted and parsed below.
   // One slot per requested file, in the request's order; files the cache
   // holds are filled here and the rest by the admission loop below, so a

@@ -1,7 +1,7 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// Toolchain standard library, `alcy/std` suite, `arch` package.
+// Toolchain standard library, `alcy/std` project, `arch` package.
 //
 // This file is the package's root module and its implicit surface.
 //

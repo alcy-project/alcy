@@ -1,4 +1,4 @@
-# Part of the `alcy/std` suite.
+# Part of the `alcy/std` project.
 #
 # Paths owned here are the platform's own spelling: validated bytes
 # on Unix, wide units on Windows, one public name.

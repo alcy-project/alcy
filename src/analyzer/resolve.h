@@ -86,18 +86,18 @@ struct PackageRoot {
   std::span<const std::string_view> exports;
 };
 
-// One package's spec policy: the identity a `use` spells, the suite the
+// One package's spec policy: the identity a `use` spells, the project the
 // dependency that loaded it puts it in (empty for the root package unless
 // it is the standard-library member under test, and for a dependency no
-// suite names), and the specs its manifest seals to
-// that suite. One row per package - the root's, each path
+// project names), and the specs its manifest seals to
+// that project. One row per package - the root's, each path
 // dependency's, each staged standard-library member's - so an
 // implementation's package is placed even when it seals nothing.
 // Views borrow the caller's storage.
 struct PackagePolicy {
   std::string_view package;
-  std::string_view suite;
-  std::span<const std::string_view> suite_only;
+  std::string_view project;
+  std::span<const std::string_view> project_only;
   // Specs another package's seal lets this one implement
   // (`[spec] implement = [...]`).
   std::span<const std::string_view> implement;
@@ -313,7 +313,7 @@ struct ParsedModule {
   std::span<const ast::ItemIdx> items;
 };
 
-// One public name of one embedded suite member, for the
+// One public name of one embedded project member, for the
 // missing-dependency hint. Views borrow the generated tables, so no
 // arena is involved.
 struct StdHint {
@@ -328,7 +328,7 @@ struct StdHint {
 // from outside the package reaches. `modules` are the dependency's
 // selected modules, named by their paths within the package, and the
 // resolver stages them behind a fileless root named by the identity,
-// the way staged standard-library sources sit behind their suite
+// the way staged standard-library sources sit behind their project
 // roots - but as ordinary modules, since a dependency's surface is
 // its export list, never an implicit prelude. Views borrow the
 // caller's storage.

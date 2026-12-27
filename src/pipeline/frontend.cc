@@ -121,7 +121,7 @@ base::Result<analyzer::ModuleTree, diag::Reported> front_end_root(
     source::FileId root,
     const StdSelection& selection,
     analyzer::ModuleTree* recovered_out) {
-  // A file that is one of the suite's own sources is checked as the member
+  // A file that is one of the project's own sources is checked as the member
   // it is: its path within the package names the modules above it, so the
   // tree hangs off the package the source belongs to instead of holding a
   // second copy of it beside a fileless root. Every other file names

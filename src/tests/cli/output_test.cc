@@ -129,18 +129,18 @@ TEST_CASE("A build that read a manifest reports what it built") {
   package.built_count = 1;
   CHECK(text(package).find("Built     1 package") == 0);
 
-  Envelope suite = built("out/std", 0, 2000000);
-  suite.built_name = "alcy/std";
-  suite.built_count = 17;
-  suite.built_suite = true;
+  Envelope project = built("out/std", 0, 2000000);
+  project.built_name = "alcy/std";
+  project.built_count = 17;
+  project.built_project = true;
 
-  const std::string line = text(suite);
+  const std::string line = text(project);
   CHECK(line.find("Built     17 packages") == 0);
-  // A suite's output is a directory, so the note names the time and
+  // A project's output is a directory, so the note names the time and
   // the peak, never a byte count.
   CHECK(line.find("KiB") == std::string::npos);
   CHECK(line.find("bytes") == std::string::npos);
-  CHECK(render_json(suite, i18n::Language::EnUs)
+  CHECK(render_json(project, i18n::Language::EnUs)
             .find("\"subject\":\"17 packages\"") != std::string::npos);
 
   // A check names what it read, so the document carries a subject for
@@ -300,33 +300,33 @@ TEST_CASE("A scaffold reports its own shape, not a padded column") {
   CHECK(line == "Created package demo in demo  (1.00 us)\n");
 }
 
-TEST_CASE("A member scaffold says which suite it joined") {
+TEST_CASE("A member scaffold says which project it joined") {
   Envelope envelope;
   envelope.command = "new";
   envelope.status = Status::Ok;
   envelope.outcome = Outcome::CreatedPackage;
   envelope.package_name = "cli";
   envelope.package_dir = "first-party/cli";
-  envelope.suite_name = "acme/tools";
+  envelope.project_name = "acme/tools";
   envelope.wall_ns = 1000;
 
   const std::string line = text(envelope);
   CHECK(line ==
-        "Created package cli in first-party/cli (added to suite "
+        "Created package cli in first-party/cli (added to project "
         "acme/tools)  (1.00 us)\n");
 }
 
-TEST_CASE("A suite scaffold has its own verb") {
+TEST_CASE("A project scaffold has its own verb") {
   Envelope envelope;
   envelope.command = "new";
   envelope.status = Status::Ok;
-  envelope.outcome = Outcome::CreatedSuite;
+  envelope.outcome = Outcome::CreatedProject;
   envelope.package_name = "tools";
   envelope.package_dir = "tools";
   envelope.wall_ns = 1000;
 
   const std::string line = text(envelope);
-  CHECK(line == "Created suite tools in tools  (1.00 us)\n");
+  CHECK(line == "Created project tools in tools  (1.00 us)\n");
 }
 
 TEST_CASE("A check pluralizes its counts") {

@@ -57,10 +57,10 @@ enum class DiagCode : u8 {
   // the package that loads it, or one named like a staged
   // standard-library member.
   DependencyIdentityClash = 15,
-  // A suite specifier does not match the suite manifest it
+  // A project specifier does not match the project manifest it
   // points at: the owner or name differs, or the member it
-  // names is not one the suite lists.
-  DependencySuiteMismatch = 16,
+  // names is not one the project lists.
+  DependencyProjectMismatch = 16,
   // The build's backend cannot write the requested kind of output: an
   // object-only backend asked for a module, or the reverse.
   UnsupportedOutput = 17,
@@ -99,9 +99,9 @@ enum class DiagCode : u8 {
   // Two `#[test] fn`s take one name, which the module would likewise hold
   // twice.
   TestDuplicateName = 28,
-  // `alcy test` was given a suite manifest, which names the packages
+  // `alcy test` was given a project manifest, which names the packages
   // that carry tests rather than carrying them itself.
-  TestSuiteGiven = 29,
+  TestProjectGiven = 29,
   // The target is not a machine that starts a process, so a test process
   // cannot be the unit a run reports.
   TestTargetNotRunnable = 30,

@@ -2,7 +2,7 @@
 
 This document describes the intended architecture of the Alcy compiler
 as it stands: a working compiler that translates Alcy source code into
-executables. Implementation details may differ while the project is
+executables. Implementation details may differ while the test suite is
 under development; this document is updated when the design or its
 architectural contracts change.
 
@@ -144,7 +144,7 @@ what implements it lives in `src/`.
   the fuzz targets, which need libFuzzer and are therefore outside
   `all`.
   The toolchain's own documentation is in `src/docs/`.
-- `lib/` - the toolchain standard library as source suites
+- `lib/` - the toolchain standard library as source projects
   (`std/<member>/`); embedded into the compiler binary and
   injected as prelude modules, never built as separate packages.
 - `e2e/`, `samples/` - the acceptance cases. Each case is a directory with
@@ -201,7 +201,7 @@ state between stages beyond the data explicitly passed along.
 | `pipeline`                | Project-level build flow: package discovery, source loading, and per-file stage orchestration. It calls every stage; none calls the next.             | Explicit phase boundaries and arena resets.                                     |
 | `pipeline/test`           | The test run: the package under test spliced into one module tree, compiled to one executable, and executed a process per test.            | One executable per run in a scratch directory; owned argument strings.          |
 | `testgen`                 | Stands for test generation. The tree a run enters through: `#[test] fn`s gathered from `#[when(testing)]` groups and a driver `main` calling them.                | Owned source text for the driver; AST nodes come from the pipeline's arena.     |
-| `cli/test_command`        | The `alcy test` verb: what it refuses (a suite, a target that cannot start a process), the selection, the listing, and the per-test report.           | Standard allocation; setup-time work only.                                      |
+| `cli/test_command`        | The `alcy test` verb: what it refuses (a project, a target that cannot start a process), the selection, the listing, and the per-test report.           | Standard allocation; setup-time work only.                                      |
 | `pkg`                     | Stands for `package`. Package manifests (`alcy.toml`) and the toolchain file: parsed bytes, never a file opened.                                      | Arena-backed views; no heap allocation in the model itself.                     |
 | `playground`              | The compiler as a host API: `alcy_check`, `alcy_compile`, and `alcy_release` over one source buffer, with the CLI's JSON diagnostics array.           | One pipeline context per call; the result owns malloc'd buffers.                |
 | `source`                  | Source file registry: memory-mapped file loading with stable file ids.                                                                                | Mapped files plus small owned tables.                                           |
@@ -379,19 +379,19 @@ allocation behavior predictable.
 - **Explicit ownership**: Ownership and lifetime relationships between
   compiler data structures must remain clear across module boundaries.
   Non-owning views must not outlive the storage they reference.
-- **The process allocator is the compiler's**: `src/base/allocator.cc`
-  replaces the global `operator new`/`delete` forms, including aligned and
-  nothrow overloads, with a per-thread size-class cache. Classes step 16 bytes
-  to 256 and 64 bytes to 4 KiB; a block carries a 16-byte header naming its
-  class, a request above the largest class or with alignment above 16 bytes
-  falls through to the system allocator with the same header, and free lists
-  and chunks are per thread and never handed back. Sanitizer builds keep the
-  system allocator. The wasm build keeps the system allocator as well: its
-  allocator contract was measured only against the native one, and a bounded
-  nothrow-interface mismatch there once surfaced as an invalid size-class read
-  on free, so the override is compiled out of the wasm build the way the
-  sanitizer builds are and the suite runs there on the system allocator. The
-  change sits below the arenas and containers, which keep their interfaces.
+- **The process allocator is the compiler's**: `src/base/allocator.cc` replaces
+  the global `operator new`/`delete` forms, including aligned and nothrow
+  overloads, with a per-thread size-class cache. Classes step 16 bytes to 256
+  and 64 bytes to 4 KiB; a block carries a 16-byte header naming its class, a
+  request above the largest class or with alignment above 16 bytes falls through
+  to the system allocator with the same header, and free lists and chunks are
+  per thread and never handed back. Sanitizer builds keep the system allocator.
+  The wasm build keeps the system allocator as well: its allocator contract was
+  measured only against the native one, and a bounded nothrow-interface mismatch
+  there once surfaced as an invalid size-class read on free, so the override is
+  compiled out of the wasm build the way the sanitizer builds are and the test
+  suite runs there on the system allocator. The change sits below the arenas and
+  containers, which keep their interfaces.
 
 The allocation model is an architectural contract on hot paths. New
 allocating mechanisms in lower-level infrastructure require explicit
@@ -646,7 +646,7 @@ the parser while building a tree the analyzer then walks.
 
 Tests reach the compiler through in-memory sources (`pipeline::check_source`,
 `tests::add_sources`), so a case that has text does not create a directory. That
-keeps the suite hermetic and keeps most cases out of the failure modes a shared
+keeps the test hermetic and keeps most cases out of the failure modes a shared
 temporary directory brings; a real directory is reserved for testing the
 filesystem or writing an output artifact.
 

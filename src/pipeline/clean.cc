@@ -86,12 +86,12 @@ bool remove_tree(const std::string& path, std::string* failed_at) {
 }
 
 // The directories one triple's member artifacts live in, spelled under
-// the suite's out/. A triple that never built contributes nothing.
-std::optional<std::string> member_directory(const path::Path& suite_root,
+// the project's out/. A triple that never built contributes nothing.
+std::optional<std::string> member_directory(const path::Path& project_root,
                                             const std::string& triple,
                                             std::string_view member) {
   const path::Path dir =
-      suite_root.join(path::DEFAULT_OUT_DIR).join(triple).join(member);
+      project_root.join(path::DEFAULT_OUT_DIR).join(triple).join(member);
   if (!directory_exists(dir.as_view())) {
     return std::nullopt;
   }
@@ -114,26 +114,26 @@ base::Result<CleanResult, diag::Reported> clean_output(
   const ManifestProbe found = std::move(probe).unwrap();
   const path::Path& root = found.root;
 
-  // What the directory is decides what its builds wrote. A suite owns
+  // What the directory is decides what its builds wrote. A project owns
   // the one out/ its members share; a member cleans its own out/ and
-  // its directory under the suite's; a standalone package cleans its
+  // its directory under the project's; a standalone package cleans its
   // own.
   std::vector<std::string> paths;
   const std::optional<std::string_view> manifest_bytes =
       ctx.sources.bytes(found.manifest);
-  const bool suite =
+  const bool project =
       manifest_bytes.has_value() &&
-      pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Suite;
+      pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Project;
   const path::Path out_dir = root.join(path::DEFAULT_OUT_DIR);
-  std::optional<EnclosingSuite> enclosing;
+  std::optional<EnclosingProject> enclosing;
   bool member = false;
-  if (!suite) {
-    enclosing = find_enclosing_suite(ctx, root);
+  if (!project) {
+    enclosing = find_enclosing_project(ctx, root);
     if (!enclosing.has_value() && ctx.bag.has_errors()) {
       return base::make_err(diag::Reported{});
     }
     member = enclosing.has_value() &&
-             suite_lists_member(enclosing->manifest, enclosing->member);
+             project_lists_member(enclosing->manifest, enclosing->member);
   }
 
   const auto add = [&paths](std::optional<std::string> found_path) {
@@ -144,8 +144,8 @@ base::Result<CleanResult, diag::Reported> clean_output(
 
   if (cache_only) {
     // The cache is the one shared directory, so a member's cache clean
-    // is the suite's: the entries it stores into are the ones the
-    // suite's out/ holds.
+    // is the project's: the entries it stores into are the ones the
+    // project's out/ holds.
     const path::Path cache_dir =
         (member && enclosing.has_value()
              ? enclosing->root.join(path::DEFAULT_OUT_DIR)
@@ -154,7 +154,7 @@ base::Result<CleanResult, diag::Reported> clean_output(
     add(directory_exists(cache_dir.as_view())
             ? std::optional(std::string(cache_dir.as_view()))
             : std::nullopt);
-  } else if (suite || !member) {
+  } else if (project || !member) {
     if (targets.empty()) {
       // The whole out/: every artifact, the cache, and the test
       // executables with it.
@@ -173,15 +173,15 @@ base::Result<CleanResult, diag::Reported> clean_output(
     }
   } else {
     // A member's own out/ holds what its standalone builds wrote; the
-    // suite's holds the artifacts its builds of this member wrote, one
+    // project's holds the artifacts its builds of this member wrote, one
     // directory per triple.
     add(directory_exists(out_dir.as_view())
             ? std::optional(std::string(out_dir.as_view()))
             : std::nullopt);
-    const path::Path suite_out = enclosing->root.join(path::DEFAULT_OUT_DIR);
+    const path::Path project_out = enclosing->root.join(path::DEFAULT_OUT_DIR);
     if (targets.empty()) {
       std::vector<std::pair<std::string, bool>> triples;
-      if (io::list_directory(std::string(suite_out.as_view()), triples)) {
+      if (io::list_directory(std::string(project_out.as_view()), triples)) {
         for (const auto& [triple, is_directory] : triples) {
           if (is_directory && triple != ".cache") {
             add(member_directory(enclosing->root, triple, enclosing->member));

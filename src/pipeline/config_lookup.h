@@ -15,7 +15,7 @@
 namespace pipeline {
 
 // Finds a `.alcy/` config file from `root` upwards. The package's own
-// file wins; an enclosing suite root is the next stop. An absent file
+// file wins; an enclosing project root is the next stop. An absent file
 // is a normal answer, and an unreadable one is reported through the bag.
 base::Result<std::optional<source::FileId>, diag::Reported> load_config_file(
     PipelineContext& ctx,

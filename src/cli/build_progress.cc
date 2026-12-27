@@ -15,21 +15,21 @@ namespace cli {
 
 void BuildProgress::begin(std::string_view name,
                           usize count,
-                          bool suite) const {
+                          bool project) const {
   name_ = std::string(name);
   if (!enabled_) {
     return;
   }
   std::string subject;
-  subject += suite
-                 ? i18n::text<i18n::Key::CliSuiteWord>(options_.language)
+  subject += project
+                 ? i18n::text<i18n::Key::CliProjectWord>(options_.language)
                  : i18n::text<i18n::Key::CliPackageSingular>(options_.language);
   subject += ' ';
   subject += name;
   subject += " (";
   subject += std::to_string(count);
   subject += ' ';
-  if (suite) {
+  if (project) {
     subject +=
         count == 1
             ? i18n::text<i18n::Key::CliPackageSingular>(options_.language)
@@ -98,8 +98,11 @@ void BuildProgress::member_failed(std::string_view member,
 
 namespace {
 
-void begin_fn(const void* ctx, std::string_view name, usize count, bool suite) {
-  static_cast<const BuildProgress*>(ctx)->begin(name, count, suite);
+void begin_fn(const void* ctx,
+              std::string_view name,
+              usize count,
+              bool project) {
+  static_cast<const BuildProgress*>(ctx)->begin(name, count, project);
 }
 
 void member_done_fn(const void* ctx,

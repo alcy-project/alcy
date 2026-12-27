@@ -134,17 +134,17 @@ base::Result<std::string, diag::Reported> emit_target(
 
 // What a build built, besides the path its first artifact landed at.
 // `name` is the manifest's package name for a package build, and the
-// suite's `owner/name` (or `name` when the suite declares no owner) for
-// a suite build. `count` is the number of targets a package build
-// produced, or the number of member packages a suite build built.
+// project's `owner/name` (or `name` when the project declares no owner) for
+// a project build. `count` is the number of targets a package build
+// produced, or the number of member packages a project build built.
 // `output_path` is the first artifact's path for a package build, and
-// the directory the suite's artifacts share for a suite build. `cached`
+// the directory the project's artifacts share for a project build. `cached`
 // is true only when every target in the scope was served from the
 // build cache.
 struct BuildResult {
   std::string output_path;
   std::string name;
-  bool suite = false;
+  bool project = false;
   usize count = 0;
   bool cached = false;
 };
@@ -152,8 +152,8 @@ struct BuildResult {
 // An optional observer for build progress, handed plain callbacks as
 // elsewhere in the pipeline. `begin` fires once, right after the
 // manifest is read, so the scope of the build is known before any
-// compilation starts. `member_done` fires once per suite member, in the
-// order the suite builds them; it does not fire for a member that
+// compilation starts. `member_done` fires once per project member, in the
+// order the project builds them; it does not fire for a member that
 // failed, whose place `member_failed` takes instead. `cached` says the
 // target's frontend was served from the build cache, so a caller can
 // stay silent about it.
@@ -162,7 +162,7 @@ struct BuildProgressObserver {
   void (*begin)(const void* ctx,
                 std::string_view name,
                 usize count,
-                bool suite) = nullptr;
+                bool project) = nullptr;
   void (*member_done)(const void* ctx,
                       std::string_view member,
                       u64 duration_ns,
@@ -182,11 +182,11 @@ base::Result<BuildResult, diag::Reported> build_package(
     EmitMode mode,
     const BuildProgressObserver* progress = nullptr);
 
-// Builds every member of the suite at `root`, each through its own
-// manifest and into its own directory under the suite's `out/`
+// Builds every member of the project at `root`, each through its own
+// manifest and into its own directory under the project's `out/`
 //. Success names that directory; `-o` is refused because it
 // cannot name more than one member's artifact.
-base::Result<BuildResult, diag::Reported> build_suite(
+base::Result<BuildResult, diag::Reported> build_project(
     PipelineContext& ctx,
     const path::Path& root,
     source::FileId manifest_file,

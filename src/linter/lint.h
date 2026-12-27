@@ -70,10 +70,10 @@ base::Result<LintOutcome, diag::Reported> lint_package(
     std::string_view manifest_name,
     const LintConfig& config);
 
-// Lints every member of the suite at `root`, each through its own
+// Lints every member of the project at `root`, each through its own
 // manifest. One member that cannot be linted fails the run after the
-// others report, the way check_suite does.
-base::Result<LintOutcome, diag::Reported> lint_suite(
+// others report, the way check_project does.
+base::Result<LintOutcome, diag::Reported> lint_project(
     pipeline::PipelineContext& ctx,
     const path::Path& root,
     source::FileId manifest_file,

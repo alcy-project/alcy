@@ -202,28 +202,28 @@ TEST_CASE("A second build hits the cache and answers the same bytes") {
   CHECK(second.bytes == first.bytes);
 }
 
-TEST_CASE("A suite member's entry answers from the suite's cache") {
-  // A member's artifacts belong to the suite, one directory per member
-  // under the suite's out/. The fast lookup that answers before the
+TEST_CASE("A project member's entry answers from the project's cache") {
+  // A member's artifacts belong to the project, one directory per member
+  // under the project's out/. The fast lookup that answers before the
   // frontend runs has to ask that directory - the one the lowering
   // stores into - or a member looks up where nothing is ever written
   // and every build reports a miss the rebuild's speed contradicts.
-  io::TempDir dir = io::TempDir::create_unique("alcy_cache_suite_test_");
+  io::TempDir dir = io::TempDir::create_unique("alcy_cache_project_test_");
   constexpr std::string_view SUITE_MANIFEST =
-      "[suite]\nname = \"pack\"\nlicense = \"\"\npackages = [\"one\", "
+      "[project]\nname = \"pack\"\nlicense = \"\"\npackages = [\"one\", "
       "\"two\"]\n";
   const bool written =
-      dir.write_file("suite/alcy.toml", SUITE_MANIFEST) &&
-      dir.write_file("suite/one/alcy.toml",
+      dir.write_file("project/alcy.toml", SUITE_MANIFEST) &&
+      dir.write_file("project/one/alcy.toml",
                      "[package]\nname = \"one\"\nversion = \"0.1.0\"\n"
                      "license = \"\"\n\n[modules]\ninclude = [\"*\"]\n\n"
                      "[[bin]]\nname = \"one\"\npath = \"main.al\"\n") &&
-      dir.write_file("suite/one/main.al", PROGRAM) &&
-      dir.write_file("suite/two/alcy.toml",
+      dir.write_file("project/one/main.al", PROGRAM) &&
+      dir.write_file("project/two/alcy.toml",
                      "[package]\nname = \"two\"\nversion = \"0.1.0\"\n"
                      "license = \"\"\n\n[modules]\ninclude = [\"*\"]\n\n"
                      "[[bin]]\nname = \"two\"\npath = \"main.al\"\n") &&
-      dir.write_file("suite/two/main.al", PROGRAM);
+      dir.write_file("project/two/main.al", PROGRAM);
   CHECK(written);
   if (!written) {
     return;
@@ -233,15 +233,15 @@ TEST_CASE("A suite member's entry answers from the suite's cache") {
   {
     PipelineContext ctx{i18n::Language::EnUs};
     base::Result<ManifestProbe, diag::Reported> probe =
-        require_package_manifest(ctx, dir.join("suite"), false);
+        require_package_manifest(ctx, dir.join("project"), false);
     CHECK(probe.is_ok());
     if (probe.is_err()) {
       return;
     }
     ManifestProbe found = std::move(probe).unwrap();
     base::Result<pipeline::BuildResult, diag::Reported> first =
-        build_suite(ctx, found.root, found.manifest, found.manifest_name, "",
-                    BuildPlan{}, EmitMode::Executable);
+        build_project(ctx, found.root, found.manifest, found.manifest_name, "",
+                      BuildPlan{}, EmitMode::Executable);
     CHECK(first.is_ok());
     CHECK(ctx.cache_outcome == CacheOutcome::Miss);
   }
@@ -251,22 +251,22 @@ TEST_CASE("A suite member's entry answers from the suite's cache") {
   {
     PipelineContext ctx{i18n::Language::EnUs};
     base::Result<ManifestProbe, diag::Reported> probe =
-        require_package_manifest(ctx, dir.join("suite"), false);
+        require_package_manifest(ctx, dir.join("project"), false);
     CHECK(probe.is_ok());
     if (probe.is_err()) {
       return;
     }
     ManifestProbe found = std::move(probe).unwrap();
     base::Result<pipeline::BuildResult, diag::Reported> second =
-        build_suite(ctx, found.root, found.manifest, found.manifest_name, "",
-                    BuildPlan{}, EmitMode::Executable);
+        build_project(ctx, found.root, found.manifest, found.manifest_name, "",
+                      BuildPlan{}, EmitMode::Executable);
     CHECK(second.is_ok());
     CHECK(ctx.cache_outcome == CacheOutcome::Hit);
   }
 }
 
 TEST_CASE("One member's warning does not keep another member's entry") {
-  // The bag a suite build compiles into outlives one member: a warning
+  // The bag a project build compiles into outlives one member: a warning
   // the first member emitted is still in it while the second compiles.
   // The store asks whether this member's build was quiet, measured
   // from where the member started, so a clean member caches even when
@@ -284,7 +284,7 @@ TEST_CASE("One member's warning does not keep another member's entry") {
     return;
   }
 
-  // One context, the way one suite build has one bag.
+  // One context, the way one project build has one bag.
   PipelineContext ctx{i18n::Language::EnUs};
   base::Result<ManifestProbe, diag::Reported> noisy_probe =
       require_package_manifest(ctx, dir.join("noisy"), false);

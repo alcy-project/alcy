@@ -47,7 +47,7 @@ base::Result<CheckOutcome, diag::Reported> check_root(PipelineContext& ctx,
                                                       source::FileId root);
 
 // The same tail with an explicit standard-library selection. Staging
-// and parsing the suite is the expensive half of a check, so a caller
+// and parsing the project is the expensive half of a check, so a caller
 // that only exercises the front end on arbitrary bytes asks for none.
 base::Result<CheckOutcome, diag::Reported> check_root_selected(
     PipelineContext& ctx,
@@ -60,10 +60,10 @@ base::Result<CheckOutcome, diag::Reported> check_package(
     source::FileId manifest_file,
     std::string_view manifest_name);
 
-// Checks every member of the suite at `root`, each through its own
+// Checks every member of the project at `root`, each through its own
 // manifest. The counts sum the members', which a shared dependency
 // may count once per member; success means every member checked.
-base::Result<CheckOutcome, diag::Reported> check_suite(
+base::Result<CheckOutcome, diag::Reported> check_project(
     PipelineContext& ctx,
     const path::Path& root,
     source::FileId manifest_file,

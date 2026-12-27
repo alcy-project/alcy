@@ -434,7 +434,7 @@ class Resolver {
     return parent;
   }
 
-  // A root named after the module it is: a single-file check of a suite
+  // A root named after the module it is: a single-file check of a project
   // source names the member's path, so the file is that member rather
   // than a fileless root beside the staged copy of it. The name is the
   // member's path within its package, so the modules above the leaf are
@@ -465,7 +465,7 @@ class Resolver {
   }
 
   // Whether the caller's policies name `package`: the package's own, the
-  // suite's members, and the path dependencies all appear there.
+  // project's members, and the path dependencies all appear there.
   bool is_policy_package(std::string_view package) const {
     for (const PackagePolicy& policy : package_policies_) {
       if (policy.package == package) {
@@ -549,7 +549,7 @@ class Resolver {
   }
 
   // Stages the path dependencies behind their fileless package roots,
-  // the way the staged standard library sits behind its suite roots,
+  // the way the staged standard library sits behind its project roots,
   // but as ordinary modules: a dependency's surface is its `[modules]
   // export` list, reached by `use`, never an implicit prelude, and
   // nothing reserves its names the way the standard library's do.

@@ -1,7 +1,7 @@
 # The Alcy standard library
 
-The standard library is the `alcy/std` suite: a named set of packages,
-one directory per package beside this file. The suite's own
+The standard library is the `alcy/std` project: a named set of packages,
+one directory per package beside this file. The project's own
 `alcy.toml` lists the members. Each package's `alcy.toml` says what
 the package is and what it depends on, so the member list and the
 dependency graph are read from the manifests, not from here.
@@ -25,7 +25,7 @@ is only what the language itself states about them.
 - [Modules](../docs/spec/modules.md) covers packages, dependencies,
   and how a dependency is staged.
 - [Deferred features](../docs/spec/deferred.md) records what of the
-  suite is not implemented yet.
+  project is not implemented yet.
 - The language a program is written against is [the specification]
   (../docs/spec/overview.md); this documentation states what the
   library adds to it.

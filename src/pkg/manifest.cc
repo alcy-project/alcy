@@ -166,29 +166,29 @@ base::Result<T, diag::Reported> manifest_field_error(
   return base::make_err(diag::Reported{});
 }
 
-// Whether a node is exactly `{ suite = true }` (the dotted
-// `field.suite = true` parses the same), the spelling that takes the
-// suite's value.
-bool is_suite_marker(const toml::node& node) {
+// Whether a node is exactly `{ project = true }` (the dotted
+// `field.project = true` parses the same), the spelling that takes the
+// project's value.
+bool is_project_marker(const toml::node& node) {
   const toml::table* const table = node.as_table();
   if (table == nullptr || table->size() != 1) {
     return false;
   }
-  const auto suite = table->find("suite");
-  if (suite == table->end()) {
+  const auto project = table->find("project");
+  if (project == table->end()) {
     return false;
   }
-  const auto value = suite->second.value<bool>();
+  const auto value = project->second.value<bool>();
   return value.has_value() && *value;
 }
 
-// A string field that may spell `{ suite = true }` instead. `present`
+// A string field that may spell `{ project = true }` instead. `present`
 // tells a declared value from an absent key, which an empty string
 // needs.
 struct InheritedString {
   std::string_view text;
   bool present = false;
-  bool from_suite = false;
+  bool from_project = false;
 };
 
 base::Result<InheritedString, diag::Reported> inherited_string(
@@ -211,21 +211,21 @@ base::Result<InheritedString, diag::Reported> inherited_string(
     out.present = true;
     return base::make_ok(out);
   }
-  if (is_suite_marker(it->second)) {
+  if (is_project_marker(it->second)) {
     out.present = true;
-    out.from_suite = true;
+    out.from_project = true;
     return base::make_ok(out);
   }
   return manifest_field_error<InheritedString>(bag, bytes, file, filename,
                                                bad_message, &it->second);
 }
 
-// The `version` field of a manifest: a string, or `{ suite = true }`
-// for a member that takes the suite's.
+// The `version` field of a manifest: a string, or `{ project = true }`
+// for a member that takes the project's.
 struct ManifestVersionField {
   Version version;
   bool present = false;
-  bool from_suite = false;
+  bool from_project = false;
 };
 
 base::Result<ManifestVersionField, diag::Reported> manifest_version(
@@ -257,8 +257,8 @@ base::Result<ManifestVersionField, diag::Reported> manifest_version(
     out.present = true;
     return base::make_ok(out);
   }
-  if (is_suite_marker(it->second)) {
-    out.from_suite = true;
+  if (is_project_marker(it->second)) {
+    out.from_project = true;
     return base::make_ok(out);
   }
   return manifest_field_error<ManifestVersionField>(
@@ -325,7 +325,7 @@ base::Result<Dependency, diag::Reported> parse_dependency(
   const toml::table& table = *node.as_table();
   // The specifier is one to three slash-separated segments. One is a
   // local directory aliased by the key; two name a package; three name
-  // a package in a suite, or every member of one with a trailing `/*`.
+  // a package in a project, or every member of one with a trailing `/*`.
   // A glob anywhere else is not a pattern the resolver speaks.
   std::string_view segments[3];
   u32 parts = 0;
@@ -373,9 +373,9 @@ base::Result<Dependency, diag::Reported> parse_dependency(
     Dependency dep = Dependency{
         .spec = copy_str(arena, spec),
         .owner = {},
-        .suite = {},
+        .project = {},
         .member = {},
-        .suite_glob = false,
+        .project_glob = false,
         .source = DependencySource::Path,
         .path = copy_str(arena, std::move(path).unwrap()),
         .version = {},
@@ -511,9 +511,9 @@ base::Result<Dependency, diag::Reported> parse_dependency(
   Dependency dep{
       .spec = copy_str(arena, spec),
       .owner = copy_str(arena, segments[0]),
-      .suite = {},
+      .project = {},
       .member = {},
-      .suite_glob = false,
+      .project_glob = false,
       .source = DependencySource::Unspecified,
       .path = {},
       .version = {},
@@ -530,15 +530,15 @@ base::Result<Dependency, diag::Reported> parse_dependency(
         diag::text_origin(toml_span(bytes, file, node.source(), cache));
   }
   if (parts == 3) {
-    dep.suite = copy_str(arena, segments[1]);
+    dep.project = copy_str(arena, segments[1]);
     if (segments[2] == "*") {
-      dep.suite_glob = true;
+      dep.project_glob = true;
     } else {
       dep.member = copy_str(arena, segments[2]);
     }
   } else {
-    // Two segments name a package directly; the suite stays empty so
-    // selection can tell it from a package in a suite.
+    // Two segments name a package directly; the project stays empty so
+    // selection can tell it from a package in a project.
     dep.member = copy_str(arena, segments[1]);
   }
   if (has_git) {
@@ -580,7 +580,7 @@ base::Result<void, ManifestError> verify_manifest(
     return base::make_err(ManifestError::EmptyName);
   }
   // The name is the root a `use` spells: `<package>::<path>` addresses
-  // a dependency, and a suite member sits at `<owner>/<suite>/<name>`.
+  // a dependency, and a project member sits at `<owner>/<project>/<name>`.
   // A separator in the name would put the package behind a root no
   // import can reach, and the artifacts it writes under that spelling
   // would read as directories.
@@ -592,9 +592,9 @@ base::Result<void, ManifestError> verify_manifest(
     return base::make_err(ManifestError::MissingModules);
   }
   // A resolved manifest has a version and no inheritance marker left;
-  // anything else crossed this boundary without inherit_from_suite.
-  if (!manifest.has_version || manifest.version_from_suite ||
-      manifest.owner_from_suite || manifest.license_from_suite) {
+  // anything else crossed this boundary without inherit_from_project.
+  if (!manifest.has_version || manifest.version_from_project ||
+      manifest.owner_from_project || manifest.license_from_project) {
     return base::make_err(ManifestError::UnresolvedInheritance);
   }
   if (manifest.dependency_count > 0 && manifest.dependencies == nullptr) {
@@ -649,12 +649,12 @@ base::Result<void, ManifestError> verify_manifest(
       return base::make_err(ManifestError::EmptyModuleEntry);
     }
   }
-  if (manifest.suite_only_count > 0 && manifest.suite_only == nullptr) {
-    return base::make_err(ManifestError::NullSuiteOnly);
+  if (manifest.project_only_count > 0 && manifest.project_only == nullptr) {
+    return base::make_err(ManifestError::NullProjectOnly);
   }
-  for (u32 i = 0; i < manifest.suite_only_count; ++i) {
-    if (manifest.suite_only[i].empty()) {
-      return base::make_err(ManifestError::EmptySuiteOnlyEntry);
+  for (u32 i = 0; i < manifest.project_only_count; ++i) {
+    if (manifest.project_only[i].empty()) {
+      return base::make_err(ManifestError::EmptyProjectOnlyEntry);
     }
   }
   if (manifest.implement_count > 0 && manifest.implement == nullptr) {
@@ -689,8 +689,8 @@ void report_manifest_error(ManifestError error,
     case ManifestError::NullModuleExport:
       detail = "module export count without an export array";
       break;
-    case ManifestError::NullSuiteOnly:
-      detail = "sealed spec count without a suite-only array";
+    case ManifestError::NullProjectOnly:
+      detail = "sealed spec count without a project-only array";
       break;
     case ManifestError::NullImplement:
       detail = "implemented spec count without an implement array";
@@ -710,8 +710,8 @@ void report_manifest_error(ManifestError error,
     case ManifestError::EmptyModuleEntry:
       detail = "module list with an empty entry";
       break;
-    case ManifestError::EmptySuiteOnlyEntry:
-      detail = "suite-only list with an empty entry";
+    case ManifestError::EmptyProjectOnlyEntry:
+      detail = "project-only list with an empty entry";
       break;
     case ManifestError::EmptyImplementEntry:
       detail = "implement list with an empty entry";
@@ -738,56 +738,56 @@ ManifestKind probe_manifest_kind(std::string_view bytes) {
   if (root.find("package") != root.end()) {
     return ManifestKind::Package;
   }
-  if (root.find("suite") != root.end()) {
-    return ManifestKind::Suite;
+  if (root.find("project") != root.end()) {
+    return ManifestKind::Project;
   }
   return ManifestKind::Unknown;
 }
 
-std::string_view suite_member_name(std::string_view path) {
+std::string_view project_member_name(std::string_view path) {
   const usize slash = path.rfind('/');
   return slash == std::string_view::npos ? path : path.substr(slash + 1);
 }
 
-base::Result<void, SuiteError> verify_suite_manifest(
-    const SuiteManifest& manifest) {
+base::Result<void, ProjectError> verify_project_manifest(
+    const ProjectManifest& manifest) {
   if (manifest.name.empty()) {
-    return base::make_err(SuiteError::EmptyName);
+    return base::make_err(ProjectError::EmptyName);
   }
   if (manifest.package_count > 0 && manifest.packages == nullptr) {
-    return base::make_err(SuiteError::NullPackageArray);
+    return base::make_err(ProjectError::NullPackageArray);
   }
   // A member's address is its package name, the last segment of its
   // path, so a path has to end in one and names are unique
   for (u32 i = 0; i < manifest.package_count; ++i) {
     const std::string_view path = manifest.packages[i];
     if (path.empty()) {
-      return base::make_err(SuiteError::EmptyPackageEntry);
+      return base::make_err(ProjectError::EmptyPackageEntry);
     }
-    const std::string_view name = suite_member_name(path);
+    const std::string_view name = project_member_name(path);
     if (name.empty()) {
-      return base::make_err(SuiteError::BadPackageEntry);
+      return base::make_err(ProjectError::BadPackageEntry);
     }
     for (u32 j = 0; j < i; ++j) {
       if (manifest.packages[j] == path) {
-        return base::make_err(SuiteError::DuplicatePackageEntry);
+        return base::make_err(ProjectError::DuplicatePackageEntry);
       }
-      if (suite_member_name(manifest.packages[j]) == name) {
-        return base::make_err(SuiteError::DuplicatePackageName);
+      if (project_member_name(manifest.packages[j]) == name) {
+        return base::make_err(ProjectError::DuplicatePackageName);
       }
     }
   }
   if (manifest.default_run_count > 0 && manifest.default_run == nullptr) {
-    return base::make_err(SuiteError::NullDefaultRunArray);
+    return base::make_err(ProjectError::NullDefaultRunArray);
   }
   for (u32 i = 0; i < manifest.default_run_count; ++i) {
     const std::string_view member = manifest.default_run[i];
     if (member.empty()) {
-      return base::make_err(SuiteError::EmptyDefaultRunEntry);
+      return base::make_err(ProjectError::EmptyDefaultRunEntry);
     }
     for (u32 j = 0; j < i; ++j) {
       if (manifest.default_run[j] == member) {
-        return base::make_err(SuiteError::DuplicateDefaultRunEntry);
+        return base::make_err(ProjectError::DuplicateDefaultRunEntry);
       }
     }
     bool listed = false;
@@ -798,44 +798,44 @@ base::Result<void, SuiteError> verify_suite_manifest(
       }
     }
     if (!listed) {
-      return base::make_err(SuiteError::DefaultRunNotAMember);
+      return base::make_err(ProjectError::DefaultRunNotAMember);
     }
   }
   return base::make_ok();
 }
 
-void report_suite_error(SuiteError error,
-                        std::string_view name,
-                        diag::DiagBag& bag) {
+void report_project_error(ProjectError error,
+                          std::string_view name,
+                          diag::DiagBag& bag) {
   std::string_view detail = "invalid manifest";
   switch (error) {
-    case SuiteError::EmptyName: detail = "empty [suite] name"; break;
-    case SuiteError::NullPackageArray:
+    case ProjectError::EmptyName: detail = "empty [project] name"; break;
+    case ProjectError::NullPackageArray:
       detail = "package count without a package array";
       break;
-    case SuiteError::EmptyPackageEntry:
-      detail = "[suite] package list with an empty entry";
+    case ProjectError::EmptyPackageEntry:
+      detail = "[project] package list with an empty entry";
       break;
-    case SuiteError::BadPackageEntry:
-      detail = "[suite] package path that does not end in a name";
+    case ProjectError::BadPackageEntry:
+      detail = "[project] package path that does not end in a name";
       break;
-    case SuiteError::DuplicatePackageEntry:
-      detail = "duplicate [suite] package entry";
+    case ProjectError::DuplicatePackageEntry:
+      detail = "duplicate [project] package entry";
       break;
-    case SuiteError::DuplicatePackageName:
-      detail = "duplicate [suite] package name";
+    case ProjectError::DuplicatePackageName:
+      detail = "duplicate [project] package name";
       break;
-    case SuiteError::NullDefaultRunArray:
+    case ProjectError::NullDefaultRunArray:
       detail = "default_run count without an array";
       break;
-    case SuiteError::EmptyDefaultRunEntry:
-      detail = "[suite] default_run with an empty entry";
+    case ProjectError::EmptyDefaultRunEntry:
+      detail = "[project] default_run with an empty entry";
       break;
-    case SuiteError::DuplicateDefaultRunEntry:
-      detail = "duplicate [suite] default_run entry";
+    case ProjectError::DuplicateDefaultRunEntry:
+      detail = "duplicate [project] default_run entry";
       break;
-    case SuiteError::DefaultRunNotAMember:
-      detail = "[suite] default_run entry not listed in packages";
+    case ProjectError::DefaultRunNotAMember:
+      detail = "[project] default_run entry not listed in packages";
       break;
   }
   const u32 index = bag.emit<i18n::Key::PkgManifestInvalid>(
@@ -843,23 +843,23 @@ void report_suite_error(SuiteError error,
   (void)index;
 }
 
-base::Result<void, InheritError> inherit_from_suite(
+base::Result<void, InheritError> inherit_from_project(
     PackageManifest& member,
-    const SuiteManifest& suite) {
-  if (member.owner_from_suite) {
-    member.owner = suite.owner;
-    member.owner_from_suite = false;
+    const ProjectManifest& project) {
+  if (member.owner_from_project) {
+    member.owner = project.owner;
+    member.owner_from_project = false;
   }
-  if (member.license_from_suite) {
-    member.license = suite.license;
-    member.license_from_suite = false;
+  if (member.license_from_project) {
+    member.license = project.license;
+    member.license_from_project = false;
   }
-  if (member.version_from_suite) {
-    if (!suite.has_version) {
-      return base::make_err(InheritError::SuiteVersionMissing);
+  if (member.version_from_project) {
+    if (!project.has_version) {
+      return base::make_err(InheritError::ProjectVersionMissing);
     }
-    member.version = suite.version;
-    member.version_from_suite = false;
+    member.version = project.version;
+    member.version_from_project = false;
     member.has_version = true;
   }
   return base::make_ok();
@@ -867,15 +867,15 @@ base::Result<void, InheritError> inherit_from_suite(
 
 void report_inherit_error(InheritError error,
                           const PackageManifest& member,
-                          const SuiteManifest& suite,
+                          const ProjectManifest& project,
                           std::string_view name,
                           diag::DiagBag& bag) {
   std::string_view detail = "invalid manifest";
-  bool suite_at_fault = false;
+  bool project_at_fault = false;
   switch (error) {
-    case InheritError::SuiteVersionMissing:
-      detail = "inherits a version, but the suite declares none";
-      suite_at_fault = true;
+    case InheritError::ProjectVersionMissing:
+      detail = "inherits a version, but the project declares none";
+      project_at_fault = true;
       break;
   }
   diag::DiagnosticBuilder builder = bag.build<i18n::Key::PkgManifestInvalid>(
@@ -883,10 +883,10 @@ void report_inherit_error(InheritError error,
   if (member.version_origin.has_value()) {
     builder.primary(*member.version_origin);
   }
-  if (suite_at_fault && suite.document.has_value()) {
+  if (project_at_fault && project.document.has_value()) {
     builder.related(
-        *suite.document,
-        i18n::text<i18n::Key::PkgSuiteDeclaresNoVersion>(bag.language()));
+        *project.document,
+        i18n::text<i18n::Key::PkgProjectDeclaresNoVersion>(bag.language()));
   }
   (void)builder.emit();
 }
@@ -903,7 +903,7 @@ diag::Reported toml_syntax_error(diag::DiagBag& bag,
   return diag::Reported{};
 }
 
-base::Result<SuiteManifest, diag::Reported> suite_semantic_error(
+base::Result<ProjectManifest, diag::Reported> project_semantic_error(
     diag::DiagBag& bag,
     std::string_view bytes,
     source::FileId file,
@@ -937,12 +937,12 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   const toml::table& root = result.table();
   const auto pkg_it = root.find("package");
   if (pkg_it == root.end() || !pkg_it->second.is_table()) {
-    // A suite manifest names the same file, so reaching for the wrong
+    // A project manifest names the same file, so reaching for the wrong
     // parser names the kind it found rather than just the table absent.
-    const auto suite_it = root.find("suite");
-    if (suite_it != root.end() && suite_it->second.is_table()) {
+    const auto project_it = root.find("project");
+    if (project_it != root.end() && project_it->second.is_table()) {
       return semantic_error(bag, bytes, file, filename,
-                            "is a suite manifest, not a package manifest");
+                            "is a project manifest, not a package manifest");
     }
     return semantic_error(bag, bytes, file, filename, "missing [package] table",
                           nullptr, true);
@@ -971,21 +971,22 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   }
 
   base::Result<ManifestVersionField, diag::Reported> version_field =
-      manifest_version(bag, bytes, file, filename, *pkg_table,
-                       "[package] version must be a string or { suite = true }",
-                       "[package] version");
+      manifest_version(
+          bag, bytes, file, filename, *pkg_table,
+          "[package] version must be a string or { project = true }",
+          "[package] version");
   if (version_field.is_err()) {
     return base::make_err(diag::Reported{});
   }
   const ManifestVersionField version = std::move(version_field).unwrap();
-  if (!version.present && !version.from_suite) {
+  if (!version.present && !version.from_project) {
     return semantic_error(bag, bytes, file, filename,
                           "missing [package] version", &pkg_it->second);
   }
 
-  base::Result<InheritedString, diag::Reported> owner_field =
-      inherited_string(bag, bytes, file, filename, arena, *pkg_table, "owner",
-                       "[package] owner must be a string or { suite = true }");
+  base::Result<InheritedString, diag::Reported> owner_field = inherited_string(
+      bag, bytes, file, filename, arena, *pkg_table, "owner",
+      "[package] owner must be a string or { project = true }");
   if (owner_field.is_err()) {
     return base::make_err(diag::Reported{});
   }
@@ -994,12 +995,12 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   base::Result<InheritedString, diag::Reported> license_field =
       inherited_string(
           bag, bytes, file, filename, arena, *pkg_table, "license",
-          "[package] license must be a string or { suite = true }");
+          "[package] license must be a string or { project = true }");
   if (license_field.is_err()) {
     return base::make_err(diag::Reported{});
   }
   const InheritedString license = std::move(license_field).unwrap();
-  if (!license.present && !license.from_suite) {
+  if (!license.present && !license.from_project) {
     return semantic_error(bag, bytes, file, filename,
                           "missing [package] license", &pkg_it->second);
   }
@@ -1428,12 +1429,12 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     }
   }
 
-  // The [spec] table names the specs this package seals to its suite,
-  // so only packages of that suite may implement them.
+  // The [spec] table names the specs this package seals to its project,
+  // so only packages of that project may implement them.
   // `implement` is the implementing side's reserved key; until its
   // slice accepts it, naming it is an error rather than a no-op.
-  const std::string_view* suite_only = nullptr;
-  u32 suite_only_count = 0;
+  const std::string_view* project_only = nullptr;
+  u32 project_only_count = 0;
   const std::string_view* implement = nullptr;
   u32 implement_count = 0;
   const auto spec_it = root.find("spec");
@@ -1445,10 +1446,10 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
     const toml::table* const spec_table = spec_it->second.as_table();
     for (const auto& [key, node] : *spec_table) {
       const std::string_view field = key.str();
-      if (field == "suite-only") {
+      if (field == "project-only") {
         if (!node.is_array()) {
           diag::DiagnosticBuilder builder =
-              bag.build<i18n::Key::PkgSpecSuiteOnlyNotStrings>(
+              bag.build<i18n::Key::PkgSpecProjectOnlyNotStrings>(
                   DiagCode::ManifestSemanticError, filename);
           if (file != source::UNKNOWN_FILE) {
             builder.primary(toml_span(bytes, file, node.source(), &spans));
@@ -1469,7 +1470,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
           const auto text = entry.value<std::string_view>();
           if (!text.has_value() || text->empty()) {
             diag::DiagnosticBuilder builder =
-                bag.build<i18n::Key::PkgSpecSuiteOnlyNotStrings>(
+                bag.build<i18n::Key::PkgSpecProjectOnlyNotStrings>(
                     DiagCode::ManifestSemanticError, filename);
             if (file != source::UNKNOWN_FILE) {
               builder.primary(toml_span(bytes, file, entry.source()));
@@ -1479,7 +1480,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
           }
           if (!seen.insert(*text).second) {
             diag::DiagnosticBuilder builder =
-                bag.build<i18n::Key::PkgSpecSuiteOnlyDuplicate>(
+                bag.build<i18n::Key::PkgSpecProjectOnlyDuplicate>(
                     DiagCode::ManifestSemanticError, filename, *text);
             if (file != source::UNKNOWN_FILE) {
               builder.primary(toml_span(bytes, file, entry.source()));
@@ -1489,8 +1490,8 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
           }
           names[filled++] = copy_str(arena, *text);
         }
-        suite_only = names;
-        suite_only_count = filled;
+        project_only = names;
+        project_only_count = filled;
         continue;
       }
       if (field == "implement") {
@@ -1543,7 +1544,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
         implement_count = filled;
         continue;
       }
-      constexpr std::string_view SPEC_KEYS[] = {"suite-only", "implement"};
+      constexpr std::string_view SPEC_KEYS[] = {"project-only", "implement"};
       if (file == source::UNKNOWN_FILE) {
         const u32 index = bag.emit<i18n::Key::PkgSpecUnknownKey>(
             DiagCode::ManifestSemanticError, filename, field);
@@ -1564,12 +1565,12 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       .name = copy_str(arena, *name),
       .version = version.version,
       .has_version = version.present,
-      .version_from_suite = version.from_suite,
+      .version_from_project = version.from_project,
       .edition = edition,
       .owner = owner.text,
-      .owner_from_suite = owner.from_suite,
+      .owner_from_project = owner.from_project,
       .license = license.text,
-      .license_from_suite = license.from_suite,
+      .license_from_project = license.from_project,
       .dependencies = dependencies,
       .dependency_count = dependency_count,
       .bins = bins,
@@ -1586,8 +1587,8 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
       .features = feature_storage,
       .feature_count = feature_count,
       .feature_origins = feature_origin_storage,
-      .suite_only = suite_only,
-      .suite_only_count = suite_only_count,
+      .project_only = project_only,
+      .project_only_count = project_only_count,
       .implement = implement,
       .implement_count = implement_count,
       .document = file == source::UNKNOWN_FILE
@@ -1612,7 +1613,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
   });
 }
 
-base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
+base::Result<ProjectManifest, diag::Reported> parse_project_manifest(
     std::string_view bytes,
     std::string_view filename,
     source::FileId file,
@@ -1626,89 +1627,93 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
   const TomlSpanCache spans{bytes, file};
   const toml::table& root = result.table();
   if (root.find("package") != root.end()) {
-    return suite_semantic_error(bag, bytes, file, filename,
-                                "is a package manifest, not a suite manifest",
-                                nullptr, true);
+    return project_semantic_error(
+        bag, bytes, file, filename,
+        "is a package manifest, not a project manifest", nullptr, true);
   }
-  constexpr std::string_view SUITE_ROOT_KEYS[] = {"suite"};
-  if (!known_keys(root, SUITE_ROOT_KEYS, bag, bytes, file, filename) ||
+  constexpr std::string_view PROJECT_ROOT_KEYS[] = {"project"};
+  if (!known_keys(root, PROJECT_ROOT_KEYS, bag, bytes, file, filename) ||
       bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }
-  const auto suite_it = root.find("suite");
-  if (suite_it == root.end() || !suite_it->second.is_table()) {
-    return suite_semantic_error(bag, bytes, file, filename,
-                                "missing [suite] table", nullptr, true);
+  const auto project_it = root.find("project");
+  if (project_it == root.end() || !project_it->second.is_table()) {
+    return project_semantic_error(bag, bytes, file, filename,
+                                  "missing [project] table", nullptr, true);
   }
-  const toml::table* const suite_table = suite_it->second.as_table();
+  const toml::table* const project_table = project_it->second.as_table();
   constexpr std::string_view SUITE_KEYS[] = {
       "name", "owner", "version", "license", "packages", "default_run"};
-  if (!known_keys(*suite_table, SUITE_KEYS, bag, bytes, file, filename)) {
+  if (!known_keys(*project_table, SUITE_KEYS, bag, bytes, file, filename)) {
     return base::make_err(diag::Reported{});
   }
 
   base::Result<InheritedString, diag::Reported> owner_field =
-      inherited_string(bag, bytes, file, filename, arena, *suite_table, "owner",
-                       "[suite] owner must be a string");
+      inherited_string(bag, bytes, file, filename, arena, *project_table,
+                       "owner", "[project] owner must be a string");
   if (owner_field.is_err()) {
     return base::make_err(diag::Reported{});
   }
   const InheritedString owner = std::move(owner_field).unwrap();
-  if (owner.from_suite) {
-    return suite_semantic_error(bag, bytes, file, filename,
-                                "[suite] owner cannot be inherited");
+  if (owner.from_project) {
+    return project_semantic_error(bag, bytes, file, filename,
+                                  "[project] owner cannot be inherited");
   }
 
   base::Result<ManifestVersionField, diag::Reported> version_field =
-      manifest_version(bag, bytes, file, filename, *suite_table,
-                       "[suite] version must be a string", "[suite] version");
+      manifest_version(bag, bytes, file, filename, *project_table,
+                       "[project] version must be a string",
+                       "[project] version");
   if (version_field.is_err()) {
     return base::make_err(diag::Reported{});
   }
   const ManifestVersionField version = std::move(version_field).unwrap();
-  if (version.from_suite) {
-    return suite_semantic_error(bag, bytes, file, filename,
-                                "[suite] version cannot be inherited");
+  if (version.from_project) {
+    return project_semantic_error(bag, bytes, file, filename,
+                                  "[project] version cannot be inherited");
   }
 
   base::Result<InheritedString, diag::Reported> license_field =
-      inherited_string(bag, bytes, file, filename, arena, *suite_table,
-                       "license", "[suite] license must be a string");
+      inherited_string(bag, bytes, file, filename, arena, *project_table,
+                       "license", "[project] license must be a string");
   if (license_field.is_err()) {
     return base::make_err(diag::Reported{});
   }
   const InheritedString license = std::move(license_field).unwrap();
-  if (license.from_suite) {
-    return suite_semantic_error(bag, bytes, file, filename,
-                                "[suite] license cannot be inherited");
+  if (license.from_project) {
+    return project_semantic_error(bag, bytes, file, filename,
+                                  "[project] license cannot be inherited");
   }
 
-  const auto name_it = suite_table->find("name");
-  if (name_it == suite_table->end()) {
-    return suite_semantic_error(bag, bytes, file, filename,
-                                "missing [suite] name", &suite_it->second);
+  const auto name_it = project_table->find("name");
+  if (name_it == project_table->end()) {
+    return project_semantic_error(bag, bytes, file, filename,
+                                  "missing [project] name",
+                                  &project_it->second);
   }
   const auto name = name_it->second.value<std::string_view>();
   if (!name.has_value() || name->empty()) {
-    return suite_semantic_error(bag, bytes, file, filename,
-                                "[suite] name must be a string",
-                                &name_it->second);
+    return project_semantic_error(bag, bytes, file, filename,
+                                  "[project] name must be a string",
+                                  &name_it->second);
   }
 
   if (!license.present) {
-    return suite_semantic_error(bag, bytes, file, filename,
-                                "missing [suite] license", &suite_it->second);
+    return project_semantic_error(bag, bytes, file, filename,
+                                  "missing [project] license",
+                                  &project_it->second);
   }
 
-  const auto packages_it = suite_table->find("packages");
-  if (packages_it == suite_table->end()) {
-    return suite_semantic_error(bag, bytes, file, filename,
-                                "missing [suite] packages", &suite_it->second);
+  const auto packages_it = project_table->find("packages");
+  if (packages_it == project_table->end()) {
+    return project_semantic_error(bag, bytes, file, filename,
+                                  "missing [project] packages",
+                                  &project_it->second);
   }
   if (!packages_it->second.is_array()) {
-    return suite_semantic_error(bag, bytes, file, filename,
-                                "[suite] packages must be an array",
-                                &packages_it->second);
+    return project_semantic_error(bag, bytes, file, filename,
+                                  "[project] packages must be an array",
+                                  &packages_it->second);
   }
   const toml::array* const packages_array = packages_it->second.as_array();
   const u32 package_count = static_cast<u32>(packages_array->size());
@@ -1721,28 +1726,29 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
   for (const toml::node& node : *packages_array) {
     const auto entry = node.value<std::string_view>();
     if (!entry.has_value() || entry->empty()) {
-      return suite_semantic_error(bag, bytes, file, filename,
-                                  "[suite] package entries must be strings",
-                                  &node);
+      return project_semantic_error(bag, bytes, file, filename,
+                                    "[project] package entries must be strings",
+                                    &node);
     }
     for (u32 i = 0; i < filled; ++i) {
       if (packages[i] == *entry) {
-        return suite_semantic_error(bag, bytes, file, filename,
-                                    "duplicate [suite] package entry", &node);
+        return project_semantic_error(bag, bytes, file, filename,
+                                      "duplicate [project] package entry",
+                                      &node);
       }
     }
     packages[filled++] = copy_str(arena, *entry);
   }
 
-  const auto default_run_it = suite_table->find("default_run");
+  const auto default_run_it = project_table->find("default_run");
   const std::string_view* default_run = nullptr;
   u32 default_run_count = 0;
-  bool has_default_run = default_run_it != suite_table->end();
+  bool has_default_run = default_run_it != project_table->end();
   if (has_default_run) {
     if (!default_run_it->second.is_array()) {
-      return suite_semantic_error(bag, bytes, file, filename,
-                                  "[suite] default_run must be an array",
-                                  &default_run_it->second);
+      return project_semantic_error(bag, bytes, file, filename,
+                                    "[project] default_run must be an array",
+                                    &default_run_it->second);
     }
     const toml::array* const run_array = default_run_it->second.as_array();
     default_run_count = static_cast<u32>(run_array->size());
@@ -1756,15 +1762,15 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
     for (const toml::node& node : *run_array) {
       const auto entry = node.value<std::string_view>();
       if (!entry.has_value() || entry->empty()) {
-        return suite_semantic_error(
+        return project_semantic_error(
             bag, bytes, file, filename,
-            "[suite] default_run entries must be strings", &node);
+            "[project] default_run entries must be strings", &node);
       }
       for (u32 i = 0; i < run_filled; ++i) {
         if (run_entries[i] == *entry) {
-          return suite_semantic_error(bag, bytes, file, filename,
-                                      "duplicate [suite] default_run entry",
-                                      &node);
+          return project_semantic_error(bag, bytes, file, filename,
+                                        "duplicate [project] default_run entry",
+                                        &node);
         }
       }
       run_entries[run_filled++] = copy_str(arena, *entry);
@@ -1772,7 +1778,7 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
     default_run = run_entries;
   }
 
-  return base::make_ok(SuiteManifest{
+  return base::make_ok(ProjectManifest{
       .owner = owner.text,
       .name = copy_str(arena, *name),
       .version = version.version,
@@ -1787,10 +1793,11 @@ base::Result<SuiteManifest, diag::Reported> parse_suite_manifest(
                       ? std::optional<diag::Origin>(std::nullopt)
                       : std::optional<diag::Origin>(diag::file_origin(file)),
       .version_origin =
-          suite_table->find("version") == suite_table->end()
+          project_table->find("version") == project_table->end()
               ? std::optional<diag::Origin>(std::nullopt)
-              : optional_text_origin(
-                    bytes, file, suite_table->find("version")->second, &spans),
+              : optional_text_origin(bytes, file,
+                                     project_table->find("version")->second,
+                                     &spans),
       .packages_origin =
           optional_text_origin(bytes, file, packages_it->second, &spans),
       .default_run_origin =

@@ -56,7 +56,7 @@ SEED_ROOTS = ["std", "e2e", "samples", "benchmarks"]
 # Seeds a target must not inherit, keyed by target name. The named case's
 # whole point is to exhaust the compile-time evaluation budget, so every
 # iteration of the pipeline target would spend its whole run on one input.
-# The e2e suite covers it there.
+# The e2e project covers it there.
 SEED_DENY = {"fuzz_pipeline": ["e2e/cases/err-comp-budget/main.al"]}
 
 # Kept in step with //src/fuzz/BUILD.gn. Each entry names the

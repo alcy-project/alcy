@@ -14,10 +14,10 @@
 namespace cli {
 
 // What a build announces while it works: one begin line, and for a
-// suite one dim line per member that actually reached the compiler.
+// project one dim line per member that actually reached the compiler.
 // Standard error only: the result line on standard output and --json's
 // single document stay exactly what they were. A member the build cache
-// answered from is not announced, so a fully cached suite prints two
+// answered from is not announced, so a fully cached project prints two
 // lines and nothing else. A multi-configuration run announces the run
 // once and lets each configuration's unit line carry its own progress,
 // so it passes `announce_begin = false` and keeps the member lines.
@@ -35,7 +35,7 @@ class BuildProgress {
   BuildProgress(const BuildProgress&) = delete;
   BuildProgress& operator=(const BuildProgress&) = delete;
 
-  void begin(std::string_view name, usize count, bool suite) const;
+  void begin(std::string_view name, usize count, bool project) const;
   void member_done(std::string_view member, u64 duration_ns, bool cached) const;
   void member_failed(std::string_view member, u64 duration_ns) const;
 

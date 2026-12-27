@@ -1,0 +1,7 @@
+[project]
+name = "project-no-default"
+owner = "acme"
+version = "1.0.0"
+license = ""
+packages = ["one"]
+default_run = []

@@ -16,11 +16,11 @@
 
 namespace pipeline {
 
-TEST_CASE("A package takes its config from an enclosing suite root") {
+TEST_CASE("A package takes its config from an enclosing project root") {
   io::TempDir dir = io::TempDir::create_unique("alcy_config_lookup_test_");
   const std::string root = dir.join("tools");
   CHECK(dir.make_dir("tools/cli/.alcy"));
-  const std::string config = "linker = \"suite-linker\"\n";
+  const std::string config = "linker = \"project-linker\"\n";
   CHECK(dir.write_file("tools/.alcy/toolchain.toml", config));
 
   PipelineContext ctx{i18n::Language::EnUs};
@@ -34,15 +34,15 @@ TEST_CASE("A package takes its config from an enclosing suite root") {
       load_toolchain(ctx, std::move(package).unwrap());
   CHECK(toolchain.is_ok());
   if (toolchain.is_ok()) {
-    CHECK(std::move(toolchain).unwrap().linker == "suite-linker");
+    CHECK(std::move(toolchain).unwrap().linker == "project-linker");
   }
 }
 
-TEST_CASE("A package's own config replaces the suite's") {
+TEST_CASE("A package's own config replaces the project's") {
   io::TempDir dir = io::TempDir::create_unique("alcy_config_override_test_");
   CHECK(dir.make_dir("tools/cli/.alcy"));
   CHECK(dir.write_file("tools/.alcy/toolchain.toml",
-                       "linker = \"suite-linker\"\n"));
+                       "linker = \"project-linker\"\n"));
   CHECK(dir.write_file("tools/cli/.alcy/toolchain.toml",
                        "linker = \"package-linker\"\n"));
 

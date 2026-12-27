@@ -101,7 +101,7 @@ i32 main(i32 argc, char** argv) {
   context.applyCommandLine(argc, argv);
   context.setCout(&console_stream);
 #if BUILD_FLAG(IS_OS_ASMJS)
-  // The wasm suite runs under bun with its output captured into a CI
+  // The wasm test suite runs under bun with its output captured into a CI
   // log. doctest still thinks it owns a terminal there and its reporter
   // writes bare ANSI resets, which read as empty lines in the log.
   context.setOption("no-colors", true);

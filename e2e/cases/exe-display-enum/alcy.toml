@@ -7,7 +7,7 @@ license = ""
 include = ["main"]
 
 # `Display` is sealed like the operator specs, so a package
-# outside the standard library's suite lists what it implements.
+# outside the standard library's project lists what it implements.
 [spec]
 implement = ["Display"]
 

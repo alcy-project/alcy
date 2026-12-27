@@ -1555,8 +1555,8 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
     (void)index;
     return;
   }
-  // : a spec its package seals to a suite may be implemented
-  // only by that package or by a package of that suite. The manifest
+  // : a spec its package seals to a project may be implemented
+  // only by that package or by a package of that project. The manifest
   // name list is the seal; the reserved implementing-side key that
   // would open it is not accepted yet. A sealed spec is also the only
   // one a scalar target may name.
@@ -1564,7 +1564,7 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
   if (const PackagePolicy* const declaring =
           policy_of(package_of(spec_entry->module));
       declaring != nullptr) {
-    for (std::string_view sealed_name : declaring->suite_only) {
+    for (std::string_view sealed_name : declaring->project_only) {
       if (sealed_name == spec_entry->name) {
         sealed = true;
         break;
@@ -1574,9 +1574,9 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
       const PackagePolicy* const implementing = policy_of(package_of(module));
       const bool same_package = implementing != nullptr &&
                                 implementing->package == declaring->package;
-      const bool same_suite = implementing != nullptr &&
-                              !declaring->suite.empty() &&
-                              implementing->suite == declaring->suite;
+      const bool same_project = implementing != nullptr &&
+                                !declaring->project.empty() &&
+                                implementing->project == declaring->project;
       // The implementing side of the seal: a package outside it may
       // list the spec in its own `[spec] implement`.
       bool listed = false;
@@ -1588,7 +1588,7 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
           }
         }
       }
-      if (!same_package && !same_suite && !listed) {
+      if (!same_package && !same_project && !listed) {
         const u32 index = bag.emit<i18n::Key::AnalyzerSpecSealed>(
             DiagCode::SpecSealed, spec_node.span, spec_entry->name,
             declaring->package);
@@ -1670,11 +1670,11 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
   ir::TypeIdx primitive = ir::TypeIdx::invalid();
   std::string_view target_display;
   if (target_node.kind == ast::TypeKind::Primitive) {
-    // A scalar belongs to the staged suite: only a staged
+    // A scalar belongs to the staged project: only a staged
     // package implements a spec for one, sealed or not. The
     // seal above still governs which package may implement a sealed
     // spec, for a scalar as for a nominal.
-    if (!in_staged_suite(module)) {
+    if (!in_staged_project(module)) {
       const u32 index = bag.emit<i18n::Key::AnalyzerSpecRequiresNominalTarget>(
           DiagCode::UnknownType, target_node.span);
       (void)index;
@@ -1712,7 +1712,7 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
     target_display = pretty_tag(tag_of(primitive));
   } else if (target_node.kind == ast::TypeKind::Str) {
     // `str` is a builtin type rather than a scalar, but a sealed spec
-    // may target it: byte comparison is the core suite's to give.
+    // may target it: byte comparison is the core project's to give.
     if (!sealed) {
       const u32 index = bag.emit<i18n::Key::AnalyzerSpecRequiresNominalTarget>(
           DiagCode::UnknownType, target_node.span);
@@ -1724,10 +1724,10 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
     target_display = pretty_tag(ir::TypeTag::Str);
   } else if (target_node.kind == ast::TypeKind::Unit) {
     // The unit value is a compiler-known type with no bytes; the
-    // staged suite implements a spec for it the way it does for a
+    // staged project implements a spec for it the way it does for a
     // scalar, so a container can name a zero-sized element type and
     // still ask for the spec.
-    if (!in_staged_suite(module)) {
+    if (!in_staged_project(module)) {
       const u32 index = bag.emit<i18n::Key::AnalyzerSpecRequiresNominalTarget>(
           DiagCode::UnknownType, target_node.span);
       (void)index;
@@ -1767,12 +1767,13 @@ void Checker::register_spec_impl(u32 module, ast::ItemIdx item) {
   }
   // : an implementation lives where the type does or where the
   // spec does. A builtin type has no declaring package: it belongs to
-  // the staged suite, and a package outside it cannot implement for
+  // the staged project, and a package outside it cannot implement for
   // one.
   if (primitive_target) {
-    if (!in_staged_suite(module)) {
-      const u32 index = bag.emit<i18n::Key::AnalyzerBuiltinImplOutsideItsSuite>(
-          DiagCode::ImplOutsideItsHome, target_node.span, target_display);
+    if (!in_staged_project(module)) {
+      const u32 index =
+          bag.emit<i18n::Key::AnalyzerBuiltinImplOutsideItsProject>(
+              DiagCode::ImplOutsideItsHome, target_node.span, target_display);
       (void)index;
       return;
     }

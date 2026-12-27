@@ -12,7 +12,7 @@ pub struct Board {
 }
 
 // Two marks are the same mark. `Cell` carries no `Eq` of its own - the
-// equality specs are the suite's - so the board asks what each square
+// equality specs are the project's - so the board asks what each square
 // holds instead of comparing.
 fn same(a: Cell, b: Cell) -> bool {
   ret match a {

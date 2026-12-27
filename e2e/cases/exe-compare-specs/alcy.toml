@@ -6,7 +6,7 @@ license = ""
 [modules]
 include = ["main"]
 
-# The comparison specs are sealed to the standard library's suite
+# The comparison specs are sealed to the standard library's project
 #, so this package lists the ones it implements.
 [spec]
 implement = ["PartialOrd", "Ord"]

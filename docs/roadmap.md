@@ -11,7 +11,7 @@ date. The specification in `docs/spec/` says what each entry means;
   `docs/spec/deferred.md` holds only what is explicitly moved past 1.0.
 - [ ] Every decision this specification states is implemented or explicitly
   deferred, and none contradicts the code.
-- [ ] The suite's public surface is described in `docs/spec/`, so the
+- [ ] The project's public surface is described in `docs/spec/`, so the
   record of what is promised lives beside the record of why.
-- [ ] A program written against the suite needs no `unsafe` outside
+- [ ] A program written against the project needs no `unsafe` outside
   the standard library's own internals.

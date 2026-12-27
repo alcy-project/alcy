@@ -1233,7 +1233,7 @@ TEST_CASE("Check lets user code define Result and Option") {
   CHECK(result.package.has_value());
 }
 
-TEST_CASE("Check accepts an inherent impl on a scalar in the staged suite") {
+TEST_CASE("Check accepts an inherent impl on a scalar in the staged project") {
   VirtualDir dir;
   const bool setup =
       tests::write_all(dir, {{"main.al",
@@ -1259,7 +1259,7 @@ TEST_CASE("Check accepts an inherent impl on a scalar in the staged suite") {
 }
 
 TEST_CASE(
-    "Check refuses an inherent impl on a scalar outside the staged suite") {
+    "Check refuses an inherent impl on a scalar outside the staged project") {
   VirtualDir dir;
   const bool setup =
       tests::write_all(dir, {{"main.al",
@@ -1279,7 +1279,7 @@ TEST_CASE(
   const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
   CHECK(!result.package.has_value());
   CHECK(count_messages(f.bag,
-                       "A builtin type belongs to the staged suite: `i64` "
+                       "A builtin type belongs to the staged project: `i64` "
                        "cannot be implemented here") == 1);
 }
 
@@ -4995,10 +4995,10 @@ TEST_CASE("Check reports a spent name table") {
   CHECK(reported);
 }
 
-// A spec its package seals to a suite is implementable from inside
-// that package or its suite, and from nowhere else. These
+// A spec its package seals to a project is implementable from inside
+// that package or its project, and from nowhere else. These
 // drive the checker directly because a local dependency cannot yet
-// import a suite sibling's spec.
+// import a project sibling's spec.
 TEST_CASE("Check refuses a sealed spec implementation outside its package") {
   VirtualDir dir;
   const bool setup = tests::write_all(
@@ -5058,7 +5058,7 @@ TEST_CASE("Check refuses an implementation of an intrinsic spec") {
         "Spec `Copy` is compiler-owned; it cannot be implemented");
 }
 
-TEST_CASE("Check admits a sealed spec implementation from the same suite") {
+TEST_CASE("Check admits a sealed spec implementation from the same project") {
   VirtualDir dir;
   const bool setup = tests::write_all(
       dir,

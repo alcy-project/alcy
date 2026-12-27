@@ -230,17 +230,17 @@ const PackagePolicy* Checker::policy_of(std::string_view package) const {
   return nullptr;
 }
 
-bool Checker::in_staged_suite(u32 module) const {
+bool Checker::in_staged_project(u32 module) const {
   if (tree.modules[module]->is_staged) {
     return true;
   }
   // A member under test stages its own files in place of the embedded
-  // copy, and its policy carries the suite's identity for that reason
-  // alone. The policy of every other package names the suite the
+  // copy, and its policy carries the project's identity for that reason
+  // alone. The policy of every other package names the project the
   // dependency that loaded it came from, which says nothing about who
   // its code is; only the root package is the one this run builds.
   const PackagePolicy* const policy = policy_of(package_of(module));
-  return policy != nullptr && !policy->suite.empty() &&
+  return policy != nullptr && !policy->project.empty() &&
          policy->package == tree.package_name;
 }
 
@@ -2697,10 +2697,10 @@ void Checker::process_module(u32 module) {
           }
         } else if (self_node.kind == ast::TypeKind::Str) {
           // `impl str`: the string view is a builtin, and the staged
-          // suite owns the methods on it.
-          if (!in_staged_suite(module) && !ast.items[item].from_summary) {
+          // project owns the methods on it.
+          if (!in_staged_project(module) && !ast.items[item].from_summary) {
             const u32 index =
-                bag.emit<i18n::Key::AnalyzerBuiltinImplOutsideItsSuite>(
+                bag.emit<i18n::Key::AnalyzerBuiltinImplOutsideItsProject>(
                     DiagCode::ImplOutsideItsHome, self_node.span, "str");
             (void)index;
             break;
@@ -2708,17 +2708,17 @@ void Checker::process_module(u32 module) {
           self_type = builder.primitive(ir::TypeTag::Str);
           self_ok = true;
         } else if (self_node.kind == ast::TypeKind::Primitive) {
-          // A scalar is a builtin: the staged suite owns the methods on
+          // A scalar is a builtin: the staged project owns the methods on
           // one, the same way it owns `impl str`.
           self_type = resolve_type(
               module, node.payload.get<ast::ItemImpl>().type, nullptr);
-          if (!in_staged_suite(module) && !ast.items[item].from_summary) {
+          if (!in_staged_project(module) && !ast.items[item].from_summary) {
             const std::string display =
                 is_error(self_type)
                     ? std::string("that scalar")
                     : std::string(pretty_tag(tag_of(self_type)));
             const u32 index =
-                bag.emit<i18n::Key::AnalyzerBuiltinImplOutsideItsSuite>(
+                bag.emit<i18n::Key::AnalyzerBuiltinImplOutsideItsProject>(
                     DiagCode::ImplOutsideItsHome, self_node.span, display);
             (void)index;
             break;
@@ -2726,11 +2726,11 @@ void Checker::process_module(u32 module) {
           self_ok = !is_error(self_type);
         } else if (self_node.kind == ast::TypeKind::Slice ||
                    self_node.kind == ast::TypeKind::Array) {
-          // A slice or array is a builtin too: the staged suite owns
+          // A slice or array is a builtin too: the staged project owns
           // the methods on one.
-          if (!in_staged_suite(module) && !ast.items[item].from_summary) {
+          if (!in_staged_project(module) && !ast.items[item].from_summary) {
             const u32 index =
-                bag.emit<i18n::Key::AnalyzerBuiltinImplOutsideItsSuite>(
+                bag.emit<i18n::Key::AnalyzerBuiltinImplOutsideItsProject>(
                     DiagCode::ImplOutsideItsHome, self_node.span, "[T]");
             (void)index;
             break;
@@ -6452,7 +6452,7 @@ base::Result<CheckedPackage, diag::Reported> check_package(
   // package declares; a name that resolves to nothing would seal
   // nothing, which is what the list exists to prevent.
   for (const PackagePolicy& policy : tree.package_policies) {
-    for (std::string_view sealed_name : policy.suite_only) {
+    for (std::string_view sealed_name : policy.project_only) {
       bool declared = false;
       for (const SpecEntry& spec : checker.specs) {
         if (spec.name == sealed_name &&

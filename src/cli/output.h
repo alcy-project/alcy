@@ -55,7 +55,7 @@ enum class Outcome : u8 {
   // would select.
   Listed,
   CreatedPackage,
-  CreatedSuite,
+  CreatedProject,
   Formatted,
   // The build output a clean removed, or would remove under --dry-run.
   Cleaned,
@@ -156,9 +156,9 @@ struct Envelope {
   // the frontend ran, hit when the frontend was skipped. Only `build`
   // consults it; every other command leaves the default.
   pipeline::CacheOutcome cache = pipeline::CacheOutcome::Off;
-  // The suite a scaffold joined or made, spelled `owner/name` or
+  // The project a scaffold joined or made, spelled `owner/name` or
   // `name`. Empty for everything else.
-  std::string suite_name;
+  std::string project_name;
   // What the scaffold did about an existing .gitignore, for the receipt
   // note: appended the output entry to it, or found it already there.
   bool gitignore_appended = false;
@@ -166,16 +166,16 @@ struct Envelope {
   // How many of the `.alcy/` files `--full` writes already existed and
   // were kept. Zero when nothing was kept.
   u32 kept_config_files = 0;
-  // What a build built: the name of the package or suite named in its
+  // What a build built: the name of the package or project named in its
   // manifest, and how many targets or member packages went into it.
   // The name is the manifest's package name for a package build, and
-  // the suite's `owner/name` (or `name` when owner-less) for a suite
+  // the project's `owner/name` (or `name` when owner-less) for a project
   // build. Empty for every command that is not one of those builds.
   std::string built_name;
-  // Whether a build built a suite rather than a single package.
-  bool built_suite = false;
+  // Whether a build built a project rather than a single package.
+  bool built_project = false;
   // The targets a package build produced, or the member packages a
-  // suite build built. Zero outside those builds.
+  // project build built. Zero outside those builds.
   usize built_count = 0;
   // Counts worth reporting. Zero means the command has no such
   // measurement, which is why they are not optional: a package with no
@@ -340,14 +340,14 @@ void report_unit(const Logger& err,
                  const diag::RenderOptions& options);
 
 // What a manifest calls itself, for an announce line: the package or
-// suite name, spelled as the announce spells it (`package demo`,
-// `suite owner/name`), with a suite's member spellings beside it.
+// project name, spelled as the announce spells it (`package demo`,
+// `project owner/name`), with a project's member spellings beside it.
 // Nothing when the manifest does not parse: the command's own run
 // reports that, and a second telling from here would only repeat it.
 struct ManifestSubject {
   std::string name;
   std::string display;
-  bool suite = false;
+  bool project = false;
   std::vector<std::string> members;
 };
 

@@ -49,7 +49,7 @@ Blocks link_sibling_references(Blocks blocks,
 base::Result<std::vector<DocSource>, std::string> discover_tools(
     std::string_view tools_dir);
 
-// The standard library's own documentation: the suite's README as the
+// The standard library's own documentation: the project's README as the
 // overview, and one page per package that carries a README. A package
 // without one adds no page, so the tree grows as the contracts land.
 base::Result<std::vector<DocSource>, std::string> discover_std(

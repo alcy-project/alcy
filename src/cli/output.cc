@@ -247,8 +247,8 @@ std::string_view verb_for(const Envelope& envelope, i18n::Language language) {
     case Outcome::Listed: return i18n::text<Key::CliVerbListed>(language);
     case Outcome::CreatedPackage:
       return i18n::text<Key::CliVerbCreatedPackage>(language);
-    case Outcome::CreatedSuite:
-      return i18n::text<Key::CliVerbCreatedSuite>(language);
+    case Outcome::CreatedProject:
+      return i18n::text<Key::CliVerbCreatedProject>(language);
     case Outcome::Formatted:
     case Outcome::Piped: return i18n::text<Key::CliVerbFormatted>(language);
     case Outcome::Cleaned:
@@ -272,7 +272,7 @@ const char* outcome_name(Outcome outcome) {
     case Outcome::Tested: return "tested";
     case Outcome::Listed: return "listed";
     case Outcome::CreatedPackage: return "created-package";
-    case Outcome::CreatedSuite: return "created-suite";
+    case Outcome::CreatedProject: return "created-project";
     case Outcome::Formatted: return "formatted";
     case Outcome::Cleaned: return "cleaned";
     case Outcome::Piped: return "piped";
@@ -481,7 +481,7 @@ std::string receipt_subject(const Envelope& envelope, i18n::Language language) {
         return i18n::format<Key::CliUnitsFailedBare>(
             language, envelope.failed_units.size(), total, many);
       }
-      if (envelope.built_suite) {
+      if (envelope.built_project) {
         return i18n::format<Key::CliUnitsBuilt>(
             language, envelope.built_count,
             noun_for(envelope.built_count, one, many));
@@ -584,7 +584,7 @@ std::string receipt_note(const Envelope& envelope, i18n::Language language) {
       subject_parts.push_back(std::move(part));
     }
   }
-  if (envelope.receipt_kind == ReceiptKind::Build && !envelope.built_suite &&
+  if (envelope.receipt_kind == ReceiptKind::Build && !envelope.built_project &&
       envelope.output_bytes > 0) {
     std::string size;
     append_size(size, envelope.output_bytes, language);
@@ -641,8 +641,8 @@ bool note_has_duration(const Envelope& envelope) {
 }
 
 bool note_has_size(const Envelope& envelope) {
-  // A directory's size is not what a suite build wrote.
-  if (envelope.built_suite) {
+  // A directory's size is not what a project build wrote.
+  if (envelope.built_project) {
     return false;
   }
   return envelope.outcome == Outcome::Built ||
@@ -664,19 +664,19 @@ std::string result_subject(const Envelope& envelope, i18n::Language language) {
     case Outcome::CreatedPackage: {
       std::string subject = i18n::format<Key::CliPackageCreatedAt>(
           language, envelope.package_name, envelope.package_dir);
-      if (!envelope.suite_name.empty()) {
-        subject += i18n::format<Key::CliPackageAddedToSuite>(
-            language, envelope.suite_name);
+      if (!envelope.project_name.empty()) {
+        subject += i18n::format<Key::CliPackageAddedToProject>(
+            language, envelope.project_name);
       }
       return subject;
     }
-    case Outcome::CreatedSuite:
+    case Outcome::CreatedProject:
       return i18n::format<Key::CliPackageCreatedAt>(
           language, envelope.package_name, envelope.package_dir);
     case Outcome::Checked: return check_counts(envelope, language);
     case Outcome::Cleaned: {
       // One directory reads as the path it was; several read as the
-      // count, because a receipt that lists every path of a suite
+      // count, because a receipt that lists every path of a project
       // member's clean stops being scannable.
       if (envelope.clean_paths.empty()) {
         return std::string(i18n::text<Key::CliCleanNothing>(language));
@@ -733,19 +733,20 @@ std::string result_subject(const Envelope& envelope, i18n::Language language) {
     case Outcome::Built:
       if (!envelope.built_name.empty()) {
         const std::string_view kind =
-            envelope.built_suite
-                ? i18n::text<Key::CliSuiteWord>(language)
+            envelope.built_project
+                ? i18n::text<Key::CliProjectWord>(language)
                 : i18n::text<Key::CliPackageSingular>(language);
         std::string subject{kind};
         subject += ' ';
         subject += envelope.built_name;
         subject += " (";
-        append_count(
-            subject, envelope.built_count,
-            envelope.built_suite ? i18n::text<Key::CliPackageSingular>(language)
-                                 : i18n::text<Key::CliTargetSingular>(language),
-            envelope.built_suite ? i18n::text<Key::CliPackagePlural>(language)
-                                 : i18n::text<Key::CliTargetPlural>(language));
+        append_count(subject, envelope.built_count,
+                     envelope.built_project
+                         ? i18n::text<Key::CliPackageSingular>(language)
+                         : i18n::text<Key::CliTargetSingular>(language),
+                     envelope.built_project
+                         ? i18n::text<Key::CliPackagePlural>(language)
+                         : i18n::text<Key::CliTargetPlural>(language));
         subject += ')';
         return subject;
       }
@@ -814,7 +815,7 @@ void render_result_line_internal(std::string& out,
   const std::string_view verb = verb_for(envelope, language);
   const std::string subject = result_subject(envelope, language);
   const bool scaffolds = envelope.outcome == Outcome::CreatedPackage ||
-                         envelope.outcome == Outcome::CreatedSuite;
+                         envelope.outcome == Outcome::CreatedProject;
   render_labelled(out, verb, subject, !scaffolds, color, false,
                   receipt_held(envelope));
 
@@ -978,18 +979,18 @@ std::optional<ManifestSubject> manifest_subject(
   arena.reserve(1u << 20);
   diag::DiagBag throwaway(arena, ctx.bag.language());
   ManifestSubject subject;
-  if (pkg::probe_manifest_kind(*bytes) == pkg::ManifestKind::Suite) {
-    base::Result<pkg::SuiteManifest, diag::Reported> parsed =
-        pkg::parse_suite_manifest(*bytes, found.manifest_name, found.manifest,
-                                  throwaway, arena);
+  if (pkg::probe_manifest_kind(*bytes) == pkg::ManifestKind::Project) {
+    base::Result<pkg::ProjectManifest, diag::Reported> parsed =
+        pkg::parse_project_manifest(*bytes, found.manifest_name, found.manifest,
+                                    throwaway, arena);
     if (parsed.is_err()) {
       return std::nullopt;
     }
-    const pkg::SuiteManifest manifest = std::move(parsed).unwrap();
-    subject.suite = true;
-    subject.name = pipeline::suite_spelling(manifest);
+    const pkg::ProjectManifest manifest = std::move(parsed).unwrap();
+    subject.project = true;
+    subject.name = pipeline::project_spelling(manifest);
     subject.display =
-        std::string(i18n::text<i18n::Key::CliSuiteWord>(language)) + ' ' +
+        std::string(i18n::text<i18n::Key::CliProjectWord>(language)) + ' ' +
         subject.name;
     for (u32 i = 0; i < manifest.package_count; ++i) {
       subject.members.emplace_back(manifest.packages[i]);

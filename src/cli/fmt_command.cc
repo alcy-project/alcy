@@ -424,7 +424,7 @@ ResultCode run_fmt(const CliConfig& config,
       files.push_back(std::move(path));
     }
   } else {
-    // package/suite discovery
+    // package/project discovery
     base::Result<path::Path, diag::Reported> acted =
         pipeline::manifest_directory(ctx, config.input);
     if (acted.is_err()) {
@@ -439,31 +439,31 @@ ResultCode run_fmt(const CliConfig& config,
     pipeline::ManifestProbe found = std::move(probe).unwrap();
     const std::optional<std::string_view> manifest_bytes =
         ctx.sources.bytes(found.manifest);
-    const bool suite =
+    const bool project =
         manifest_bytes.has_value() &&
-        pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Suite;
-    if (suite) {
-      base::Result<pkg::SuiteManifest, diag::Reported> parsed =
-          pkg::parse_suite_manifest(*manifest_bytes, found.manifest_name,
-                                    found.manifest, ctx.bag, ctx.arena);
+        pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Project;
+    if (project) {
+      base::Result<pkg::ProjectManifest, diag::Reported> parsed =
+          pkg::parse_project_manifest(*manifest_bytes, found.manifest_name,
+                                      found.manifest, ctx.bag, ctx.arena);
       if (parsed.is_err()) {
         return ResultCode::FmtFailed;
       }
-      pkg::SuiteManifest suite_manifest = std::move(parsed).unwrap();
-      base::Result<void, pkg::SuiteError> verified =
-          pkg::verify_suite_manifest(suite_manifest);
+      pkg::ProjectManifest project_manifest = std::move(parsed).unwrap();
+      base::Result<void, pkg::ProjectError> verified =
+          pkg::verify_project_manifest(project_manifest);
       if (verified.is_err()) {
-        pkg::report_suite_error(std::move(verified).unwrap_err(),
-                                found.manifest_name, ctx.bag);
+        pkg::report_project_error(std::move(verified).unwrap_err(),
+                                  found.manifest_name, ctx.bag);
         return ResultCode::FmtFailed;
       }
-      if (suite_manifest.package_count == 0) {
+      if (project_manifest.package_count == 0) {
         return ResultCode::Success;
       }
-      for (u32 i = 0; i < suite_manifest.package_count; ++i) {
+      for (u32 i = 0; i < project_manifest.package_count; ++i) {
         base::Result<pipeline::ManifestProbe, diag::Reported> member_probe =
             pipeline::require_package_manifest(
-                ctx, found.root.join(suite_manifest.packages[i]).as_view(),
+                ctx, found.root.join(project_manifest.packages[i]).as_view(),
                 false);
         if (member_probe.is_err()) {
           return ResultCode::FmtFailed;

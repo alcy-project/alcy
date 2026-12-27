@@ -131,8 +131,8 @@
   `IndexMut`; `&a[i]` reads through `Index`. Arrays and slices keep
   their builtin indexing, and a nominal type with no implementation is
   not indexable.
-- The specs are sealed to the `alcy/std` suite, so the operator
-  covers the containers the suite implements the pair for until a
+- The specs are sealed to the `alcy/std` project, so the operator
+  covers the containers the project implements the pair for until a
   package lists the spec in its own `[spec] implement` (see
   `modules.md`); which containers those are is the library's own
   documentation.
@@ -150,7 +150,7 @@
   implementation's `PartialEq` bound, checked at each use, and the
   body itself is checked once at its definition: comparing a value of
   a type without `PartialEq` names that use rather than a line inside
-  the implementation. What the suite's own containers compare like is
+  the implementation. What the project's own containers compare like is
   the library's documentation.
 
 ## Hashing over specs
@@ -166,9 +166,9 @@
   seed enters them, so the same value hashes the same in every run,
   and a table keyed by hostile input has no flood defence until
   hashing grows a seeded form. Like `Eq`, `Hash` is sealed: a package
-  outside the suite opts in by listing it in `[spec] implement = [...]`
+  outside the project opts in by listing it in `[spec] implement = [...]`
   (see `modules.md`); without that opt-in a user-defined type cannot
-  be a table key. What the suite's own tables hash and how they lay
+  be a table key. What the project's own tables hash and how they lay
   their slots out is the library's documentation.
 
 ## Comparison over specs
@@ -184,7 +184,7 @@
   "incomparable", and implementing it requires a `PartialOrd`
   implementation for the same type.
 - The seal works like the other operators': the standard library
-  implements the specs, and a package outside the suite lists the ones
+  implements the specs, and a package outside the project lists the ones
   it implements in `[spec] implement = [...]` (see `modules.md`).
 
 ## Bounds over specs
@@ -276,7 +276,7 @@
   place, so a nominal place reaches `Add` and its siblings through the
   same implementation.
 - The seal works like the other operators': the standard library
-  implements them, and a package outside the suite lists the ones it
+  implements them, and a package outside the project lists the ones it
   implements in `[spec] implement = [...]` (see `modules.md`).
 
 ## Text (staged)

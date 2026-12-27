@@ -76,7 +76,7 @@
   there is no error value and no unwinding, so an expectation is an
   ordinary expression that panics when it does not hold, and the
   panic's message and source position are what says why the test failed.
-- `alcy test` tests one package. A suite names the packages that carry
+- `alcy test` tests one package. A project names the packages that carry
   the tests rather than carrying them itself, so it is refused with the
   member's directory to give instead, and a target that starts no
   processes - a freestanding profile, or the wasm backend - is refused

@@ -1,0 +1,10 @@
+[package]
+name = "one"
+version.project = true
+license.project = true
+
+[modules]
+include = ["main"]
+
+[[bin]]
+path = "main.al"

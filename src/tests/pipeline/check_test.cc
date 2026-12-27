@@ -50,20 +50,20 @@ base::Result<io::TempDir, diag::Reported> make_package(std::string_view main,
   return base::make_ok(std::move(dir));
 }
 
-// A suite with one member whose identity it inherits: the member
+// A project with one member whose identity it inherits: the member
 // spells the markers instead of values.
 constexpr std::string_view SUITE_MANIFEST =
-    "[suite]\nname = \"tools\"\nowner = \"acme\"\nversion = \"1.2.3\"\n"
+    "[project]\nname = \"tools\"\nowner = \"acme\"\nversion = \"1.2.3\"\n"
     "license = \"MIT\"\npackages = [\"cli\"]\n";
 
 constexpr std::string_view MEMBER_MANIFEST =
-    "[package]\nname = \"cli\"\nversion.suite = true\n"
-    "license.suite = true\n\n"
+    "[package]\nname = \"cli\"\nversion.project = true\n"
+    "license.project = true\n\n"
     "[modules]\ninclude = [\"*\"]\n\n"
     "[[bin]]\npath = \"main.al\"\n";
 
-// Writes the suite and its member under `tools/`; false on I/O failure.
-bool write_tools_suite(io::TempDir& dir) {
+// Writes the project and its member under `tools/`; false on I/O failure.
+bool write_tools_project(io::TempDir& dir) {
   return dir.write_file("tools/alcy.toml", SUITE_MANIFEST) &&
          dir.write_file("tools/cli/alcy.toml", MEMBER_MANIFEST) &&
          dir.write_file("tools/cli/main.al",
@@ -78,9 +78,9 @@ base::Result<source::FileId, source::SourceError> load_manifest(
 
 }  // namespace
 
-TEST_CASE("Checking a suite covers every member and their inheritance") {
-  io::TempDir dir = io::TempDir::create_unique("alcy_check_suite_test_");
-  CHECK(write_tools_suite(dir));
+TEST_CASE("Checking a project covers every member and their inheritance") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_check_project_test_");
+  CHECK(write_tools_project(dir));
 
   PipelineContext ctx{i18n::Language::EnUs};
   base::Result<path::Path, path::PathError> root =
@@ -89,15 +89,15 @@ TEST_CASE("Checking a suite covers every member and their inheritance") {
   if (root.is_err()) {
     return;
   }
-  const path::Path suite_root = std::move(root).unwrap();
+  const path::Path project_root = std::move(root).unwrap();
   base::Result<source::FileId, source::SourceError> manifest =
-      load_manifest(ctx, suite_root);
+      load_manifest(ctx, project_root);
   CHECK(manifest.is_ok());
   if (manifest.is_err()) {
     return;
   }
-  base::Result<CheckOutcome, diag::Reported> result =
-      check_suite(ctx, suite_root, std::move(manifest).unwrap(), "alcy.toml");
+  base::Result<CheckOutcome, diag::Reported> result = check_project(
+      ctx, project_root, std::move(manifest).unwrap(), "alcy.toml");
   CHECK(result.is_ok());
   CHECK(!ctx.bag.has_errors());
   if (result.is_ok()) {
@@ -107,9 +107,9 @@ TEST_CASE("Checking a suite covers every member and their inheritance") {
   }
 }
 
-TEST_CASE("Checking a member alone resolves the suite above it") {
+TEST_CASE("Checking a member alone resolves the project above it") {
   io::TempDir dir = io::TempDir::create_unique("alcy_check_member_test_");
-  CHECK(write_tools_suite(dir));
+  CHECK(write_tools_project(dir));
 
   PipelineContext ctx{i18n::Language::EnUs};
   base::Result<path::Path, path::PathError> root =
@@ -131,7 +131,7 @@ TEST_CASE("Checking a member alone resolves the suite above it") {
   CHECK(!ctx.bag.has_errors());
 }
 
-TEST_CASE("An inherited key with no suite to resolve is refused") {
+TEST_CASE("An inherited key with no project to resolve is refused") {
   io::TempDir dir = io::TempDir::create_unique("alcy_check_orphan_test_");
   const bool setup =
       dir.write_file("proj/alcy.toml", MEMBER_MANIFEST) &&
@@ -309,9 +309,9 @@ TEST_CASE("Two statements that reach one moved place join one finding") {
   CHECK(findings == 1);
 }
 
-TEST_CASE("A suite source checked alone is the member it is") {
+TEST_CASE("A project source checked alone is the member it is") {
   // The target of a single-file check names the member it is when its path
-  // ends at one the suite stages, so its module is the tree's root instead
+  // ends at one the project stages, so its module is the tree's root instead
   // of a root package holding a second copy of it. Two modules - the
   // fileless module above the leaf and the leaf - is what that reading
   // counts; a copy beside the staged one would count its own.

@@ -197,7 +197,7 @@ struct CliConfig {
   // `compile` starts with no standard library: nothing is staged unless
   // `--deps` names it. Views borrow argv storage like input.
   bool no_std = false;
-  // `compile` dependencies on top of the default suite, in `--deps`
+  // `compile` dependencies on top of the default project, in `--deps`
   // fragment form (`alcy/std/core`, or `name = { ... }`). Views borrow
   // argv storage like input.
   std::vector<std::string_view> deps;
@@ -247,11 +247,11 @@ struct CliConfig {
   // that is the version control most packages are kept in, and the
   // choice only selects a file: no repository is created either way.
   pipeline::Vcs vcs = pipeline::Vcs::Git;
-  // `--suite` for `new` and `init`: `<name>` or `<owner>/<name>`
-  // scaffolds a suite, and an empty value scaffolds a package (which
-  // joins an enclosing suite when one is found). Borrows argv storage
+  // `--project` for `new` and `init`: `<name>` or `<owner>/<name>`
+  // scaffolds a project, and an empty value scaffolds a package (which
+  // joins an enclosing project when one is found). Borrows argv storage
   // like input.
-  std::string_view suite = "";
+  std::string_view project = "";
   // `--full` on `new` / `init`: write every configurable key and the
   // package's `.alcy/` files instead of the short starter scaffold.
   bool full = false;

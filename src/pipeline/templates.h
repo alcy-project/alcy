@@ -12,10 +12,10 @@ namespace pipeline {
 // `{{RULES}}` in the lint template is the rendered rule table.
 std::string_view package_template();
 std::string_view package_full_template();
-std::string_view suite_member_template();
-std::string_view suite_member_full_template();
-std::string_view suite_template();
-std::string_view suite_full_template();
+std::string_view project_member_template();
+std::string_view project_member_full_template();
+std::string_view project_template();
+std::string_view project_full_template();
 std::string_view main_template();
 std::string_view gitignore_template();
 std::string_view toolchain_template();

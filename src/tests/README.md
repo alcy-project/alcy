@@ -3,7 +3,7 @@
 Unit tests (doctest). One directory per module, wired explicitly in
 `BUILD.gn`.
 
-Conventions the suite relies on:
+Conventions the project relies on:
 
 - The build uses `-fno-exceptions`: use `CHECK`, never `REQUIRE`
   (which needs exceptions), and return early from the test case on

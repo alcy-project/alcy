@@ -1,0 +1,5 @@
+[project]
+name = "temperature"
+license = "Apache-2.0 WITH LLVM-exception"
+owner = "demo"
+packages = ["units", "c2f", "f2c"]

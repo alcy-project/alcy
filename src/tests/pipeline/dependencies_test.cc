@@ -194,7 +194,7 @@ TEST_CASE("Dependencies stage once per run") {
   CHECK(once[0].manifest.name == "acme-hash");
 
   // A second resolution takes the entry the run's table already holds,
-  // which is what lets a suite's members share their dependencies.
+  // which is what lets a project's members share their dependencies.
   base::Result<DependencyClosure, diag::Reported> again =
       resolve_dependencies(ctx, root_path, manifest);
   CHECK(again.is_ok());
@@ -646,7 +646,7 @@ TEST_CASE("Dependencies report a manifest that cannot be read") {
 #endif
 
 constexpr std::string_view TOOLS_SUITE_MANIFEST =
-    "[suite]\nowner = \"acme\"\nname = \"tools\"\nlicense = \"\"\n"
+    "[project]\nowner = \"acme\"\nname = \"tools\"\nlicense = \"\"\n"
     "packages = [\"cli\", \"fmt\"]\n";
 
 constexpr std::string_view CLI_MANIFEST =
@@ -659,9 +659,9 @@ constexpr std::string_view FMT_MANIFEST =
     "[modules]\ninclude = [\"show\"]\nexport = [\"show\"]\n\n"
     "[[bin]]\nname = \"fmt\"\npath = \"show.al\"\n";
 
-// Writes the two-member suite every suite case below resolves
+// Writes the two-member project every project case below resolves
 // through: the `cli` and `fmt` packages under vendor/tools.
-bool write_tools_suite(io::TempDir& dir) {
+bool write_tools_project(io::TempDir& dir) {
   return write_package(dir, "proj/vendor/tools", TOOLS_SUITE_MANIFEST, {}) &&
          write_package(dir, "proj/vendor/tools/cli", CLI_MANIFEST,
                        {{"run.al", "pub fn go() -> i32 {\n  ret 20\n}\n"}}) &&
@@ -670,7 +670,7 @@ bool write_tools_suite(io::TempDir& dir) {
              {{"show.al", "pub fn shout(x: i32) -> i32 {\n  ret x * 2\n}\n"}});
 }
 
-TEST_CASE("Suites load every member a glob selects") {
+TEST_CASE("Projects load every member a glob selects") {
   io::TempDir dir = io::TempDir::create_unique("alcy_dep_test_");
   const bool setup = write_package(
       dir, "proj",
@@ -680,10 +680,10 @@ TEST_CASE("Suites load every member a glob selects") {
       {{"main.al",
         "use cli::run::go;\nuse fmt::show::shout;\n\nfn main() "
         "-> i32 {\n  ret go() + shout(1)\n}\n"}});
-  const bool suite_setup = write_tools_suite(dir);
+  const bool project_setup = write_tools_project(dir);
   CHECK(setup);
-  CHECK(suite_setup);
-  if (!setup || !suite_setup) {
+  CHECK(project_setup);
+  if (!setup || !project_setup) {
     return;
   }
 
@@ -699,7 +699,7 @@ TEST_CASE("Suites load every member a glob selects") {
   CHECK(std::move(outcome).unwrap().file_count == 3);
 }
 
-TEST_CASE("Suites load one member a specifier names") {
+TEST_CASE("Projects load one member a specifier names") {
   io::TempDir dir = io::TempDir::create_unique("alcy_dep_test_");
   const bool setup = write_package(
       dir, "proj",
@@ -708,10 +708,10 @@ TEST_CASE("Suites load one member a specifier names") {
       "[dependencies]\n\"acme/tools/cli\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
         "use cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
-  const bool suite_setup = write_tools_suite(dir);
+  const bool project_setup = write_tools_project(dir);
   CHECK(setup);
-  CHECK(suite_setup);
-  if (!setup || !suite_setup) {
+  CHECK(project_setup);
+  if (!setup || !project_setup) {
     return;
   }
 
@@ -727,7 +727,7 @@ TEST_CASE("Suites load one member a specifier names") {
   CHECK(std::move(outcome).unwrap().file_count == 2);
 }
 
-TEST_CASE("Suites share members two specifiers name") {
+TEST_CASE("Projects share members two specifiers name") {
   io::TempDir dir = io::TempDir::create_unique("alcy_dep_test_");
   const bool setup = write_package(
       dir, "proj",
@@ -738,14 +738,14 @@ TEST_CASE("Suites share members two specifiers name") {
       {{"main.al",
         "use cli::run::go;\nuse fmt::show::shout;\n\nfn main() "
         "-> i32 {\n  ret go() + shout(1)\n}\n"}});
-  const bool suite_setup = write_tools_suite(dir);
+  const bool project_setup = write_tools_project(dir);
   CHECK(setup);
-  CHECK(suite_setup);
-  if (!setup || !suite_setup) {
+  CHECK(project_setup);
+  if (!setup || !project_setup) {
     return;
   }
 
-  // Two edges reach the suite, and one manifest answers both: naming
+  // Two edges reach the project, and one manifest answers both: naming
   // `cli` beside the glob is not two packages behind one identity, and
   // is not two reads of the same file either.
   PipelineContext ctx{i18n::Language::EnUs};
@@ -756,11 +756,11 @@ TEST_CASE("Suites share members two specifiers name") {
   if (outcome.is_err()) {
     return;
   }
-  CHECK(ctx.staged_dependencies().suites.size() == 1);
+  CHECK(ctx.staged_dependencies().projects.size() == 1);
   CHECK(std::move(outcome).unwrap().file_count == 3);
 }
 
-TEST_CASE("Suites reject a member the suite does not list") {
+TEST_CASE("Projects reject a member the project does not list") {
   io::TempDir dir = io::TempDir::create_unique("alcy_dep_test_");
   const bool setup = write_package(
       dir, "proj",
@@ -768,10 +768,10 @@ TEST_CASE("Suites reject a member the suite does not list") {
       "[[bin]]\nname = \"app\"\npath = \"main.al\"\n\n"
       "[dependencies]\n\"acme/tools/nope\" = { path = \"vendor/tools\" }\n",
       {{"main.al", "fn main() -> i32 {\n  ret 0\n}\n"}});
-  const bool suite_setup = write_tools_suite(dir);
+  const bool project_setup = write_tools_project(dir);
   CHECK(setup);
-  CHECK(suite_setup);
-  if (!setup || !suite_setup) {
+  CHECK(project_setup);
+  if (!setup || !project_setup) {
     return;
   }
 
@@ -780,11 +780,11 @@ TEST_CASE("Suites reject a member the suite does not list") {
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(ctx.bag,
                            "Dependency `acme/tools/nope` is not a member of "
-                           "suite `acme/tools`"));
-  // The specifier entry is primary; the suite's member list related.
+                           "project `acme/tools`"));
+  // The specifier entry is primary; the project's member list related.
   const diag::Diagnostic* not_member = nullptr;
   ctx.bag.for_each([&](const diag::Diagnostic& finding) {
-    if (finding.message.find("is not a member of suite") !=
+    if (finding.message.find("is not a member of project") !=
         std::string_view::npos) {
       not_member = &finding;
     }
@@ -800,7 +800,7 @@ TEST_CASE("Suites reject a member the suite does not list") {
   }
 }
 
-TEST_CASE("Suites reject a specifier the manifest does not name") {
+TEST_CASE("Projects reject a specifier the manifest does not name") {
   io::TempDir dir = io::TempDir::create_unique("alcy_dep_test_");
   const bool setup = write_package(
       dir, "proj",
@@ -808,10 +808,10 @@ TEST_CASE("Suites reject a specifier the manifest does not name") {
       "[[bin]]\nname = \"app\"\npath = \"main.al\"\n\n"
       "[dependencies]\n\"other/stuff/cli\" = { path = \"vendor/tools\" }\n",
       {{"main.al", "fn main() -> i32 {\n  ret 0\n}\n"}});
-  const bool suite_setup = write_tools_suite(dir);
+  const bool project_setup = write_tools_project(dir);
   CHECK(setup);
-  CHECK(suite_setup);
-  if (!setup || !suite_setup) {
+  CHECK(project_setup);
+  if (!setup || !project_setup) {
     return;
   }
 
@@ -819,13 +819,13 @@ TEST_CASE("Suites reject a specifier the manifest does not name") {
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(ctx.bag,
-                           "Dependency `other/stuff/cli` names suite "
+                           "Dependency `other/stuff/cli` names project "
                            "`other/stuff`, but `" +
                                dir.join("proj/vendor/tools") +
-                               "` holds suite `acme/tools`"));
+                               "` holds project `acme/tools`"));
 }
 
-TEST_CASE("A suite member delivered by path takes its inherited keys") {
+TEST_CASE("A project member delivered by path takes its inherited keys") {
   io::TempDir dir = io::TempDir::create_unique("alcy_dep_marker_test_");
   const bool setup = write_package(
       dir, "proj",
@@ -834,25 +834,25 @@ TEST_CASE("A suite member delivered by path takes its inherited keys") {
       "[dependencies]\n\"acme/tools/cli\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
         "use cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
-  const bool suite_setup =
+  const bool project_setup =
       write_package(dir, "proj/vendor/tools",
-                    "[suite]\nowner = \"acme\"\nname = \"tools\"\n"
+                    "[project]\nowner = \"acme\"\nname = \"tools\"\n"
                     "version = \"1.2.3\"\nlicense = \"MIT\"\n"
                     "packages = [\"cli\"]\n",
                     {}) &&
       write_package(dir, "proj/vendor/tools/cli",
-                    "[package]\nname = \"cli\"\nversion.suite = true\n"
-                    "license.suite = true\n\n"
+                    "[package]\nname = \"cli\"\nversion.project = true\n"
+                    "license.project = true\n\n"
                     "[modules]\ninclude = [\"run\"]\nexport = [\"run\"]\n\n"
                     "[[bin]]\nname = \"cli\"\npath = \"run.al\"\n",
                     {{"run.al", "pub fn go() -> i32 {\n  ret 20\n}\n"}});
   CHECK(setup);
-  CHECK(suite_setup);
-  if (!setup || !suite_setup) {
+  CHECK(project_setup);
+  if (!setup || !project_setup) {
     return;
   }
 
-  // The verifier sees the member only after its suite resolved the
+  // The verifier sees the member only after its project resolved the
   // markers it spelled.
   PipelineContext ctx{i18n::Language::EnUs};
   base::Result<CheckOutcome, diag::Reported> outcome =
@@ -861,7 +861,7 @@ TEST_CASE("A suite member delivered by path takes its inherited keys") {
   CHECK(!ctx.bag.has_errors());
 }
 
-TEST_CASE("A suite member is addressed by the last path segment") {
+TEST_CASE("A project member is addressed by the last path segment") {
   io::TempDir dir = io::TempDir::create_unique("alcy_dep_test_");
   const bool setup = write_package(
       dir, "proj",
@@ -870,20 +870,20 @@ TEST_CASE("A suite member is addressed by the last path segment") {
       "[dependencies]\n\"acme/tools/cli\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
         "use cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
-  const bool suite_setup =
+  const bool project_setup =
       write_package(dir, "proj/vendor/tools",
-                    "[suite]\nowner = \"acme\"\nname = \"tools\"\n"
+                    "[project]\nowner = \"acme\"\nname = \"tools\"\n"
                     "license = \"\"\npackages = [\"first-party/cli\"]\n",
                     {}) &&
       write_package(dir, "proj/vendor/tools/first-party/cli", CLI_MANIFEST,
                     {{"run.al", "pub fn go() -> i32 {\n  ret 20\n}\n"}});
   CHECK(setup);
-  CHECK(suite_setup);
-  if (!setup || !suite_setup) {
+  CHECK(project_setup);
+  if (!setup || !project_setup) {
     return;
   }
 
-  // The address names the package; the suite keeps the path.
+  // The address names the package; the project keeps the path.
   PipelineContext ctx{i18n::Language::EnUs};
   base::Result<CheckOutcome, diag::Reported> outcome =
       tests::check_project(ctx, dir);
@@ -899,9 +899,9 @@ TEST_CASE("A member's manifest must carry the name it is listed by") {
       "[[bin]]\nname = \"app\"\npath = \"main.al\"\n\n"
       "[dependencies]\n\"acme/tools/cli\" = { path = \"vendor/tools\" }\n",
       {{"main.al", "fn main() -> i32 {\n  ret 0\n}\n"}});
-  const bool suite_setup =
+  const bool project_setup =
       write_package(dir, "proj/vendor/tools",
-                    "[suite]\nowner = \"acme\"\nname = \"tools\"\n"
+                    "[project]\nowner = \"acme\"\nname = \"tools\"\n"
                     "license = \"\"\npackages = [\"first-party/cli\"]\n",
                     {}) &&
       write_package(dir, "proj/vendor/tools/first-party/cli",
@@ -911,8 +911,8 @@ TEST_CASE("A member's manifest must carry the name it is listed by") {
                     "[[bin]]\nname = \"other\"\npath = \"run.al\"\n",
                     {{"run.al", "pub fn go() -> i32 {\n  ret 20\n}\n"}});
   CHECK(setup);
-  CHECK(suite_setup);
-  if (!setup || !suite_setup) {
+  CHECK(project_setup);
+  if (!setup || !project_setup) {
     return;
   }
 
@@ -922,10 +922,10 @@ TEST_CASE("A member's manifest must carry the name it is listed by") {
   CHECK(tests::has_message(
       ctx.bag,
       "Dependency `acme/tools/cli` declares package `other`, "
-      "but its suite lists it as `cli`"));
+      "but its project lists it as `cli`"));
 }
 
-TEST_CASE("Suites read a package manifest as the wrong kind") {
+TEST_CASE("Projects read a package manifest as the wrong kind") {
   io::TempDir dir = io::TempDir::create_unique("alcy_dep_test_");
   const bool setup = write_package(
       dir, "proj",
@@ -948,13 +948,13 @@ TEST_CASE("Suites read a package manifest as the wrong kind") {
   PipelineContext ctx{i18n::Language::EnUs};
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
-  CHECK(tests::has_message(ctx.bag, "Manifest `" +
-                                        dir.join("proj/vendor/solo/alcy.toml") +
-                                        "`: is a package manifest, not a suite "
-                                        "manifest"));
+  CHECK(tests::has_message(
+      ctx.bag, "Manifest `" + dir.join("proj/vendor/solo/alcy.toml") +
+                   "`: is a package manifest, not a project "
+                   "manifest"));
 }
 
-TEST_CASE("Suites read a suite manifest as the wrong kind") {
+TEST_CASE("Projects read a project manifest as the wrong kind") {
   io::TempDir dir = io::TempDir::create_unique("alcy_dep_test_");
   const bool setup = write_package(
       dir, "proj",
@@ -962,25 +962,25 @@ TEST_CASE("Suites read a suite manifest as the wrong kind") {
       "[[bin]]\nname = \"app\"\npath = \"main.al\"\n\n"
       "[dependencies]\n\"acme/tools\" = { path = \"vendor/tools\" }\n",
       {{"main.al", "fn main() -> i32 {\n  ret 0\n}\n"}});
-  const bool suite_setup = write_tools_suite(dir);
+  const bool project_setup = write_tools_project(dir);
   CHECK(setup);
-  CHECK(suite_setup);
-  if (!setup || !suite_setup) {
+  CHECK(project_setup);
+  if (!setup || !project_setup) {
     return;
   }
 
-  // A two-segment specifier names a package, so a suite
+  // A two-segment specifier names a package, so a project
   // directory is the wrong kind rather than a member lookup.
   PipelineContext ctx{i18n::Language::EnUs};
   CHECK(tests::check_project(ctx, dir).is_err());
   CHECK(ctx.bag.has_errors());
   CHECK(tests::has_message(
       ctx.bag, "Manifest `" + dir.join("proj/vendor/tools/alcy.toml") +
-                   "`: is a suite manifest, not a package "
+                   "`: is a project manifest, not a package "
                    "manifest"));
 }
 
-TEST_CASE("Suites resolve a member's own dependencies") {
+TEST_CASE("Projects resolve a member's own dependencies") {
   io::TempDir dir = io::TempDir::create_unique("alcy_dep_test_");
   const bool setup = write_package(
       dir, "proj",
@@ -989,7 +989,7 @@ TEST_CASE("Suites resolve a member's own dependencies") {
       "[dependencies]\n\"acme/tools/cli\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
         "use cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
-  const bool suite_setup =
+  const bool project_setup =
       write_package(dir, "proj/vendor/tools", TOOLS_SUITE_MANIFEST, {}) &&
       write_package(
           dir, "proj/vendor/tools/cli",
@@ -1010,9 +1010,9 @@ TEST_CASE("Suites resolve a member's own dependencies") {
       "[[bin]]\nname = \"solo\"\npath = \"x.al\"\n",
       {{"x.al", "pub fn x() -> i32 {\n  ret 1\n}\n"}});
   CHECK(setup);
-  CHECK(suite_setup);
+  CHECK(project_setup);
   CHECK(solo_setup);
-  if (!setup || !suite_setup || !solo_setup) {
+  if (!setup || !project_setup || !solo_setup) {
     return;
   }
 
@@ -1027,7 +1027,7 @@ TEST_CASE("Suites resolve a member's own dependencies") {
   CHECK(std::move(outcome).unwrap().file_count == 3);
 }
 
-TEST_CASE("Suites reject a member resolving back into its suite") {
+TEST_CASE("Projects reject a member resolving back into its project") {
   io::TempDir dir = io::TempDir::create_unique("alcy_dep_test_");
   const bool setup = write_package(
       dir, "proj",
@@ -1036,7 +1036,7 @@ TEST_CASE("Suites reject a member resolving back into its suite") {
       "[dependencies]\n\"acme/tools/*\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
         "use cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
-  const bool suite_setup =
+  const bool project_setup =
       write_package(dir, "proj/vendor/tools", TOOLS_SUITE_MANIFEST, {}) &&
       write_package(dir, "proj/vendor/tools/cli",
                     "[package]\nname = \"cli\"\nversion = "
@@ -1049,8 +1049,8 @@ TEST_CASE("Suites reject a member resolving back into its suite") {
           dir, "proj/vendor/tools/fmt", FMT_MANIFEST,
           {{"show.al", "pub fn shout(x: i32) -> i32 {\n  ret x * 2\n}\n"}});
   CHECK(setup);
-  CHECK(suite_setup);
-  if (!setup || !suite_setup) {
+  CHECK(project_setup);
+  if (!setup || !project_setup) {
     return;
   }
 

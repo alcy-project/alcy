@@ -33,7 +33,7 @@ namespace pipeline {
 struct StagedDependencies;
 
 struct PipelineContext {
-  // The dependencies the run has staged, keyed by directory: a suite
+  // The dependencies the run has staged, keyed by directory: a project
   // build resolves each member's dependencies and the members share
   // theirs, so a directory is read once per run.
   std::unique_ptr<StagedDependencies> dependencies;
@@ -42,14 +42,14 @@ struct PipelineContext {
   mem::Arena arena;
   ast::AstArena ast;
   // The parser lanes the syntax arena was cut into, zero before the
-  // first parse. A run that parses twice -- a suite's members, one
+  // first parse. A run that parses twice -- a project's members, one
   // after another -- keeps the first cut: the arena cannot be recut
   // once it has handed out a node, so a later parse uses at most this
   // many parsers.
   u32 parse_lanes = 0;
   source::SourceManager sources;
   // The files this run has already parsed, kept so a second call (the
-  // next member of a suite, say) does not parse them again. Nodes live
+  // next member of a project, say) does not parse them again. Nodes live
   // in `ast`, which outlives every caller, so an entry stays valid for
   // the rest of the run. Keyed by FileId; source files are added once.
   ParsedFiles parsed_cache;
@@ -130,7 +130,7 @@ struct PipelineContext {
   // it.
   bool no_cache = false;
   // What the emitted module is called: the package name a package,
-  // suite member, or run builds, the file stem a single-file build.
+  // project member, or run builds, the file stem a single-file build.
   // The backend names its module (and, derived from it, the split
   // parts a thin link reads) with it; empty falls back to the
   // backend's own default.

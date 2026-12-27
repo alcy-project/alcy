@@ -1,4 +1,4 @@
-# Part of the `alcy/std` suite.
+# Part of the `alcy/std` project.
 #
 # Language primitives, with no dependency on any other package.
 
@@ -52,12 +52,12 @@ export = [
   "ops",
 ]
 
-# Specs only this suite may implement. Indexing and
+# Specs only this project may implement. Indexing and
 # equality are operators, so their capabilities are the compiler's,
 # not a user's; arithmetic joins them, and so does calling
 # the `Fn` spec.
 [spec]
-suite-only = [
+project-only = [
   "Index",
   "IndexMut",
   "PartialEq",

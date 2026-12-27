@@ -1,7 +1,0 @@
-[suite]
-name = "{{NAME}}"
-owner = "{{OWNER}}"
-version = "0.1.0"
-license = ""
-packages = []
-default_run = []

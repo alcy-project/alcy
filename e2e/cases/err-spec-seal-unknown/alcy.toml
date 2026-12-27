@@ -7,7 +7,7 @@ license = ""
 include = ["main"]
 
 [spec]
-suite-only = ["Shown", "Missing"]
+project-only = ["Shown", "Missing"]
 
 [[bin]]
 name = "demo"

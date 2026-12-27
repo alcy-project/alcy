@@ -20,21 +20,22 @@ ResultCode run_init(const CliConfig& config,
                     pipeline::PipelineContext& ctx,
                     Envelope& envelope) {
   const std::string_view input = config.input.empty() ? "." : config.input;
-  const bool creates_suite = !config.suite.empty();
+  const bool creates_project = !config.project.empty();
   pipeline::NewResult result =
-      creates_suite ? pipeline::init_suite(ctx, input, config.suite, config.vcs,
-                                           config.full, full_lint_rules())
-                    : pipeline::init_package(ctx, input, config.vcs,
-                                             config.full, full_lint_rules());
+      creates_project
+          ? pipeline::init_project(ctx, input, config.project, config.vcs,
+                                   config.full, full_lint_rules())
+          : pipeline::init_package(ctx, input, config.vcs, config.full,
+                                   full_lint_rules());
   envelope.bag = &ctx.bag;
   envelope.sources = &ctx.sources;
   if (result.is_ok() && !ctx.bag.has_errors()) {
     const pipeline::TemplateResult created = std::move(result).unwrap();
     envelope.status = Status::Ok;
     envelope.outcome =
-        creates_suite ? Outcome::CreatedSuite : Outcome::CreatedPackage;
+        creates_project ? Outcome::CreatedProject : Outcome::CreatedPackage;
     envelope.package_name = created.name;
-    envelope.suite_name = created.suite;
+    envelope.project_name = created.project;
     envelope.gitignore_appended =
         created.ignore_file == pipeline::IgnoreFile::Appended;
     envelope.gitignore_already_ignored =

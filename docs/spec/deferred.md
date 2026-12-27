@@ -53,7 +53,7 @@ Tracked here so decisions stay compatible with one another. Items marked
   is solved. Region-annotated captures solve it by inference, with no
   written lifetimes.
   Each rule is stated as a case the
-  conformance suite runs.
+  conformance project runs.
 - Two handles over one exclusive loan: a closure owning nothing is not
   moved (its captures are borrows), so `h := g` on a closure holding a
   `&mut` capture gives two handles sharing one loan, which
@@ -68,7 +68,7 @@ Tracked here so decisions stay compatible with one another. Items marked
   through the super chain now, and generic super-specs arrive with
   this work.
 - The implementing-side manifest key that would let a package outside a
-  seal opt in to a suite-only spec; seals are one-way until it ships
+  seal opt in to a project-only spec; seals are one-way until it ships
   (see `modules.md`).
 - The owning environment for closures: capturing a non-Copy value
   by value, and a capturing closure escaping the frame that built
@@ -97,7 +97,7 @@ Tracked here so decisions stay compatible with one another. Items marked
   key on both containers, but `m[key]` still takes it by value through
   the sealed `Index` spec, and a `Borrow`-like spec that would let a
   `str` query a `String`-keyed map is still wanted. `Hash` and `Eq`
-  are sealed, so today's keys are the suite's `str`, `String`, and
+  are sealed, so today's keys are the project's `str`, `String`, and
   integers; a user-defined type needs an explicit
   `[spec] implement = ["Hash", "Eq"]` opt-in before it can be a key.
 - A mutator that answers `bool` is discarded by a plain statement with a
@@ -188,13 +188,13 @@ Tracked here so decisions stay compatible with one another. Items marked
 
 ## Toolchain
 
-- The `alcy/std` suite is selected per manifest and staged in pieces:
-  `[dependencies]` names members or the whole suite, the
+- The `alcy/std` project is selected per manifest and staged in pieces:
+  `[dependencies]` names members or the whole project, the
   closure is required rather than pulled in, and only the selected
   members become prelude facades. What remains is `[modules] export`
   enforcement for standard-library members, cross-package `use`
   between members, and the registry or
-  git fetchers that every other owner and suite needs — a specifier
+  git fetchers that every other owner and project needs — a specifier
   naming a source the compiler cannot fetch is an explicit error, not a
   silent skip.
 - Cross-package compilation past the summary: the summary half landed

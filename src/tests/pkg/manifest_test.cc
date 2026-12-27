@@ -215,12 +215,12 @@ TEST_CASE("Manifest rejects library targets without paths") {
   CHECK(f.bag.has_errors());
 }
 
-TEST_CASE("Manifest parses the [spec] suite-only list") {
+TEST_CASE("Manifest parses the [spec] project-only list") {
   Fixture f;
   constexpr std::string_view BYTES =
       "[package]\nname = \"core\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
       "\n"
-      "[spec]\nsuite-only = [\"Index\", \"Eq\"]\n";
+      "[spec]\nproject-only = [\"Index\", \"Eq\"]\n";
   base::Result<PackageManifest, diag::Reported> result = parse_with_modules(
       BYTES, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
@@ -229,12 +229,12 @@ TEST_CASE("Manifest parses the [spec] suite-only list") {
   }
   const PackageManifest manifest = std::move(result).unwrap();
   CHECK(!f.bag.has_errors());
-  CHECK(manifest.suite_only_count == 2);
-  if (manifest.suite_only_count != 2) {
+  CHECK(manifest.project_only_count == 2);
+  if (manifest.project_only_count != 2) {
     return;
   }
-  CHECK(manifest.suite_only[0] == "Index");
-  CHECK(manifest.suite_only[1] == "Eq");
+  CHECK(manifest.project_only[0] == "Index");
+  CHECK(manifest.project_only[1] == "Eq");
   CHECK(verify_manifest(manifest).is_ok());
 }
 
@@ -247,8 +247,8 @@ TEST_CASE("Manifest without a [spec] table seals nothing") {
   CHECK(result.is_ok());
   if (result.is_ok()) {
     const PackageManifest manifest = std::move(result).unwrap();
-    CHECK(manifest.suite_only == nullptr);
-    CHECK(manifest.suite_only_count == 0);
+    CHECK(manifest.project_only == nullptr);
+    CHECK(manifest.project_only_count == 0);
   }
   // An empty table and an empty list are both the same as none at all.
   constexpr std::string_view EMPTY_TABLE =
@@ -256,7 +256,7 @@ TEST_CASE("Manifest without a [spec] table seals nothing") {
       "\"\"\n[spec]\n";
   constexpr std::string_view EMPTY_LIST =
       "[package]\nname = \"solo\"\nversion = \"2.0.0\"\nlicense = \"\"\n"
-      "[spec]\nsuite-only = []\n";
+      "[spec]\nproject-only = []\n";
   for (const std::string_view table : {EMPTY_TABLE, EMPTY_LIST}) {
     base::Result<PackageManifest, diag::Reported> parsed = parse_with_modules(
         table, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
@@ -265,8 +265,8 @@ TEST_CASE("Manifest without a [spec] table seals nothing") {
       continue;
     }
     const PackageManifest manifest = std::move(parsed).unwrap();
-    CHECK(manifest.suite_only == nullptr);
-    CHECK(manifest.suite_only_count == 0);
+    CHECK(manifest.project_only == nullptr);
+    CHECK(manifest.project_only_count == 0);
   }
   CHECK(!f.bag.has_errors());
 }
@@ -281,14 +281,14 @@ TEST_CASE("Manifest rejects bad [spec] tables") {
   const Case cases[] = {
       {"spec = \"Index\"\n" + head,
        "Manifest `alcy.toml`: [spec] must be a table"},
-      {head + "[spec]\nsuite-only = \"Index\"\n",
-       "Manifest `alcy.toml`: [spec] suite-only must be a list of strings"},
-      {head + "[spec]\nsuite-only = [\"Index\", 3]\n",
-       "Manifest `alcy.toml`: [spec] suite-only must be a list of strings"},
-      {head + "[spec]\nsuite-only = [\"Index\", \"\"]\n",
-       "Manifest `alcy.toml`: [spec] suite-only must be a list of strings"},
-      {head + "[spec]\nsuite-only = [\"Index\", \"Index\"]\n",
-       "Manifest `alcy.toml`: duplicate [spec] suite-only entry `Index`"},
+      {head + "[spec]\nproject-only = \"Index\"\n",
+       "Manifest `alcy.toml`: [spec] project-only must be a list of strings"},
+      {head + "[spec]\nproject-only = [\"Index\", 3]\n",
+       "Manifest `alcy.toml`: [spec] project-only must be a list of strings"},
+      {head + "[spec]\nproject-only = [\"Index\", \"\"]\n",
+       "Manifest `alcy.toml`: [spec] project-only must be a list of strings"},
+      {head + "[spec]\nproject-only = [\"Index\", \"Index\"]\n",
+       "Manifest `alcy.toml`: duplicate [spec] project-only entry `Index`"},
       {head + "[spec]\nimplement = \"Index\"\n",
        "Manifest `alcy.toml`: [spec] implement must be a list of strings"},
       {head + "[spec]\nimplement = [\"Index\", 3]\n",
@@ -336,22 +336,22 @@ TEST_CASE("Manifest rejects bad [spec] tables") {
   }
 }
 
-TEST_CASE("Suite manifest parses the std suite") {
+TEST_CASE("Project manifest parses the std project") {
   Fixture f;
-  // The [suite] table of std/alcy.toml, comments aside: the parser
-  // must accept the suite the compiler embeds.
+  // The [project] table of std/alcy.toml, comments aside: the parser
+  // must accept the project the compiler embeds.
   constexpr std::string_view BYTES =
-      "[suite]\nname = \"std\"\nlicense = \"\"\nowner = \"alcy\"\n"
+      "[project]\nname = \"std\"\nlicense = \"\"\nowner = \"alcy\"\n"
       "packages = [\"core\", \"fmt\", \"alloc\", \"collections\", \"atomic\", "
       "\"sync\", \"io\", \"network\", \"thread\", \"arch\", \"simd\", "
       "\"time\"]\n";
-  base::Result<SuiteManifest, diag::Reported> result = parse_suite_manifest(
+  base::Result<ProjectManifest, diag::Reported> result = parse_project_manifest(
       BYTES, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   if (!result.is_ok()) {
     return;
   }
-  const SuiteManifest manifest = std::move(result).unwrap();
+  const ProjectManifest manifest = std::move(result).unwrap();
   CHECK(!f.bag.has_errors());
   CHECK(manifest.owner == "alcy");
   CHECK(manifest.name == "std");
@@ -363,56 +363,56 @@ TEST_CASE("Suite manifest parses the std suite") {
   CHECK(manifest.packages[2] == "alloc");
   CHECK(manifest.packages[3] == "collections");
   CHECK(manifest.packages[11] == "time");
-  CHECK(verify_suite_manifest(manifest).is_ok());
+  CHECK(verify_project_manifest(manifest).is_ok());
 
-  // A fresh suite has no members and no owner yet.
+  // A fresh project has no members and no owner yet.
   constexpr std::string_view EMPTY =
-      "[suite]\nname = \"tools\"\nlicense = \"\"\npackages = []\n";
-  base::Result<SuiteManifest, diag::Reported> empty_result =
-      parse_suite_manifest(EMPTY, "alcy.toml", source::UNKNOWN_FILE, f.bag,
-                           f.arena);
+      "[project]\nname = \"tools\"\nlicense = \"\"\npackages = []\n";
+  base::Result<ProjectManifest, diag::Reported> empty_result =
+      parse_project_manifest(EMPTY, "alcy.toml", source::UNKNOWN_FILE, f.bag,
+                             f.arena);
   CHECK(empty_result.is_ok());
   if (empty_result.is_ok()) {
-    CHECK(verify_suite_manifest(std::move(empty_result).unwrap()).is_ok());
+    CHECK(verify_project_manifest(std::move(empty_result).unwrap()).is_ok());
   }
 }
 
-TEST_CASE("A suite's default run list is a subset of its packages") {
+TEST_CASE("A project's default run list is a subset of its packages") {
   constexpr std::string_view BASE =
-      "[suite]\nname = \"tools\"\nlicense = \"\"\n"
+      "[project]\nname = \"tools\"\nlicense = \"\"\n"
       "packages = [\"cli\", \"lib\"]\n";
 
   Fixture with_run;
   const std::string declared = std::string(BASE) + "default_run = [\"cli\"]\n";
-  base::Result<SuiteManifest, diag::Reported> parsed =
-      parse_suite_manifest(declared, "alcy.toml", source::UNKNOWN_FILE,
-                           with_run.bag, with_run.arena);
+  base::Result<ProjectManifest, diag::Reported> parsed =
+      parse_project_manifest(declared, "alcy.toml", source::UNKNOWN_FILE,
+                             with_run.bag, with_run.arena);
   CHECK(parsed.is_ok());
   if (parsed.is_ok()) {
-    const SuiteManifest manifest = std::move(parsed).unwrap();
+    const ProjectManifest manifest = std::move(parsed).unwrap();
     CHECK(manifest.has_default_run);
     CHECK(manifest.default_run_count == 1);
     CHECK(manifest.default_run[0] == "cli");
-    CHECK(verify_suite_manifest(manifest).is_ok());
+    CHECK(verify_project_manifest(manifest).is_ok());
   }
 
   Fixture empty;
   const std::string empty_list = std::string(BASE) + "default_run = []\n";
-  base::Result<SuiteManifest, diag::Reported> empty_parsed =
-      parse_suite_manifest(empty_list, "alcy.toml", source::UNKNOWN_FILE,
-                           empty.bag, empty.arena);
+  base::Result<ProjectManifest, diag::Reported> empty_parsed =
+      parse_project_manifest(empty_list, "alcy.toml", source::UNKNOWN_FILE,
+                             empty.bag, empty.arena);
   CHECK(empty_parsed.is_ok());
   if (empty_parsed.is_ok()) {
-    const SuiteManifest manifest = std::move(empty_parsed).unwrap();
+    const ProjectManifest manifest = std::move(empty_parsed).unwrap();
     CHECK(manifest.has_default_run);
     CHECK(manifest.default_run_count == 0);
-    CHECK(verify_suite_manifest(manifest).is_ok());
+    CHECK(verify_project_manifest(manifest).is_ok());
   }
 
   Fixture absent;
-  base::Result<SuiteManifest, diag::Reported> absent_parsed =
-      parse_suite_manifest(BASE, "alcy.toml", source::UNKNOWN_FILE, absent.bag,
-                           absent.arena);
+  base::Result<ProjectManifest, diag::Reported> absent_parsed =
+      parse_project_manifest(BASE, "alcy.toml", source::UNKNOWN_FILE,
+                             absent.bag, absent.arena);
   CHECK(absent_parsed.is_ok());
   if (absent_parsed.is_ok()) {
     CHECK(!std::move(absent_parsed).unwrap().has_default_run);
@@ -421,105 +421,105 @@ TEST_CASE("A suite's default run list is a subset of its packages") {
   Fixture alien;
   const std::string not_a_member =
       std::string(BASE) + "default_run = [\"missing\"]\n";
-  base::Result<SuiteManifest, diag::Reported> alien_parsed =
-      parse_suite_manifest(not_a_member, "alcy.toml", source::UNKNOWN_FILE,
-                           alien.bag, alien.arena);
+  base::Result<ProjectManifest, diag::Reported> alien_parsed =
+      parse_project_manifest(not_a_member, "alcy.toml", source::UNKNOWN_FILE,
+                             alien.bag, alien.arena);
   CHECK(alien_parsed.is_ok());
   if (alien_parsed.is_ok()) {
-    CHECK(verify_suite_manifest(std::move(alien_parsed).unwrap()).is_err());
+    CHECK(verify_project_manifest(std::move(alien_parsed).unwrap()).is_err());
   }
 }
 
-TEST_CASE("Suite manifest rejects the wrong kind and bad shapes") {
+TEST_CASE("Project manifest rejects the wrong kind and bad shapes") {
   Fixture f;
   constexpr std::string_view PACKAGE_MANIFEST =
       "[package]\nname = \"hash\"\nversion = \"0.1.0\"\nlicense = \"\"\n";
-  CHECK(parse_suite_manifest(PACKAGE_MANIFEST, "alcy.toml",
-                             source::UNKNOWN_FILE, f.bag, f.arena)
+  CHECK(parse_project_manifest(PACKAGE_MANIFEST, "alcy.toml",
+                               source::UNKNOWN_FILE, f.bag, f.arena)
             .is_err());
   constexpr std::string_view NO_SUITE = "[other]\n";
-  CHECK(parse_suite_manifest(NO_SUITE, "alcy.toml", source::UNKNOWN_FILE, f.bag,
-                             f.arena)
+  CHECK(parse_project_manifest(NO_SUITE, "alcy.toml", source::UNKNOWN_FILE,
+                               f.bag, f.arena)
             .is_err());
   constexpr std::string_view BAD_OWNER =
-      "[suite]\nowner = 1\nname = \"std\"\npackages = [\"core\"]\n";
-  CHECK(parse_suite_manifest(BAD_OWNER, "alcy.toml", source::UNKNOWN_FILE,
-                             f.bag, f.arena)
+      "[project]\nowner = 1\nname = \"std\"\npackages = [\"core\"]\n";
+  CHECK(parse_project_manifest(BAD_OWNER, "alcy.toml", source::UNKNOWN_FILE,
+                               f.bag, f.arena)
             .is_err());
   constexpr std::string_view INHERITED_OWNER =
-      "[suite]\nowner.suite = true\nname = \"std\"\n"
+      "[project]\nowner.project = true\nname = \"std\"\n"
       "packages = [\"core\"]\n";
-  CHECK(parse_suite_manifest(INHERITED_OWNER, "alcy.toml", source::UNKNOWN_FILE,
-                             f.bag, f.arena)
+  CHECK(parse_project_manifest(INHERITED_OWNER, "alcy.toml",
+                               source::UNKNOWN_FILE, f.bag, f.arena)
             .is_err());
   constexpr std::string_view BAD_VERSION =
-      "[suite]\nname = \"std\"\nlicense = \"\"\nversion = \"nope\"\n"
+      "[project]\nname = \"std\"\nlicense = \"\"\nversion = \"nope\"\n"
       "packages = [\"core\"]\n";
-  CHECK(parse_suite_manifest(BAD_VERSION, "alcy.toml", source::UNKNOWN_FILE,
-                             f.bag, f.arena)
+  CHECK(parse_project_manifest(BAD_VERSION, "alcy.toml", source::UNKNOWN_FILE,
+                               f.bag, f.arena)
             .is_err());
   constexpr std::string_view NO_NAME =
-      "[suite]\nowner = \"alcy\"\npackages = [\"core\"]\n";
-  CHECK(parse_suite_manifest(NO_NAME, "alcy.toml", source::UNKNOWN_FILE, f.bag,
-                             f.arena)
+      "[project]\nowner = \"alcy\"\npackages = [\"core\"]\n";
+  CHECK(parse_project_manifest(NO_NAME, "alcy.toml", source::UNKNOWN_FILE,
+                               f.bag, f.arena)
             .is_err());
   constexpr std::string_view NO_PACKAGES =
-      "[suite]\nowner = \"alcy\"\nname = \"std\"\nlicense = \"\"\n";
-  CHECK(parse_suite_manifest(NO_PACKAGES, "alcy.toml", source::UNKNOWN_FILE,
-                             f.bag, f.arena)
+      "[project]\nowner = \"alcy\"\nname = \"std\"\nlicense = \"\"\n";
+  CHECK(parse_project_manifest(NO_PACKAGES, "alcy.toml", source::UNKNOWN_FILE,
+                               f.bag, f.arena)
             .is_err());
   constexpr std::string_view EMPTY_ENTRY =
-      "[suite]\nowner = \"alcy\"\nname = \"std\"\nlicense = \"\"\n"
+      "[project]\nowner = \"alcy\"\nname = \"std\"\nlicense = \"\"\n"
       "packages = [\"\"]\n";
-  CHECK(parse_suite_manifest(EMPTY_ENTRY, "alcy.toml", source::UNKNOWN_FILE,
-                             f.bag, f.arena)
+  CHECK(parse_project_manifest(EMPTY_ENTRY, "alcy.toml", source::UNKNOWN_FILE,
+                               f.bag, f.arena)
             .is_err());
   constexpr std::string_view DUPLICATE =
-      "[suite]\nowner = \"alcy\"\nname = \"std\"\nlicense = \"\"\n"
+      "[project]\nowner = \"alcy\"\nname = \"std\"\nlicense = \"\"\n"
       "packages = [\"core\", \"core\"]\n";
-  CHECK(parse_suite_manifest(DUPLICATE, "alcy.toml", source::UNKNOWN_FILE,
-                             f.bag, f.arena)
+  CHECK(parse_project_manifest(DUPLICATE, "alcy.toml", source::UNKNOWN_FILE,
+                               f.bag, f.arena)
             .is_err());
   CHECK(f.bag.has_errors());
 }
 
-TEST_CASE("Suite manifest verification rejects bad shapes") {
-  CHECK(verify_suite_manifest(SuiteManifest{}).unwrap_err() ==
-        SuiteError::EmptyName);
-  // An owner-less, memberless suite is a valid starting point.
-  SuiteManifest fresh;
+TEST_CASE("Project manifest verification rejects bad shapes") {
+  CHECK(verify_project_manifest(ProjectManifest{}).unwrap_err() ==
+        ProjectError::EmptyName);
+  // An owner-less, memberless project is a valid starting point.
+  ProjectManifest fresh;
   fresh.name = "tools";
-  CHECK(verify_suite_manifest(fresh).is_ok());
+  CHECK(verify_project_manifest(fresh).is_ok());
   const std::string_view members[] = {"core", "core"};
-  SuiteManifest duplicate;
+  ProjectManifest duplicate;
   duplicate.name = "std";
   duplicate.packages = members;
   duplicate.package_count = 2;
-  CHECK(verify_suite_manifest(duplicate).unwrap_err() ==
-        SuiteError::DuplicatePackageEntry);
+  CHECK(verify_project_manifest(duplicate).unwrap_err() ==
+        ProjectError::DuplicatePackageEntry);
   const std::string_view same_name[] = {"a/core", "b/core"};
-  SuiteManifest names;
+  ProjectManifest names;
   names.name = "std";
   names.packages = same_name;
   names.package_count = 2;
-  CHECK(verify_suite_manifest(names).unwrap_err() ==
-        SuiteError::DuplicatePackageName);
+  CHECK(verify_project_manifest(names).unwrap_err() ==
+        ProjectError::DuplicatePackageName);
   const std::string_view trailing_slash[] = {"core/"};
-  SuiteManifest bad_path;
+  ProjectManifest bad_path;
   bad_path.name = "std";
   bad_path.packages = trailing_slash;
   bad_path.package_count = 1;
-  CHECK(verify_suite_manifest(bad_path).unwrap_err() ==
-        SuiteError::BadPackageEntry);
+  CHECK(verify_project_manifest(bad_path).unwrap_err() ==
+        ProjectError::BadPackageEntry);
   Fixture f;
-  report_suite_error(SuiteError::EmptyName, "alcy.toml", f.bag);
+  report_project_error(ProjectError::EmptyName, "alcy.toml", f.bag);
   CHECK(f.bag.has_errors());
 }
 
-TEST_CASE("Package manifest names a suite manifest") {
+TEST_CASE("Package manifest names a project manifest") {
   Fixture f;
   constexpr std::string_view BYTES =
-      "[suite]\nname = \"std\"\nlicense = \"\"\nowner = \"alcy\"\n"
+      "[project]\nname = \"std\"\nlicense = \"\"\nowner = \"alcy\"\n"
       "packages = [\"core\"]\n";
   CHECK(parse_with_modules(BYTES, "alcy.toml", source::UNKNOWN_FILE, f.bag,
                            f.arena)
@@ -652,13 +652,13 @@ PackageManifest parse_ok(std::string_view bytes, Fixture& f) {
   return std::move(result).unwrap();
 }
 
-SuiteManifest parse_suite_ok(std::string_view bytes, Fixture& f) {
-  base::Result<SuiteManifest, diag::Reported> result = parse_suite_manifest(
+ProjectManifest parse_project_ok(std::string_view bytes, Fixture& f) {
+  base::Result<ProjectManifest, diag::Reported> result = parse_project_manifest(
       bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag, f.arena);
   CHECK(result.is_ok());
   CHECK(!f.bag.has_errors());
   if (result.is_err()) {
-    return SuiteManifest{};
+    return ProjectManifest{};
   }
   return std::move(result).unwrap();
 }
@@ -669,7 +669,7 @@ constexpr std::string_view DEPS_HEAD =
 
 }  // namespace
 
-TEST_CASE("Manifest parses suite and package specifiers") {
+TEST_CASE("Manifest parses project and package specifiers") {
   Fixture f;
   constexpr std::string_view BYTES =
       "[package]\nname = \"x\"\nversion = \"0.1.0\"\nlicense = "
@@ -686,14 +686,14 @@ TEST_CASE("Manifest parses suite and package specifiers") {
   const Dependency& glob = manifest.dependencies[0];
   CHECK(glob.spec == "alcy/std/*");
   CHECK(glob.owner == "alcy");
-  CHECK(glob.suite == "std");
-  CHECK(glob.suite_glob);
+  CHECK(glob.project == "std");
+  CHECK(glob.project_glob);
   CHECK(glob.member.empty());
   CHECK(glob.source == DependencySource::Unspecified);
   const Dependency& member = manifest.dependencies[1];
   CHECK(member.spec == "alcy/std/core");
   CHECK(member.member == "core");
-  CHECK(!member.suite_glob);
+  CHECK(!member.project_glob);
 }
 
 TEST_CASE("Manifest parses registry and git sources") {
@@ -747,7 +747,7 @@ TEST_CASE("Manifest parses --deps fragments like manifest entries") {
       parse_dependency_flag(f.bag, f.arena, "alcy/std/*");
   CHECK(bare.is_ok());
   if (bare.is_ok()) {
-    CHECK(std::move(bare).unwrap().suite_glob);
+    CHECK(std::move(bare).unwrap().project_glob);
   }
   base::Result<Dependency, diag::Reported> valued = parse_dependency_flag(
       f.bag, f.arena, "acme/json = { version = \"1.x\" }");
@@ -856,17 +856,17 @@ TEST_CASE("Manifest rejects duplicate module entries") {
   CHECK(f.bag.has_errors());
 }
 
-TEST_CASE("Package identity parses literals and suite markers") {
+TEST_CASE("Package identity parses literals and project markers") {
   Fixture f;
   constexpr std::string_view BYTES =
-      "[package]\nname = \"cli\"\nversion.suite = true\n"
-      "owner.suite = true\nlicense = \"MIT\"\n";
+      "[package]\nname = \"cli\"\nversion.project = true\n"
+      "owner.project = true\nlicense = \"MIT\"\n";
   const PackageManifest manifest = parse_ok(BYTES, f);
   CHECK(manifest.name == "cli");
   CHECK(!manifest.has_version);
-  CHECK(manifest.version_from_suite);
-  CHECK(manifest.owner_from_suite);
-  CHECK(!manifest.license_from_suite);
+  CHECK(manifest.version_from_project);
+  CHECK(manifest.owner_from_project);
+  CHECK(!manifest.license_from_project);
   CHECK(manifest.license == "MIT");
   // Only resolution turns a marker into a value, so an unresolved
   // manifest does not cross the verifier.
@@ -874,18 +874,18 @@ TEST_CASE("Package identity parses literals and suite markers") {
         ManifestError::UnresolvedInheritance);
 }
 
-TEST_CASE("A member takes the keys it spelled from its suite") {
+TEST_CASE("A member takes the keys it spelled from its project") {
   Fixture f;
   PackageManifest member = parse_ok(
-      "[package]\nname = \"cli\"\nversion.suite = true\n"
-      "owner.suite = true\nlicense.suite = true\n",
+      "[package]\nname = \"cli\"\nversion.project = true\n"
+      "owner.project = true\nlicense.project = true\n",
       f);
-  const SuiteManifest suite = parse_suite_ok(
-      "[suite]\nname = \"tools\"\nowner = \"acme\"\n"
+  const ProjectManifest project = parse_project_ok(
+      "[project]\nname = \"tools\"\nowner = \"acme\"\n"
       "version = \"1.2.3\"\nlicense = \"Apache-2.0\"\n"
       "packages = [\"cli\"]\n",
       f);
-  CHECK(inherit_from_suite(member, suite).is_ok());
+  CHECK(inherit_from_project(member, project).is_ok());
   CHECK(member.has_version);
   CHECK(member.version == Version{1, 2, 3});
   CHECK(member.owner == "acme");
@@ -893,23 +893,23 @@ TEST_CASE("A member takes the keys it spelled from its suite") {
   CHECK(verify_manifest(member).is_ok());
 }
 
-TEST_CASE("An inherited version needs a suite that declares one") {
+TEST_CASE("An inherited version needs a project that declares one") {
   Fixture f;
   PackageManifest member = parse_ok(
-      "[package]\nname = \"cli\"\nversion.suite = true\n"
+      "[package]\nname = \"cli\"\nversion.project = true\n"
       "license = \"\"\n",
       f);
-  const SuiteManifest suite = parse_suite_ok(
-      "[suite]\nname = \"tools\"\nlicense = \"\"\npackages = []\n", f);
-  CHECK(inherit_from_suite(member, suite).unwrap_err() ==
-        InheritError::SuiteVersionMissing);
+  const ProjectManifest project = parse_project_ok(
+      "[project]\nname = \"tools\"\nlicense = \"\"\npackages = []\n", f);
+  CHECK(inherit_from_project(member, project).unwrap_err() ==
+        InheritError::ProjectVersionMissing);
 }
 
 TEST_CASE("Identity fields refuse shapes that are not a value or a marker") {
   for (const std::string_view bytes :
-       {"[package]\nname = \"x\"\nversion.suite = false\n",
+       {"[package]\nname = \"x\"\nversion.project = false\n",
         "[package]\nname = \"x\"\nversion = \"0.1.0\"\nlicense = \"\"\n"
-        "owner = { suite = true, extra = 1 }\n",
+        "owner = { project = true, extra = 1 }\n",
         "[package]\nname = \"x\"\nversion = \"0.1.0\"\nlicense = 1\n"}) {
     Fixture f;
     CHECK(parse_with_modules(bytes, "alcy.toml", source::UNKNOWN_FILE, f.bag,

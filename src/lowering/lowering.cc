@@ -3194,7 +3194,7 @@ void Lowerer::run() {
       if (!decl.params.empty() && decl.params.back().is_variadic) {
         continue;
       }
-      // A generated test driver joins a suite member's tree as a staged
+      // A generated test driver joins a project member's tree as a staged
       // module, so its `main` is the one staged body nothing in lowered
       // code names before the emitter looks for an entry. Seed that one
       // entry candidate; the worklist reaches the rest from it.

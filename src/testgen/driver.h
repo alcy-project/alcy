@@ -40,7 +40,7 @@ inline constexpr i32 UNKNOWN_TEST_EXIT = 100;
 // declares itself: no standard library, no dependency the package did not
 // already have. Every path it writes starts at `package`, the tree the run
 // builds, so one driver serves a package entered through its own target
-// and a package whose modules are staged in a suite member's tree alike.
+// and a package whose modules are staged in a project member's tree alike.
 // The run passes the index of every test it selected and
 // the driver runs exactly those: a multi-process driver takes the single
 // index it was started for, and a single-thread driver walks the list and

@@ -1,4 +1,4 @@
-# Part of the `alcy/std` suite.
+# Part of the `alcy/std` project.
 #
 # The platform floor: descriptors, the faithful calls on them, and the
 # process's arguments. Depends on `core` alone.

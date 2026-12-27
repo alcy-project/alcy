@@ -528,7 +528,7 @@ TEST_CASE("Runtime reaches libc the way the platform expects") {
   CHECK(!::llvm::verifyModule(module));
 
   // The expectation follows the target the runtime was built for, not
-  // the host this suite runs on: a Windows target reaches the kernel
+  // the host this test suite runs on: a Windows target reaches the kernel
   // alone, through the console handles and the page allocator.
   if (target.is_windows()) {
     CHECK(module.getFunction("GetStdHandle") != nullptr);

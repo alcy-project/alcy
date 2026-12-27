@@ -13,12 +13,12 @@ coverage the tree has reached, a run that lands below it fails, and the
 report names the least covered modules so the next test goes where the
 gap is.
 
-All four suites contribute, because measuring the unit tests alone
+All four test suites contribute, because measuring the unit tests alone
 understates the tree badly: the lowering pass and the emitter are
 exercised end to end by the exe cases rather than by unit tests, and a
 report that called them untested would send the next test to the wrong
 place. The aarch64 emitter is the same question one more time: its end
-to end exercise lives in the qemu sweep, which no unit suite reaches.
+to end exercise lives in the qemu sweep, which no unit test suite reaches.
 
     ./tools/check_coverage.py            build, run, check
     ./tools/check_coverage.py --build-only
@@ -29,7 +29,7 @@ to end exercise lives in the qemu sweep, which no unit suite reaches.
     ./tools/check_coverage.py --verbose  also print the report during a check
 
 Only `src/` counts, except the test and benchmark sources that also live
-there: they measure the suite rather than the compiler it exercises. The
+there: they measure the test suite rather than the compiler it exercises. The
 vendored dependencies are compiled into the test binary and would
 otherwise dominate the total, and a number that mostly measures toml++
 says nothing about this compiler.
@@ -59,7 +59,7 @@ OUT_DIR = REPO_ROOT / "out" / BUILD_SUBDIR
 TEST_BINARY = OUT_DIR / "tests"
 ALCY_BINARY = OUT_DIR / "alcy"
 
-# The suites that run the compiler, in the order they are reported.
+# The test suites that run the compiler, in the order they are reported.
 SUITES = (
     ("unit tests", [str(TEST_BINARY)]),
     (
@@ -109,7 +109,7 @@ def build(cc_wrapper: str = "") -> int:
 
     The flags are clang-only and slow the build down, so the instrumented
     binaries live beside the normal ones rather than replacing them. The
-    default target covers both: `tests` for the unit suites, `alcy` for
+    default target covers both: `tests` for the unit test suites, `alcy` for
     the cases that drive the compiler.
     """
     command = [
@@ -132,13 +132,13 @@ def build(cc_wrapper: str = "") -> int:
 
 
 def measure(verbose: bool = False) -> dict:
-    """Runs every suite and returns line coverage for `src/`, by module."""
+    """Runs every test suite and returns line coverage for `src/`, by module."""
     for binary in (TEST_BINARY, ALCY_BINARY):
         if not binary.is_file():
             sys.exit(f"{binary} is missing; run without --no-build first")
 
     with tempfile.TemporaryDirectory(prefix="alcy_coverage_") as scratch:
-        # %p keeps a suite that forks from overwriting another's profile.
+        # %p keeps a test binary that forks from overwriting another's profile.
         profile = str(Path(scratch) / "tests-%p.profraw")
         merged = Path(scratch) / "merged.profdata"
         exported = Path(scratch) / "coverage.json"
@@ -149,7 +149,7 @@ def measure(verbose: bool = False) -> dict:
             if verbose:
                 print(f"==> {name}")
             # A failing case still produced a profile, and the profile is
-            # the point here, so a suite's own failure is left to the suite.
+            # the point here, so a test suite's own failure is left to the suite.
             # A process that dies before writing its counters is a different
             # fault: its profile is corrupt, and the merge below then fails
             # naming llvm-profdata instead of the process that caused it.
@@ -164,13 +164,13 @@ def measure(verbose: bool = False) -> dict:
                 failed_suites.append(f"{name} (exit {result.returncode})")
         if failed_suites:
             print(
-                "warning: suites exited non-zero: " + ", ".join(failed_suites),
+                "warning: test suites exited non-zero: " + ", ".join(failed_suites),
                 file=sys.stderr,
             )
 
         raw = sorted(Path(scratch).glob("*.profraw"))
         if not raw:
-            sys.exit("the suites produced no profile; was the build instrumented?")
+            sys.exit("the test suites produced no profile; was the build instrumented?")
         if verbose:
             print(f"merged {len(raw)} profile(s)")
 
@@ -196,7 +196,7 @@ def measure(verbose: bool = False) -> dict:
                 "is how a binary starts doing that: rebuild it with "
                 f"`rm -rf {OUT_DIR.relative_to(REPO_ROOT)}` and run again."
                 + (
-                    "\nSuites that exited non-zero: " + ", ".join(failed_suites)
+                    "\nTest suites that exited non-zero: " + ", ".join(failed_suites)
                     if failed_suites
                     else ""
                 )

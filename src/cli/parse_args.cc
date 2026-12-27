@@ -294,8 +294,8 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   // `vcs` is declared on `new` and `init` only, so the default
   // stands wherever it is absent.
   c.vcs = matches.get<pipeline::Vcs>("vcs").unwrap_or(c.vcs);
-  // `suite` is declared on `new` and `init` only, like `vcs`.
-  c.suite = matches.get<std::string_view>("suite").unwrap_or(c.suite);
+  // `project` is declared on `new` and `init` only, like `vcs`.
+  c.project = matches.get<std::string_view>("project").unwrap_or(c.project);
   // `full` is declared on `new` and `init` only.
   c.full = matches.get<bool>("full").unwrap_or(c.full);
   for (const arg::MatchedValue& entry : matches.find_all("deps")) {
@@ -408,7 +408,7 @@ ParseOutcome to_outcome(arg::Parser& parser,
           ParseFailure failure;
           arg::ParseError error(
               arg::ErrorCode::InvalidValue, "positional",
-              "must be a package or suite directory; use --file");
+              "must be a package or project directory; use --file");
           failure.errors.push_back(std::move(error));
           return failure;
         }
@@ -460,9 +460,9 @@ arg::Arg vcs_arg(const UsageText& usage) {
       .build();
 }
 
-arg::Arg suite_arg(const UsageText& usage) {
-  return arg::ArgBuilder("suite")
-      .help(usage.text(i18n::Key::CliSuiteHelp))
+arg::Arg project_arg(const UsageText& usage) {
+  return arg::ArgBuilder("project")
+      .help(usage.text(i18n::Key::CliProjectHelp))
       .default_value("")
       .build();
 }
@@ -756,7 +756,7 @@ arg::Parser build_parser(i18n::Language language) {
     arg::CommandBuilder new_cmd = build_subcommand(
         "new", std::string(usage.text(i18n::Key::CliNewAbout)));
     new_cmd.add_arg(vcs_arg(usage))
-        .add_arg(suite_arg(usage))
+        .add_arg(project_arg(usage))
         .add_arg(full_arg(usage));
     add_quiet_arg(new_cmd, usage);
     builder.add_subcommand(std::move(new_cmd).build());
@@ -765,7 +765,7 @@ arg::Parser build_parser(i18n::Language language) {
     arg::CommandBuilder init_cmd = build_subcommand(
         "init", std::string(usage.text(i18n::Key::CliInitAbout)));
     init_cmd.add_arg(vcs_arg(usage))
-        .add_arg(suite_arg(usage))
+        .add_arg(project_arg(usage))
         .add_arg(full_arg(usage));
     add_quiet_arg(init_cmd, usage);
     builder.add_subcommand(std::move(init_cmd).build());

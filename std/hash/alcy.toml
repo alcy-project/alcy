@@ -1,4 +1,4 @@
-# Part of the `alcy/std` suite.
+# Part of the `alcy/std` project.
 #
 # Hash values and the algorithms that compute them.
 
@@ -21,6 +21,6 @@ export = ["prelude", "hash", "xxh3", "mix"]
 "alcy/std/sort" = {}
 "alcy/std/unicode" = {}
 
-# Hash is a scalar target's spec, like Eq, so the suite seals it.
+# Hash is a scalar target's spec, like Eq, so the project seals it.
 [spec]
-suite-only = ["Hash"]
+project-only = ["Hash"]

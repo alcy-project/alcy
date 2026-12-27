@@ -8,7 +8,7 @@ include = ["sealed"]
 export = ["sealed"]
 
 [spec]
-suite-only = ["Sealed"]
+project-only = ["Sealed"]
 
 [[bin]]
 name = "acme-base"

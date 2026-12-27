@@ -43,7 +43,7 @@ constexpr std::string_view STDIN_NAME = "<stdin>";
 
 }  // namespace
 
-// The standard library a single file sees: the default suite, or
+// The standard library a single file sees: the default project, or
 // nothing with `--no-std`, plus every `--deps` fragment. Fragments parse
 // with the manifest grammar, so a typo fails the same way in both.
 base::Result<pipeline::StdSelection, diag::Reported> compile_selection(
@@ -51,12 +51,12 @@ base::Result<pipeline::StdSelection, diag::Reported> compile_selection(
     pipeline::PipelineContext& ctx) {
   std::vector<pkg::Dependency> deps;
   if (!config.no_std) {
-    base::Result<pkg::Dependency, diag::Reported> suite =
+    base::Result<pkg::Dependency, diag::Reported> project =
         pkg::parse_dependency_flag(ctx.bag, ctx.arena, "alcy/std/*");
-    if (suite.is_err()) {
+    if (project.is_err()) {
       return base::make_err(diag::Reported{});
     }
-    deps.push_back(std::move(suite).unwrap());
+    deps.push_back(std::move(project).unwrap());
   }
   for (usize i = 0; i < config.deps.size(); ++i) {
     std::optional<diag::Origin> origin;
@@ -70,8 +70,8 @@ base::Result<pipeline::StdSelection, diag::Reported> compile_selection(
     }
     deps.push_back(std::move(parsed).unwrap());
   }
-  // A dependency flag never names the suite a file sits in: a compile
-  // reads one file, and the selection has no enclosing suite to fall
+  // A dependency flag never names the project a file sits in: a compile
+  // reads one file, and the selection has no enclosing project to fall
   // back to.
   return pipeline::resolve_std_selection(deps, {}, {}, ctx.bag);
 }

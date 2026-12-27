@@ -10,7 +10,7 @@
 
 namespace cli {
 
-// `alcy clean`: removes the build output the named package or suite
+// `alcy clean`: removes the build output the named package or project
 // wrote, so the next build starts cold.
 ResultCode run_clean(const CliConfig& config,
                      pipeline::PipelineContext& ctx,

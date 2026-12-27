@@ -55,7 +55,7 @@ std::span<const analyzer::ModuleInput> std_prelude(
   ctx.std_inputs.clear();
   ctx.std_selected = selection.members;
   // One facade per selected member plus the modules beside it, named by
-  // the path within the suite. Anything unselected is absent, not merely
+  // the path within the project. Anything unselected is absent, not merely
   // out of scope. The bytes come from the embedded table and are copied
   // into the source manager under that name, so nothing touches the
   // filesystem and two compilations never read each other's prelude.
@@ -109,8 +109,8 @@ std::vector<analyzer::PackagePolicy> std_package_policies(
         STD_SUITE_IDENTITY,
         seals == nullptr ? std::span<const std::string_view>{}
                          : std::span<const std::string_view>(
-                               seals->suite_only,
-                               static_cast<usize>(seals->suite_only_count)),
+                               seals->project_only,
+                               static_cast<usize>(seals->project_only_count)),
         {}});
   }
   return policies;

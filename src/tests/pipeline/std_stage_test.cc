@@ -27,13 +27,13 @@ std::span<const analyzer::ModuleInput> stage(PipelineContext& ctx) {
 
 }  // namespace
 
-// The suite's bytes are copied into the source manager rather than
+// The project's bytes are copied into the source manager rather than
 // written out and mapped, so nothing reaches the filesystem and two
 // compilations cannot read each other's prelude. The name a source
 // carries is what diagnostics see, and it stays the path within the
-// suite: a name carrying a scratch directory would put a temporary path
+// project: a name carrying a scratch directory would put a temporary path
 // in every diagnostic about a standard library source.
-TEST_CASE("Staged sources are virtual and named by their suite path") {
+TEST_CASE("Staged sources are virtual and named by their project path") {
   PipelineContext ctx{i18n::Language::EnUs};
   const std::span<const analyzer::ModuleInput> inputs = stage(ctx);
   CHECK(!inputs.empty());

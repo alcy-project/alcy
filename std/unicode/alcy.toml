@@ -1,4 +1,4 @@
-# Part of the `alcy/std` suite.
+# Part of the `alcy/std` project.
 #
 # Text as Unicode: the algorithms that read a byte view as scalar
 # values and, later, as grapheme clusters. No allocation, so a program

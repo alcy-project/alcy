@@ -1,4 +1,4 @@
-# Part of the `alcy/std` suite.
+# Part of the `alcy/std` project.
 #
 # Owned text: the string, beside the package that owns the memory it
 # uses and below the one that reads it as Unicode.

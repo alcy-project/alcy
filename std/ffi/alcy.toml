@@ -1,4 +1,4 @@
-# Part of the `alcy/std` suite.
+# Part of the `alcy/std` project.
 #
 # The C ABI strings: owned bytes with a terminator for a declaration
 # that wants one, and a view over bytes someone else terminated.

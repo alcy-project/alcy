@@ -353,7 +353,7 @@ class SilencedOutput {
 };
 
 // Puts the program on standard input, which is the test process's own,
-// and gives the suite its own back afterwards.
+// and gives the project its own back afterwards.
 i32 run_compile_stdin(io::TempDir& dir,
                       std::string_view program,
                       std::string_view output,
@@ -413,7 +413,7 @@ i32 run_compile_stdin(io::TempDir& dir,
 TEST_CASE("Compile reads a program from standard input") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_compile_stdin_ok_");
@@ -445,7 +445,7 @@ TEST_CASE("Compile reports a program piped in under the name <stdin>") {
 TEST_CASE("Compile reads an empty pipe as an empty program") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_compile_stdin_empty_");
@@ -557,7 +557,7 @@ i32 run_compile_on(io::TempDir& dir,
 TEST_CASE("Compile emits an object file") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_compile_object_");
@@ -584,7 +584,7 @@ TEST_CASE("Compile emits an object file") {
 TEST_CASE("Compile emits textual IR") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_compile_ir_test_");
@@ -652,7 +652,7 @@ TEST_CASE("Compile rejects an unknown emit mode") {
 TEST_CASE("Compile links an executable") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_compile_exe_");
@@ -672,7 +672,7 @@ TEST_CASE("Compile links an executable") {
 TEST_CASE("Compile creates nonexistent directory") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir =
@@ -981,7 +981,7 @@ TEST_CASE("Build reads the linker from toolchain.toml") {
 TEST_CASE("Build treats an empty linker as the default") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_build_linker_empty_");
@@ -1221,7 +1221,7 @@ TEST_CASE("Build accepts a profile the package declares") {
 TEST_CASE("A link argument flag replaces the file's list rather than join it") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir =
@@ -1296,7 +1296,7 @@ TEST_CASE("run links the arguments it was given") {
 TEST_CASE("Time trace writes its phases beside the json result") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_trace_test_");
@@ -1538,7 +1538,7 @@ i32 run_init_on(io::TempDir& dir, std::string_view rel) {
 TEST_CASE("Run executes a package and forwards its exit code") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_run_exit_test_");
@@ -1595,7 +1595,7 @@ TEST_CASE("Run links the objects a dependency answered for") {
 TEST_CASE("Run announces the target before the program, not after") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   // The label says whose output follows, so it has to come first: below
@@ -1670,7 +1670,7 @@ TEST_CASE("Run does not announce a program that failed to build") {
 TEST_CASE("Run tolerates program arguments") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_run_args_test_");
@@ -1766,7 +1766,7 @@ i32 run_fmt_with(io::TempDir& dir,
 }
 
 // The same, reading the program from standard input instead: the
-// piped file stands in for stdin and the suite's own stdin returns
+// piped file stands in for stdin and the project's own stdin returns
 // afterwards, as run_compile_stdin does for `compile`.
 i32 run_fmt_stdin(io::TempDir& dir,
                   std::string_view program,
@@ -2111,14 +2111,15 @@ TEST_CASE("fmt reports a named file that does not exist") {
         static_cast<i32>(ResultCode::FmtFailed));
 }
 
-TEST_CASE("fmt formats every member of a suite") {
-  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_suite_");
+TEST_CASE("fmt formats every member of a project") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_project_");
   const bool setup =
-      write_all(dir, "suite/alcy.toml",
-                "[suite]\nname = \"demo\"\nlicense = \"\"\nowner = "
+      write_all(dir, "project/alcy.toml",
+                "[project]\nname = \"demo\"\nlicense = \"\"\nowner = "
                 "\"acme\"\npackages = [\"one\", \"two\"]\n") &&
-      write_listing_package(dir, "suite/one", "\"main\"", UNALIGNED_PROGRAM) &&
-      write_listing_package(dir, "suite/two", "\"main\"", UNALIGNED_PROGRAM);
+      write_listing_package(dir, "project/one", "\"main\"",
+                            UNALIGNED_PROGRAM) &&
+      write_listing_package(dir, "project/two", "\"main\"", UNALIGNED_PROGRAM);
   CHECK(setup);
   if (!setup) {
     return;
@@ -2126,17 +2127,17 @@ TEST_CASE("fmt formats every member of a suite") {
   {
     SilencedOutput silenced;
     const std::span<const std::string_view> none;
-    CHECK(run_fmt_with(dir, "suite", none) == 0);
+    CHECK(run_fmt_with(dir, "project", none) == 0);
   }
-  CHECK(io::read_file(dir.join("suite/one/main.al")) == ALIGNED_PROGRAM);
-  CHECK(io::read_file(dir.join("suite/two/main.al")) == ALIGNED_PROGRAM);
+  CHECK(io::read_file(dir.join("project/one/main.al")) == ALIGNED_PROGRAM);
+  CHECK(io::read_file(dir.join("project/two/main.al")) == ALIGNED_PROGRAM);
 }
 
-TEST_CASE("fmt over an empty suite answers without work") {
-  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_empty_suite_");
+TEST_CASE("fmt over an empty project answers without work") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_empty_project_");
   const bool setup = write_all(
-      dir, "suite/alcy.toml",
-      "[suite]\nname = \"demo\"\nlicense = \"\"\nowner = \"acme\"\npackages "
+      dir, "project/alcy.toml",
+      "[project]\nname = \"demo\"\nlicense = \"\"\nowner = \"acme\"\npackages "
       "= []\n");
   CHECK(setup);
   if (!setup) {
@@ -2144,7 +2145,7 @@ TEST_CASE("fmt over an empty suite answers without work") {
   }
   SilencedOutput silenced;
   const std::span<const std::string_view> none;
-  CHECK(run_fmt_with(dir, "suite", none) == 0);
+  CHECK(run_fmt_with(dir, "project", none) == 0);
 }
 
 namespace {

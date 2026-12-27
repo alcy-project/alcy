@@ -110,18 +110,19 @@ i32 run_run(const CliConfig& config,
   pipeline::TargetSet chosen = std::move(targets).unwrap();
   std::vector<pipeline::ManifestProbe> run_members;
   std::vector<std::string> prefixes;
-  if (chosen.is_suite) {
-    if (!chosen.suite.has_default_run || chosen.suite.default_run_count == 0) {
-      const std::string suite = pipeline::suite_spelling(chosen.suite);
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineSuiteNoDefaultRun>(
-          pipeline::DiagCode::NoTargets, suite);
+  if (chosen.is_project) {
+    if (!chosen.project.has_default_run ||
+        chosen.project.default_run_count == 0) {
+      const std::string project = pipeline::project_spelling(chosen.project);
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineProjectNoDefaultRun>(
+          pipeline::DiagCode::NoTargets, project);
       (void)index;
       return failed;
     }
-    for (u32 i = 0; i < chosen.suite.default_run_count; ++i) {
-      const std::string_view member = chosen.suite.default_run[i];
-      for (u32 j = 0; j < chosen.suite.package_count; ++j) {
-        if (chosen.suite.packages[j] == member) {
+    for (u32 i = 0; i < chosen.project.default_run_count; ++i) {
+      const std::string_view member = chosen.project.default_run[i];
+      for (u32 j = 0; j < chosen.project.package_count; ++j) {
+        if (chosen.project.packages[j] == member) {
           run_members.push_back(chosen.members[j]);
           prefixes.push_back(std::string(member) + "/");
           break;
@@ -157,7 +158,7 @@ i32 run_run(const CliConfig& config,
       return failed;
     }
     const pkg::Toolchain tool = std::move(toolchain).unwrap();
-    // Reset per member: a toolchain choice from one suite member must
+    // Reset per member: a toolchain choice from one project member must
     // not change how the next one links.
     ctx.freestanding = config.freestanding || tool.freestanding;
     ctx.feature_list = config.feature_list;
@@ -209,8 +210,8 @@ i32 run_run(const CliConfig& config,
   envelope.link_sdk_path = ctx.link_sdk_path;
   envelope.status = Status::Ok;
   envelope.outcome = Outcome::Ran;
-  if (chosen.is_suite && !config.quiet) {
-    err.block(i18n::format<i18n::Key::CliRunSuiteSummary>(
+  if (chosen.is_project && !config.quiet) {
+    err.block(i18n::format<i18n::Key::CliRunProjectSummary>(
                   config.language, run_members.size(), failed_programs) +
               '\n');
   }

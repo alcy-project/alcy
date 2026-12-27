@@ -72,8 +72,8 @@ std::vector<TargetSpec> resolve_invocation_targets(
         const std::optional<std::string_view> bytes =
             context.sources.bytes(file);
         if (bytes.has_value()) {
-          if (pkg::probe_manifest_kind(*bytes) == pkg::ManifestKind::Suite) {
-            // A suite declares nothing; the default set is what it gets.
+          if (pkg::probe_manifest_kind(*bytes) == pkg::ManifestKind::Project) {
+            // A project declares nothing; the default set is what it gets.
             for (const std::string_view triple :
                  target::DEFAULT_CHECK_TARGETS) {
               push(triple);

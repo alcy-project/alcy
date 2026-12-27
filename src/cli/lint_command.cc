@@ -44,7 +44,7 @@ namespace {
 // that never ends.
 constexpr u32 MAX_FIX_PASSES = 4;
 
-enum class TargetKind : u8 { File, Package, Suite };
+enum class TargetKind : u8 { File, Package, Project };
 
 // The invocation's target, held apart from the context that reads it:
 // a fix pass builds a fresh context, so a file id cannot be carried
@@ -52,7 +52,7 @@ enum class TargetKind : u8 { File, Package, Suite };
 struct LintTarget {
   TargetKind kind = TargetKind::Package;
   std::string file;
-  // The canonical root spelling for a package or suite. A path value is
+  // The canonical root spelling for a package or project. A path value is
   // rebuilt from it in each pass, so the target carries no path object
   // that a context would have to own.
   std::string root;
@@ -61,7 +61,7 @@ struct LintTarget {
 
 // Resolves what the command was pointed at and loads the lint settings
 // that belong to it: beside the working directory for a single file,
-// beside the package or suite manifest otherwise.
+// beside the package or project manifest otherwise.
 base::Result<LintTarget, diag::Reported> resolve_target(
     pipeline::PipelineContext& ctx,
     const CliConfig& config,
@@ -98,9 +98,9 @@ base::Result<LintTarget, diag::Reported> resolve_target(
   pipeline::ManifestProbe found = std::move(probe).unwrap();
   const std::optional<std::string_view> manifest_bytes =
       ctx.sources.bytes(found.manifest);
-  const bool suite =
+  const bool project =
       manifest_bytes.has_value() &&
-      pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Suite;
+      pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Project;
   base::Result<linter::LintConfig, diag::Reported> loaded =
       linter::load_config(ctx, found.root);
   if (loaded.is_err()) {
@@ -108,13 +108,13 @@ base::Result<LintTarget, diag::Reported> resolve_target(
   }
   *lint_config = std::move(loaded).unwrap();
   LintTarget target;
-  target.kind = suite ? TargetKind::Suite : TargetKind::Package;
+  target.kind = project ? TargetKind::Project : TargetKind::Package;
   target.root = std::string(found.root.as_view());
   target.manifest_name = std::move(found.manifest_name);
   return base::make_ok(std::move(target));
 }
 
-// Lints the resolved target in one context. The package and suite forms
+// Lints the resolved target in one context. The package and project forms
 // probe their manifest here rather than carrying the first pass's file
 // id, which belongs to a context that has since been replaced.
 base::Result<linter::LintOutcome, diag::Reported> lint_target(
@@ -130,9 +130,9 @@ base::Result<linter::LintOutcome, diag::Reported> lint_target(
     return base::make_err(diag::Reported{});
   }
   pipeline::ManifestProbe found = std::move(probe).unwrap();
-  if (target.kind == TargetKind::Suite) {
-    return linter::lint_suite(ctx, found.root, found.manifest,
-                              found.manifest_name, config);
+  if (target.kind == TargetKind::Project) {
+    return linter::lint_project(ctx, found.root, found.manifest,
+                                found.manifest_name, config);
   }
   return linter::lint_package(ctx, found.root, found.manifest,
                               found.manifest_name, config);

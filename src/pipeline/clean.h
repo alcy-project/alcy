@@ -32,12 +32,12 @@ struct CleanResult {
 };
 
 // Removes the build output the named directory's builds wrote. A
-// package cleans its own `out/`; a suite cleans the one `out/` its
-// members share; a suite member cleans its own `out/` and its
-// directory under the suite's, wherever a triple put one. The cache
+// package cleans its own `out/`; a project cleans the one `out/` its
+// members share; a project member cleans its own `out/` and its
+// directory under the project's, wherever a triple put one. The cache
 // stays in `out/.cache` unless the whole `out/` goes with it: the
 // entries are content-addressed, so a member's clean does not try to
-// pick its own out of the suite's shared directory.
+// pick its own out of the project's shared directory.
 //
 // `cache_only` narrows the removal to the shared `out/.cache`.
 // `targets`, when it names any, narrows it to those triples'

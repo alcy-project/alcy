@@ -243,7 +243,7 @@ def main() -> int:
     tool("verify_static_linkage.py", f"--build-dir=out/{release_subdir}")
 
     # The standard library carries its own tests beside the definitions
-    # they cover, so the suite is a program the compiler runs
+    # they cover, so the project is a program the compiler runs
     # rather than a corpus it reads.
     tool("check_stdlib_tests.py", f"--build-subdir={debug_subdir}")
 
@@ -251,7 +251,7 @@ def main() -> int:
     # they still match the generator and the vendored UCD files.
     tool("gen_unicode_tables.py", "--check")
 
-    # The Unicode support in std is held to the vendored UCD suites:
+    # The Unicode support in std is held to the vendored UCD projects:
     # NormalizationTest and GraphemeBreakTest run against the real
     # files, not against spot cases.
     tool("check_unicode.py", f"--build-subdir={debug_subdir}")
@@ -264,7 +264,7 @@ def main() -> int:
 
     tool("check_borrow_rules.py", f"--build-subdir={debug_subdir}")
 
-    # Lint gate: std (suite), samples, and e2e success cases must be
+    # Lint gate: std (project), samples, and e2e success cases must be
     # clean under --deny-warnings. A rule that fires is answered by
     # fixing the source or a reasoned #[allow] on the item that owns it.
     tool("check_stdlib_lint.py", f"--build-subdir={debug_subdir}")
@@ -272,7 +272,7 @@ def main() -> int:
     # The language server is a process an editor talks to over a pipe, so
     # its check drives the built binary through one session: the framing,
     # the diagnostics, and the formatter edit are one path, not three
-    # units the suite already covers separately.
+    # units the project already covers separately.
     tool("check_lsp.py", f"--build-subdir={debug_subdir}")
 
     # The samples run through the harness the cases above use, so a

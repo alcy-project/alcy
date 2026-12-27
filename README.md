@@ -40,7 +40,7 @@ compiles today may need an edit tomorrow.
   checklist.
 - [src/docs/architecture.md](src/docs/architecture.md) - how the
   compiler is put together.
-- [std/README.md](std/README.md) - the standard library suite
+- [std/README.md](std/README.md) - the standard library project
   and how a package depends on it.
 - [samples/](samples/) - small programs kept because they are worth
   reading, `fizzbuzz` and `wordfreq` among them.

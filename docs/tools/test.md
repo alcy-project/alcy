@@ -1,6 +1,6 @@
 # `alcy test`
 
-Build a package or suite as it stands, with its tests compiled as items in
+Build a package or project as it stands, with its tests compiled as items in
 the tree, and run the tests in it. `alcy test` is what round-trips
 compiler changes against the package: it exercises the package's own
 `#[test] fn`s with the same code the program itself uses.
@@ -25,8 +25,8 @@ would be.
 ```
 
 `DIR` defaults to the current directory; it names a package or a
-suite. A positional ending
-in `.al` is rejected. A suite applies to every listed member: tests run
+project. A positional ending
+in `.al` is rejected. A project applies to every listed member: tests run
 member by member, their counts are added into one `Summary` receipt,
 and each test
 label starts with the member's declared path (`core/cmp::less_is_lt`).

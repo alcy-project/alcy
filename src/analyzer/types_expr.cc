@@ -4774,7 +4774,7 @@ ir::TypeIdx Checker::check_expr_inner(u32 module,
           if (!comparable) {
             // A nominal type compares through the sealed `PartialEq`
             // spec ; `str` does too, byte comparison the core
-            // suite declares. Everything else has no comparison.
+            // project declares. Everything else has no comparison.
             if (operator_dispatch_tag(tag) || tag == ir::TypeTag::Str) {
               return check_spec_equality(module, expr, operands, expected);
             }

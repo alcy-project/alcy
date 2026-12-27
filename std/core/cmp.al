@@ -203,7 +203,7 @@ impl PartialEq for f64 {
 }
 
 // `str` is a builtin primitive, not a nominal, so its comparison is the
-// core suite's to declare like a scalar's. Bytes decide: equal lengths
+// core project's to declare like a scalar's. Bytes decide: equal lengths
 // first, then each byte in turn.
 impl PartialEq for str {
   fn eq(self: &Self, other: &Self) -> bool {

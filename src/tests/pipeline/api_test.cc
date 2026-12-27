@@ -43,8 +43,8 @@ TEST_CASE("Pipeline stages the standard library prelude") {
   if (inputs.empty()) {
     return;
   }
-  // One entry module per package of the `alcy/std` suite, named by its
-  // path within the suite.
+  // One entry module per package of the `alcy/std` project, named by its
+  // path within the project.
   CHECK(inputs[0].name == "core/prelude.al");
   CHECK(inputs[0].id != source::UNKNOWN_FILE);
   for (const analyzer::ModuleInput& input : inputs) {
@@ -54,7 +54,7 @@ TEST_CASE("Pipeline stages the standard library prelude") {
 TEST_CASE("Pipeline build produces object file") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("pipeline_build_object_test_");
@@ -121,7 +121,7 @@ TEST_CASE("A file built alone reports one finding per problem") {
 TEST_CASE("Pipeline build produces executable") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("pipeline_build_exe_test_");
@@ -143,7 +143,7 @@ TEST_CASE("Pipeline build produces executable") {
 TEST_CASE("Pipeline release build produces a working executable") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("pipeline_build_release_test_");
@@ -187,7 +187,7 @@ TEST_CASE("Pipeline release build produces a working executable") {
 TEST_CASE("Release optimizes the textual IR, not only the object") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   io::TempDir dir = io::TempDir::create_unique("pipeline_ir_optimize_");
@@ -307,7 +307,7 @@ TEST_CASE("Release optimizes the textual IR, not only the object") {
 TEST_CASE("A build creates the directory its output names") {
 #if !ALCY_BACKEND_LLVM
   // The direct backend writes a module, not the object, IR, or
-  // executable this case builds; its own suite covers what it writes.
+  // executable this case builds; its own project covers what it writes.
   return;
 #endif
   // The linker creates no directories of its own, so `build -o out/app`

@@ -76,23 +76,23 @@
   associated constants the way `Type::member` does, and a name the prelude
   offers resolves through the package root (`core::Option`).
 
-## Suites
+## Projects
 
-A **suite** is a named set of packages, addressed as `<owner>/<suite>`
-with a member at `<owner>/<suite>/<package>`. A dependency is a table
+A **project** is a named set of packages, addressed as `<owner>/<project>`
+with a member at `<owner>/<project>/<package>`. A dependency is a table
 keyed by specifier, so the value carries a source: one segment is a local
 directory to include, two name a package of an owner, and three name a
-package in a suite. There are no suites in suites, so a three-segment
-path is always a package. A whole suite is `<owner>/<suite>/*`; the bare
-`<owner>/<suite>` is an error, because the two things it could mean are
-one character apart. Globbing the suite and naming a member of it is
+package in a project. There are no projects in projects, so a three-segment
+path is always a package. A whole project is `<owner>/<project>/*`; the bare
+`<owner>/<project>` is an error, because the two things it could mean are
+one character apart. Globbing the project and naming a member of it is
 also an error: the selection would name the same package twice.
 
-A suite specifier with `path` reads the suite manifest at that
-directory instead of the embedded suite: a glob loads every member
+A project specifier with `path` reads the project manifest at that
+directory instead of the embedded project: a glob loads every member
 the manifest lists, and a three-segment specifier loads the one
 member it names, each through its own manifest. The manifest must
-name the suite the specifier names, and a member the manifest does
+name the project the specifier names, and a member the manifest does
 not list is an error rather than an empty selection.
 
 **Every package is opt-in, `core` included.** A program that wants
@@ -101,7 +101,7 @@ to a line in a manifest. A selected package that needs another names it
 in its own manifest, and a selection missing that edge is an error rather
 than a silent addition.
 
-`alcy compile` has no manifest, so it selects the whole suite by default
+`alcy compile` has no manifest, so it selects the whole project by default
 and takes `--no-std` to start from nothing, plus `--deps` in the same
 grammar to name members or other packages.
 
@@ -114,12 +114,12 @@ A package has two surfaces:
   hide an API, which is why it does not conflict with the
   manifest-declared public surface.
 
-A suite guarantees that no name appears in two members' implicit
-surfaces, so selecting a whole suite cannot produce an ambiguity.
+A project guarantees that no name appears in two members' implicit
+surfaces, so selecting a whole project cannot produce an ambiguity.
 
-**A spec can be sealed to its suite.** `[spec] suite-only = [...]` in a
+**A spec can be sealed to its project.** `[spec] project-only = [...]` in a
 package manifest names the specs the package declares that only it or a
-package of its suite may implement. Every name must resolve to a spec
+package of its project may implement. Every name must resolve to a spec
 that package declares, an unknown key in `[spec]` is an error, and an
 implementation from outside the seal is an error. A spec the list does
 not name stays open.
@@ -129,8 +129,8 @@ the specs another package's seal lets this one implement. Each entry
 is a spec name, the list may be empty, and an implementation the list
 does not cover is refused where it is written.
 
-The standard library is the `alcy/std` suite; the member list and
-the dependency graph are declared in the suite's own `alcy.toml`.
+The standard library is the `alcy/std` project; the member list and
+the dependency graph are declared in the project's own `alcy.toml`.
 
 ## Packages
 

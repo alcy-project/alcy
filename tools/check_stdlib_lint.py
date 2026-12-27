@@ -3,7 +3,7 @@
 # Copyright 2026 The Alcy Project Authors
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Gate lint findings on the std suite, the samples, and the e2e cases.
+"""Gate lint findings on the std project, the samples, and the e2e cases.
 
 `alcy lint --deny-warnings` runs over a source the same way the compiler
 reads it, so a lint finding fails here rather than shipping to every
@@ -236,7 +236,7 @@ def main() -> int:
     env = case_environment()
     result = log.CheckResult("lint")
 
-    # std (suite gate, same as before)
+    # std (project gate, same as before)
     ok, detail = lint_std(alcy)
     result.record("std", ok, detail)
 

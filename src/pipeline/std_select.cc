@@ -32,11 +32,11 @@ u32 emit_std(diag::DiagBag& bag,
   return builder.emit();
 }
 
-// The embedded suite this selection resolves against. Only `alcy/std`
+// The embedded project this selection resolves against. Only `alcy/std`
 // is embedded; anything else needs a registry the compiler does not
 // have yet.
 constexpr std::string_view STD_OWNER = "alcy";
-constexpr std::string_view STD_SUITE = "std";
+constexpr std::string_view STD_PROJECT = "std";
 
 const StdPackageDeps* find_member(std::string_view name) {
   for (usize i = 0; i < STD_PACKAGE_COUNT; ++i) {
@@ -62,7 +62,7 @@ bool is_selected_member(const std::vector<std::string_view>& members,
 base::Result<StdSelection, diag::Reported> resolve_std_selection(
     std::span<const pkg::Dependency> deps,
     std::string_view enclosing_owner,
-    std::string_view enclosing_suite,
+    std::string_view enclosing_project,
     diag::DiagBag& bag) {
   StdSelection selection;
   bool globbed = false;
@@ -74,18 +74,18 @@ base::Result<StdSelection, diag::Reported> resolve_std_selection(
     if (dep.owner.empty()) {
       continue;
     }
-    const bool embedded =
-        dep.owner == STD_OWNER && (dep.suite.empty() || dep.suite == STD_SUITE);
+    const bool embedded = dep.owner == STD_OWNER &&
+                          (dep.project.empty() || dep.project == STD_PROJECT);
     if (!embedded) {
       if (dep.source == pkg::DependencySource::Path) {
         continue;
       }
-      // A member naming its own suite's siblings has no source to
-      // spell: the loader reads them from the suite the package sits
+      // A member naming its own project's siblings has no source to
+      // spell: the loader reads them from the project the package sits
       // in, which is where the sibling already is.
       if (dep.source == pkg::DependencySource::Unspecified &&
-          !enclosing_suite.empty() && dep.owner == enclosing_owner &&
-          dep.suite == enclosing_suite) {
+          !enclosing_project.empty() && dep.owner == enclosing_owner &&
+          dep.project == enclosing_project) {
         continue;
       }
       if (dep.source == pkg::DependencySource::Unspecified) {
@@ -104,14 +104,14 @@ base::Result<StdSelection, diag::Reported> resolve_std_selection(
           bag, dep.origin, DiagCode::NotImplemented, dep.spec);
       return base::make_err(diag::Reported{});
     }
-    if (dep.suite.empty()) {
+    if (dep.project.empty()) {
       // Only an embedded dependency reaches here: anything else left
       // above, and an embedded one always takes no source. Two segments
       // name a package rather than a member, so `alcy/std` and
       // `alcy/core` are misspellings with an obvious fix each, and a
       // name that is not a member has no fix to offer.
-      if (dep.member == STD_SUITE) {
-        (void)emit_std<i18n::Key::PipelineStdIsASuite>(
+      if (dep.member == STD_PROJECT) {
+        (void)emit_std<i18n::Key::PipelineStdIsAProject>(
             bag, dep.origin, DiagCode::NotImplemented);
         return base::make_err(diag::Reported{});
       }
@@ -124,7 +124,7 @@ base::Result<StdSelection, diag::Reported> resolve_std_selection(
           bag, dep.origin, DiagCode::NotImplemented, dep.spec);
       return base::make_err(diag::Reported{});
     }
-    if (dep.suite_glob) {
+    if (dep.project_glob) {
       globbed = true;
       glob_spec = dep.spec;
       glob_origin = dep.origin;
@@ -182,14 +182,14 @@ base::Result<StdSelection, diag::Reported> resolve_std_selection(
   if (!missing.empty()) {
     const auto member_origin = [&deps](std::string_view member) {
       for (const pkg::Dependency& dep : deps) {
-        if (!dep.suite_glob && dep.member == member) {
+        if (!dep.project_glob && dep.member == member) {
           return dep.origin;
         }
       }
       return std::optional<diag::Origin>{};
     };
     for (const auto& entry : missing) {
-      (void)emit_std<i18n::Key::PipelineStdPackageRequiresSuite>(
+      (void)emit_std<i18n::Key::PipelineStdPackageRequiresProject>(
           bag, member_origin(entry.first), DiagCode::NotImplemented,
           entry.first, entry.second);
     }

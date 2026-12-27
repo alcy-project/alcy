@@ -24,7 +24,7 @@ namespace {
 
 // A deterministic generator, so a failure reproduces exactly. The
 // libFuzzer targets under fuzz/ explore the same ground interactively;
-// this runs in the normal suite on every commit with no extra tooling.
+// this runs in the normal project on every commit with no extra tooling.
 //
 // The oracle is deliberately weak: it cannot tell a *correct* answer
 // from a merely non-crashing one. What it does guarantee is the
@@ -178,7 +178,7 @@ std::string generate(Rng& rng) {
 
 TEST_CASE("Hostile input never crashes the checker") {
   // Enough shapes to reach every branch, still fast enough for the
-  // normal suite. Each seed is a separate case name, so a failure names
+  // normal project. Each seed is a separate case name, so a failure names
   // the input that produced it.
   constexpr usize CASES = 400;
   Rng rng(0x9E3779B97F4A7C15ull);
@@ -196,7 +196,7 @@ TEST_CASE("Hostile input never crashes the checker") {
     INFO("case: " << name << " source: " << source);
     PipelineContext ctx{i18n::Language::EnUs};
     // The call returning at all is the assertion: a crash would take
-    // the process with it. The source is held in memory, and no suite
+    // the process with it. The source is held in memory, and no project
     // is staged: what is under test is the front end's recovery on
     // arbitrary text, which the embedded standard library cannot reach.
     const base::Result<CheckOutcome, diag::Reported> result =
@@ -221,7 +221,7 @@ TEST_CASE("Hostile input never crashes on raw bytes") {
     INFO("case: " << i);
 
     PipelineContext ctx{i18n::Language::EnUs};
-    // The bytes never reach a name the suite could define; staging it
+    // The bytes never reach a name the project could define; staging it
     // would only parse the same embedded sources once per seed.
     const base::Result<CheckOutcome, diag::Reported> result =
         check_root_selected(ctx, ctx.sources.add_virtual("main.al", source),

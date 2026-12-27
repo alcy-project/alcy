@@ -63,7 +63,7 @@ bool has_member(const StdSelection& selection, std::string_view name) {
 
 }  // namespace
 
-TEST_CASE("Selection expands a suite glob to every member") {
+TEST_CASE("Selection expands a project glob to every member") {
   Fixture f;
   const pkg::Dependency entry = dep(f, "alcy/std/*");
   base::Result<StdSelection, diag::Reported> result = resolve_std_selection(
@@ -116,7 +116,7 @@ TEST_CASE("Selection rejects a glob overlapping a member") {
   CHECK(f.bag.has_errors());
 }
 
-TEST_CASE("Selection rejects a bare suite and unknown members") {
+TEST_CASE("Selection rejects a bare project and unknown members") {
   struct Case {
     std::string_view spec;
     // What the message has to say, because the spellings are close and
@@ -124,7 +124,7 @@ TEST_CASE("Selection rejects a bare suite and unknown members") {
     std::string_view message;
   };
   const Case cases[] = {
-      {"alcy/std", "is a suite"},
+      {"alcy/std", "is a project"},
       {"alcy/nope", "is not a member of alcy/std"},
       {"alcy/std/nope", "is not a member of alcy/std"},
       {"alcy/nope/core", "names no source"},

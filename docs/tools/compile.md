@@ -60,7 +60,7 @@ tools, so a build with no LLVM still answers either.
 | `--link-args` | argument | (empty) | Argument for the linker. Repeatable |
 | `--freestanding` | flag | off | Link without the C runtime and enter at `_start` |
 | `--no-std` | flag | off | Start with no standard library selection |
-| `--deps` | fragment | (empty) | A dependency on top of the default suite, spelled as a manifest specifier or `specifier = { ... }`. Repeatable |
+| `--deps` | fragment | (empty) | A dependency on top of the default project, spelled as a manifest specifier or `specifier = { ... }`. Repeatable |
 | `--release` | flag | off | The built-in `release` profile |
 | `--profile` | name | `debug` | Built-in or the name of a built-in profile; `.alcy/profile.toml` is not read |
 | `--on-panic` | `abort`, `backtrace` | `abort` | Panic behavior; overrides the profile |

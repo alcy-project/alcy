@@ -1,6 +1,6 @@
 # `alcy run`
 
-Build the named package or suite and execute it. `alcy run` does everything
+Build the named package or project and execute it. `alcy run` does everything
 `alcy build` does to reach a linked program, `exec`s it, and lets its
 exit status stand.
 
@@ -19,7 +19,7 @@ including `--manifest <file>` for a substituted manifest:
 ```
 
 `DIR` defaults to the current directory; it names a package or a
-suite. A positional ending
+project. A positional ending
 in `.al` is rejected; `compile` is the command for one file.
 
 ## The program arguments
@@ -45,7 +45,7 @@ program starts, so a pipeline parses the program's own standard output
 cleanly. The build line reports the build alone; the command's exit code
 is the program's.
 
-A suite runs the members named by `[suite] default_run`, in declared
+A project runs the members named by `[project] default_run`, in declared
 order. Without that key, or with an empty list, `alcy run` stops with an
 error rather than guessing which programs you meant. Explicit member
 paths still run one program each.
@@ -62,8 +62,8 @@ means.
 | --- | --- |
 | package with an entry | built, then `exec`ed |
 | library-only package | no entry, so the run fails without an artifact to point at |
-| suite with `default_run` | each listed member's program runs in order |
-| suite without `default_run` | refused: no program was named |
+| project with `default_run` | each listed member's program runs in order |
+| project without `default_run` | refused: no program was named |
 
 ## Panics
 
@@ -95,10 +95,10 @@ building.
 | Code | Meaning |
 | --- | --- |
 | 0 | the program exited with `0`. The exit code of the program itself is at the shell, not here |
-| 6 | the package was not a program `alcy run` can launch (build error, missing entry, a suite, a library) |
-| the program's own exit code | otherwise; for a suite, the first failing program's code |
+| 6 | the package was not a program `alcy run` can launch (build error, missing entry, a project, a library) |
+| the program's own exit code | otherwise; for a project, the first failing program's code |
 
-For a suite, the runs continue after a failing program. A line on standard
+For a project, the runs continue after a failing program. A line on standard
 error says how many programs ran and how many failed.
 
 ## See also

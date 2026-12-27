@@ -42,7 +42,7 @@ namespace {
 
 using tok = std::string_view;
 
-// Which manifest parser a document asks for. A package and a suite
+// Which manifest parser a document asks for. A package and a project
 // share the `alcy.toml` spelling; the parse probes the bytes.
 enum class ManifestFile : u8 {
   Manifest,
@@ -99,7 +99,7 @@ struct TableDoc {
 
 constexpr std::array<KeyDoc, 6> PACKAGE_KEYS{{
     {"name", "the package's name; the identity other manifests address"},
-    {"version", "strict `X.Y.Z`; `version.suite = true` takes the suite's"},
+    {"version", "strict `X.Y.Z`; `version.project = true` takes the project's"},
     {"owner", "the owner; empty is a local, unowned package"},
     {"license", "the license expression; empty grants nothing"},
     {"edition", "the language edition the package is written against"},
@@ -130,18 +130,19 @@ constexpr std::array<KeyDoc, 7> DEPENDENCY_KEYS{{
 }};
 
 constexpr std::array<KeyDoc, 2> SPEC_KEYS{{
-    {"suite-only", "specs this package seals to its suite"},
+    {"project-only", "specs this package seals to its project"},
     {"implement", "specs another package's seal lets this one implement"},
 }};
 
 constexpr std::array<KeyDoc, 5> SUITE_KEYS{{
-    {"name", "the suite's name; members are addressed as `<owner>/<suite>`"},
-    {"owner", "the suite's owner"},
+    {"name",
+     "the project's name; members are addressed as `<owner>/<project>`"},
+    {"owner", "the project's owner"},
     {"version",
-     "the suite's version; `version.suite = true` in a member takes it"},
+     "the project's version; `version.project = true` in a member takes it"},
     {"license",
-     "the suite's license; `license.suite = true` in a member takes it"},
-    {"packages", "the member paths, relative to the suite root"},
+     "the project's license; `license.project = true` in a member takes it"},
+    {"packages", "the member paths, relative to the project root"},
 }};
 
 constexpr std::array<KeyDoc, 3> TOOLCHAIN_KEYS{{
@@ -187,13 +188,13 @@ constexpr std::array<TableDoc, 7> PACKAGE_TABLES{{
     {"dependencies.",
      "where every dependency comes from and what versions satisfy it",
      DEPENDENCY_KEYS},
-    {"spec", "the specs this package seals to its suite or implements",
+    {"spec", "the specs this package seals to its project or implements",
      SPEC_KEYS},
 }};
 
 constexpr std::array<TableDoc, 2> SUITE_TABLES{{
-    {"", "the manifest's top level; a suite declares [suite]", {}},
-    {"suite", "the suite's identity and its member paths", SUITE_KEYS},
+    {"", "the manifest's top level; a project declares [project]", {}},
+    {"project", "the project's identity and its member paths", SUITE_KEYS},
 }};
 
 constexpr std::array<TableDoc, 2> TOOLCHAIN_TABLES{{
@@ -226,12 +227,12 @@ std::span<const TableDoc> tables_for(ManifestFile kind) {
   return {};
 }
 
-// A package and a suite share the `alcy.toml` name; the bytes say
+// A package and a project share the `alcy.toml` name; the bytes say
 // which key surface the editor reads.
 std::span<const TableDoc> tables_for_document(const Document& document,
                                               ManifestFile kind) {
   if (kind == ManifestFile::Manifest &&
-      pkg::probe_manifest_kind(document.text()) == pkg::ManifestKind::Suite) {
+      pkg::probe_manifest_kind(document.text()) == pkg::ManifestKind::Project) {
     return SUITE_TABLES;
   }
   return tables_for(kind);
@@ -538,16 +539,16 @@ text::JsonValue manifest_diagnostics(const Document& document,
   const tok name = basename_of(document.uri());
   switch (kind) {
     case ManifestFile::Manifest: {
-      if (pkg::probe_manifest_kind(bytes) == pkg::ManifestKind::Suite) {
-        base::Result<pkg::SuiteManifest, diag::Reported> parsed =
-            pkg::parse_suite_manifest(bytes, name, file, bag, arena);
+      if (pkg::probe_manifest_kind(bytes) == pkg::ManifestKind::Project) {
+        base::Result<pkg::ProjectManifest, diag::Reported> parsed =
+            pkg::parse_project_manifest(bytes, name, file, bag, arena);
         if (parsed.is_ok()) {
-          const pkg::SuiteManifest& manifest = std::move(parsed).unwrap();
-          base::Result<void, pkg::SuiteError> verified =
-              pkg::verify_suite_manifest(manifest);
+          const pkg::ProjectManifest& manifest = std::move(parsed).unwrap();
+          base::Result<void, pkg::ProjectError> verified =
+              pkg::verify_project_manifest(manifest);
           if (verified.is_err()) {
-            pkg::report_suite_error(std::move(verified).unwrap_err(),
-                                    manifest.name, bag);
+            pkg::report_project_error(std::move(verified).unwrap_err(),
+                                      manifest.name, bag);
           }
         }
         break;

@@ -1,6 +1,6 @@
 # `alcy init`
 
-Create a new package (or a new suite) in the directory you are already
+Create a new package (or a new project) in the directory you are already
 in. The templates contents and behavior are those of [`alcy
 new`](new.md); the only difference is where the files land: this verb
 never makes a new directory for you.
@@ -8,7 +8,7 @@ never makes a new directory for you.
 ## Usage
 
 ```console
-alcy init [--vcs git|none] [--suite <name>] [--full] [directory]
+alcy init [--vcs git|none] [--project <name>] [--full] [directory]
 ```
 
 Without an argument, the current directory becomes the package's root

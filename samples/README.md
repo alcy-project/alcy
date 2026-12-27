@@ -21,9 +21,9 @@ Three shapes, in the order a project grows into them:
   `pub` opens a declaration to the module beside it, and
   `[dependencies]` names the standard library a manifest package has to
   spell out.
-- A suite: a suite manifest over member packages, each with a manifest
+- A project: a project manifest over member packages, each with a manifest
   of its own. One command builds every member, and the artifacts share
-  the suite's `out/<triple>/`, one directory per member.
+  the project's `out/<triple>/`, one directory per member.
 
 | Sample | Shape | What it shows |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Three shapes, in the order a project grows into them:
 | `vectors` | file | a `Vec` grown by `push`, read by `at`, and `pop`ped |
 | `wordfreq` | file | a `Map` of counts, `.iter()` over an array, and `keys()` |
 | `package-tictactoe` | package | three modules - the rules, the drawing, and the game - with `[modules]`, `pub` across modules, and `[dependencies]` |
-| `suite-temperature` | suite | a `units` library and the two commands that share it: `[suite]`, member manifests, a path dependency, and building one member |
+| `project-temperature` | project | a `units` library and the two commands that share it: `[project]`, member manifests, a path dependency, and building one member |
 
 ## What they do not show
 
@@ -48,7 +48,7 @@ about the algorithm.
 
 Add a directory with a `case.toml`; a single-file sample carries a
 `main.al` beside it, a package sample an `alcy.toml` and its modules, a
-suite sample a suite manifest and its members. A sample's answers go
+project sample a project manifest and its members. A sample's answers go
 under `[program.expect]`: `exit` is required; `stdout`,
 `stdout_contains`, and `stderr_contains` are optional. The `stdout`
 block is TOML, so it is flush-left — TOML keeps the indentation of a
@@ -64,7 +64,7 @@ stdout = """
 """
 ```
 
-A suite sample builds its members through the suite by adding a `[cli]`
+A project sample builds its members through the project by adding a `[cli]`
 step, and runs one member through `[program] member` — the directory
 name of the member whose binary the harness builds and executes:
 
@@ -81,6 +81,6 @@ exit = 0
 stdout = "212\n"
 ```
 
-A `[program] member` needs the suite manifest at the case root and the
+A `[program] member` needs the project manifest at the case root and the
 member directory under it; the member's own manifest declares the
-dependency on its sibling by path, the way `suite-temperature` does.
+dependency on its sibling by path, the way `project-temperature` does.

@@ -27,7 +27,7 @@ out/build/alcy compile hello.al -o hello
 ./hello
 ```
 
-Run the test suite with:
+Run the test project with:
 
 ```sh
 uv run ./tools/run.py --target=tests

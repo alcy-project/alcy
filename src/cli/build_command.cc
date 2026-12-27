@@ -50,7 +50,7 @@ namespace {
 // check's configuration is reported: the context moves into `owned` so
 // the report's bag and sources stay valid for the envelope, and the
 // timestamps this config traced append to `trace`, the invocation's one
-// capture. The per-member progress lines a suite build produces stream
+// capture. The per-member progress lines a project build produces stream
 // as they happen; the run's own announce happened once, before any
 // configuration ran.
 ConfigReport run_config_build(
@@ -123,13 +123,13 @@ ConfigReport run_config_build(
         .profile = selected,
         .link = link,
     };
-    // A suite directory builds every member; a package directory builds
+    // A project directory builds every member; a package directory builds
     // itself.
     const std::optional<std::string_view> manifest_bytes =
         build_ctx->sources.bytes(found.manifest);
-    const bool suite =
+    const bool project =
         manifest_bytes.has_value() &&
-        pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Suite;
+        pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Project;
     const term::ColorStyle style =
         term::console_color_style(term::Stream::Stderr, config.color_mode);
     const diag::RenderOptions announce_options{
@@ -142,10 +142,10 @@ ConfigReport run_config_build(
                                  announce_options, false};
     const pipeline::BuildProgressObserver progress_observer =
         build_progress_observer(progress);
-    return suite
-               ? pipeline::build_suite(*build_ctx, found.root, found.manifest,
-                                       found.manifest_name, config.output, plan,
-                                       config.emit, &progress_observer)
+    return project
+               ? pipeline::build_project(*build_ctx, found.root, found.manifest,
+                                         found.manifest_name, config.output,
+                                         plan, config.emit, &progress_observer)
                : pipeline::build_package(*build_ctx, found.root, found.manifest,
                                          found.manifest_name, config.output,
                                          plan, config.emit, &progress_observer);
@@ -325,13 +325,13 @@ ResultCode run_build(const CliConfig& config,
         .profile = selected,
         .link = link,
     };
-    // A suite directory builds every member; a package directory builds
+    // A project directory builds every member; a package directory builds
     // itself.
     const std::optional<std::string_view> manifest_bytes =
         ctx.sources.bytes(found.manifest);
-    const bool suite =
+    const bool project =
         manifest_bytes.has_value() &&
-        pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Suite;
+        pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Project;
     const std::optional<ManifestSubject> subject =
         manifest_subject(ctx, found, config.language);
     const term::ColorStyle style =
@@ -347,20 +347,20 @@ ResultCode run_build(const CliConfig& config,
     const pipeline::BuildProgressObserver progress_observer =
         build_progress_observer(progress);
     base::Result<pipeline::BuildResult, diag::Reported> res =
-        suite ? pipeline::build_suite(ctx, found.root, found.manifest,
-                                      found.manifest_name, config.output, plan,
-                                      config.emit, &progress_observer)
-              : pipeline::build_package(ctx, found.root, found.manifest,
-                                        found.manifest_name, config.output,
-                                        plan, config.emit, &progress_observer);
+        project ? pipeline::build_project(ctx, found.root, found.manifest,
+                                          found.manifest_name, config.output,
+                                          plan, config.emit, &progress_observer)
+                : pipeline::build_package(
+                      ctx, found.root, found.manifest, found.manifest_name,
+                      config.output, plan, config.emit, &progress_observer);
     envelope.trace = trace.take_events();
     envelope.profile_name = std::string(config.profile);
     envelope.freestanding = ctx.freestanding;
     envelope.cache = ctx.cache_outcome;
     if (res.is_err() || ctx.bag.has_errors()) {
       // The build ran, so its receipt names the unit that failed: the
-      // suite member in progress, or the package itself.
-      if (suite) {
+      // project member in progress, or the package itself.
+      if (project) {
         std::string failed_member(progress.failed_member());
         if (failed_member.empty() && subject.has_value() &&
             progress.done() < subject->members.size()) {
@@ -368,7 +368,7 @@ ResultCode run_build(const CliConfig& config,
         }
         if (!failed_member.empty()) {
           envelope.receipt_kind = ReceiptKind::Build;
-          envelope.built_suite = true;
+          envelope.built_project = true;
           envelope.units_run = progress.done() + 1;
           envelope.failed_units = {std::move(failed_member)};
         }
@@ -386,13 +386,13 @@ ResultCode run_build(const CliConfig& config,
     pipeline::BuildResult built = std::move(res).unwrap();
     record_output(built.output_path, envelope);
     envelope.built_name = std::move(built.name);
-    envelope.built_suite = built.suite;
+    envelope.built_project = built.project;
     envelope.built_count = built.count;
     envelope.link_sdk_path = ctx.link_sdk_path;
     envelope.status = Status::Ok;
     envelope.outcome = Outcome::Built;
     envelope.receipt_kind = ReceiptKind::Build;
-    envelope.units_run = built.suite ? built.count : 1;
+    envelope.units_run = built.project ? built.count : 1;
     return ResultCode::Success;
   }
 

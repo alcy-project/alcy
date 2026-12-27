@@ -57,7 +57,7 @@ remaining arguments, one per placeholder.
   placeholder may run the method twice, so it must not have effects
   beyond `out`. A nominal without the implementation is a compile-time
   error, and the spec is sealed like the operator specs, so a package
-  outside the standard library's suite lists `Display` in its own
+  outside the standard library's project lists `Display` in its own
   `[spec] implement` (see `modules.md`).
 - Integer conversion is exact; truncation applies to the byte stream
   only, never to digits.

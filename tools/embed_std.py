@@ -7,7 +7,7 @@
 
 Reads `std/alcy.toml` and each member's manifest, then emits a
 translation unit exposing the bytes of every staged `.al` file, the
-suite's dependency edges, and the public names of each member. Byte
+project's dependency edges, and the public names of each member. Byte
 arrays stay portable across hosts without external tools or
 per-architecture handling.
 """
@@ -43,24 +43,24 @@ def main():
     # was when the list last changed.
     read_files = [std_dir / "alcy.toml"]
 
-    # The suite manifest names the members in order; each package
+    # The project manifest names the members in order; each package
     # manifest names its staged modules and its dependencies on other
     # members. The manifests are the single source of truth: the
     # generated tables below carry them into the binary.
     with open(std_dir / "alcy.toml", "rb") as f:
-        suite = tomllib.load(f)["suite"]
-    if suite["owner"] != "alcy" or suite["name"] != "std":
-        raise SystemExit("std/alcy.toml is not the alcy/std suite")
-    members = suite["packages"]
+        project = tomllib.load(f)["project"]
+    if project["owner"] != "alcy" or project["name"] != "std":
+        raise SystemExit("std/alcy.toml is not the alcy/std project")
+    members = project["packages"]
     # A member is a directory with a manifest: the manifests are the
     # single source of truth, so a build-output directory (`out/`) is
-    # not one, and a package directory the suite does not list is the
+    # not one, and a package directory the project does not list is the
     # mistake this check exists to catch.
     listed = sorted(
         q.name for q in std_dir.iterdir() if q.is_dir() and (q / "alcy.toml").is_file()
     )
     if sorted(members) != listed:
-        raise SystemExit("suite members and std directories disagree")
+        raise SystemExit("project members and std directories disagree")
     pkg_modules = {}
     pkg_deps = {}
     pkg_specs = {}
@@ -72,36 +72,38 @@ def main():
             raise SystemExit(f"std/{name}/alcy.toml names another package")
         pkg_modules[name] = manifest["modules"]["include"]
         # The [spec] table's declaring side, read the way the manifest
-        # parser reads it: only `suite-only`, a list of spec names. The
+        # parser reads it: only `project-only`, a list of spec names. The
         # compiler never parses a staged member's manifest, so the
         # generated table is where its seal must be checked.
         spec_table = manifest.get("spec", {})
-        unknown = set(spec_table) - {"suite-only"}
+        unknown = set(spec_table) - {"project-only"}
         if unknown:
             raise SystemExit(
                 f"std/{name}/alcy.toml [spec] has unknown keys: {sorted(unknown)}"
             )
-        seals = spec_table.get("suite-only", [])
+        seals = spec_table.get("project-only", [])
         if not isinstance(seals, list) or any(
             not isinstance(seal, str) or not seal for seal in seals
         ):
             raise SystemExit(
-                f"std/{name}/alcy.toml [spec] suite-only must be a list of names"
+                f"std/{name}/alcy.toml [spec] project-only must be a list of names"
             )
         if len(set(seals)) != len(seals):
-            raise SystemExit(f"std/{name}/alcy.toml [spec] suite-only repeats a name")
+            raise SystemExit(f"std/{name}/alcy.toml [spec] project-only repeats a name")
         pkg_specs[name] = seals
         deps = []
         for spec in manifest.get("dependencies", {}):
             parts = spec.split("/")
-            # Only suite-internal edges are embedded; anything else is
+            # Only project-internal edges are embedded; anything else is
             # for a resolver the compiler does not have yet.
             if len(parts) != 3 or parts[0] != "alcy" or parts[1] != "std":
                 raise SystemExit(
-                    f"std/{name}/alcy.toml depends outside the suite: {spec}"
+                    f"std/{name}/alcy.toml depends outside the project: {spec}"
                 )
             if parts[2] == "*":
-                raise SystemExit(f"std/{name}/alcy.toml globs the suite; name members")
+                raise SystemExit(
+                    f"std/{name}/alcy.toml globs the project; name members"
+                )
             deps.append(parts[2])
         pkg_deps[name] = deps
     # Every dependency edge must name a member, and the graph must be
@@ -120,7 +122,7 @@ def main():
             return
         if node in visiting:
             raise SystemExit(
-                "dependency cycle in the suite: " + " -> ".join(stack + [node])
+                "dependency cycle in the project: " + " -> ".join(stack + [node])
             )
         visiting.add(node)
         for dep in pkg_deps[node]:
@@ -165,7 +167,7 @@ def main():
             "sizeof(STAGED_SOURCES) / sizeof(STAGED_SOURCES[0]);\n\n"
         )
         # The dependency edges each package manifest declares, as member
-        # names. The selection layer expands suite globs against these
+        # names. The selection layer expands project globs against these
         # and rejects a selection whose closure is incomplete.
         for name in members:
             deps = pkg_deps[name]
@@ -184,7 +186,7 @@ def main():
             "const usize STD_PACKAGE_COUNT = "
             "sizeof(STD_PACKAGE_DEPS) / sizeof(STD_PACKAGE_DEPS[0]);\n\n"
         )
-        # The specs each member seals to the suite, from its [spec]
+        # The specs each member seals to the project, from its [spec]
         # table. The compiler checks the staged member's declarations
         # against these rows.
         for name in members:

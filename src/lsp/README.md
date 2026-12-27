@@ -139,7 +139,7 @@ owns no analysis of its own:
 - `server.{h,cc}` routes the methods and owns the session lifecycle;
   `lsp.{h,cc}` is the entry point the cli calls.
 
-The unit suite drives framing, position mapping, diagnostics, the
+The unit project drives framing, position mapping, diagnostics, the
 layout engine, hover, inlay hints, navigation, completion, signature
 help, the cache, a quick fix, semantic tokens, highlights, selection
 ranges, rename, the outline, and folding directly.

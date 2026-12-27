@@ -1,11 +1,11 @@
 // Copyright 2026 The Alcy Project Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// Toolchain standard library, `alcy/std` suite, `simd` package.
+// Toolchain standard library, `alcy/std` project, `simd` package.
 //
 // This file is the package's root module and its implicit surface.
 //
 // Vector types and their operations.
 //
-// Declared but empty: the package is part of the suite's shape and
+// Declared but empty: the package is part of the project's shape and
 // carries no names yet..

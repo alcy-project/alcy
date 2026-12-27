@@ -428,12 +428,12 @@ def run(
         return False, "no main.al found"
     target = "." if is_package else "main.al"
     if step.member:
-        # A suite-shaped case builds and runs one member: the suite
+        # A project-shaped case builds and runs one member: the project
         # manifest cannot take an output path (it has every member's
         # artifact to name), so the member is the target and the
         # executable lands where the runner holds it.
         if not is_package:
-            return False, "[program] member needs a suite manifest"
+            return False, "[program] member needs a project manifest"
         member_dir = work / step.member
         if not (member_dir / "alcy.toml").is_file():
             return False, f"[program] member '{step.member}' has no manifest"

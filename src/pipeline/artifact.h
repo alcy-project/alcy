@@ -46,12 +46,12 @@ struct Artifact {
   usize file_count = 0;
   std::string_view name;
   ArtifactKind kind = ArtifactKind::Bin;
-  // Where a default build writes: the suite member's directory under
-  // the suite's `out/<target>/`, or the package's `out/<target>/`. Set
+  // Where a default build writes: the project member's directory under
+  // the project's `out/<target>/`, or the package's `out/<target>/`. Set
   // by resolve_artifacts.
   std::optional<path::Path> output_dir;
   // The `out/` directory the build cache sits under: the package's own,
-  // or the enclosing suite's. The cache keys on the triple, so every
+  // or the enclosing project's. The cache keys on the triple, so every
   // target stores into the one shared directory.
   std::optional<path::Path> cache_dir;
   // The objects a link needs beside this package's own: the
@@ -79,39 +79,27 @@ SourceFiles source_file_table(PipelineContext& ctx,
 // linker, whose failure names the tool rather than the declaration.
 bool check_entry_point(PipelineContext& ctx, const Artifact& target);
 
-// The suite a package sits inside: its root, its manifest, and the
-// suite-relative path the package's directory has there.
-struct EnclosingSuite {
+// The project a package sits inside: its root, its manifest, and the
+// project-relative path the package's directory has there.
+struct EnclosingProject {
   path::Path root;
-  pkg::SuiteManifest manifest;
+  pkg::ProjectManifest manifest;
   std::string member;
 };
 
-// `owner/name`, or `name` when the suite declares no owner.
-std::string suite_spelling(const pkg::SuiteManifest& suite);
+// `owner/name`, or `name` when the project declares no owner.
+std::string project_spelling(const pkg::ProjectManifest& project);
 
-// Whether the suite's member list names the directory.
-bool suite_lists_member(const pkg::SuiteManifest& suite,
-                        std::string_view member);
-
-// The suite a package directory sits in, when one does: the walk climbs
-// from the directory to the nearest suite manifest, which has to list
-// the directory for the suite to take it. Nothing when the nearest
-// manifest belongs to a package or there is none.
-std::optional<EnclosingSuite> find_enclosing_suite(
-    PipelineContext& ctx,
-    const path::Path& package_dir);
-
-// Whether the suite lists that member path.
-bool suite_lists_member(const pkg::SuiteManifest& suite,
-                        std::string_view member);
+// Whether the project lists that member path.
+bool project_lists_member(const pkg::ProjectManifest& project,
+                          std::string_view member);
 
 // Walks from the package directory's parent to the filesystem root,
-// looking for the nearest manifest. A suite manifest is returned; a
-// package manifest ends the walk, because a package is not a suite.
+// looking for the nearest manifest. A project manifest is returned; a
+// package manifest ends the walk, because a package is not a project.
 // Diagnostics go to the bag; no value means the package is standalone,
 // or that the walk reported an error.
-std::optional<EnclosingSuite> find_enclosing_suite(
+std::optional<EnclosingProject> find_enclosing_project(
     PipelineContext& ctx,
     const path::Path& package_dir);
 
@@ -137,15 +125,15 @@ base::Result<ManifestProbe, diag::Reported> require_package_manifest(
     bool file_hint);
 
 // The packages a command applies to: one when the path names a package,
-// every listed member when it names a suite. Kept in one place so a
-// command cannot disagree with another about what a suite argument means.
+// every listed member when it names a project. Kept in one place so a
+// command cannot disagree with another about what a project argument means.
 struct TargetSet {
-  bool is_suite = false;
-  pkg::SuiteManifest suite;
+  bool is_project = false;
+  pkg::ProjectManifest project;
   std::vector<ManifestProbe> members;
 };
 
-// Resolves `raw` into a target set. A suite is parsed, verified, and
+// Resolves `raw` into a target set. A project is parsed, verified, and
 // checked for members here, so commands only have to loop over `members`.
 base::Result<TargetSet, diag::Reported> resolve_targets(PipelineContext& ctx,
                                                         std::string_view raw,

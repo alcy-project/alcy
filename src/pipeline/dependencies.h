@@ -27,9 +27,9 @@ namespace pipeline {
 
 // One path dependency, loaded from source: the manifest it declares
 // and the modules that manifest selects, named by their paths within
-// the package, plus the files discovery loaded for them. `suite` is
-// the suite the specifier that reached it names ("owner/name"), empty
-// for a package no suite holds; the view borrows the context arena.
+// the package, plus the files discovery loaded for them. `project` is
+// the project the specifier that reached it names ("owner/name"), empty
+// for a package no project holds; the view borrows the context arena.
 // The manifest views borrow the context arena too, which outlives the
 // result.
 struct LoadedDependency {
@@ -38,7 +38,7 @@ struct LoadedDependency {
   // the declaring manifest carried one: the entry a later contract
   // failure points back to.
   std::optional<diag::Origin> declaration = std::nullopt;
-  std::string_view suite;
+  std::string_view project;
   std::vector<analyzer::ModuleInput> modules;
   std::vector<source::FileId> files;
   // A package resolved from a summary carries the artifact ;
@@ -52,14 +52,14 @@ struct LoadedDependency {
   std::string_view object;
 };
 
-// A suite's manifest, with the directory it was read from.
-struct StagedSuite {
+// A project's manifest, with the directory it was read from.
+struct StagedProject {
   std::string dir;
-  pkg::SuiteManifest manifest;
+  pkg::ProjectManifest manifest;
 };
 
 // The dependencies one run has staged, keyed by the directory they were
-// read from. A suite build resolves every member's dependencies and the
+// read from. A project build resolves every member's dependencies and the
 // members share theirs, so a directory is read, hashed, and deserialized
 // once per run. Element addresses stay stable: a closure holds pointers
 // into the table while later resolutions append to it.
@@ -69,13 +69,13 @@ struct StagedDependencies {
   // what its dependencies brought, in traversal order. A resolution that
   // reaches the directory again takes this instead of reading it.
   std::unordered_map<std::string, std::vector<const LoadedDependency*>> by_dir;
-  // The suites one run has read, in the order their first edge reached
-  // them. A suite root loads no package, so `by_dir` holds nothing under
-  // its directory, and two edges into one suite - the glob and a named
+  // The projects one run has read, in the order their first edge reached
+  // them. A project root loads no package, so `by_dir` holds nothing under
+  // its directory, and two edges into one project - the glob and a named
   // member, or two packages that name it - would read its manifest twice.
-  // They meet here instead, and the manifest parses once per suite.
-  std::deque<StagedSuite> suites;
-  std::unordered_map<std::string, const StagedSuite*> by_suite_dir;
+  // They meet here instead, and the manifest parses once per project.
+  std::deque<StagedProject> projects;
+  std::unordered_map<std::string, const StagedProject*> by_project_dir;
 };
 
 // The dependencies one resolution reached, in traversal order. An entry
@@ -127,21 +127,21 @@ inline std::string package_identity(std::string_view name) {
 // Resolves the path dependencies of the package at `root`:
 // each dependency's manifest is read from the directory its
 // `path` names - a package manifest straight into the loader,
-// a suite manifest through its member list - and a directory
+// a project manifest through its member list - and a directory
 // already being resolved is a cycle. Every dependency declares
 // a target the way the package it belongs to does, and its name
 // must be one module path segment, because it becomes the
 // package root a `use` spells. Standard-library members are not
-// loaded here: they stage from the embedded suite, and a
+// loaded here: they stage from the embedded project, and a
 // dependency that names one adds it to the selection the caller
-// merges from every manifest the closure holds. A suite
-// specifier that names `enclosing_suite` needs no source of its
-// own: the member is a sibling, and the suite the package sits
+// merges from every manifest the closure holds. A project
+// specifier that names `enclosing_project` needs no source of its
+// own: the member is a sibling, and the project the package sits
 // in is where the resolution reads it from.
 base::Result<DependencyClosure, diag::Reported> resolve_dependencies(
     PipelineContext& ctx,
     const path::Path& root,
     const pkg::PackageManifest& manifest,
-    const EnclosingSuite* enclosing_suite = nullptr);
+    const EnclosingProject* enclosing_project = nullptr);
 
 }  // namespace pipeline

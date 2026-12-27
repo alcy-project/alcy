@@ -1,4 +1,4 @@
-# Part of the `alcy/std` suite.
+# Part of the `alcy/std` project.
 #
 # Files as memory: a read or a write through the pages the kernel maps,
 # with the mapping's own lifetime. File-backed only — anonymous pages

@@ -19,11 +19,11 @@ the sources, so the count is what the compiler discovered rather than what
 a grep believes it would, and the counts of a run come from the document
 it writes rather than from the sentences it prints for a reader.
 
-The suite runs from a copy under the repository's `out/`: the packages
+The project runs from a copy under the repository's `out/`: the packages
 import their siblings by path, so the whole tree is staged at once and
 everything the compiler leaves behind stays in one removable directory.
 
-On Linux the check runs the suite a second time with `--freestanding`,
+On Linux the check runs the project a second time with `--freestanding`,
 where every package has to build for the kernel-only link and pass its
 tests without the C runtime in reach. The hosted-only packages named in
 HOSTED_ONLY cannot survive that link by design, so they are built with
@@ -47,7 +47,7 @@ from utils.paths import project_root_dir
 STD_DIR = project_root_dir / "std"
 
 # The packages that name no test, each with the reason it names none.
-# Every other member of the suite has to name at least one, so a package
+# Every other member of the project has to name at least one, so a package
 # that runs nothing cannot pass here by saying nothing: adding a name to
 # one of these means adding the test that covers it, and a new package
 # means joining this list on purpose.
@@ -78,7 +78,7 @@ def staged_std() -> Path:
     """A copy of the whole std tree under the repository's out/.
 
     The packages import their siblings by path, so one package cannot be
-    staged alone. Running the suite from this copy keeps the compiler's
+    staged alone. Running the project from this copy keeps the compiler's
     own output placement, which then lands under out/ as well.
     """
     target = project_root_dir / "out" / "std"
@@ -90,7 +90,7 @@ def staged_std() -> Path:
 
 
 def packages(root: Path):
-    """Every package of the suite, in the order the directory lists them."""
+    """Every package of the project, in the order the directory lists them."""
     return sorted(path.parent for path in root.glob("*/alcy.toml"))
 
 
@@ -200,7 +200,7 @@ def main():
         "--package",
         action="append",
         default=[],
-        help="Package name to run (default: every member of the suite)",
+        help="Package name to run (default: every member of the project)",
     )
     parser.add_argument(
         "--jobs",
@@ -228,8 +228,8 @@ def main():
 
     jobs = args.jobs or min(8, os.cpu_count() or 1)
     passes = [False]
-    # The kernel-only link keeps its suite coverage where it can run: on
-    # Linux ELF the toolchain can start the test process, so the suite
+    # The kernel-only link keeps its project coverage where it can run: on
+    # Linux ELF the toolchain can start the test process, so the project
     # runs a second time with `--freestanding`. The hosted-only packages
     # are checked, not run, there.
     if sys.platform.startswith("linux"):
@@ -261,7 +261,7 @@ def main():
                 total += count
         failures += logger.failed
         passed_packages += logger.passed
-    # The suite's summary counts the tests the packages carry, not the
+    # The project's summary counts the tests the packages carry, not the
     # packages the check ran, so the line keeps its old shape.
     print(
         f"stdlib tests: {total} tests passed"

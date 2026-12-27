@@ -95,13 +95,13 @@ ConfigReport run_config(
     pipeline::ManifestProbe found = std::move(probe).unwrap();
     const std::optional<std::string_view> manifest_bytes =
         ctx->sources.bytes(found.manifest);
-    const bool suite =
+    const bool project =
         manifest_bytes.has_value() &&
-        pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Suite;
-    return suite ? pipeline::check_suite(*ctx, found.root, found.manifest,
-                                         found.manifest_name)
-                 : pipeline::check_package(*ctx, found.root, found.manifest,
-                                           found.manifest_name);
+        pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Project;
+    return project ? pipeline::check_project(*ctx, found.root, found.manifest,
+                                             found.manifest_name)
+                   : pipeline::check_package(*ctx, found.root, found.manifest,
+                                             found.manifest_name);
   }();
 
   TraceCapture capture = trace_session.take_events();
@@ -255,15 +255,15 @@ ResultCode run_check(const CliConfig& config,
     const bool unit_ran = subject.has_value();
     const std::optional<std::string_view> manifest_bytes =
         ctx.sources.bytes(found.manifest);
-    const bool suite =
+    const bool project =
         manifest_bytes.has_value() &&
-        pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Suite;
+        pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Project;
     const auto started = std::chrono::steady_clock::now();
     base::Result<pipeline::CheckOutcome, diag::Reported> result =
-        suite ? pipeline::check_suite(ctx, found.root, found.manifest,
-                                      found.manifest_name)
-              : pipeline::check_package(ctx, found.root, found.manifest,
-                                        found.manifest_name);
+        project ? pipeline::check_project(ctx, found.root, found.manifest,
+                                          found.manifest_name)
+                : pipeline::check_package(ctx, found.root, found.manifest,
+                                          found.manifest_name);
     const u64 duration_ns = elapsed_ns_since(started);
     envelope.trace = trace.take_events();
     stream_config(triple, duration_ns, result.is_err(), ctx.bag, ctx.sources);

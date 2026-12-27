@@ -8,7 +8,7 @@
 // parameters as one tuple. Every closure nominal implements it by
 // construction - the implementation is the code the lowering registers
 // for the literal - and `fn(A, B) -> R` in a signature names this bound
-// for an anonymous parameter. The spec is sealed to the suite
+// for an anonymous parameter. The spec is sealed to the project
 // : the compiler owns the implementations, so no user type
 // opts in by writing one.
 pub spec Fn<P, R> {

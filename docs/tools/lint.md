@@ -1,6 +1,6 @@
 # `alcy lint`
 
-Static analyzer for Alcy source. `lint` reads a package or suite the same way
+Static analyzer for Alcy source. `lint` reads a package or project the same way
 the compiler does - parse, resolve, type-check - and adds opinion on
 top: style choices the language has no rule for, design conventions,
 maintainability reads. The compiler decides whether code is correct;
@@ -15,7 +15,7 @@ $ alcy lint [--manifest FILE] [--file FILE] [--fix] [--list-rules]
 ```
 
 `DIR` defaults to the current directory; it names a package or a
-suite, and a suite is linted member by member. `.al`-suffixed
+project, and a project is linted member by member. `.al`-suffixed
 positionals are rejected - use `--file` for a single source.
 `--manifest <file>` reads the goal package's manifest from that file;
 the root stays where the run found it, and paths in it resolve

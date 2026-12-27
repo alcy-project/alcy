@@ -1,13 +1,13 @@
 # `alcy new`
 
-Create a new package (or a new suite) in the directory the argument
+Create a new package (or a new project) in the directory the argument
 names. `init` is the same scaffold written into the directory you are
 already in; the two differ only in where the files land.
 
 ## Usage
 
 ```console
-alcy new [--vcs git|none] [--suite <name>] [--full] <directory>
+alcy new [--vcs git|none] [--project <name>] [--full] <directory>
 ```
 
 The trailing operand names a directory path; the package's name is the
@@ -50,13 +50,13 @@ never overwritten: the scaffold stops and reports the collision.
 bin target's name and the optional tables as comments, plus the three
 `.alcy/` config files with their defaults. A `.alcy/` file that
 already exists is kept as it is rather than overwritten, and the
-result line reports how many were kept. A package in a suite joins
-the suite's identity and takes its config from the suite root, so it
-gets no `.alcy/` of its own. A suite root written with `--full` gets
+result line reports how many were kept. A package in a project joins
+the project's identity and takes its config from the project root, so it
+gets no `.alcy/` of its own. A project root written with `--full` gets
 the three config files and an explicit `default_run` array.
 
-A package created under an existing suite's manifest is added to the
-suite's `packages`, preserving the rest of the file.
+A package created under an existing project's manifest is added to the
+project's `packages`, preserving the rest of the file.
 
 ## Exit codes
 

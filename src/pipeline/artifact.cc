@@ -171,7 +171,7 @@ base::Result<ManifestProbe, diag::Reported> require_package_manifest(
   }
   // The manifest is read where the command line named it, when it did;
   // the root stays where the run found it, so every path inside the
-  // manifest - modules, dependencies, suite members - resolves against
+  // manifest - modules, dependencies, project members - resolves against
   // the root and `.alcy/` is looked up beside it.
   const path::Path manifest_path =
       ctx.manifest.empty() ? root.join(pkg::MANIFEST_FILE_NAME)
@@ -234,38 +234,39 @@ base::Result<TargetSet, diag::Reported> resolve_targets(PipelineContext& ctx,
   TargetSet targets;
   const std::optional<std::string_view> bytes =
       ctx.sources.bytes(found.manifest);
-  const bool is_suite = bytes.has_value() && pkg::probe_manifest_kind(*bytes) ==
-                                                 pkg::ManifestKind::Suite;
-  if (!is_suite) {
+  const bool is_project =
+      bytes.has_value() &&
+      pkg::probe_manifest_kind(*bytes) == pkg::ManifestKind::Project;
+  if (!is_project) {
     targets.members.push_back(std::move(found));
     return base::make_ok(std::move(targets));
   }
 
-  base::Result<pkg::SuiteManifest, diag::Reported> parsed =
-      pkg::parse_suite_manifest(*bytes, found.manifest_name, found.manifest,
-                                ctx.bag, ctx.arena);
+  base::Result<pkg::ProjectManifest, diag::Reported> parsed =
+      pkg::parse_project_manifest(*bytes, found.manifest_name, found.manifest,
+                                  ctx.bag, ctx.arena);
   if (parsed.is_err()) {
     return base::make_err(std::move(parsed).unwrap_err());
   }
-  targets.is_suite = true;
-  targets.suite = std::move(parsed).unwrap();
-  base::Result<void, pkg::SuiteError> verified =
-      pkg::verify_suite_manifest(targets.suite);
+  targets.is_project = true;
+  targets.project = std::move(parsed).unwrap();
+  base::Result<void, pkg::ProjectError> verified =
+      pkg::verify_project_manifest(targets.project);
   if (verified.is_err()) {
-    pkg::report_suite_error(std::move(verified).unwrap_err(),
-                            found.manifest_name, ctx.bag);
+    pkg::report_project_error(std::move(verified).unwrap_err(),
+                              found.manifest_name, ctx.bag);
     return base::make_err(diag::Reported{});
   }
-  if (targets.suite.package_count == 0) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineSuiteEmpty>(
+  if (targets.project.package_count == 0) {
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineProjectEmpty>(
         DiagCode::NoTargets, found.manifest_name);
     (void)index;
     return base::make_err(diag::Reported{});
   }
-  for (u32 i = 0; i < targets.suite.package_count; ++i) {
+  for (u32 i = 0; i < targets.project.package_count; ++i) {
     base::Result<ManifestProbe, diag::Reported> member =
         require_package_manifest(
-            ctx, found.root.join(targets.suite.packages[i]).as_view(), false);
+            ctx, found.root.join(targets.project.packages[i]).as_view(), false);
     if (member.is_err()) {
       return base::make_err(std::move(member).unwrap_err());
     }
@@ -276,20 +277,20 @@ base::Result<TargetSet, diag::Reported> resolve_targets(PipelineContext& ctx,
 
 namespace {
 
-bool suite_file_exists(std::string_view path) {
+bool project_file_exists(std::string_view path) {
   io::FileHandle probe;
   return probe.open(path, io::FileAccess::Read);
 }
 
 // The process's own directory, absolute. Empty when it cannot be
 // read.
-std::string suite_current_dir_path() {
+std::string project_current_dir_path() {
   return io::current_working_directory();
 }
 
 // Last segment of a path spelling, for the member path. Empty for
 // roots and ".".
-std::string_view suite_dir_basename(std::string_view dir) {
+std::string_view project_dir_basename(std::string_view dir) {
   if (dir.empty() || dir == "." || dir == "..") {
     return {};
   }
@@ -302,71 +303,71 @@ std::string_view suite_dir_basename(std::string_view dir) {
 
 }  // namespace
 
-std::string suite_spelling(const pkg::SuiteManifest& suite) {
-  if (suite.owner.empty()) {
-    return std::string(suite.name);
+std::string project_spelling(const pkg::ProjectManifest& project) {
+  if (project.owner.empty()) {
+    return std::string(project.name);
   }
-  return std::string(suite.owner) + "/" + std::string(suite.name);
+  return std::string(project.owner) + "/" + std::string(project.name);
 }
 
-bool suite_lists_member(const pkg::SuiteManifest& suite,
-                        std::string_view member) {
-  for (u32 i = 0; i < suite.package_count; ++i) {
-    if (suite.packages[i] == member) {
+bool project_lists_member(const pkg::ProjectManifest& project,
+                          std::string_view member) {
+  for (u32 i = 0; i < project.package_count; ++i) {
+    if (project.packages[i] == member) {
       return true;
     }
   }
   return false;
 }
 
-std::optional<EnclosingSuite> find_enclosing_suite(
+std::optional<EnclosingProject> find_enclosing_project(
     PipelineContext& ctx,
     const path::Path& package_dir) {
   path::Path at = package_dir;
-  std::string member(suite_dir_basename(at.as_view()));
+  std::string member(project_dir_basename(at.as_view()));
   if (member.empty()) {
     // "." has no basename in its spelling; the process's own directory
     // is where it is, and it anchors the walk.
     base::Result<path::Path, path::PathError> cwd =
-        path::Path::from_native(suite_current_dir_path());
+        path::Path::from_native(project_current_dir_path());
     if (cwd.is_err()) {
       return std::nullopt;
     }
     at = std::move(cwd).unwrap();
-    member = std::string(suite_dir_basename(at.as_view()));
+    member = std::string(project_dir_basename(at.as_view()));
   }
   at = at.parent();
   while (true) {
     const path::Path manifest_path = at.join(pkg::MANIFEST_FILE_NAME);
-    if (suite_file_exists(manifest_path.as_view())) {
+    if (project_file_exists(manifest_path.as_view())) {
       std::string bytes;
       (void)io::try_read_file(std::string(manifest_path.as_view()), bytes);
       switch (pkg::probe_manifest_kind(bytes)) {
-        case pkg::ManifestKind::Suite: {
-          base::Result<pkg::SuiteManifest, diag::Reported> parsed =
-              pkg::parse_suite_manifest(bytes, manifest_path.as_view(),
-                                        source::UNKNOWN_FILE, ctx.bag,
-                                        ctx.arena);
+        case pkg::ManifestKind::Project: {
+          base::Result<pkg::ProjectManifest, diag::Reported> parsed =
+              pkg::parse_project_manifest(bytes, manifest_path.as_view(),
+                                          source::UNKNOWN_FILE, ctx.bag,
+                                          ctx.arena);
           if (parsed.is_err()) {
             return std::nullopt;
           }
-          pkg::SuiteManifest suite = std::move(parsed).unwrap();
-          base::Result<void, pkg::SuiteError> verified =
-              pkg::verify_suite_manifest(suite);
+          pkg::ProjectManifest project = std::move(parsed).unwrap();
+          base::Result<void, pkg::ProjectError> verified =
+              pkg::verify_project_manifest(project);
           if (verified.is_err()) {
-            pkg::report_suite_error(std::move(verified).unwrap_err(),
-                                    manifest_path.as_view(), ctx.bag);
+            pkg::report_project_error(std::move(verified).unwrap_err(),
+                                      manifest_path.as_view(), ctx.bag);
             return std::nullopt;
           }
-          return EnclosingSuite{std::move(at), suite, std::move(member)};
+          return EnclosingProject{std::move(at), project, std::move(member)};
         }
         case pkg::ManifestKind::Package: return std::nullopt;
         case pkg::ManifestKind::Unknown:
-          // Report through the suite parser: the nearest manifest is
+          // Report through the project parser: the nearest manifest is
           // the one the walk would have joined.
-          (void)pkg::parse_suite_manifest(bytes, manifest_path.as_view(),
-                                          source::UNKNOWN_FILE, ctx.bag,
-                                          ctx.arena);
+          (void)pkg::parse_project_manifest(bytes, manifest_path.as_view(),
+                                            source::UNKNOWN_FILE, ctx.bag,
+                                            ctx.arena);
           return std::nullopt;
       }
     }
@@ -375,7 +376,7 @@ std::optional<EnclosingSuite> find_enclosing_suite(
       return std::nullopt;
     }
     member.insert(0, "/");
-    member.insert(0, suite_dir_basename(at.as_view()));
+    member.insert(0, project_dir_basename(at.as_view()));
     at = parent;
   }
 }
@@ -479,7 +480,7 @@ bool check_target_contract(PipelineContext& ctx,
 // every path dependency it declares loaded from source into the
 // same closed world.
 //
-// `member` names the embedded suite member this package's directory is a
+// `member` names the embedded project member this package's directory is a
 // copy of, when it is one: the package is then staged as that member
 // rather than beside it, so its own modules are the ones the tree holds
 // under the member's name and the embedded copy is not staged at all.
@@ -496,16 +497,16 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
     EmitMode mode,
     source::FileId manifest_file,
     const path::Path& cache_dir,
-    const EnclosingSuite* enclosing_suite,
+    const EnclosingProject* enclosing_project,
     std::optional<CachedFrontBuild>* cached_out,
     bool tolerate_errors = false) {
   // Path dependencies load first: a dependency's own manifest names
   // standard-library members, and the selection below covers the
-  // whole closure rather than this manifest alone. The suite the
-  // package sits in rides along: a member's suite specifier with no
+  // whole closure rather than this manifest alone. The project the
+  // package sits in rides along: a member's project specifier with no
   // source names it, and the loader reads the sibling from there.
   base::Result<DependencyClosure, diag::Reported> resolved =
-      resolve_dependencies(ctx, root, manifest, enclosing_suite);
+      resolve_dependencies(ctx, root, manifest, enclosing_project);
   if (resolved.is_err() || ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }
@@ -545,10 +546,10 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
                                              "frontend");
     return resolve_std_selection(
         closure_deps,
-        enclosing_suite != nullptr ? enclosing_suite->manifest.owner
-                                   : std::string_view{},
-        enclosing_suite != nullptr ? enclosing_suite->manifest.name
-                                   : std::string_view{},
+        enclosing_project != nullptr ? enclosing_project->manifest.owner
+                                     : std::string_view{},
+        enclosing_project != nullptr ? enclosing_project->manifest.name
+                                     : std::string_view{},
         ctx.bag);
   }();
   if (selected.is_err() || ctx.bag.has_errors()) {
@@ -598,7 +599,7 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
       if (identities[i] == member) {
         std::optional<diag::Origin> member_origin;
         for (const pkg::Dependency& dep : closure_deps) {
-          if (!dep.suite_glob && dep.member == member) {
+          if (!dep.project_glob && dep.member == member) {
             member_origin = dep.origin;
             break;
           }
@@ -729,7 +730,7 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   // A member under test brings its own modules into the staged tree: the
   // run then checks it where every other package reaches it, which is the
   // only place its dialect holds - declarations of builtin types,
-  // implementations of the specs its suite seals, and the facade that
+  // implementations of the specs its project seals, and the facade that
   // offers its surface without a `use`. The name is the one the embedded
   // copy has, so a `use` path spells the member either way, and the
   // facade keeps the role the embedded path gives it.
@@ -820,27 +821,27 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
         dependency.object});
     begin = end;
   }
-  // The root's policy names the package itself and no suite; a sealed
+  // The root's policy names the package itself and no project; a sealed
   // spec it declares is implementable only from inside it. A package
   // staged as an embedded member is the exception: it carries the
-  // embedded suite's identity, because that is the identity its tree was
+  // embedded project's identity, because that is the identity its tree was
   // staged with and the one its own sealed specs are implemented under.
   sources.policies.push_back(analyzer::PackagePolicy{
       manifest.name, member.empty() ? std::string_view{} : STD_SUITE_IDENTITY,
-      std::span<const std::string_view>(manifest.suite_only,
-                                        manifest.suite_only_count),
+      std::span<const std::string_view>(manifest.project_only,
+                                        manifest.project_only_count),
       std::span<const std::string_view>(manifest.implement,
                                         manifest.implement_count)});
   for (usize i = 0; i < dependencies.size(); ++i) {
     const pkg::PackageManifest& dependency = dependencies[i].manifest;
     sources.policies.push_back(analyzer::PackagePolicy{
-        identities[i], dependencies[i].suite,
-        std::span<const std::string_view>(dependency.suite_only,
-                                          dependency.suite_only_count),
+        identities[i], dependencies[i].project,
+        std::span<const std::string_view>(dependency.project_only,
+                                          dependency.project_only_count),
         std::span<const std::string_view>(dependency.implement,
                                           dependency.implement_count)});
   }
-  // Every selected staged member has the one embedded suite's identity,
+  // Every selected staged member has the one embedded project's identity,
   // so a member's implementation may reach a spec another member seals.
   for (const analyzer::PackagePolicy& policy :
        std_package_policies(selection)) {
@@ -889,9 +890,9 @@ base::Result<Artifact, diag::Reported> resolve_target(
     return base::make_err(diag::Reported{});
   }
 
-  // A member of the embedded suite being compiled from its own sources
+  // A member of the embedded project being compiled from its own sources
   // is the toolchain's copy of it: the tree is the member staged under
-  // its suite path, exactly as the test runner stages it, so the facade
+  // its project path, exactly as the test runner stages it, so the facade
   // and the sealed specs are the ones the sources were written against.
   // The modules hang below that staged root and the entry file is where
   // the staged tree roots, so the staged copy is the only copy in the
@@ -1020,14 +1021,14 @@ base::Result<Artifact, diag::Reported> resolve_target(
 }
 
 // The package a command works on: its manifest with the keys it takes
-// from the suite it sits in, and whether that suite lists it.
+// from the project it sits in, and whether that project lists it.
 struct LoadedPackage {
   pkg::PackageManifest manifest;
-  std::optional<EnclosingSuite> suite;
+  std::optional<EnclosingProject> project;
   bool member = false;
 };
 
-// Parses the manifest the caller probed and merges the suite it sits in.
+// Parses the manifest the caller probed and merges the project it sits in.
 // Every command that reads a package starts here: a package's license, its
 // version, and its spec seals all come from the same walk.
 void resolve_features(PipelineContext& ctx,
@@ -1058,32 +1059,32 @@ base::Result<LoadedPackage, diag::Reported> load_package(
   LoadedPackage loaded;
   loaded.manifest = std::move(parsed).unwrap();
   resolve_features(ctx, loaded.manifest);
-  // A package that sits inside a suite takes the keys it spelled from
+  // A package that sits inside a project takes the keys it spelled from
   // it; one that is not listed is standalone, and a marker with no
-  // suite to resolve against is an error rather than a silent {0,0,0}.
-  loaded.suite = find_enclosing_suite(ctx, root);
-  if (!loaded.suite.has_value() && ctx.bag.has_errors()) {
+  // project to resolve against is an error rather than a silent {0,0,0}.
+  loaded.project = find_enclosing_project(ctx, root);
+  if (!loaded.project.has_value() && ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
   }
   loaded.member =
-      loaded.suite.has_value() &&
-      suite_lists_member(loaded.suite->manifest, loaded.suite->member);
+      loaded.project.has_value() &&
+      project_lists_member(loaded.project->manifest, loaded.project->member);
   if (loaded.member) {
     base::Result<void, pkg::InheritError> inherited =
-        pkg::inherit_from_suite(loaded.manifest, loaded.suite->manifest);
+        pkg::inherit_from_project(loaded.manifest, loaded.project->manifest);
     if (inherited.is_err()) {
       pkg::report_inherit_error(std::move(inherited).unwrap_err(),
-                                loaded.manifest, loaded.suite->manifest,
+                                loaded.manifest, loaded.project->manifest,
                                 manifest_name, ctx.bag);
       return base::make_err(diag::Reported{});
     }
-  } else if (loaded.manifest.version_from_suite ||
-             loaded.manifest.owner_from_suite ||
-             loaded.manifest.license_from_suite) {
+  } else if (loaded.manifest.version_from_project ||
+             loaded.manifest.owner_from_project ||
+             loaded.manifest.license_from_project) {
     std::optional<diag::Origin> marker;
-    if (loaded.manifest.version_from_suite) {
+    if (loaded.manifest.version_from_project) {
       marker = loaded.manifest.version_origin;
-    } else if (loaded.manifest.owner_from_suite) {
+    } else if (loaded.manifest.owner_from_project) {
       marker = loaded.manifest.owner_origin;
     } else {
       marker = loaded.manifest.license_origin;
@@ -1091,7 +1092,7 @@ base::Result<LoadedPackage, diag::Reported> load_package(
     if (!marker.has_value()) {
       marker = loaded.manifest.document;
     }
-    (void)emit_artifact<i18n::Key::PipelineInheritsWithoutSuite>(
+    (void)emit_artifact<i18n::Key::PipelineInheritsWithoutProject>(
         ctx.bag, marker, std::nullopt, {}, DiagCode::NoManifest, manifest_name);
     return base::make_err(diag::Reported{});
   }
@@ -1105,9 +1106,9 @@ base::Result<LoadedPackage, diag::Reported> load_package(
   return base::make_ok(std::move(loaded));
 }
 
-// The embedded-suite member a package's directory is a copy of, or empty
-// when it is not one: the directory sits in a suite named for the
-// embedded one, that suite lists it, and the embedded library ships a
+// The embedded-project member a package's directory is a copy of, or empty
+// when it is not one: the directory sits in a project named for the
+// embedded one, that project lists it, and the embedded library ships a
 // member of that name. Seals aside, the member the package stands for is
 // found by those names, which is what lets the compiler read the
 // package's own sources with the member's staged spelling in scope; the
@@ -1115,20 +1116,20 @@ base::Result<LoadedPackage, diag::Reported> load_package(
 // so the tree stages the package under its member path exactly as the
 // sealed members are staged.
 std::string_view embedded_member_any(const LoadedPackage& package) {
-  if (!package.member || !package.suite.has_value()) {
+  if (!package.member || !package.project.has_value()) {
     return {};
   }
-  if (suite_spelling(package.suite->manifest) != STD_SUITE_IDENTITY) {
+  if (project_spelling(package.project->manifest) != STD_SUITE_IDENTITY) {
     return {};
   }
   return package.manifest.name;
 }
 
 std::string_view embedded_member_of(const LoadedPackage& package) {
-  if (!package.member || !package.suite.has_value()) {
+  if (!package.member || !package.project.has_value()) {
     return {};
   }
-  if (suite_spelling(package.suite->manifest) != STD_SUITE_IDENTITY) {
+  if (project_spelling(package.project->manifest) != STD_SUITE_IDENTITY) {
     return {};
   }
   const std::string_view name = package.manifest.name;
@@ -1233,7 +1234,7 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
         DiagCode::NoTargets, manifest_name, package.manifest.bin_count);
     return base::make_err(diag::Reported{});
   }
-  // A member of the embedded suite being compiled from its source tree
+  // A member of the embedded project being compiled from its source tree
   // (the standard library checking itself) stages its own files the way
   // the test runner does, so its facade is the one its own code was
   // written against. Otherwise the member's unqualified names resolve
@@ -1241,22 +1242,22 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
   const std::string_view member = embedded_member_any(package);
   // Artifacts land under the target's own directory, so one `out/` holds
   // every target side by side: the package's `out/<triple>/`, or the
-  // member's directory under the suite's. The cache entries stay in the
+  // member's directory under the project's. The cache entries stay in the
   // shared `out/.cache` - their keys name the triple - and every reader
   // and writer of an entry names that directory, the fast path below as
   // much as the lowering's store.
   const path::Path cache_dir =
-      package.suite.has_value() && package.member
-          ? package.suite->root.join(path::DEFAULT_OUT_DIR)
+      package.project.has_value() && package.member
+          ? package.project->root.join(path::DEFAULT_OUT_DIR)
           : root.join(path::DEFAULT_OUT_DIR);
   path::Path artifact_dir = cache_dir.join(ctx.target.triple);
-  if (package.suite.has_value() && package.member) {
-    artifact_dir = artifact_dir.join(package.suite->member);
+  if (package.project.has_value() && package.member) {
+    artifact_dir = artifact_dir.join(package.project->member);
   }
   base::Result<PackageSources, diag::Reported> sources =
       collect_package_sources(
           ctx, root, package.manifest, member, mode, manifest_file, cache_dir,
-          package.suite.has_value() ? &*package.suite : nullptr, cached_out,
+          package.project.has_value() ? &*package.project : nullptr, cached_out,
           recovered_out != nullptr);
   if (sources.is_err() || (ctx.bag.has_errors() && recovered_out == nullptr)) {
     return base::make_err(diag::Reported{});
@@ -1335,8 +1336,8 @@ base::Result<std::vector<Artifact>, diag::Reported> resolve_artifacts(
       return base::make_err(diag::Reported{});
     }
   }
-  // A member's artifacts belong to the suite: one out/ for the whole
-  // suite, one directory per member.
+  // A member's artifacts belong to the project: one out/ for the whole
+  // project, one directory per member.
   for (Artifact& target : targets) {
     target.output_dir = artifact_dir;
     target.cache_dir = cache_dir;
@@ -1380,13 +1381,13 @@ base::Result<TestPackage, diag::Reported> resolve_test_package(
   // allows are in force exactly where every other package meets them.
   const std::string_view member = embedded_member_of(package);
   // A run needs modules rather than a target: a package that builds no
-  // artifact of its own - every member of a suite is one - still has
+  // artifact of its own - every member of a project is one - still has
   // tests, so this resolves the selection rather than a target's tree.
   base::Result<PackageSources, diag::Reported> collected =
       collect_package_sources(
           ctx, root, package.manifest, member, EmitMode::Executable,
           source::UNKNOWN_FILE, root.join(path::DEFAULT_OUT_DIR),
-          package.suite.has_value() ? &*package.suite : nullptr,
+          package.project.has_value() ? &*package.project : nullptr,
           /*cached_out=*/nullptr);
   if (collected.is_err() || ctx.bag.has_errors()) {
     return base::make_err(diag::Reported{});
@@ -1397,7 +1398,7 @@ base::Result<TestPackage, diag::Reported> resolve_test_package(
   // enters the same way: a test body then reaches the package's other
   // modules by the names the module's own code already uses, and the
   // driver stands in for that module's entry point instead of beside it. A
-  // package that declares no target - every member of a suite is one -
+  // package that declares no target - every member of a project is one -
   // enters through the driver, and its modules hang below it.
   const analyzer::ModuleInput* entry = nullptr;
   if (member.empty()) {
@@ -1609,7 +1610,7 @@ base::Result<path::Path, diag::Reported> manifest_directory(
   // cannot be read stops the walk, since stepping over it would
   // silently build another tree than the one the user is sitting in.
   base::Result<path::Path, path::PathError> here =
-      path::Path::from_native(suite_current_dir_path());
+      path::Path::from_native(project_current_dir_path());
   if (here.is_err()) {
     const u32 index =
         ctx.bag.emit<i18n::Key::PipelineNoManifestInCurrentDirectory>(

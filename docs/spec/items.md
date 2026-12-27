@@ -47,7 +47,7 @@
   type's package. There are no covered types, so `impl MySpec for
   Vec<MyType>` is accepted only where `MySpec` is declared. A builtin
   type (`str`, the unit value, a slice, an array, a scalar) belongs to
-  the staged suite, and only its packages implement for one — in a
+  the staged project, and only its packages implement for one — in a
   spec impl or an inherent block alike. See `grammar.md`.
 - An inherent block may declare associated constants as
   `pub const NAME: T := expr`. They are compile-time values owned by the
@@ -55,9 +55,9 @@
   rules as a module `const` (`comp.md`). The `pub` gate applies to each
   const individually (`modules.md`). A const in a generic block is not
   supported yet.
-- A spec may be sealed to its suite: the declaring package's manifest
-  names it in `[spec] suite-only`, and only that package or a package
-  of its suite may then implement it. A spec the list does not name
+- A spec may be sealed to its project: the declaring package's manifest
+  names it in `[spec] project-only`, and only that package or a package
+  of its project may then implement it. A spec the list does not name
   stays open, and an outside implementation is an error until the
   implementing-side manifest key ships. See `modules.md`.
 - A spec may name a super-spec (`spec Eq: PartialEq`): every
@@ -85,7 +85,7 @@
   immutable and readable wherever a value is; `const x := expr` in
   declaration position is the same thing for a local. See `comp.md`.
 
-## The staged suite's `str` APIs
+## The staged project's `str` APIs
 
 - The standard library's text functions return byte offsets that
   always lie on scalar boundaries - `find`, `rfind`, `contains`,
@@ -451,7 +451,7 @@ changes no semantics: the program behaves the same with or without it.
   and adding a method to a spec is one for every implementation.
   A capability that grows is a new spec naming the old one as its
   super-spec (`spec Eq: PartialEq`); a spec whose method set must grow
-  is sealed to its suite (`[spec] suite-only`), and an open spec
+  is sealed to its project (`[spec] project-only`), and an open spec
   promises its set will not grow. There is no attribute that relaxes
   exhaustiveness, and no wildcard requirement: a match covering an
   enum stays exhaustive.

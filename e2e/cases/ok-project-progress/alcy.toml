@@ -1,0 +1,6 @@
+[project]
+name = "progress"
+owner = "acme"
+version = "1.0.0"
+license = ""
+packages = ["one", "two"]

@@ -12,7 +12,7 @@
 
 namespace pipeline {
 
-// One embedded standard library source, named by its suite-relative
+// One embedded standard library source, named by its project-relative
 // path (`core/prelude.al`). Attached as a prelude module under that name,
 // so compilations need no install-layout assumptions and no filesystem
 // is touched. The table is generated; see tools/embed_std.py.
@@ -25,7 +25,7 @@ struct StagedSource {
 extern const StagedSource STAGED_SOURCES[];
 extern const usize STAGED_SOURCE_COUNT;
 
-// One member of the embedded suite and the members it depends on, by
+// One member of the embedded project and the members it depends on, by
 // member name. Generated from the package manifests, which stay the
 // single source of truth; see tools/embed_std.py.
 struct StdPackageDeps {
@@ -37,21 +37,21 @@ struct StdPackageDeps {
 extern const StdPackageDeps STD_PACKAGE_DEPS[];
 extern const usize STD_PACKAGE_COUNT;
 
-// The specs each member seals to the standard library's suite
-// (`[spec] suite-only` in its manifest), by member name. Generated the
+// The specs each member seals to the standard library's project
+// (`[spec] project-only` in its manifest), by member name. Generated the
 // way the dependency table is, and for the same reason: the compiler
 // never parses a staged member's manifest, so this table is where its
 // seal is read ; see tools/embed_std.py.
 struct StdPackageSeals {
   const char* name;
-  const std::string_view* suite_only;
-  u64 suite_only_count;
+  const std::string_view* project_only;
+  u64 project_only_count;
 };
 
 extern const StdPackageSeals STD_PACKAGE_SEALS[];
 extern const usize STD_PACKAGE_SEAL_COUNT;
 
-// The embedded suite's identity, the spelling a suite specifier uses.
+// The embedded project's identity, the spelling a project specifier uses.
 inline constexpr std::string_view STD_SUITE_IDENTITY = "alcy/std";
 
 // The seals the embedded member `name` declares, or nullptr for a name

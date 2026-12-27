@@ -38,8 +38,8 @@ TEST_CASE("A build announces its scope on standard error") {
 
   CHECK(err.text ==
         "Building  package hello (1 target)\n"
-        "Building  suite acme/std (17 packages)\n"
-        "Building  suite solo (1 package)\n");
+        "Building  project acme/std (17 packages)\n"
+        "Building  project solo (1 package)\n");
 }
 
 TEST_CASE("Members that compiled announce with their time, in order") {

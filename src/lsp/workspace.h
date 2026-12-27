@@ -30,7 +30,7 @@ std::optional<std::string> uri_to_path(std::string_view uri);
 std::string path_to_uri(std::string_view path);
 
 // Nearest enclosing directory with a package alcy.toml, starting at the
-// directory of `file_path` and walking upwards. Suite manifests are not
+// directory of `file_path` and walking upwards. Project manifests are not
 // package roots.
 std::optional<path::Path> find_package_root(std::string_view file_path);
 

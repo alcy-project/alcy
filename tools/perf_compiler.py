@@ -23,7 +23,7 @@ The corpora are packages of generated modules with the shape of a real one.
 They are written under `out/`, which is not tracked, and the tool reports the
 directory it wrote so a command can point at it.
 
-`corpus` is a generator, not a benchmark suite: its shapes exist to put
+`corpus` is a generator, not a benchmark project: its shapes exist to put
 weight where a cost can hide. `plain` is the same module repeated, `generic`
 gives every module a generic type and two instantiations of it, and `drop`
 gives every module a destructor, and `closure` gives every module a closure

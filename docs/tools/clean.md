@@ -1,6 +1,6 @@
 # `alcy clean`
 
-Remove the build output a package or suite wrote, so the next build
+Remove the build output a package or project wrote, so the next build
 starts cold. `clean` is the verb to reach for when an output directory
 has grown into something worth clearing, or when a cache is suspected
 of answering from state it should not have.
@@ -13,18 +13,18 @@ alcy clean [--cache] [--target <triple>]... [--dry-run] [--json]
 ```
 
 `DIR` defaults to the current directory; it names a package or a
-suite. A directory without a manifest is refused, the way the other
+project. A directory without a manifest is refused, the way the other
 verbs refuse one.
 
 ## What it removes
 
 The named directory decides. A package cleans its own `out/` - every
 artifact, the build cache in `out/.cache`, and the executables a
-`test --no-run` left. A suite cleans the one `out/` its members share.
-A suite member cleans its own `out/` and its directory under the
-suite's `out/<triple>/`, wherever a triple put one; the member does
-not reach into the suite's shared cache, whose entries are
-content-addressed across the whole suite.
+`test --no-run` left. A project cleans the one `out/` its members share.
+A project member cleans its own `out/` and its directory under the
+project's `out/<triple>/`, wherever a triple put one; the member does
+not reach into the project's shared cache, whose entries are
+content-addressed across the whole project.
 
 `.alcy/` is configuration, not build output, and a clean never touches
 it. A directory with nothing to remove answers `nothing to clean` and
@@ -32,7 +32,7 @@ succeeds, so a clean is idempotent.
 
 | Flag | Meaning |
 | --- | --- |
-| `--cache` | Remove `out/.cache` only; keep the artifacts. Run from a suite member, it removes the suite's shared cache, and the report names that path. |
+| `--cache` | Remove `out/.cache` only; keep the artifacts. Run from a project member, it removes the project's shared cache, and the report names that path. |
 | `--target <triple>` | Remove the named triple's directory only. Repeatable. The cache is shared across triples and stays. |
 | `--dry-run` | Report what a clean would remove and remove nothing. |
 | `--json` | Report the result as one JSON document, with a `paths` array naming each directory and its size. |

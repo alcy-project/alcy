@@ -1,0 +1,5 @@
+[project]
+name = "pair"
+license = ""
+owner = "demo"
+packages = ["util", "app"]

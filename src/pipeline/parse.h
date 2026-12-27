@@ -21,7 +21,7 @@ namespace pipeline {
 //
 // A file the context has parsed before is not parsed again: the nodes
 // live in the run's arena, so the first parse's answer is the answer
-// for every later caller, and the suite does not re-read its members'
+// for every later caller, and the project does not re-read its members'
 // sources once per dependent.
 //
 // Reading a file depends on nothing in another, so up to

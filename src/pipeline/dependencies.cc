@@ -118,7 +118,7 @@ base::Result<pkg::PackageManifest, diag::Reported> read_manifest(
     PipelineContext& ctx,
     const path::Path& dir,
     const path::Path& manifest_path,
-    const pkg::SuiteManifest* suite) {
+    const pkg::ProjectManifest* project) {
   base::Result<ManifestBytes, diag::Reported> loaded_bytes =
       load_manifest_bytes(ctx, dir, manifest_path);
   if (loaded_bytes.is_err()) {
@@ -132,14 +132,14 @@ base::Result<pkg::PackageManifest, diag::Reported> read_manifest(
     return base::make_err(diag::Reported{});
   }
   pkg::PackageManifest manifest = std::move(parsed).unwrap();
-  // A member takes the identity keys it spelled from its suite before
+  // A member takes the identity keys it spelled from its project before
   // the verifier sees it.
-  if (suite != nullptr) {
+  if (project != nullptr) {
     base::Result<void, pkg::InheritError> inherited =
-        pkg::inherit_from_suite(manifest, *suite);
+        pkg::inherit_from_project(manifest, *project);
     if (inherited.is_err()) {
       pkg::report_inherit_error(std::move(inherited).unwrap_err(), manifest,
-                                *suite, manifest_path.as_view(), ctx.bag);
+                                *project, manifest_path.as_view(), ctx.bag);
       return base::make_err(diag::Reported{});
     }
   }
@@ -153,9 +153,9 @@ base::Result<pkg::PackageManifest, diag::Reported> read_manifest(
   return base::make_ok(manifest);
 }
 
-// Reads the manifest of the suite at `dir`, which the caller
-// has established names a suite.
-base::Result<pkg::SuiteManifest, diag::Reported> read_suite_manifest(
+// Reads the manifest of the project at `dir`, which the caller
+// has established names a project.
+base::Result<pkg::ProjectManifest, diag::Reported> read_project_manifest(
     PipelineContext& ctx,
     const path::Path& dir,
     const path::Path& manifest_path) {
@@ -165,18 +165,18 @@ base::Result<pkg::SuiteManifest, diag::Reported> read_suite_manifest(
     return base::make_err(diag::Reported{});
   }
   const ManifestBytes manifest_bytes = std::move(loaded_bytes).unwrap();
-  base::Result<pkg::SuiteManifest, diag::Reported> parsed =
-      pkg::parse_suite_manifest(manifest_bytes.bytes, manifest_path.as_view(),
-                                manifest_bytes.file, ctx.bag, ctx.arena);
+  base::Result<pkg::ProjectManifest, diag::Reported> parsed =
+      pkg::parse_project_manifest(manifest_bytes.bytes, manifest_path.as_view(),
+                                  manifest_bytes.file, ctx.bag, ctx.arena);
   if (parsed.is_err()) {
     return base::make_err(diag::Reported{});
   }
-  pkg::SuiteManifest manifest = std::move(parsed).unwrap();
-  base::Result<void, pkg::SuiteError> verified =
-      pkg::verify_suite_manifest(manifest);
+  pkg::ProjectManifest manifest = std::move(parsed).unwrap();
+  base::Result<void, pkg::ProjectError> verified =
+      pkg::verify_project_manifest(manifest);
   if (verified.is_err()) {
-    pkg::report_suite_error(std::move(verified).unwrap_err(),
-                            manifest_path.as_view(), ctx.bag);
+    pkg::report_project_error(std::move(verified).unwrap_err(),
+                              manifest_path.as_view(), ctx.bag);
     return base::make_err(diag::Reported{});
   }
   return base::make_ok(manifest);
@@ -327,12 +327,12 @@ bool load_path_edge(PipelineContext& ctx,
                     Resolution& resolution,
                     const path::Path& parent_dir,
                     const pkg::Dependency& dep,
-                    const EnclosingSuite* enclosing_suite,
+                    const EnclosingProject* enclosing_project,
                     std::vector<const LoadedDependency*>& contributed);
 
 // Loads the package at `dir`, the dependency `spec` names, and every path
 // dependency its manifest declares. A directory the run already staged is
-// taken from the run's table, subtree and all, so a suite's members do not
+// taken from the run's table, subtree and all, so a project's members do not
 // read their shared dependencies again; `contributed` collects what this
 // edge brought, which is what a later resolution takes on a hit.
 
@@ -340,28 +340,28 @@ bool load_dependency(PipelineContext& ctx,
                      Resolution& resolution,
                      const path::Path& dir,
                      std::string_view spec,
-                     std::string_view suite,
+                     std::string_view project,
                      std::string_view expected_name,
-                     const pkg::SuiteManifest* suite_manifest,
+                     const pkg::ProjectManifest* project_manifest,
                      const std::optional<diag::Origin>& declaration,
                      std::vector<const LoadedDependency*>& contributed) {
   StagedDependencies& store = resolution.store;
   const std::string key(dir.as_view());
   // A directory the run already staged is taken from the run's table,
-  // subtree and all: a suite's members do not read their shared
-  // dependencies again. The staged entry answers to the suite its
+  // subtree and all: a project's members do not read their shared
+  // dependencies again. The staged entry answers to the project its
   // first edge spelled, and the table is keyed by the directory alone,
-  // so an edge that spells another suite - a plain path where a suite
+  // so an edge that spells another project - a plain path where a project
   // member was staged, or the reverse - would leave one identity
   // answering for two. A directory is one package; the closure names
   // it one way.
   if (const auto found = store.by_dir.find(key); found != store.by_dir.end()) {
-    if (found->second.front()->suite != suite) {
-      (void)emit_dep<i18n::Key::PipelineDependencySuiteAmbiguous>(
+    if (found->second.front()->project != project) {
+      (void)emit_dep<i18n::Key::PipelineDependencyProjectAmbiguous>(
           ctx.bag, declaration, found->second.front()->declaration,
           i18n::text<i18n::Key::PipelineFirstDeclaredHere>(ctx.bag.language()),
-          DiagCode::DependencySuiteMismatch, dir.as_view(),
-          found->second.front()->suite, suite);
+          DiagCode::DependencyProjectMismatch, dir.as_view(),
+          found->second.front()->project, project);
       return false;
     }
     for (const LoadedDependency* entry : found->second) {
@@ -382,7 +382,7 @@ bool load_dependency(PipelineContext& ctx,
 
   const path::Path manifest_path = dir.join(pkg::MANIFEST_FILE_NAME);
   base::Result<pkg::PackageManifest, diag::Reported> read =
-      read_manifest(ctx, dir, manifest_path, suite_manifest);
+      read_manifest(ctx, dir, manifest_path, project_manifest);
   if (read.is_err()) {
     return false;
   }
@@ -402,19 +402,20 @@ bool load_dependency(PipelineContext& ctx,
         DiagCode::DependencyBadName, spec, manifest.name);
     return false;
   }
-  // A suite addresses a member by its package name, so the member's
+  // A project addresses a member by its package name, so the member's
   // own manifest has to carry that name.
   if (!expected_name.empty() && manifest.name != expected_name) {
     (void)emit_dep<i18n::Key::PipelineDependencyMemberNameMismatch>(
         ctx.bag, manifest.name_origin, declaration, declared_here(ctx.bag),
-        DiagCode::DependencySuiteMismatch, spec, manifest.name, expected_name);
+        DiagCode::DependencyProjectMismatch, spec, manifest.name,
+        expected_name);
     return false;
   }
 
   LoadedDependency dependency;
   dependency.manifest = manifest;
   dependency.declaration = declaration;
-  dependency.suite = suite;
+  dependency.project = project;
   // A fresh summary answers for the package's sources; a package the
   // build left one for is not read at all.
   if (!load_summary_dependency(ctx, dir, manifest, dependency)) {
@@ -455,9 +456,9 @@ bool load_dependency(PipelineContext& ctx,
   const LoadedDependency* self = &store.entries.back();
   resolution.add(self);
   // What this directory contributes to a closure: itself, and what its own
-  // dependencies bring. A suite specifier without a source resolves
+  // dependencies bring. A project specifier without a source resolves
   // only for the package the run is building - a dependency's own
-  // enclosing suite is not discovered on this walk, so one naming its
+  // enclosing project is not discovered on this walk, so one naming its
   // siblings stays with the selection layer's report.
   std::vector<const LoadedDependency*> subtree{self};
   for (u32 i = 0; i < manifest.dependency_count; ++i) {
@@ -472,18 +473,18 @@ bool load_dependency(PipelineContext& ctx,
   return true;
 }
 
-// Loads the members `dep` selects from the suite at `dir`: every
-// member the suite lists for a glob, or the one member a
-// three-segment specifier names. The suite's owner and name must
+// Loads the members `dep` selects from the project at `dir`: every
+// member the project lists for a glob, or the one member a
+// three-segment specifier names. The project's owner and name must
 // be the ones the specifier names, and each member loads as a
 // package through its own manifest, behind the visited set and the
 // staged-dependency table the package loader shares, so cycles and
-// shared members behave the same across the suite boundary.
-bool load_suite_members(PipelineContext& ctx,
-                        Resolution& resolution,
-                        const path::Path& dir,
-                        const pkg::Dependency& dep,
-                        std::vector<const LoadedDependency*>& contributed) {
+// shared members behave the same across the project boundary.
+bool load_project_members(PipelineContext& ctx,
+                          Resolution& resolution,
+                          const path::Path& dir,
+                          const pkg::Dependency& dep,
+                          std::vector<const LoadedDependency*>& contributed) {
   for (const path::Path& seen : resolution.visited) {
     if (seen == dir) {
       (void)emit_dep<i18n::Key::PipelineDependencyCycle>(
@@ -492,80 +493,81 @@ bool load_suite_members(PipelineContext& ctx,
       return false;
     }
   }
-  // A suite root loads no package, so the staged table has no entry under
+  // A project root loads no package, so the staged table has no entry under
   // its directory: the manifest is read here, and a run that reaches the
-  // suite again answers from this one.
+  // project again answers from this one.
   StagedDependencies& store = resolution.store;
   const std::string key(dir.as_view());
-  const pkg::SuiteManifest* suite = nullptr;
-  if (const auto found = store.by_suite_dir.find(key);
-      found != store.by_suite_dir.end()) {
-    suite = &found->second->manifest;
+  const pkg::ProjectManifest* project = nullptr;
+  if (const auto found = store.by_project_dir.find(key);
+      found != store.by_project_dir.end()) {
+    project = &found->second->manifest;
   } else {
     const path::Path manifest_path = dir.join(pkg::MANIFEST_FILE_NAME);
-    base::Result<pkg::SuiteManifest, diag::Reported> read =
-        read_suite_manifest(ctx, dir, manifest_path);
+    base::Result<pkg::ProjectManifest, diag::Reported> read =
+        read_project_manifest(ctx, dir, manifest_path);
     if (read.is_err()) {
       return false;
     }
-    store.suites.push_back(StagedSuite{key, std::move(read).unwrap()});
-    const StagedSuite* staged = &store.suites.back();
-    store.by_suite_dir.emplace(staged->dir, staged);
-    suite = &staged->manifest;
+    store.projects.push_back(StagedProject{key, std::move(read).unwrap()});
+    const StagedProject* staged = &store.projects.back();
+    store.by_project_dir.emplace(staged->dir, staged);
+    project = &staged->manifest;
   }
-  if (suite->owner != dep.owner || suite->name != dep.suite) {
-    (void)emit_dep<i18n::Key::PipelineDependencySuiteMismatch>(
-        ctx.bag, dep.origin, suite->document, declared_here(ctx.bag),
-        DiagCode::DependencySuiteMismatch, dep.spec, dep.owner, dep.suite,
-        dir.as_view(), suite->owner, suite->name);
+  if (project->owner != dep.owner || project->name != dep.project) {
+    (void)emit_dep<i18n::Key::PipelineDependencyProjectMismatch>(
+        ctx.bag, dep.origin, project->document, declared_here(ctx.bag),
+        DiagCode::DependencyProjectMismatch, dep.spec, dep.owner, dep.project,
+        dir.as_view(), project->owner, project->name);
     return false;
   }
   std::vector<std::string_view> members;
-  if (dep.suite_glob) {
-    members.reserve(suite->package_count);
-    for (u32 i = 0; i < suite->package_count; ++i) {
-      members.push_back(suite->packages[i]);
+  if (dep.project_glob) {
+    members.reserve(project->package_count);
+    for (u32 i = 0; i < project->package_count; ++i) {
+      members.push_back(project->packages[i]);
     }
   } else {
-    // The address names the member's package; the path the suite
+    // The address names the member's package; the path the project
     // lists is found by its last segment.
     std::string_view listed;
-    for (u32 i = 0; i < suite->package_count; ++i) {
-      if (pkg::suite_member_name(suite->packages[i]) == dep.member) {
-        listed = suite->packages[i];
+    for (u32 i = 0; i < project->package_count; ++i) {
+      if (pkg::project_member_name(project->packages[i]) == dep.member) {
+        listed = project->packages[i];
         break;
       }
     }
     if (listed.empty()) {
-      (void)emit_dep<i18n::Key::PipelineDependencyNotASuiteMember>(
-          ctx.bag, dep.origin, suite->packages_origin, declared_here(ctx.bag),
-          DiagCode::DependencySuiteMismatch, dep.spec, dep.owner, dep.suite);
+      (void)emit_dep<i18n::Key::PipelineDependencyNotAProjectMember>(
+          ctx.bag, dep.origin, project->packages_origin, declared_here(ctx.bag),
+          DiagCode::DependencyProjectMismatch, dep.spec, dep.owner,
+          dep.project);
       return false;
     }
     members.push_back(listed);
   }
-  // The suite's closure contains the suite: a member resolving
+  // The project's closure contains the project: a member resolving
   // back into this directory is a cycle, not a second load.
   resolution.visited.push_back(dir);
-  // The suite identity each member's policy carries: `owner/name`, the
-  // same spelling a suite specifier uses.
-  std::string suite_identity(dep.owner);
-  suite_identity += '/';
-  suite_identity += dep.suite;
-  const std::string_view member_suite =
-      pkg::copy_str(ctx.arena, suite_identity);
+  // The project identity each member's policy carries: `owner/name`, the
+  // same spelling a project specifier uses.
+  std::string project_identity(dep.owner);
+  project_identity += '/';
+  project_identity += dep.project;
+  const std::string_view member_project =
+      pkg::copy_str(ctx.arena, project_identity);
   for (std::string_view member : members) {
     // The spec a member's own diagnostics name: the specifier as
     // written for one member, the specifier with the member filled
     // in for a glob.
     std::string member_spec(dep.spec);
-    if (dep.suite_glob) {
+    if (dep.project_glob) {
       member_spec.pop_back();
       member_spec += std::string(member);
     }
     if (!load_dependency(ctx, resolution, dir.join(member), member_spec,
-                         member_suite, pkg::suite_member_name(member), suite,
-                         dep.origin, contributed)) {
+                         member_project, pkg::project_member_name(member),
+                         project, dep.origin, contributed)) {
       return false;
     }
   }
@@ -574,34 +576,34 @@ bool load_suite_members(PipelineContext& ctx,
 }
 
 // Loads one path edge: a package directory straight into the
-// loader, a suite directory through its member list. Only a local
+// loader, a project directory through its member list. Only a local
 // directory loads from source; any other source joins the
 // selection the caller merges, which says why it cannot be read.
 bool load_path_edge(PipelineContext& ctx,
                     Resolution& resolution,
                     const path::Path& parent_dir,
                     const pkg::Dependency& dep,
-                    const EnclosingSuite* enclosing_suite,
+                    const EnclosingProject* enclosing_project,
                     std::vector<const LoadedDependency*>& contributed) {
-  if (dep.suite_glob || !dep.suite.empty()) {
-    // A suite specifier reads the suite from the directory its source
-    // names. A specifier with no source names the suite the package
-    // itself sits in - the member is a sibling, and the suite root is
+  if (dep.project_glob || !dep.project.empty()) {
+    // A project specifier reads the project from the directory its source
+    // names. A specifier with no source names the project the package
+    // itself sits in - the member is a sibling, and the project root is
     // where the package already is. The embedded standard library is
     // the exception: its members stage from the table the compiler
     // carries, so a specifier naming `alcy/std` is the selection
     // layer's, never a read of the source tree - not even when the
     // package being built is a member of that source tree.
-    const bool embedded_std = dep.owner == "alcy" && dep.suite == "std";
-    if (!embedded_std && enclosing_suite != nullptr &&
-        enclosing_suite->manifest.owner == dep.owner &&
-        enclosing_suite->manifest.name == dep.suite) {
-      return load_suite_members(ctx, resolution, enclosing_suite->root, dep,
-                                contributed);
+    const bool embedded_std = dep.owner == "alcy" && dep.project == "std";
+    if (!embedded_std && enclosing_project != nullptr &&
+        enclosing_project->manifest.owner == dep.owner &&
+        enclosing_project->manifest.name == dep.project) {
+      return load_project_members(ctx, resolution, enclosing_project->root, dep,
+                                  contributed);
     }
     if (dep.source == pkg::DependencySource::Path) {
-      return load_suite_members(ctx, resolution, parent_dir.join(dep.path), dep,
-                                contributed);
+      return load_project_members(ctx, resolution, parent_dir.join(dep.path),
+                                  dep, contributed);
     }
     return true;
   }
@@ -620,7 +622,7 @@ base::Result<DependencyClosure, diag::Reported> resolve_closure(
     PipelineContext& ctx,
     const path::Path& root,
     const pkg::PackageManifest& manifest,
-    const EnclosingSuite* enclosing_suite) {
+    const EnclosingProject* enclosing_project) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "dependencies",
                                            "frontend");
   Resolution resolution{ctx.staged_dependencies()};
@@ -628,7 +630,7 @@ base::Result<DependencyClosure, diag::Reported> resolve_closure(
   std::vector<const LoadedDependency*> contributed;
   for (u32 i = 0; i < manifest.dependency_count; ++i) {
     if (!load_path_edge(ctx, resolution, root, manifest.dependencies[i],
-                        enclosing_suite, contributed)) {
+                        enclosing_project, contributed)) {
       return base::make_err(diag::Reported{});
     }
   }
@@ -641,8 +643,8 @@ base::Result<DependencyClosure, diag::Reported> resolve_dependencies(
     PipelineContext& ctx,
     const path::Path& root,
     const pkg::PackageManifest& manifest,
-    const EnclosingSuite* enclosing_suite) {
-  return resolve_closure(ctx, root, manifest, enclosing_suite);
+    const EnclosingProject* enclosing_project) {
+  return resolve_closure(ctx, root, manifest, enclosing_project);
 }
 
 }  // namespace pipeline

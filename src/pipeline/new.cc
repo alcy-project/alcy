@@ -160,18 +160,18 @@ std::string current_dir_path() {
   return io::current_working_directory();
 }
 
-// Inserts `member` into the `packages` array of a suite manifest,
+// Inserts `member` into the `packages` array of a project manifest,
 // preserving everything else. Strings and comments are skipped while
 // the array's end is found, so brackets in either do not end it.
 // False when the array cannot be found.
-bool insert_suite_member(std::string_view text,
-                         std::string_view member,
-                         std::string* out) {
+bool insert_project_member(std::string_view text,
+                           std::string_view member,
+                           std::string* out) {
   constexpr std::string_view KEY = "packages";
-  const usize suite = text.find("[suite]");
+  const usize project = text.find("[project]");
   const usize key = text.find(KEY);
-  if (suite == std::string_view::npos || key == std::string_view::npos ||
-      key < suite) {
+  if (project == std::string_view::npos || key == std::string_view::npos ||
+      key < project) {
     return false;
   }
   usize at = key + KEY.size();
@@ -269,24 +269,25 @@ bool insert_suite_member(std::string_view text,
   return true;
 }
 
-// Whether the suite may take the member: no listed path equals it,
+// Whether the project may take the member: no listed path equals it,
 // and no other member is addressed by its name. Checked
 // before any file is written, so a refusal leaves nothing behind.
-bool suite_accepts_member(PipelineContext& ctx,
-                          const EnclosingSuite& suite,
-                          std::string_view member) {
-  const std::string spelling = suite_spelling(suite.manifest);
-  for (u32 i = 0; i < suite.manifest.package_count; ++i) {
-    const std::string_view listed = suite.manifest.packages[i];
+bool project_accepts_member(PipelineContext& ctx,
+                            const EnclosingProject& project,
+                            std::string_view member) {
+  const std::string spelling = project_spelling(project.manifest);
+  for (u32 i = 0; i < project.manifest.package_count; ++i) {
+    const std::string_view listed = project.manifest.packages[i];
     if (listed == member) {
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineSuiteAlreadyHasMember>(
-          DiagCode::IoError, spelling, member);
+      const u32 index =
+          ctx.bag.emit<i18n::Key::PipelineProjectAlreadyHasMember>(
+              DiagCode::IoError, spelling, member);
       (void)index;
       return false;
     }
-    if (pkg::suite_member_name(listed) == pkg::suite_member_name(member)) {
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineSuiteHasMemberNamed>(
-          DiagCode::IoError, spelling, pkg::suite_member_name(member));
+    if (pkg::project_member_name(listed) == pkg::project_member_name(member)) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineProjectHasMemberNamed>(
+          DiagCode::IoError, spelling, pkg::project_member_name(member));
       (void)index;
       return false;
     }
@@ -294,17 +295,17 @@ bool suite_accepts_member(PipelineContext& ctx,
   return true;
 }
 
-// Adds the member to the suite manifest.
+// Adds the member to the project manifest.
 bool append_member(PipelineContext& ctx,
-                   const EnclosingSuite& suite,
+                   const EnclosingProject& project,
                    std::string_view member) {
-  const path::Path manifest_path = suite.root.join(pkg::MANIFEST_FILE_NAME);
+  const path::Path manifest_path = project.root.join(pkg::MANIFEST_FILE_NAME);
   const std::string bytes = read_text_file(manifest_path.as_view());
   std::string edited;
-  if (bytes.empty() || !insert_suite_member(bytes, member, &edited) ||
+  if (bytes.empty() || !insert_project_member(bytes, member, &edited) ||
       !write_text_file(manifest_path.as_view(), edited)) {
     const u32 index =
-        ctx.bag.emit<i18n::Key::PipelineCannotUpdateSuiteManifest>(
+        ctx.bag.emit<i18n::Key::PipelineCannotUpdateProjectManifest>(
             DiagCode::IoError, member, manifest_path.as_view());
     (void)index;
     return false;
@@ -314,7 +315,7 @@ bool append_member(PipelineContext& ctx,
 
 // Writes alcy.toml and main.al for a validated package directory, and
 // refuses to overwrite existing package files. A member writes no
-// ignore file: the suite root's build output is the suite's, and its
+// ignore file: the project root's build output is the project's, and its
 // `.gitignore` names it.
 std::string render_template(std::string_view text,
                             std::string_view name,
@@ -376,12 +377,12 @@ bool write_dot_alcy_files(PipelineContext& ctx,
 // Writes alcy.toml and main.al for a validated package directory, and
 // refuses to overwrite them. An existing .gitignore is appended to
 // instead (see plan_ignore_file). A member writes no ignore file
-// and no .alcy/: the suite root owns both.
+// and no .alcy/: the project root owns both.
 bool write_package_files(PipelineContext& ctx,
                          const path::Path& package_dir,
                          std::string_view name,
                          Vcs vcs,
-                         bool in_suite,
+                         bool in_project,
                          bool full,
                          std::string_view lint_rules,
                          IgnoreFile& ignore_outcome,
@@ -389,8 +390,8 @@ bool write_package_files(PipelineContext& ctx,
   const path::Path manifest_path = package_dir.join(pkg::MANIFEST_FILE_NAME);
   const path::Path main_path = package_dir.join("main.al");
   const path::Path ignore_path = package_dir.join(".gitignore");
-  const bool writes_ignore = vcs == Vcs::Git && !in_suite;
-  const bool writes_config = full && !in_suite;
+  const bool writes_ignore = vcs == Vcs::Git && !in_project;
+  const bool writes_config = full && !in_project;
   ignore_outcome = IgnoreFile::NotWritten;
   kept_config = 0;
   for (const path::Path& path : {manifest_path, main_path}) {
@@ -412,8 +413,8 @@ bool write_package_files(PipelineContext& ctx,
   ignore_outcome = ignore_plan.outcome;
 
   std::string_view source;
-  if (in_suite) {
-    source = full ? suite_member_full_template() : suite_member_template();
+  if (in_project) {
+    source = full ? project_member_full_template() : project_member_template();
   } else {
     source = full ? package_full_template() : package_template();
   }
@@ -440,19 +441,19 @@ bool write_package_files(PipelineContext& ctx,
   return true;
 }
 
-// Writes alcy.toml and .gitignore for a suite. The suite owns the
+// Writes alcy.toml and .gitignore for a project. The project owns the
 // build output its members share, so `/out/` is ignored here.
-bool write_suite_files(PipelineContext& ctx,
-                       const path::Path& suite_dir,
-                       std::string_view owner,
-                       std::string_view name,
-                       Vcs vcs,
-                       bool full,
-                       std::string_view lint_rules,
-                       IgnoreFile& ignore_outcome,
-                       u32& kept_config) {
-  const path::Path manifest_path = suite_dir.join(pkg::MANIFEST_FILE_NAME);
-  const path::Path ignore_path = suite_dir.join(".gitignore");
+bool write_project_files(PipelineContext& ctx,
+                         const path::Path& project_dir,
+                         std::string_view owner,
+                         std::string_view name,
+                         Vcs vcs,
+                         bool full,
+                         std::string_view lint_rules,
+                         IgnoreFile& ignore_outcome,
+                         u32& kept_config) {
+  const path::Path manifest_path = project_dir.join(pkg::MANIFEST_FILE_NAME);
+  const path::Path ignore_path = project_dir.join(".gitignore");
   const bool writes_ignore = vcs == Vcs::Git;
   ignore_outcome = IgnoreFile::NotWritten;
   kept_config = 0;
@@ -467,41 +468,42 @@ bool write_suite_files(PipelineContext& ctx,
   }
   IgnorePlan ignore_plan;
   if (writes_ignore && !plan_ignore_file(ignore_path, ignore_plan)) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateSuiteFiles>(
-        DiagCode::IoError, suite_dir.as_view());
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateProjectFiles>(
+        DiagCode::IoError, project_dir.as_view());
     (void)index;
     return false;
   }
   ignore_outcome = ignore_plan.outcome;
 
   const std::string manifest = render_template(
-      full ? suite_full_template() : suite_template(), name, owner, "");
+      full ? project_full_template() : project_template(), name, owner, "");
 
-  if (ensure_directories(ctx, suite_dir.as_view()).is_err()) {
+  if (ensure_directories(ctx, project_dir.as_view()).is_err()) {
     return false;
   }
   if (!write_text_file(manifest_path.as_view(), manifest) ||
       !apply_ignore_plan(ignore_path, ignore_plan)) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateSuiteFiles>(
-        DiagCode::IoError, suite_dir.as_view());
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateProjectFiles>(
+        DiagCode::IoError, project_dir.as_view());
     (void)index;
     return false;
   }
-  if (full && !write_dot_alcy_files(ctx, suite_dir, lint_rules, kept_config)) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateSuiteFiles>(
-        DiagCode::IoError, suite_dir.as_view());
+  if (full &&
+      !write_dot_alcy_files(ctx, project_dir, lint_rules, kept_config)) {
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateProjectFiles>(
+        DiagCode::IoError, project_dir.as_view());
     (void)index;
     return false;
   }
   return true;
 }
 
-// Splits a `--suite` value into owner and name; either `<name>` or
+// Splits a `--project` value into owner and name; either `<name>` or
 // `<owner>/<name>`, each segment a package name.
-bool parse_suite_spec(PipelineContext& ctx,
-                      std::string_view spec,
-                      std::string* owner,
-                      std::string* name) {
+bool parse_project_spec(PipelineContext& ctx,
+                        std::string_view spec,
+                        std::string* owner,
+                        std::string* name) {
   usize slash = spec.find('/');
   std::string_view owner_part;
   std::string_view name_part = spec;
@@ -509,7 +511,7 @@ bool parse_suite_spec(PipelineContext& ctx,
     owner_part = spec.substr(0, slash);
     name_part = spec.substr(slash + 1);
     if (owner_part.empty() || name_part.find('/') != std::string_view::npos) {
-      const u32 index = ctx.bag.emit<i18n::Key::PipelineInvalidSuiteName>(
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineInvalidProjectName>(
           DiagCode::IoError, spec);
       (void)index;
       return false;
@@ -517,7 +519,7 @@ bool parse_suite_spec(PipelineContext& ctx,
   }
   if (!valid_package_name(name_part) ||
       (!owner_part.empty() && !valid_package_name(owner_part))) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineInvalidSuiteName>(
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineInvalidProjectName>(
         DiagCode::IoError, spec);
     (void)index;
     return false;
@@ -565,29 +567,29 @@ NewResult create_new_package(PipelineContext& ctx,
     return base::make_err(0);
   }
 
-  const std::optional<EnclosingSuite> suite =
-      find_enclosing_suite(ctx, package_dir);
-  if (!suite.has_value() && ctx.bag.has_errors()) {
+  const std::optional<EnclosingProject> project =
+      find_enclosing_project(ctx, package_dir);
+  if (!project.has_value() && ctx.bag.has_errors()) {
     return base::make_err(0);
   }
   std::string spelling;
-  if (suite.has_value()) {
-    spelling = suite_spelling(suite->manifest);
-    if (!suite_accepts_member(ctx, *suite, suite->member)) {
+  if (project.has_value()) {
+    spelling = project_spelling(project->manifest);
+    if (!project_accepts_member(ctx, *project, project->member)) {
       return base::make_err(0);
     }
   }
   IgnoreFile ignore_file = IgnoreFile::NotWritten;
   u32 kept_config = 0;
-  if (!write_package_files(ctx, package_dir, name, vcs, suite.has_value(), full,
-                           lint_rules, ignore_file, kept_config)) {
+  if (!write_package_files(ctx, package_dir, name, vcs, project.has_value(),
+                           full, lint_rules, ignore_file, kept_config)) {
     return base::make_err(0);
   }
-  if (suite.has_value() && !append_member(ctx, *suite, suite->member)) {
+  if (project.has_value() && !append_member(ctx, *project, project->member)) {
     return base::make_err(0);
   }
   return base::make_ok(TemplateResult{.name = std::string(name),
-                                      .suite = std::move(spelling),
+                                      .project = std::move(spelling),
                                       .ignore_file = ignore_file,
                                       .kept_config_files = kept_config});
 }
@@ -609,7 +611,7 @@ NewResult init_package(PipelineContext& ctx,
   std::string_view name = dir_basename(package_dir.as_view());
   if (name.empty()) {
     // "." has no basename; the process's own directory names the
-    // package and anchors the walk to the suite above it.
+    // package and anchors the walk to the project above it.
     const std::string here = current_dir_path();
     base::Result<path::Path, path::PathError> cwd =
         path::Path::from_native(here);
@@ -625,93 +627,93 @@ NewResult init_package(PipelineContext& ctx,
     return base::make_err(0);
   }
 
-  const std::optional<EnclosingSuite> suite =
-      find_enclosing_suite(ctx, package_dir);
-  if (!suite.has_value() && ctx.bag.has_errors()) {
+  const std::optional<EnclosingProject> project =
+      find_enclosing_project(ctx, package_dir);
+  if (!project.has_value() && ctx.bag.has_errors()) {
     return base::make_err(0);
   }
   std::string spelling;
-  if (suite.has_value()) {
-    spelling = suite_spelling(suite->manifest);
-    if (!suite_accepts_member(ctx, *suite, suite->member)) {
+  if (project.has_value()) {
+    spelling = project_spelling(project->manifest);
+    if (!project_accepts_member(ctx, *project, project->member)) {
       return base::make_err(0);
     }
   }
   IgnoreFile ignore_file = IgnoreFile::NotWritten;
   u32 kept_config = 0;
-  if (!write_package_files(ctx, package_dir, name, vcs, suite.has_value(), full,
-                           lint_rules, ignore_file, kept_config)) {
+  if (!write_package_files(ctx, package_dir, name, vcs, project.has_value(),
+                           full, lint_rules, ignore_file, kept_config)) {
     return base::make_err(0);
   }
-  if (suite.has_value() && !append_member(ctx, *suite, suite->member)) {
+  if (project.has_value() && !append_member(ctx, *project, project->member)) {
     return base::make_err(0);
   }
   return base::make_ok(TemplateResult{.name = std::string(name),
-                                      .suite = std::move(spelling),
+                                      .project = std::move(spelling),
                                       .ignore_file = ignore_file,
                                       .kept_config_files = kept_config});
 }
 
-NewResult create_new_suite(PipelineContext& ctx,
-                           std::string_view input,
-                           std::string_view spec,
-                           Vcs vcs,
-                           bool full,
-                           std::string_view lint_rules) {
+NewResult create_new_project(PipelineContext& ctx,
+                             std::string_view input,
+                             std::string_view spec,
+                             Vcs vcs,
+                             bool full,
+                             std::string_view lint_rules) {
   std::string owner;
   std::string name;
-  if (!parse_suite_spec(ctx, spec, &owner, &name)) {
+  if (!parse_project_spec(ctx, spec, &owner, &name)) {
     return base::make_err(0);
   }
-  // `new --suite tools` makes ./tools; a named target overrides that.
+  // `new --project tools` makes ./tools; a named target overrides that.
   const std::string_view dir =
       (input.empty() || input == ".") ? std::string_view(name) : input;
   base::Result<path::Path, path::PathError> root = path::Path::from_native(dir);
   if (root.is_err()) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateSuite>(
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateProject>(
         DiagCode::IoError, input);
     (void)index;
     return base::make_err(0);
   }
   IgnoreFile ignore_file = IgnoreFile::NotWritten;
   u32 kept_config = 0;
-  if (!write_suite_files(ctx, std::move(root).unwrap(), owner, name, vcs, full,
-                         lint_rules, ignore_file, kept_config)) {
+  if (!write_project_files(ctx, std::move(root).unwrap(), owner, name, vcs,
+                           full, lint_rules, ignore_file, kept_config)) {
     return base::make_err(0);
   }
   return base::make_ok(TemplateResult{.name = std::move(name),
-                                      .suite = {},
+                                      .project = {},
                                       .ignore_file = ignore_file,
                                       .kept_config_files = kept_config});
 }
 
-NewResult init_suite(PipelineContext& ctx,
-                     std::string_view input,
-                     std::string_view spec,
-                     Vcs vcs,
-                     bool full,
-                     std::string_view lint_rules) {
+NewResult init_project(PipelineContext& ctx,
+                       std::string_view input,
+                       std::string_view spec,
+                       Vcs vcs,
+                       bool full,
+                       std::string_view lint_rules) {
   std::string owner;
   std::string name;
-  if (!parse_suite_spec(ctx, spec, &owner, &name)) {
+  if (!parse_project_spec(ctx, spec, &owner, &name)) {
     return base::make_err(0);
   }
   base::Result<path::Path, path::PathError> root =
       path::Path::from_native(input);
   if (root.is_err()) {
-    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateSuite>(
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineCannotCreateProject>(
         DiagCode::IoError, input);
     (void)index;
     return base::make_err(0);
   }
   IgnoreFile ignore_file = IgnoreFile::NotWritten;
   u32 kept_config = 0;
-  if (!write_suite_files(ctx, std::move(root).unwrap(), owner, name, vcs, full,
-                         lint_rules, ignore_file, kept_config)) {
+  if (!write_project_files(ctx, std::move(root).unwrap(), owner, name, vcs,
+                           full, lint_rules, ignore_file, kept_config)) {
     return base::make_err(0);
   }
   return base::make_ok(TemplateResult{.name = std::move(name),
-                                      .suite = {},
+                                      .project = {},
                                       .ignore_file = ignore_file,
                                       .kept_config_files = kept_config});
 }

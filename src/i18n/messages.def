@@ -264,7 +264,7 @@
   F(AnalyzerInherentImplNeedsNominalType, Error, Analyzer, "Inherent impl requires a nominal type") \
   F(AnalyzerUnmovableParameter, Error, Analyzer, "A parameter or return is Movable, and this type holds an anchor")\
   F(AnalyzerUnmovableTypeArgument, Error, Analyzer, "A type argument is Movable, and this one holds an anchor")\
-  F(AnalyzerBuiltinImplOutsideItsSuite, Error, Analyzer, "A builtin type belongs to the staged suite: `{}` cannot be implemented here") \
+  F(AnalyzerBuiltinImplOutsideItsProject, Error, Analyzer, "A builtin type belongs to the staged project: `{}` cannot be implemented here") \
   F(AnalyzerImplMethodNotUnsafe, Error, Analyzer, "Method `{}` of spec `{}` is declared `unsafe`; the implementation must be too") \
   F(AnalyzerImplMethodUnexpectedUnsafe, Error, Analyzer, "Method `{}` is not declared `unsafe` in spec `{}`; the implementation cannot claim it") \
   F(AnalyzerImplOutsideItsHome, Error, Analyzer, "An implementation lives where the type or the spec lives: `{}` is declared in package `{}` and `{}` in package `{}`") \
@@ -462,7 +462,7 @@
   F(CodegenRiscv64Unsupported, Error, CodegenNative, "Construct `{}` is not supported in the riscv64 backend; build with --backend=llvm") \
   F(CodegenAarch64Unsupported, Error, CodegenNative, "Construct `{}` is not supported in the aarch64 backend; build with --backend=llvm") \
   /* pkg */ \
-  F(PkgDependencyBadSpecifier, Error, Pkg, "Manifest `{}`: dependency `{}` is not of the form name, owner/name, or owner/suite/package") \
+  F(PkgDependencyBadSpecifier, Error, Pkg, "Manifest `{}`: dependency `{}` is not of the form name, owner/name, or owner/project/package") \
   F(PkgDependencyBadVersion, Error, Pkg, "Manifest `{}`: dependency `{}` needs a version of the form 1.2.3, 1.2.x, or 1.x") \
   F(PkgDependencyCycleInReExports, Error, Analyzer, "Dependency cycle in re-exports") \
   F(PkgDependencyDoesNotParse, Error, Pkg, "Manifest `{}`: dependency `{}` does not parse") \
@@ -477,7 +477,7 @@
   F(PkgDependencyTooManySources, Error, Pkg, "Manifest `{}`: dependency `{}` names more than one source") \
   F(PkgDependencyUnknownField, Error, Pkg, "Manifest `{}`: dependency `{}` has an unknown field `{}`") \
   F(PkgManifestInvalid, Error, Pkg, "Manifest `{}`: {}") \
-  F(PkgSuiteDeclaresNoVersion, Note, Pkg, "the suite manifest declares no version") \
+  F(PkgProjectDeclaresNoVersion, Note, Pkg, "the project manifest declares no version") \
   F(PkgManifestUnknownKey, Error, Pkg, "Manifest `{}`: unknown key `{}`") \
   F(PkgProfileKeyNotTable, Error, Pkg, "Profile `{}`: key `{}` is not a profile table") \
   F(PkgProfileUnknownKey, Error, Pkg, "Profile `{}`: unknown key `{}`") \
@@ -490,8 +490,8 @@
   F(PkgProfileTomlSyntaxError, Error, Pkg, "Profile `{}`: TOML syntax error: {}") \
   F(PkgSpecImplementDuplicate, Error, Pkg, "Manifest `{}`: duplicate [spec] implement entry `{}`") \
   F(PkgSpecImplementNotStrings, Error, Pkg, "Manifest `{}`: [spec] implement must be a list of strings") \
-  F(PkgSpecSuiteOnlyDuplicate, Error, Pkg, "Manifest `{}`: duplicate [spec] suite-only entry `{}`") \
-  F(PkgSpecSuiteOnlyNotStrings, Error, Pkg, "Manifest `{}`: [spec] suite-only must be a list of strings") \
+  F(PkgSpecProjectOnlyDuplicate, Error, Pkg, "Manifest `{}`: duplicate [spec] project-only entry `{}`") \
+  F(PkgSpecProjectOnlyNotStrings, Error, Pkg, "Manifest `{}`: [spec] project-only must be a list of strings") \
   F(PkgSpecUnknownKey, Error, Pkg, "Manifest `{}`: unknown key in [spec]: `{}`") \
   F(PkgTomlSyntaxError, Error, Pkg, "TOML syntax error: {}") \
   F(PkgToolchainFreestandingNotBool, Error, Pkg, "Toolchain `{}`: freestanding must be a bool") \
@@ -513,8 +513,8 @@
   F(PipelineCannotCreateDirectory, Error, Pipeline, "Cannot create directory `{}`") \
   F(PipelineCannotCreatePackage, Error, Pipeline, "Cannot create package `{}`") \
   F(PipelineCannotCreatePackageFiles, Error, Pipeline, "Cannot create package files: `{}`") \
-  F(PipelineCannotCreateSuite, Error, Pipeline, "Cannot create suite `{}`") \
-  F(PipelineCannotCreateSuiteFiles, Error, Pipeline, "Cannot create suite files: `{}`") \
+  F(PipelineCannotCreateProject, Error, Pipeline, "Cannot create project `{}`") \
+  F(PipelineCannotCreateProjectFiles, Error, Pipeline, "Cannot create project files: `{}`") \
   F(PipelineCannotDeriveOutput, Error, Pipeline, "Cannot name the output for `{}`; pass -o") \
   F(PipelineCannotDerivePackageName, Error, Pipeline, "Cannot derive a package name from `{}`; use [A-Za-z0-9_-] only") \
   F(PipelineCannotEmitModule, Error, Pipeline, "Cannot emit module `{}`") \
@@ -535,7 +535,7 @@
   F(PipelineCannotReadSource, Error, Pipeline, "Cannot read source file `{}`") \
   F(PipelineCannotReadStandardInput, Error, Pipeline, "Cannot read standard input") \
   F(PipelineCannotRunSystemCompiler, Error, Pipeline, "Cannot run the system compiler") \
-  F(PipelineCannotUpdateSuiteManifest, Error, Pipeline, "Cannot add member `{}` to `{}`; add it to [suite] packages by hand") \
+  F(PipelineCannotUpdateProjectManifest, Error, Pipeline, "Cannot add member `{}` to `{}`; add it to [project] packages by hand") \
   F(PipelineCannotWrite, Error, Pipeline, "Cannot write {} `{}`") \
   F(PipelineCleanFailed, Error, Pipeline, "Cannot clean `{}`; removing `{}` failed") \
   F(PipelineDependencyBadName, Error, Pipeline, "Dependency `{}` is named `{}`, which is not one module path") \
@@ -545,24 +545,24 @@
   F(PipelineDependencyCycle, Error, Pipeline, "Dependency cycle through `{}`") \
   F(PipelineDependencyIsAStdMember, Error, Pipeline, "Dependency `{}` is a member of alcy/std; write \"alcy/std/{}\"") \
   F(PipelineDependencyIsEmbeddedStd, Error, Pipeline, "Dependency `{}` is part of the embedded standard library, which takes no source") \
-  F(PipelineDependencyMemberNameMismatch, Error, Pipeline, "Dependency `{}` declares package `{}`, but its suite lists it as `{}`") \
+  F(PipelineDependencyMemberNameMismatch, Error, Pipeline, "Dependency `{}` declares package `{}`, but its project lists it as `{}`") \
   F(PipelineDependencyNamesNoSource, Error, Pipeline, "Dependency `{}` names no source; give one of path, version, git") \
   F(PipelineDependencyNeedsFetcher, Error, Pipeline, "Dependency `{}` needs a fetcher the resolver does not have yet") \
   F(PipelineDependencyNotAStdMember, Error, Pipeline, "Dependency `{}` is not a member of alcy/std") \
-  F(PipelineDependencyNotASuiteMember, Error, Pipeline, "Dependency `{}` is not a member of suite `{}/{}`") \
-  F(PipelineDependencyOverlaps, Error, Pipeline, "Dependency `{}` overlaps `{}`; the default suite globs `alcy/std/*`, so name a package or a member, not both") \
-  F(PipelineDependencySuiteAmbiguous, Error, Pipeline, "Dependency `{}` answers to the suite `{}` and to the suite `{}`") \
-  F(PipelineDependencySuiteMismatch, Error, Pipeline, "Dependency `{}` names suite `{}/{}`, but `{}` holds suite `{}/{}`") \
+  F(PipelineDependencyNotAProjectMember, Error, Pipeline, "Dependency `{}` is not a member of project `{}/{}`") \
+  F(PipelineDependencyOverlaps, Error, Pipeline, "Dependency `{}` overlaps `{}`; the default project globs `alcy/std/*`, so name a package or a member, not both") \
+  F(PipelineDependencyProjectAmbiguous, Error, Pipeline, "Dependency `{}` answers to the project `{}` and to the project `{}`") \
+  F(PipelineDependencyProjectMismatch, Error, Pipeline, "Dependency `{}` names project `{}/{}`, but `{}` holds project `{}/{}`") \
   F(PipelineDeclaredHere, Note, Pipeline, "declared here") \
   F(PipelineFirstDeclaredHere, Note, Pipeline, "first declared here") \
   F(PipelineFreestandingAppleTarget, Error, Pipeline, "A freestanding build is not available for target `{}`: libSystem is the only sanctioned route on Apple platforms") \
   F(PipelineFreestandingTarget, Error, Pipeline, "A freestanding build is not implemented for target `{}` yet") \
-  F(PipelineInheritsWithoutSuite, Error, Pipeline, "Manifest `{}` inherits from a suite, but no suite encloses it") \
+  F(PipelineInheritsWithoutProject, Error, Pipeline, "Manifest `{}` inherits from a project, but no project encloses it") \
   F(PipelineInvalidOutputPath, Error, Pipeline, "Invalid output path `{}`") \
   F(PipelineInvalidPackageName, Error, Pipeline, "Invalid package name `{}`; use [A-Za-z0-9_-] only") \
   F(PipelineInvalidSourceDirectory, Error, Pipeline, "Invalid source directory `{}`") \
   F(PipelineInvalidSourcePath, Error, Pipeline, "Invalid source path for file") \
-  F(PipelineInvalidSuiteName, Error, Pipeline, "Invalid suite name `{}`; write <name> or <owner>/<name>") \
+  F(PipelineInvalidProjectName, Error, Pipeline, "Invalid project name `{}`; write <name> or <owner>/<name>") \
   F(PipelineInvalidTarget, Error, Pipeline, "Invalid target `{}`") \
   F(PipelineLibArtifactNotDiscovered, Error, Pipeline, "Lib artifact `{}` was not discovered") \
   F(PipelineLibArtifactNotSelected, Error, Pipeline, "Lib artifact `{}` is not in [modules]") \
@@ -593,12 +593,12 @@
   F(PipelineSpanArenaExhausted, Error, Pipeline, "Parsing this input needs more arena than the compiler reserves for syntax: {}") \
   F(PipelineSourceDirectoryInaccessible, Error, Pipeline, "Source directory `{}` is not accessible") \
   F(PipelineSourceNotRegular, Error, Pipeline, "Source `{}` is not a regular file; a pipe reaches the compiler through `compile --stdin`") \
-  F(PipelineStdIsASuite, Error, Pipeline, "The `alcy/std` path is a suite, not a package; write `alcy/std/*` for every member or `alcy/std/<package>` for one") \
-  F(PipelineStdPackageRequiresSuite, Error, Pipeline, "Package `alcy/std/{}` requires alcy/std/{}; add it to [dependencies]") \
-  F(PipelineSuiteEmpty, Error, Pipeline, "Suite `{}` lists no members") \
-  F(PipelineSuiteNoDefaultRun, Error, Pipeline, "Suite `{}` has no default run targets; add [suite] default_run or run one member") \
-  F(PipelineSuiteAlreadyHasMember, Error, Pipeline, "Suite `{}` already lists member `{}`") \
-  F(PipelineSuiteHasMemberNamed, Error, Pipeline, "Suite `{}` already has a member named `{}`") \
+  F(PipelineStdIsAProject, Error, Pipeline, "The `alcy/std` path is a project, not a package; write `alcy/std/*` for every member or `alcy/std/<package>` for one") \
+  F(PipelineStdPackageRequiresProject, Error, Pipeline, "Package `alcy/std/{}` requires alcy/std/{}; add it to [dependencies]") \
+  F(PipelineProjectEmpty, Error, Pipeline, "Project `{}` lists no members") \
+  F(PipelineProjectNoDefaultRun, Error, Pipeline, "Project `{}` has no default run targets; add [project] default_run or run one member") \
+  F(PipelineProjectAlreadyHasMember, Error, Pipeline, "Project `{}` already lists member `{}`") \
+  F(PipelineProjectHasMemberNamed, Error, Pipeline, "Project `{}` already has a member named `{}`") \
   F(PipelineTargetOutputsCollide, Error, Pipeline, "Bin target `{}` and lib target `{}` both write to `{}`; name one of them") \
   F(PipelineTestCollidesWithItem, Error, Pipeline, "`#[test] fn {}` is already declared in module `{}`; rename the test") \
   F(PipelineTestDriverReserved, Error, Pipeline, "`{}` in module `{}` is a name the test driver declares; rename the item") \
@@ -615,10 +615,10 @@
   F(CliAbout, Note, Pipeline, "The Alcy language toolchain") \
   F(CliCompletionAbout, Note, Pipeline, "Emit the completion script for a shell: bash, zsh, fish, or powershell. Source it in the shell's startup file") \
   F(CliBackendHelp, Note, Pipeline, "Which backend writes the machine code: direct (Alcy's own emitter) or llvm.") \
-  F(CliBuildAbout, Note, Pipeline, "Build a package or suite directory") \
-  F(CliBuildFileHelp, Note, Pipeline, "Build one source file instead of a package or suite directory.") \
+  F(CliBuildAbout, Note, Pipeline, "Build a package or project directory") \
+  F(CliBuildFileHelp, Note, Pipeline, "Build one source file instead of a package or project directory.") \
   F(CliBuildOutputHelp, Note, Pipeline, "Where the output goes. Empty picks the package's out/ directory.") \
-  F(CliBuildTakesDirectory, Note, Pipeline, "The `build` command takes a package or suite directory; use `compile` for a file") \
+  F(CliBuildTakesDirectory, Note, Pipeline, "The `build` command takes a package or project directory; use `compile` for a file") \
   F(CliBuildTargetHelp, Note, Pipeline, "Target to build for; repeatable. With --all-targets, the named targets are built in addition to the set it selects") \
   F(CliFeatureHelp, Note, Pipeline, "CPU feature the build may use; repeatable. A `-` prefix removes one the manifest declared. Names the toolchain's feature table spells") \
   F(PipelineUnknownFeature, Error, Pipeline, "Feature `{}` is not a CPU feature the toolchain knows; the known features are: {}") \
@@ -629,8 +629,8 @@
   F(CliCacheMiss, Note, Pipeline, "cache miss") \
   F(CliBytePlural, Note, Pipeline, "bytes") \
   F(CliByteSingular, Note, Pipeline, "byte") \
-  F(CliCheckAbout, Note, Pipeline, "Check a package or suite without emitting code") \
-  F(CliCleanAbout, Note, Pipeline, "Remove the build output a package or suite wrote") \
+  F(CliCheckAbout, Note, Pipeline, "Check a package or project without emitting code") \
+  F(CliCleanAbout, Note, Pipeline, "Remove the build output a package or project wrote") \
   F(CliCleanCacheHelp, Note, Pipeline, "Remove the build cache only; keep the artifacts.") \
   F(CliCleanTargetHelp, Note, Pipeline, "Clean the named target's output only; repeatable.") \
   F(CliCleanDryRunHelp, Note, Pipeline, "List what would be removed and remove nothing.") \
@@ -638,7 +638,7 @@
   F(CliCleanDirectory, Note, Pipeline, "directory") \
   F(CliCleanDirectories, Note, Pipeline, "directories") \
   F(CliCleanCacheWithTarget, Note, Pipeline, "`--cache` cleans the whole cache; it cannot be narrowed to one `--target`") \
-  F(CliCheckFileHelp, Note, Pipeline, "Check one source file instead of a package or suite directory.") \
+  F(CliCheckFileHelp, Note, Pipeline, "Check one source file instead of a package or project directory.") \
   F(CliAllTargetsHelp, Note, Pipeline, "Every target the package declares, or the toolchain default set. With --target, the named targets are selected in addition.") \
   F(CliAllowUnsupportedTargetsHelp, Note, Pipeline, "Warn instead of failing when the package or a dependency does not declare the target") \
   F(CliVerbChecking, Note, Pipeline, "Checking") \
@@ -652,7 +652,7 @@
   F(CliCompileLinkerHelp, Note, Pipeline, "System linker driver for executable builds.") \
   F(CliCompileNeedsInput, Note, Pipeline, "The `compile` command needs a file input or `--stdin`") \
   F(CliCompileOutputHelp, Note, Pipeline, "Where the output goes. Empty picks a path beside the input; required with --stdin.") \
-  F(CliDepsHelp, Note, Pipeline, "A dependency on top of the default suite (`alcy/std/*`), as a package specifier or `specifier = { ... }`. Repeatable.") \
+  F(CliDepsHelp, Note, Pipeline, "A dependency on top of the default project (`alcy/std/*`), as a package specifier or `specifier = { ... }`. Repeatable.") \
   F(CliDepsOnlyForCompile, Note, Pipeline, "The `--no-std` and `--deps` flags only mean anything for `compile`") \
   F(CliDidYouMean, Note, Pipeline, "{} (did you mean `{}`?)") \
   F(CliDidYouMeanSuggestion, Note, Pipeline, "did you mean `{}`?") \
@@ -666,7 +666,7 @@
   F(CliGitignoreAppended, Note, Pipeline, "appended /out/ to .gitignore") \
   F(CliGitignoreIgnored, Note, Pipeline, ".gitignore already ignores /out/") \
   F(CliFmtAbout, Note, Pipeline, "Format source files") \
-  F(CliFmtFileHelp, Note, Pipeline, "Format one source file instead of a package or suite directory.") \
+  F(CliFmtFileHelp, Note, Pipeline, "Format one source file instead of a package or project directory.") \
   F(CliFmtCheckHelp, Note, Pipeline, "Report the files whose layout would change, without writing them.") \
   F(CliFmtDiffHelp, Note, Pipeline, "Show a unified diff instead of writing. A change set too scattered to line up is shown as a wholesale replacement.") \
   F(CliFmtExcludeHelp, Note, Pipeline, "Skip files whose path ends with this suffix.") \
@@ -678,7 +678,7 @@
   F(CliFmtStdoutTakesOneFile, Note, Pipeline, "The `--stdout` flag takes one file") \
   F(CliFunctionPlural, Note, Pipeline, "functions") \
   F(CliFunctionSingular, Note, Pipeline, "function") \
-  F(CliInitAbout, Note, Pipeline, "Create a package or suite in an existing directory") \
+  F(CliInitAbout, Note, Pipeline, "Create a package or project in an existing directory") \
   F(CliInvalidConfiguration, Note, Pipeline, "Invalid configuration") \
   F(CliJsonHelp, Note, Pipeline, "Report the result as one JSON document on standard output. Applies to build, compile, check, clean, lint, and test.") \
   F(CliJobsHelp, Note, Pipeline, "Threads that read the source files at once. The default lets half the machine read; everything after the read is one thread.") \
@@ -687,7 +687,7 @@
   F(CliCannotEnterDirectory, Error, Pipeline, "Cannot enter directory `{}`") \
   F(CliConfigDirHelp, Note, Pipeline, "An extra `.alcy/` directory: the toolchain.toml, profile.toml, and lint.toml it holds are read before the package's own and any enclosing directory's") \
   F(CliConfigDirMissing, Error, Pipeline, "The config directory `{}` does not exist") \
-  F(CliManifestHelp, Note, Pipeline, "Read the goal package's manifest from this file instead of the root's own alcy.toml. The root does not move: module paths, dependency paths, and suite member paths in the manifest resolve against the root, and `.alcy/` is still looked up beside it") \
+  F(CliManifestHelp, Note, Pipeline, "Read the goal package's manifest from this file instead of the root's own alcy.toml. The root does not move: module paths, dependency paths, and project member paths in the manifest resolve against the root, and `.alcy/` is still looked up beside it") \
   F(CliJsonOnlyForResultVerbs, Note, Pipeline, "`--json` only means anything for `build`, `compile`, `check`, `clean`, `lint`, and `test`") \
   F(CliLangHelp, Note, Pipeline, "Language for every message this run prints. The shell locale is not consulted.") \
   F(CliLinkArgsOverrideHelp, Note, Pipeline, "Argument for the link driver, after the objects. Repeatable, one argument each; overrides .alcy/toolchain.toml.") \
@@ -697,14 +697,14 @@
   F(CliModuleSingular, Note, Pipeline, "module") \
   F(CliPackagePlural, Note, Pipeline, "packages") \
   F(CliPackageSingular, Note, Pipeline, "package") \
-  F(CliSuiteWord, Note, Pipeline, "suite") \
+  F(CliProjectWord, Note, Pipeline, "project") \
   F(CliTargetPlural, Note, Pipeline, "targets") \
   F(CliTargetSingular, Note, Pipeline, "target") \
-  F(CliNewAbout, Note, Pipeline, "Create a new package or suite") \
+  F(CliNewAbout, Note, Pipeline, "Create a new package or project") \
   F(CliAsmSyntaxHelp, Note, Pipeline, "The spelling an x86 `--emit=asm` output writes: `att` or `intel`; every other target writes its one spelling") \
   F(CliFreestandingHelp, Note, Pipeline, "Link without the C runtime and enter at _start; overrides .alcy/toolchain.toml in a package build") \
   F(CliFullHelp, Note, Pipeline, "Write every configurable manifest key and the package's .alcy/ files in the scaffold") \
-  F(CliNoStdHelp, Note, Pipeline, "Start with no standard library instead of the default suite. Add back with --deps.") \
+  F(CliNoStdHelp, Note, Pipeline, "Start with no standard library instead of the default project. Add back with --deps.") \
   F(CliNoCacheHelp, Note, Pipeline, "Skip the build cache for this invocation: no lookup and no store.") \
   F(CliNoSubcommand, Note, Pipeline, "No subcommand given") \
   F(CliOnPanicHelp, Note, Pipeline, "What a panic does before it aborts: abort writes the message, backtrace names the frames it can walk.") \
@@ -712,24 +712,24 @@
   F(CliOptHelp, Note, Pipeline, "Override one optimizer feature, spelled NAME=on or NAME=off. Repeatable; a later occurrence of the same feature wins.") \
   F(CliListOptimizationsHelp, Note, Pipeline, "List the optimizer feature names and their defaults, then exit without compiling.") \
   F(CliOverflowChecksHelp, Note, Pipeline, "Whether source arithmetic aborts on overflow. Overrides the selected profile's overflow-checks.") \
-  F(CliPackageAddedToSuite, Note, Pipeline, " (added to suite {})") \
+  F(CliPackageAddedToProject, Note, Pipeline, " (added to project {})") \
   F(CliPackageCreatedAt, Note, Pipeline, "{} in {}") \
   F(CliProfileNote, Note, Pipeline, "{} profile") \
   F(CliProfileHelp, Note, Pipeline, "Build profile to use: debug (the default), release, or one that .alcy/profile.toml defines.") \
   F(CliProgramArgsOnlyForRun, Note, Pipeline, "Program arguments are only accepted by `run`") \
   F(CliReleaseHelp, Note, Pipeline, "The built-in `release` profile; the same as `--profile release`.") \
   F(CliReleaseWithProfile, Note, Pipeline, "`--release` is the same as `--profile release`; give one or the other") \
-  F(CliRunAbout, Note, Pipeline, "Build and run a package or suite directory") \
-  F(CliRunSuiteSummary, Note, Pipeline, "{} programs run, {} failed") \
-  F(CliRunTakesDirectory, Note, Pipeline, "The `run` command takes a package or suite directory; use `compile` for a file") \
+  F(CliRunAbout, Note, Pipeline, "Build and run a package or project directory") \
+  F(CliRunProjectSummary, Note, Pipeline, "{} programs run, {} failed") \
+  F(CliRunTakesDirectory, Note, Pipeline, "The `run` command takes a package or project directory; use `compile` for a file") \
   F(CliStdinHelp, Note, Pipeline, "Read the program from standard input instead of a file, reported against the name <stdin>.") \
   F(CliStdinNeedsOutput, Note, Pipeline, "Compiling from standard input needs `-o` to name the output") \
   F(CliStdinTakesNoInput, Note, Pipeline, "The `--stdin` flag takes no input") \
   F(CliFmtStdinTakesNoFiles, Note, Pipeline, "The `--stdin` flag takes no files") \
-  F(CliSuiteHelp, Note, Pipeline, "Create a suite instead of a package. The value is <name> or <owner>/<name>.") \
+  F(CliProjectHelp, Note, Pipeline, "Create a project instead of a package. The value is <name> or <owner>/<name>.") \
   F(CliCheckTargetHelp, Note, Pipeline, "Target to check against; repeatable. With --all-targets, the named targets are checked in addition to the set it selects.") \
   F(CliTargetHelp, Note, Pipeline, "The machine to build for: `host` (the default) is the machine this compiler runs on; otherwise, a target triple the toolchain knows.") \
-  F(CliTestAbout, Note, Pipeline, "Build a package or suite with its tests and run them") \
+  F(CliTestAbout, Note, Pipeline, "Build a package or project with its tests and run them") \
   F(CliTestCaseExitStatus, Note, Pipeline, "(exit status {})") \
   F(CliTestCaseSignal, Note, Pipeline, "(aborted by signal {})") \
   F(CliTestExecutionHelp, Note, Pipeline, "How a run executes the tests: one process per test, or all in one process where a failure stops it.") \
@@ -742,7 +742,7 @@
   F(CliTestSingular, Note, Pipeline, "test") \
   F(CliTestStopped, Note, Pipeline, "the run stopped before every test finished") \
   F(CliStoppedEarly, Note, Pipeline, "stopped early") \
-  F(CliTestTakesDirectory, Note, Pipeline, "The `test` command takes a package or suite directory; use `check` for a file") \
+  F(CliTestTakesDirectory, Note, Pipeline, "The `test` command takes a package or project directory; use `check` for a file") \
   F(CliTestTargetNotRunnable, Error, Pipeline, "Cannot run tests for target `{}`; a test is a process the run starts") \
   F(CliTestUnmeasured, Note, Pipeline, "unmeasured") \
   F(CliTestVerdictFailed, Note, Pipeline, "FAILED") \
@@ -765,7 +765,7 @@
   F(CliVerbChecked, Note, Pipeline, "Checked") \
   F(CliVerbCompiled, Note, Pipeline, "Compiled") \
   F(CliVerbCreatedPackage, Note, Pipeline, "Created package") \
-  F(CliVerbCreatedSuite, Note, Pipeline, "Created suite") \
+  F(CliVerbCreatedProject, Note, Pipeline, "Created project") \
   F(CliVerbFailed, Note, Pipeline, "Failed") \
   F(CliVerbFormatted, Note, Pipeline, "Formatted") \
   F(CliVerbCleaned, Note, Pipeline, "Cleaned") \
@@ -777,12 +777,12 @@
   F(CliVerbTested, Note, Pipeline, "Tested") \
   F(CliVerbPassed, Note, Pipeline, "Passed") \
   /* linter */ \
-  F(CliLintAbout, Note, Pipeline, "Check a package or suite for lint findings") \
+  F(CliLintAbout, Note, Pipeline, "Check a package or project for lint findings") \
   F(CliLspAbout, Note, Pipeline, "Serve the language server over standard input and output, or a local TCP connection") \
   F(CliLspTransportHelp, Note, Pipeline, "Read and write protocol frames over standard input and output, or a TCP connection") \
   F(CliLspHostHelp, Note, Pipeline, "Address to bind in TCP mode; only loopback addresses are accepted") \
   F(CliLspPortHelp, Note, Pipeline, "Port to bind in TCP mode; required when --transport=tcp") \
-  F(CliLintFileHelp, Note, Pipeline, "Lint a single source file instead of a package or suite directory.") \
+  F(CliLintFileHelp, Note, Pipeline, "Lint a single source file instead of a package or project directory.") \
   F(CliLintFixHelp, Note, Pipeline, "Apply the repairs a rule is sure of, then report what remains.") \
   F(CliLintAllowHelp, Note, Pipeline, "Silence a rule (a rule id, or all). Repeatable.") \
   F(CliLintWarnHelp, Note, Pipeline, "Make a rule a warning (a rule id, or all). Repeatable.") \

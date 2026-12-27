@@ -1,4 +1,4 @@
-# Part of the `alcy/std` suite.
+# Part of the `alcy/std` project.
 #
 # Compile-time expanded formatting into a caller's buffer.
 
@@ -25,8 +25,8 @@ export = ["prelude", "display", "format", "write"]
 "alcy/std/text" = {}
 "alcy/std/unicode" = {}
 
-# Specs only this suite may implement. `{}` is the
+# Specs only this project may implement. `{}` is the
 # compiler's operator for user types, so its capability is sealed like
 # the others.
 [spec]
-suite-only = ["Display"]
+project-only = ["Display"]

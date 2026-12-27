@@ -1,0 +1,21 @@
+[package]
+name = "{{NAME}}"
+version.project = true
+owner.project = true
+license.project = true
+edition = ""
+
+[modules]
+include = ["*"]
+export = []
+
+[dependencies]
+"alcy/std/*" = {}
+
+[[bin]]
+name = "{{NAME}}"
+path = "main.al"
+
+# A library target is `[lib]` with a `path`; a package holds at most one
+# bin and one lib. Add it when this package is a library as well.
+# A `[spec]` table names `project-only` and `implement` lists.

@@ -5,8 +5,8 @@ change removed it. `tools/perf_compiler.py` runs the measurements; this document
 is the loop they are steps in.
 
 Everything here measures the compiler. The execution time of the binary the
-compiler emits is a different domain with its own suite - the program suite in
-`benchmarks/suites/program.toml`, driven by `tools/bench_program.py` (see
+compiler emits is a different domain with its own test suite - the program suite
+in `benchmarks/suites/program.toml`, driven by `tools/bench_program.py` (see
 `benchmarks/README.md`) - and it is the acceptance instrument for a change to
 the generated code. Measurement is split into three domains (compiler as a
 process, compiler in process, emitted program); CI gates nothing on time, only
@@ -213,7 +213,8 @@ describes each in detail.
 - `uv run ./tools/perf_compiler.py ab <corpus> <before> <after>` for the wall
   clock, interleaved and minimum of N; keep one binary per step so each delta is
   attributable.
-- The unit suite, the wasm suite, and `uv run ./tools/check.py --no-coverage`.
+- The unit test suite, the wasm test suite, and
+  `uv run ./tools/check.py --no-coverage`.
 
 ## Optimization patterns
 
@@ -674,9 +675,9 @@ Whoever knowingly adds a regression carries the numbers in the commit.
 - A profile's percentages are shares of a run. Compare two recordings of
   similar total work: for a four-fold size step, roughly thirty runs of the
   small corpus and eight of the large one, which `profile` does by default.
-- The suite runs the phases in a fixed order and reports each phase's total, so
-  a phase that nests inside another contributes to both; compare a phase with
-  itself across two runs.
+- The test suite runs the phases in a fixed order and reports each phase's
+  total, so a phase that nests inside another contributes to both; compare a
+  phase with itself across two runs.
 - A shared machine is not a measurement instrument. Prefer the instruction
   count, and when timing is unavoidable, alternate the binaries and take the
   minimum rather than the mean.

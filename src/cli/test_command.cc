@@ -193,12 +193,12 @@ i32 run_test(const CliConfig& config,
       return failed;
     }
     pipeline::TestPackage built = std::move(package).unwrap();
-    // A suite's test names would collide across members, so the member's
+    // A project's test names would collide across members, so the member's
     // declared path becomes part of every label. A package keeps its
     // short `<module>::<name>` labels.
-    if (chosen_targets.is_suite) {
+    if (chosen_targets.is_project) {
       const std::string prefix =
-          std::string(chosen_targets.suite.packages[member_index]) + "/";
+          std::string(chosen_targets.project.packages[member_index]) + "/";
       for (testgen::TestCase& test_case : built.tests) {
         test_case.label.insert(0, prefix);
       }
@@ -212,10 +212,10 @@ i32 run_test(const CliConfig& config,
       continue;
     }
     // A member with no selected tests has nothing to announce; in a
-    // suite of many packages one empty heading per member would bury the
+    // project of many packages one empty heading per member would bury the
     // few lines that carry a verdict.
     if (runs && !config.quiet &&
-        (!chosen_targets.is_suite || !chosen.empty())) {
+        (!chosen_targets.is_project || !chosen.empty())) {
       const std::string subject = i18n::format<i18n::Key::CliTestRunning>(
           language, chosen.size(), count_word(chosen.size(), language),
           built.artifact.name);

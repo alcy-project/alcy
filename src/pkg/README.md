@@ -3,15 +3,15 @@
 Package model: the manifest and the toolchain file, and nothing a build
 does with them.
 
-- `manifest` parses `alcy.toml`-style manifests, package and suite
+- `manifest` parses `alcy.toml`-style manifests, package and project
   alike. A package declares `name`, `version`, `license`, and an
-  optional `owner`; a suite declares `name`, an optional `owner`,
+  optional `owner`; a project declares `name`, an optional `owner`,
   an optional `version`, `license`, and its member paths. Identity
-  travels between manifests only when spelled: `version.suite = true`
-  (and the same for `owner` and `license`) takes the suite's value,
-  and `inherit_from_suite` fills those markers before
+  travels between manifests only when spelled: `version.project = true`
+  (and the same for `owner` and `license`) takes the project's value,
+  and `inherit_from_project` fills those markers before
   `verify_manifest` runs. Parsing reports through the bag;
-  `verify_manifest` and `verify_suite_manifest` are the pure
+  `verify_manifest` and `verify_project_manifest` are the pure
   structural checks (names present and valid, a resolved version,
   targets well-formed, unique member paths and names) that every
   entry point runs before trusting a manifest.
@@ -48,16 +48,16 @@ fetcher that uses them.
 
 - `parse_manifest(bytes, file, bag)` ->
   `base::Result<PackageManifest, diag::Reported>` and
-  `parse_suite_manifest` for the suite shape.
+  `parse_project_manifest` for the project shape.
 - `verify_manifest(manifest)` ->
   `base::Result<void, ManifestError>` (pure) with
   `report_manifest_error` converting failures to bag diagnostics;
-  `verify_suite_manifest` / `report_suite_error` are the same pair
-  for suites.
-- `inherit_from_suite(member, suite)` fills the `X.suite = true`
+  `verify_project_manifest` / `report_project_error` are the same pair
+  for projects.
+- `inherit_from_project(member, project)` fills the `X.project = true`
   keys; `probe_manifest_kind(bytes)` says which shape a file opens
   with, for a caller that has to choose a parser;
-  `suite_member_name(path)` is the name a member path is addressed
+  `project_member_name(path)` is the name a member path is addressed
   by.
 - `parse_version_req(text)` -> `base::Result<VersionReq, VersionReqError>`,
   with each wildcard already expanded to the bounds it stands for.
@@ -74,7 +74,7 @@ fetcher that uses them.
   inheritance, and malformed targets are rejected there, not at first
   use. `license` is required but may be empty, which is how a package
   grants nothing.
-- A manifest that spells `X.suite = true` must have a suite to
-  resolve against before verification; the caller that has the suite
-  calls `inherit_from_suite` first and reports through
+- A manifest that spells `X.project = true` must have a project to
+  resolve against before verification; the caller that has the project
+  calls `inherit_from_project` first and reports through
   `report_inherit_error`.

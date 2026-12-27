@@ -1,4 +1,4 @@
-# Part of the `alcy/std` suite.
+# Part of the `alcy/std` project.
 #
 # The environment the process inherited: a name lookup answers the
 # raw bytes the platform stored, or `None` when the variable is not
