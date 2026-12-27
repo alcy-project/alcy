@@ -21,6 +21,8 @@ pub use package::scanner::ScanError
 pub use package::scanner::Scanner
 pub use package::file::read_file_bytes
 pub use package::file::read_file_str
+pub use package::file::sync_file
+pub use package::file::sync_file_data
 pub use package::file::write_file_bytes
 pub use package::file::write_file_str
 pub use package::args::arg_at

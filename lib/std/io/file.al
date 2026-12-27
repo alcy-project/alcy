@@ -72,6 +72,24 @@ use arch::syscall::O_WRONLY
   )
 ]
 use arch::syscall::SYS_CLOSE
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
+use arch::syscall::SYS_FDATASYNC
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
+use arch::syscall::SYS_FSYNC
 
 #[
   when(
@@ -267,6 +285,48 @@ use arch::syscall::syscall4
     close_fd(fd)
     ret result
   }
+
+  // The pages the file holds dirty go to the device before this call
+  // answers: the write survives the power going away. The file opens
+  // for writing — making bytes durable is a writer's claim.
+  pub fn sync_file(path: &Path) -> Result<(), OsError> {
+    ret sync_path(path, false)
+  }
+
+  // The same, answering when the data is on the device and letting the
+  // metadata the data does not need wait (fdatasync). Windows draws no
+  // line here: the flush carries both.
+  pub fn sync_file_data(path: &Path) -> Result<(), OsError> {
+    ret sync_path(path, true)
+  }
+
+  fn sync_path(path: &Path, data_only: bool) -> Result<(), OsError> {
+    encoded := path.encoded_bytes()
+    if encoded.len() >= 4096 {
+      ret Result::Err(
+        from_errno((0 - ENAMETOOLONG) as u32).or_panic("a mapped path is never too long")
+      )
+    }
+    fd := unsafe { open_at(encoded.as_slice(), O_WRONLY, 0) }
+    if fd < 0 {
+      ret Result::Err(
+        from_errno((0 - fd) as u32).or_panic("a reported errno is never zero")
+      )
+    }
+    mut n := 0i64
+    if data_only {
+      n := unsafe { syscall1(SYS_FDATASYNC, fd) }
+    } else {
+      n := unsafe { syscall1(SYS_FSYNC, fd) }
+    }
+    close_fd(fd)
+    if n < 0 {
+      ret Result::Err(
+        from_errno((0 - n) as u32).or_panic("a reported errno is never zero")
+      )
+    }
+    ret Result::Ok(())
+  }
 }
 
 #[
@@ -296,6 +356,146 @@ use arch::syscall::syscall4
   pub fn write_file_bytes(path: &Path, data: &[u8]) -> Result<usize, OsError> {
     _ := path
     _ := data
+    panic("file io is not implemented for this target yet")
+  }
+}
+
+// Windows answers the flush through the file's own handle: the pages
+// the mapping and the writes left dirty go to the device before the
+// call answers. The flush carries the data and the metadata alike —
+// Windows draws no line a fdatasync would read.
+#[when(target.os == "windows")] {
+  extern "C" {
+    fn CreateFileW(
+      name: *u16,
+      access: u32,
+      share: u32,
+      security: *u8,
+      disposition: u32,
+      attributes: u32,
+      template: *u8,
+    ) -> *u8
+
+    fn FlushFileBuffers(file: *u8) -> i32
+
+    fn CloseHandle(handle: *u8) -> i32
+
+    fn GetLastError() -> u32
+
+    fn MultiByteToWideChar(
+      code_page: u32,
+      flags: u32,
+      src: *u8,
+      src_len: i32,
+      dst: *u16,
+      dst_len: i32,
+    ) -> i32
+  }
+
+  const GENERIC_WRITE: u32 := 1073741824u32
+  const OPEN_EXISTING: u32 := 3u32
+  const FILE_ATTRIBUTE_NORMAL: u32 := 128u32
+  const CP_UTF8: u32 := 65001u32
+
+  // The file's name in the units the open call reads: the caller's
+  // UTF-8 bytes as UTF-16, zero-terminated.
+  fn wide_name(bytes: &[u8]) -> Result<Vec<u16>, OsError> {
+    count := unsafe {
+      MultiByteToWideChar(
+        CP_UTF8,
+        0u32,
+        unsafe { slice_at(bytes, 0) } as *u8,
+        bytes.len() as i32,
+        0 as *u16,
+        0i32,
+      )
+    }
+    if count <= 0 {
+      ret Result::Err(
+        from_errno(unsafe { GetLastError() }).or_panic(
+          "a failed call reports an error",
+        )
+      )
+    }
+    mut out := Vec::<u16>::with_capacity(count as usize + 1)
+    written := unsafe {
+      MultiByteToWideChar(
+        CP_UTF8,
+        0u32,
+        unsafe { slice_at(bytes, 0) } as *u8,
+        bytes.len() as i32,
+        unsafe { slice_at_mut(out.spare_capacity_mut(), 0) } as *u16,
+        count,
+      )
+    }
+    if written != count {
+      ret Result::Err(
+        from_errno(unsafe { GetLastError() }).or_panic(
+          "a failed call reports an error",
+        )
+      )
+    }
+    unsafe { out.set_len(count as usize) }
+    out.push(0u16)
+    ret Result::Ok(out)
+  }
+
+  fn flush_open(path: &Path) -> Result<(), OsError> {
+    match wide_name(path.encoded_bytes().as_slice()) {
+      Result::Ok(mut name) => {
+        file := unsafe {
+          CreateFileW(
+            unsafe { slice_at_mut(name.as_mut_slice(), 0) } as *u16,
+            GENERIC_WRITE,
+            0u32,
+            0 as *u8,
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            0 as *u8,
+          )
+        }
+        if file == 0 as *u8 {
+          ret Result::Err(
+            from_errno(unsafe { GetLastError() }).or_panic(
+              "a failed call reports an error",
+            )
+          )
+        }
+        flushed := unsafe { FlushFileBuffers(file) }
+        _ := unsafe { CloseHandle(file) }
+        if flushed == 0 {
+          ret Result::Err(
+            from_errno(unsafe { GetLastError() }).or_panic(
+              "a failed call reports an error",
+            )
+          )
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  pub fn sync_file(path: &Path) -> Result<(), OsError> {
+    ret flush_open(path)
+  }
+
+  pub fn sync_file_data(path: &Path) -> Result<(), OsError> {
+    ret flush_open(path)
+  }
+}
+
+#[when(
+  target.os != "windows" &&
+  !(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64"))
+)] {
+  pub fn sync_file(path: &Path) -> Result<(), OsError> {
+    _ := path
+    panic("file io is not implemented for this target yet")
+  }
+
+  pub fn sync_file_data(path: &Path) -> Result<(), OsError> {
+    _ := path
     panic("file io is not implemented for this target yet")
   }
 }

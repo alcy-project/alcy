@@ -49,6 +49,10 @@
 
   pub const SYS_CLOSE: i64 := 3
 
+  pub const SYS_FDATASYNC: i64 := 75
+
+  pub const SYS_FSYNC: i64 := 74
+
   pub const SYS_LSEEK: i64 := 8
 
   pub const SYS_MMAP: i64 := 9
@@ -149,6 +153,10 @@
 
   pub const SYS_WRITE: i64 := 64
 
+  pub const SYS_FDATASYNC: i64 := 83
+
+  pub const SYS_FSYNC: i64 := 82
+
   pub const SYS_LSEEK: i64 := 62
 
   pub const SYS_MMAP: i64 := 222
@@ -240,6 +248,10 @@
   pub const SYS_READ: i64 := 63
 
   pub const SYS_WRITE: i64 := 64
+
+  pub const SYS_FDATASYNC: i64 := 83
+
+  pub const SYS_FSYNC: i64 := 82
 
   pub const SYS_LSEEK: i64 := 62
 
