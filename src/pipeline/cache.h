@@ -67,6 +67,9 @@ struct CacheInputs {
   // A freestanding build parses and lowers a different tree: the entry is
   // _start and no C runtime is linked.
   bool freestanding = false;
+  // The CPU features the build declares: a feature gate drops different
+  // items under different sets, so the tree itself rides on this.
+  std::span<const std::string_view> features;
   // The dependency summaries the run resolved against, one digest per
   // sidecar read. A summary steers lowering the way a source does.
   std::span<const base::Digest128> summary_digests;

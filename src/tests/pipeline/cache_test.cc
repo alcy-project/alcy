@@ -134,6 +134,7 @@ TEST_CASE("A test run and a build take different cache entries") {
       .manifest = "m",
       .triple = "t",
       .target_name = "app",
+      .features = {},
       .summary_digests = {},
   };
   inputs.testing = false;

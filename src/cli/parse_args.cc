@@ -279,6 +279,12 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
       c.target_list.emplace_back(name);
     }
   }
+  if (auto names = matches.get_all<std::string_view>("feature");
+      names.is_ok()) {
+    for (std::string_view name : std::move(names).unwrap()) {
+      c.feature_list.emplace_back(name);
+    }
+  }
   c.all_targets = matches.get<bool>("all-targets").unwrap_or(false);
   // The clean-only flags are declared on `clean`, so the default stands
   // wherever they are absent.
@@ -537,6 +543,13 @@ void add_target_arg(arg::CommandBuilder& cmd, const UsageText& usage) {
                   .build());
 }
 
+void add_feature_arg(arg::CommandBuilder& cmd, const UsageText& usage) {
+  cmd.add_arg(arg::ArgBuilder("feature")
+                  .help(usage.text(i18n::Key::CliFeatureHelp))
+                  .value_name("NAME")
+                  .build());
+}
+
 void add_link_args(arg::CommandBuilder& cmd, const UsageText& usage) {
   cmd.add_arg(arg::ArgBuilder("linker")
                   .help(usage.text(i18n::Key::CliLinkerOverrideHelp))
@@ -634,6 +647,10 @@ arg::Parser build_parser(i18n::Language language) {
                           .choices(target_choices())
                           .value_name("TRIPLE")
                           .build());
+    build_cmd.add_arg(arg::ArgBuilder("feature")
+                          .help(usage.text(i18n::Key::CliFeatureHelp))
+                          .value_name("NAME")
+                          .build());
     build_cmd.add_arg(arg::ArgBuilder("all-targets")
                           .help(usage.text(i18n::Key::CliAllTargetsHelp))
                           .is_flag(true)
@@ -684,6 +701,7 @@ arg::Parser build_parser(i18n::Language language) {
                             .default_value("att")
                             .build());
     add_target_arg(compile_cmd, usage);
+    add_feature_arg(compile_cmd, usage);
     compile_cmd
         .add_arg(arg::ArgBuilder("linker")
                      .help(usage.text(i18n::Key::CliCompileLinkerHelp))
@@ -715,6 +733,7 @@ arg::Parser build_parser(i18n::Language language) {
     add_optimizer_args(run_cmd, usage);
     add_backend_arg(run_cmd, usage);
     add_target_arg(run_cmd, usage);
+    add_feature_arg(run_cmd, usage);
     add_link_args(run_cmd, usage);
     run_cmd
         .add_arg(arg::ArgBuilder("manifest")
@@ -797,6 +816,7 @@ arg::Parser build_parser(i18n::Language language) {
                 .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
                 .is_flag(true)
                 .build());
+    add_feature_arg(check_cmd, usage);
     add_quiet_arg(check_cmd, usage);
     builder.add_subcommand(std::move(check_cmd).build());
   }
@@ -807,6 +827,7 @@ arg::Parser build_parser(i18n::Language language) {
     add_optimizer_args(test_cmd, usage);
     add_backend_arg(test_cmd, usage);
     add_target_arg(test_cmd, usage);
+    add_feature_arg(test_cmd, usage);
     add_link_args(test_cmd, usage);
     test_cmd
         .add_arg(arg::ArgBuilder("manifest")

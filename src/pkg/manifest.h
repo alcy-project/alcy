@@ -141,6 +141,12 @@ struct PackageManifest {
   u32 target_count = 0;
   const diag::Origin* target_origins = nullptr;
   std::optional<diag::Origin> targets_origin = std::nullopt;
+  // CPU features the build promises the code may use, from the
+  // [target] table's `features`. Names from the toolchain's per-arch
+  // feature table; empty when the table is absent.
+  const std::string_view* features = nullptr;
+  u32 feature_count = 0;
+  const diag::Origin* feature_origins = nullptr;
   // Specs this package seals to its suite, from the optional [spec]
   // table (`suite-only = [...]`); an arena-owned array, possibly
   // empty. An implementation of a sealed spec is refused outside the

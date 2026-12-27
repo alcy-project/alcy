@@ -233,6 +233,9 @@ module.exports = grammar({
       $.boolean,
       prec(1, $._name),
       $._target_key,
+      // `target.has("avx2")`: the one descriptor key that takes an
+      // argument, the CPU feature a string names.
+      seq($._target_key, '(', $.string, ')'),
     ),
 
     _repr_argument: $ => $._name,

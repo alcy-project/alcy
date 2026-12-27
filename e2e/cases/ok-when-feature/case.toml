@@ -1,0 +1,5 @@
+[program]
+build_args = ["--feature=avx2"]
+
+[program.expect]
+exit = 1

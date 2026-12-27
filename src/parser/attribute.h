@@ -28,6 +28,12 @@ struct BuildFacts {
   // other command leaves it false. The gate name is `testing` at top
   // level, not under `target`, because mode is not a target property.
   bool testing = false;
+  // The CPU features the build promises the code may use, from the
+  // manifest's [target] features and the command line's --feature.
+  // Names the toolchain's feature table spells; `target.has(...)`
+  // reads this set.
+  // NOLINTNEXTLINE(readability-redundant-member-init)
+  std::span<const std::string_view> features = {};
 };
 
 // Maps a target triple to the gate's view of it. A triple the table does
@@ -38,6 +44,13 @@ BuildFacts build_facts(std::string_view triple,
                        u32 width_bits,
                        bool freestanding,
                        bool testing);
+
+// The same, with the CPU features the build declares.
+BuildFacts build_facts(std::string_view triple,
+                       u32 width_bits,
+                       bool freestanding,
+                       bool testing,
+                       std::span<const std::string_view> features);
 
 // What the `when(EXPR)` on an item evaluates to on this target.
 enum class GateOutcome : u8 {

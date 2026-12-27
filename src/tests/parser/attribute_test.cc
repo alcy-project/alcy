@@ -738,3 +738,55 @@ TEST_CASE("Every spelling of a host triple resolves its gate facts") {
     CHECK(facts.arch == arch);
   }
 }
+
+TEST_CASE("A has gate reads the feature set the build declares") {
+  constexpr std::string_view FEATURES[] = {"avx2", "fma"};
+  const parser::BuildFacts facts = parser::build_facts(
+      "x86_64-unknown-linux-gnu", 64, false, false, FEATURES);
+  Fixture f;
+  ParseResult r = parse_with(
+      "#[when(target.has(\"avx2\"))]\nfn x() -> i32 { ret 1 }\n", facts, f);
+  CHECK(r.ok);
+  CHECK(r.items.size() == 1);
+  Fixture g;
+  ParseResult s = parse_with(
+      "#[when(target.has(\"sve\"))]\nfn x() -> i32 { ret 1 }\n", facts, g);
+  CHECK(s.ok);
+  CHECK(s.items.size() == 0);
+  // The operators compose the way every gate's do.
+  Fixture h;
+  ParseResult t = parse_with(
+      "#[when(target.has(\"avx2\") && target.has(\"fma\"))]\nfn x() -> i32 { "
+      "ret 1 }\n",
+      facts, h);
+  CHECK(t.items.size() == 1);
+  Fixture i;
+  ParseResult u = parse_with(
+      "#[when(target.has(\"avx2\") && target.has(\"sve\"))]\nfn x() -> i32 { "
+      "ret 1 }\n",
+      facts, i);
+  CHECK(u.items.size() == 0);
+}
+
+TEST_CASE("A has gate refuses a feature the table does not spell") {
+  Fixture f;
+  ParseResult r =
+      parse_with("#[when(target.has(\"avx512\"))]\nfn x() -> i32 { ret 1 }\n",
+                 LINUX_X86_64, f);
+  CHECK(!r.ok);
+  CHECK(tests::has_message(
+      f.bag,
+      "Unknown value `avx512` for `target.feature`; the known values "
+      "are sse2, avx, avx2, fma, neon, sve"));
+}
+
+TEST_CASE("A has gate requires a string argument") {
+  Fixture f;
+  ParseResult r = parse_with(
+      "#[when(target.has(avx2))]\nfn x() -> i32 { ret 1 }\n", LINUX_X86_64, f);
+  CHECK(!r.ok);
+  Fixture g;
+  ParseResult s = parse_with("#[when(target.has)]\nfn x() -> i32 { ret 1 }\n",
+                             LINUX_X86_64, g);
+  CHECK(!s.ok);
+}

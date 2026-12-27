@@ -27,6 +27,7 @@
 #include "pkg/version.h"
 #include "pkg/version_req.h"
 #include "source/source.h"
+#include "target/feature.h"
 #include "text/suggest.h"
 
 // clang-format off
@@ -947,7 +948,7 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
                           nullptr, true);
   }
   constexpr std::string_view ROOT_KEYS[] = {
-      "package", "modules", "dependencies", "bin", "lib", "spec"};
+      "package", "modules", "dependencies", "bin", "lib", "spec", "target"};
   if (!known_keys(root, ROOT_KEYS, bag, bytes, file, filename)) {
     return base::make_err(diag::Reported{});
   }
@@ -1017,6 +1018,95 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
 
   std::string_view* target_storage = nullptr;
   diag::Origin* target_origin_storage = nullptr;
+  std::string_view* feature_storage = nullptr;
+  diag::Origin* feature_origin_storage = nullptr;
+  u32 feature_count = 0;
+  // The [target] table's features: the CPU features the build promises
+  // the code may use. Names must be in the toolchain's feature table
+  // for some arch; whether the set fits the build's own arch is a
+  // pipeline question, which reads the arch next to the feature.
+  const auto target_table_it = root.find("target");
+  if (target_table_it != root.end()) {
+    if (!target_table_it->second.is_table()) {
+      return semantic_error(bag, bytes, file, filename,
+                            "[target] must be a table",
+                            &target_table_it->second);
+    }
+    const auto features_it =
+        target_table_it->second.as_table()->find("features");
+    if (features_it != target_table_it->second.as_table()->end()) {
+      const auto names = features_it->second.as_array();
+      if (!names) {
+        return semantic_error(bag, bytes, file, filename,
+                              "[target] features must be an array of strings",
+                              &features_it->second);
+      }
+      for (const auto& entry : *names) {
+        const auto name = entry.value<std::string_view>();
+        if (!name.has_value() || name->empty()) {
+          return semantic_error(
+              bag, bytes, file, filename,
+              "[target] features must be an array of non-empty strings",
+              &entry);
+        }
+        if (target::find_feature(*name) == nullptr) {
+          std::vector<std::string_view> spellings;
+          for (const target::Feature& feature : target::KNOWN_FEATURES) {
+            spellings.push_back(feature.name);
+          }
+          const std::optional<std::string_view> candidate =
+              file != source::UNKNOWN_FILE ? text::best_match(*name, spellings)
+                                           : std::nullopt;
+          const diag::Span value_span = toml_span(bytes, file, entry.source());
+          const diag::Span inner{.file = value_span.file,
+                                 .offset = value_span.offset + 1,
+                                 .length = value_span.length >= 2
+                                               ? value_span.length - 2
+                                               : value_span.length};
+          diag::DiagnosticBuilder builder =
+              bag.build<i18n::Key::PkgManifestInvalid>(
+                  DiagCode::ManifestSemanticError, filename,
+                  std::string("[target] features: entry '") +
+                      std::string(*name) +
+                      "' is not a CPU feature the toolchain knows");
+          if (candidate.has_value()) {
+            const diag::TextEdit edit{.span = inner, .replacement = *candidate};
+            builder.primary(value_span)
+                .suggestion<i18n::Key::PkgDidYouMean>(
+                    diag::FixKind::QuickFix,
+                    diag::Applicability::MaybeIncorrect,
+                    std::span<const diag::TextEdit>{&edit, 1}, *candidate);
+          } else {
+            builder.primary(value_span);
+          }
+          (void)builder.emit();
+          return base::make_err(diag::Reported{});
+        }
+        ++feature_count;
+      }
+      if (feature_count > 0) {
+        feature_storage = static_cast<std::string_view*>(
+            arena.alloc(sizeof(std::string_view) * feature_count));
+        if (file != source::UNKNOWN_FILE) {
+          feature_origin_storage = static_cast<diag::Origin*>(
+              arena.alloc(sizeof(diag::Origin) * feature_count));
+        }
+        u32 i = 0;
+        for (const auto& entry : *names) {
+          const auto text = entry.value<std::string_view>().value_or("");
+          feature_storage[i] = copy_str(arena, text);
+          if (feature_origin_storage != nullptr) {
+            const std::optional<diag::Origin> origin =
+                optional_text_origin(bytes, file, entry, &spans);
+            if (origin.has_value()) {
+              feature_origin_storage[i] = *origin;
+            }
+          }
+          ++i;
+        }
+      }
+    }
+  }
   u32 target_count = 0;
   const auto targets_it = pkg_table->find("targets");
   if (targets_it != pkg_table->end()) {
@@ -1493,6 +1583,9 @@ base::Result<PackageManifest, diag::Reported> parse_manifest(
           targets_it == pkg_table->end()
               ? std::optional<diag::Origin>(std::nullopt)
               : optional_text_origin(bytes, file, targets_it->second, &spans),
+      .features = feature_storage,
+      .feature_count = feature_count,
+      .feature_origins = feature_origin_storage,
       .suite_only = suite_only,
       .suite_only_count = suite_only_count,
       .implement = implement,

@@ -55,6 +55,7 @@ TEST_CASE("Parse build subcommand") {
                             .color_mode = term::ColorMode::Auto,
                             .subcommand = Subcommand::Build,
                             .target_list = {},
+                            .feature_list = {},
                             .all_targets = false,
                             .allow_unsupported_targets = false,
                             .profile = "release",

@@ -1,0 +1,11 @@
+[package]
+name = "when-feature"
+version = "0.1.0"
+license = ""
+
+[modules]
+include = ["main"]
+
+[[bin]]
+name = "when-feature"
+path = "main.al"

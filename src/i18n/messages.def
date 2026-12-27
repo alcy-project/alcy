@@ -620,6 +620,9 @@
   F(CliBuildOutputHelp, Note, Pipeline, "Where the output goes. Empty picks the package's out/ directory.") \
   F(CliBuildTakesDirectory, Note, Pipeline, "The `build` command takes a package or suite directory; use `compile` for a file") \
   F(CliBuildTargetHelp, Note, Pipeline, "Target to build for; repeatable. With --all-targets, the named targets are built in addition to the set it selects") \
+  F(CliFeatureHelp, Note, Pipeline, "CPU feature the build may use; repeatable. A `-` prefix removes one the manifest declared. Names the toolchain's feature table spells") \
+  F(PipelineUnknownFeature, Error, Pipeline, "Feature `{}` is not a CPU feature the toolchain knows; the known features are: {}") \
+  F(PipelineFeatureWrongArch, Error, Pipeline, "Feature `{}` belongs to `{}`; this build targets `{}`") \
   F(CliBuildFileSingleTarget, Note, Pipeline, "`--file` builds one source for one target; name targets only without `--file`") \
   F(CliBuildOutputWithTargets, Note, Pipeline, "`--output` names one artifact and cannot serve several targets") \
   F(CliCacheHit, Note, Pipeline, "cache hit") \

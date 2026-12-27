@@ -101,6 +101,13 @@ struct PipelineContext {
   // manifest resolve against the root, and `.alcy/` is looked up beside
   // it. Empty reads the root's own alcy.toml.
   std::string manifest;
+  // The CPU features the command line names, in the order given: a
+  // `-` prefix removes one the manifest declared, the rest add.
+  std::vector<std::string> feature_list;
+  // The CPU features the build declares, resolved once per run: the
+  // manifest's [target] features with the command line's --feature
+  // applied. `target.has(...)` gates read this set.
+  std::vector<std::string> features;
   // The compiler build's version string, for outputs that record it (the
   // IR binary's header). Empty when the host does not provide one.
   std::string_view version;

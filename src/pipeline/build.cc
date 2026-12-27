@@ -1132,6 +1132,11 @@ std::optional<FrontCache> front_cache_location(PipelineContext& ctx,
   const ir::FileTable files{.names = sources.names, .hashes = sources.hashes};
   const base::Digest128 identity =
       ir::identity_digest(files, ctx.target.width, ctx.version);
+  std::vector<std::string_view> feature_views;
+  feature_views.reserve(ctx.features.size());
+  for (const std::string& feature : ctx.features) {
+    feature_views.emplace_back(feature);
+  }
   const std::string_view manifest_bytes =
       ctx.sources.bytes(manifest_file).value_or(std::string_view{});
   const base::Digest128 key = cache_key(CacheInputs{
@@ -1145,6 +1150,7 @@ std::optional<FrontCache> front_cache_location(PipelineContext& ctx,
       .emit_entry = emit_entry,
       .testing = ctx.testing,
       .freestanding = ctx.freestanding,
+      .features = feature_views,
       .summary_digests = ctx.summary_digests,
   });
   return FrontCache{std::string(out_dir.join(".cache").as_view()), key,

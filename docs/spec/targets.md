@@ -25,6 +25,24 @@ A spelling the toolchain does not know is a manifest error that names
 the known set. `targets` is a list, not a small expression: there is no
 way to say "all Linux targets" other than listing them.
 
+## The `[target]` table
+
+`alcy.toml` declares the CPU features the build may use, in a `[target]`
+table beside `[package]`:
+
+```toml
+[target]
+features = ["avx2", "fma"]
+```
+
+A feature must be one the toolchain's feature table spells for some
+arch; a feature whose arch is not the build's own is an error, so a
+package built for several targets keeps its feature promises per
+target. The command line's `--feature` adds and `--feature=-name`
+removes, applied over the manifest's list. A gate reads the set:
+`#[when(target.has("avx2"))]` keeps its item when the build declares
+the feature. See `items.md`, "CPU features".
+
 The semantics of the declaration:
 
 - **build**: a package that declares `targets` may only be built for

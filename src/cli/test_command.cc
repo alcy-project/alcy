@@ -149,6 +149,7 @@ i32 run_test(const CliConfig& config,
     shown_freestanding =
         shown_freestanding || config.freestanding || tool.freestanding;
     ctx.freestanding = config.freestanding || tool.freestanding;
+    ctx.feature_list = config.feature_list;
     if (ctx.target.is_wasm() ||
         (ctx.freestanding && !freestanding_elf_runnable(ctx.target.triple))) {
       const u32 index = ctx.bag.emit<i18n::Key::CliTestTargetNotRunnable>(

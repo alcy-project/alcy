@@ -3,6 +3,8 @@
 
 source_set("target") {
   sources = [
+    "feature.cc",
+    "feature.h",
     "target.cc",
     "target.h",
   ]

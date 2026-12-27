@@ -136,6 +136,9 @@ enum class DiagCode : u8 {
   // An `--x86-asm-syntax` spelling that is not the default rode a
   // target whose asm output has no x86 dialect to switch.
   AsmSyntaxNotApplicable = 44,
+  // A `--feature` or a manifest feature the toolchain's table does not
+  // spell.
+  UnknownFeature = 45,
 };
 
 }  // namespace pipeline

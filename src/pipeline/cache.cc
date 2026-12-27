@@ -75,6 +75,12 @@ base::Digest128 cache_key(const CacheInputs& inputs) {
       .u8(inputs.emit_entry ? 1 : 0)
       .u8(inputs.testing ? 1 : 0)
       .u8(inputs.freestanding ? 1 : 0);
+  // The feature set is length-delimited like the target name: the gate
+  // dropped a different tree of items under it.
+  canonical.bytes(std::to_string(inputs.features.size())).u8(0);
+  for (const std::string_view feature : inputs.features) {
+    canonical.bytes(feature).u8(0);
+  }
   for (const std::array<u8, 16>& digest : summaries) {
     canonical.bytes(std::string_view(
         reinterpret_cast<const char*>(digest.data()), digest.size()));

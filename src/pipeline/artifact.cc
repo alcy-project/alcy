@@ -18,6 +18,7 @@
 #include "analyzer/summary.h"
 #include "ast/ast.h"
 #include "base/hash.h"
+#include "codegen/target.h"
 #include "debug/dcheck.h"
 #include "diag/bag.h"
 #include "diag/origin.h"
@@ -51,6 +52,7 @@
 #include "pkg/manifest.h"
 #include "pkg/toolchain.h"
 #include "source/source.h"
+#include "target/feature.h"
 #include "testgen/driver.h"
 #include "testgen/tests.h"
 
@@ -653,6 +655,11 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
                               .hashes = discovered.hashes};
     const base::Digest128 identity =
         ir::identity_digest(files, ctx.target.width, ctx.version);
+    std::vector<std::string_view> feature_views;
+    feature_views.reserve(ctx.features.size());
+    for (const std::string& feature : ctx.features) {
+      feature_views.emplace_back(feature);
+    }
     const std::string_view manifest_bytes =
         ctx.sources.bytes(manifest_file).value_or(std::string_view{});
     const std::string_view target_name =
@@ -668,6 +675,7 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
         .emit_entry = mode == EmitMode::Executable,
         .testing = ctx.testing,
         .freestanding = ctx.freestanding,
+        .features = feature_views,
         .summary_digests = ctx.summary_digests,
     });
     // The entry lives in the shared `out/.cache`: the directory the
@@ -1022,6 +1030,9 @@ struct LoadedPackage {
 // Parses the manifest the caller probed and merges the suite it sits in.
 // Every command that reads a package starts here: a package's license, its
 // version, and its spec seals all come from the same walk.
+void resolve_features(PipelineContext& ctx,
+                      const pkg::PackageManifest& manifest);
+
 base::Result<LoadedPackage, diag::Reported> load_package(
     PipelineContext& ctx,
     const path::Path& root,
@@ -1046,6 +1057,7 @@ base::Result<LoadedPackage, diag::Reported> load_package(
   }
   LoadedPackage loaded;
   loaded.manifest = std::move(parsed).unwrap();
+  resolve_features(ctx, loaded.manifest);
   // A package that sits inside a suite takes the keys it spelled from
   // it; one that is not listed is standalone, and a marker with no
   // suite to resolve against is an error rather than a silent {0,0,0}.
@@ -1124,6 +1136,65 @@ std::string_view embedded_member_of(const LoadedPackage& package) {
     return {};
   }
   return name;
+}
+
+// Resolves the CPU features this run declares: the manifest's [target]
+// features with the command line's `--feature` applied over them (a
+// `-` prefix removes). Names the toolchain does not spell are refused
+// here, where an origin exists to name; the gate's own unknown-value
+// diagnostic covers the spellings inside `#[when]`. A feature whose
+// arch is not the build's own is refused the same way: a promise the
+// code for this target cannot keep is an error, not a silent ignore.
+void resolve_features(PipelineContext& ctx,
+                      const pkg::PackageManifest& manifest) {
+  ctx.features.clear();
+  for (u32 i = 0; i < manifest.feature_count; ++i) {
+    ctx.features.emplace_back(manifest.features[i]);
+  }
+  for (const std::string& named : ctx.feature_list) {
+    if (!named.empty() && named.front() == '-') {
+      const std::string_view removed(named.begin() + 1, named.end());
+      std::erase(ctx.features, removed);
+      continue;
+    }
+    if (std::find(ctx.features.begin(), ctx.features.end(), named) ==
+        ctx.features.end()) {
+      ctx.features.push_back(named);
+    }
+  }
+  std::vector<std::string> kept;
+  kept.reserve(ctx.features.size());
+  for (const std::string& named : ctx.features) {
+    const target::Feature* feature = target::find_feature(named);
+    if (feature == nullptr) {
+      std::vector<std::string_view> spellings;
+      for (const target::Feature& entry : target::KNOWN_FEATURES) {
+        spellings.push_back(entry.name);
+      }
+      std::string known;
+      for (const std::string_view spelling : spellings) {
+        if (!known.empty()) {
+          known += ", ";
+        }
+        known += spelling;
+      }
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineUnknownFeature>(
+          DiagCode::UnknownFeature, diag::Span{}, std::string_view(named),
+          known);
+      (void)index;
+      continue;
+    }
+    const std::string_view arch = codegen::arch_of(ctx.target.triple);
+    if (feature->arch != arch) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineFeatureWrongArch>(
+          DiagCode::UnknownFeature, diag::Span{}, std::string_view(named),
+          feature->arch, arch);
+      (void)index;
+      continue;
+    }
+    kept.push_back(named);
+  }
+  ctx.features = std::move(kept);
 }
 
 }  // namespace

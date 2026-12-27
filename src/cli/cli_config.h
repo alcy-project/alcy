@@ -106,6 +106,9 @@ struct CliConfig {
   // or the outputs to clean (`clean`). Empty means the host alone for
   // the run verbs; the order matters to the report.
   std::vector<std::string> target_list;
+  // The CPU features the command line names, in the order given. A
+  // `-` prefix removes one the manifest declared; the rest add.
+  std::vector<std::string> feature_list;
   // `--all-targets`: run over the manifest's `targets`, or the toolchain
   // default set when the manifest declares none.
   bool all_targets = false;

@@ -403,6 +403,26 @@ changes no semantics: the program behaves the same with or without it.
   compiler synthesizes no wrapper of that name, and the program needs
   no `main`. A hosted binary always enters through `main`. See
   `ffi.md`.
+
+## CPU features
+
+- The build declares the CPU features the code may use: the manifest's
+  `[target] features = ["avx2", "fma"]`, with the command line's
+  `--feature` applied over it (`--feature=-avx2` removes). A feature
+  must be one the toolchain's feature table spells for some arch; a
+  feature whose arch is not the build's own is refused, not quietly
+  ignored — a promise the code for this target cannot keep is an
+  error.
+- A gate reads the set: `#[when(target.has("avx2"))]` keeps its item
+  when the build declares the feature, and drops it the way every
+  other false gate does. Predicates compose with the gate's own
+  operators. The baseline each arch's emitter already writes for
+  (`sse2` on x86_64, `neon` on aarch64) is true on every build of
+  that arch whether declared or not.
+- Features are a function-level contract: a type definition must not
+  sit behind a feature gate, so one type cannot come in two feature
+  spellings. The standard library declares no features of its own; a
+  program that links it promises what its own build can keep.
 - The compiler's own runtime entries — the panic handler, the
   allocator, the syscall shim, the process accessors, the backtrace
   tables — are encoded under the runtime kind (`ffi.md`), so no source

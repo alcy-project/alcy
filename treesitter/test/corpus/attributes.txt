@@ -337,3 +337,29 @@ struct S {
         (string))
       (identifier)
       (primitive_type))))
+
+================================================================================
+An item gated on a declared CPU feature
+================================================================================
+
+#[when(target.has("avx2"))]
+fn width() -> i32 {
+  ret 1
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (attribute
+    (identifier)
+    (identifier)
+    (identifier)
+    (string))
+  (function_item
+    (identifier)
+    (parameters)
+    (return_type
+      (primitive_type))
+    (block
+      (return_expression
+        (integer)))))

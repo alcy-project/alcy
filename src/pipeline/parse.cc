@@ -109,8 +109,14 @@ bool parse_one(PipelineContext& ctx,
     lexer.tokenize(tokens);
   }
   const u32 width_bits = ctx.target.width == ir::PointerWidth::W64 ? 64u : 32u;
-  const parser::BuildFacts facts = parser::build_facts(
-      ctx.target.triple, width_bits, ctx.freestanding, ctx.testing);
+  std::vector<std::string_view> feature_views;
+  feature_views.reserve(ctx.features.size());
+  for (const std::string& feature : ctx.features) {
+    feature_views.emplace_back(feature);
+  }
+  const parser::BuildFacts facts =
+      parser::build_facts(ctx.target.triple, width_bits, ctx.freestanding,
+                          ctx.testing, feature_views);
   parser::Parser parser(
       std::span<const lexer::Token>(tokens.data(), tokens.size()), bytes,
       file.id, ctx.ast, bag, facts);

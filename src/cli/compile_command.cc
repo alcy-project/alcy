@@ -93,6 +93,7 @@ ResultCode run_compile(const CliConfig& config,
   // `compile` never reads a toolchain file, so one file stays
   // reproducible from the command alone.
   ctx.freestanding = config.freestanding;
+  ctx.feature_list = config.feature_list;
   const pipeline::LinkOptions link =
       resolve_link_options(config, pkg::Toolchain{}, ctx.target.triple);
   // The same rule for profiles: `--profile` selects a built-in one and

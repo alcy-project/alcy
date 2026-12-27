@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "diag/bag.h"
 #include "diag/span.h"
@@ -16,6 +17,7 @@
 #include "lexer/token.h"
 #include "parser/diag_code.h"
 #include "source/source.h"
+#include "target/feature.h"
 #include "target/target.h"
 #include "text/suggest.h"
 #include "text/unescape.h"
@@ -63,11 +65,13 @@ std::string joined_values(std::span<const std::string_view> values) {
 BuildFacts facts_for(std::string_view triple,
                      u32 width_bits,
                      bool freestanding,
-                     bool testing) {
+                     bool testing,
+                     std::span<const std::string_view> features) {
   BuildFacts facts;
   facts.width_bits = width_bits;
   facts.freestanding = freestanding;
   facts.testing = testing;
+  facts.features = features;
   if (const target::Descriptor* d = target::find(triple)) {
     facts.os = d->os;
     facts.arch = d->arch;
@@ -169,7 +173,7 @@ void emit_unknown_target(diag::DiagBag& bag,
                          const lexer::Token& token,
                          std::string_view bytes) {
   constexpr std::string_view KNOWN_TARGET_KEYS[] = {
-      "target", "os", "arch", "env", "width", "freestanding"};
+      "target", "os", "arch", "env", "width", "freestanding", "has"};
   const std::string spelling = spelling_of(token, bytes);
   const u32 index = diag::emit_did_you_mean<i18n::Key::ParserWhenUnknownTarget,
                                             i18n::Key::ParserDidYouMean>(
@@ -481,6 +485,48 @@ struct Evaluator {
           return Value::make_boolean(facts.freestanding, FREESTANDING,
                                      key.span);
         }
+        // `target.has(...)` is the one key that takes an argument: the
+        // CPU feature a parenthesized string names. The feature must be
+        // one the table spells, whatever arch it belongs to, so a miss
+        // is spelled like every other unknown value.
+        if (name == "has") {
+          if (!expect(cursor, lexer::TokenKind::LParen)) {
+            emit_unexpected(bag, peek(cursor), bytes);
+            broken = true;
+            return std::nullopt;
+          }
+          const lexer::Token feature_token = peek(cursor);
+          if (feature_token.kind != lexer::TokenKind::String) {
+            emit_unexpected(bag, feature_token, bytes);
+            broken = true;
+            return std::nullopt;
+          }
+          advance(cursor);
+          if (!expect(cursor, lexer::TokenKind::RParen)) {
+            emit_unexpected(bag, peek(cursor), bytes);
+            broken = true;
+            return std::nullopt;
+          }
+          const std::string feature = spelling_of(feature_token, bytes);
+          if (target::find_feature(feature) == nullptr) {
+            std::vector<std::string_view> spellings;
+            for (const target::Feature& entry : target::KNOWN_FEATURES) {
+              spellings.push_back(entry.name);
+            }
+            emit_unknown_value(bag, feature_token.span, feature, "feature",
+                               spellings);
+            broken = true;
+            return std::nullopt;
+          }
+          bool present = false;
+          for (const std::string_view declared : facts.features) {
+            if (declared == feature) {
+              present = true;
+              break;
+            }
+          }
+          return Value::make_boolean(present, "has", key.span);
+        }
         emit_unknown_target(bag, key, bytes);
         broken = true;
         return std::nullopt;
@@ -499,7 +545,15 @@ BuildFacts build_facts(std::string_view triple,
                        u32 width_bits,
                        bool freestanding,
                        bool testing) {
-  return facts_for(triple, width_bits, freestanding, testing);
+  return facts_for(triple, width_bits, freestanding, testing, {});
+}
+
+BuildFacts build_facts(std::string_view triple,
+                       u32 width_bits,
+                       bool freestanding,
+                       bool testing,
+                       std::span<const std::string_view> features) {
+  return facts_for(triple, width_bits, freestanding, testing, features);
 }
 
 GateOutcome evaluate_when(std::span<const lexer::Token> inside,

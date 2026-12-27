@@ -72,6 +72,7 @@ ConfigReport run_config(
   ctx->config_dir = config.config_dir;
   ctx->manifest = config.manifest;
   ctx->allow_unsupported_targets = config.allow_unsupported_targets;
+  ctx->feature_list = config.feature_list;
   ConfigReport report;
   report.target = triple;
 
@@ -203,6 +204,7 @@ ResultCode run_check(const CliConfig& config,
                                                     ? ir::PointerWidth::W32
                                                     : ir::PointerWidth::W64};
       ctx.allow_unsupported_targets = config.allow_unsupported_targets;
+      ctx.feature_list = config.feature_list;
       triple = only.triple;
     } else {
       triple = std::string(ctx.target.triple);
