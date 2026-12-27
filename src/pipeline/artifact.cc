@@ -634,6 +634,11 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   for (const analyzer::ModuleInput& input : prelude) {
     parse_ids.push_back(input.id);
   }
+  // The result owns the ids from here on: the cache key and the parse
+  // below read them through it, and either answer carries them out.
+  PackageSources sources;
+  sources.file_count = closure_ids.size();
+  sources.closure_ids = std::move(parse_ids);
   // The run cache can answer here for a package with the one binary
   // target: the file table this point computes is the one the entry
   // keys on - discovery has loaded the package's files, the staged
@@ -642,7 +647,7 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   // resolution below are work a cache hit discards.
   if (cached_out != nullptr && !ctx.no_cache && manifest.bin_count == 1 &&
       manifest.lib == nullptr) {
-    const SourceFiles discovered = source_file_table(ctx, parse_ids);
+    const SourceFiles discovered = source_file_table(ctx, sources.closure_ids);
     const ir::FileTable files{.names = discovered.names,
                               .hashes = discovered.hashes};
     const base::Digest128 identity =
@@ -679,11 +684,7 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
       front.front =
           FrontCache{std::string(cache_root.as_view()), key, identity};
       *cached_out = std::move(front);
-      PackageSources cached_sources;
-      cached_sources.file_count = closure_ids.size();
-      cached_sources.closure_ids =
-          parse_ids;  // NOLINT(performance-use-std-move)
-      return base::make_ok(std::move(cached_sources));
+      return base::make_ok(std::move(sources));
     }
     ctx.cache_outcome =
         combine_cache_outcome(ctx.cache_outcome, CacheOutcome::Miss);
@@ -697,14 +698,11 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   // the prelude's ids follow the loaded files', so the order is the
   // one discovery loaded in.
   base::Result<ParsedFiles, diag::Reported> parse_result =
-      parse_files(ctx, parse_ids);
+      parse_files(ctx, sources.closure_ids);
   if (parse_result.is_err() || (ctx.bag.has_errors() && !tolerate_errors)) {
     return base::make_err(diag::Reported{});
   }
-  PackageSources sources;
   sources.parsed = std::move(parse_result).unwrap();
-  sources.file_count = closure_ids.size();
-  sources.closure_ids = parse_ids;
   sources.prelude.reserve(prelude.size());
   for (const analyzer::ModuleInput& input : prelude) {
     sources.prelude.push_back(parsed_module(sources.parsed, input));
