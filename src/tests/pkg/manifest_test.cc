@@ -759,6 +759,16 @@ TEST_CASE("Manifest parses --deps fragments like manifest entries") {
     CHECK(dep.version == "1.x");
     CHECK(dep.version_req.count == 2);
   }
+  base::Result<Dependency, diag::Reported> aliased =
+      parse_dependency_flag(f.bag, f.arena, "alcy/std/* = { as = \"stdlib\" }");
+  CHECK(aliased.is_ok());
+  if (aliased.is_ok()) {
+    const Dependency dep = std::move(aliased).unwrap();
+    CHECK(dep.project == "std");
+    CHECK(dep.project_glob);
+    CHECK(dep.as == "stdlib");
+  }
+  CHECK(parse_dependency_flag(f.bag, f.arena, "acme/x = { as = 1 }").is_err());
   CHECK(parse_dependency_flag(f.bag, f.arena, "acme/x = { frobnicate = 1 }")
             .is_err());
   CHECK(parse_dependency_flag(f.bag, f.arena, "acme/x = ").is_err());
