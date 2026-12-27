@@ -86,6 +86,7 @@ def build(
     debug_info: str = "line",
     sanitizer: str = "address",
     cc_wrapper: str = "",
+    quiet: bool = False,
     env: dict[str, str] | None = None,
 ) -> int:
     out_dir = project_root_dir / "out"
@@ -168,7 +169,7 @@ def build(
 
         # ninja target
         subprocess.run(
-            ["ninja", "-C", str(build_dir), target],
+            ["ninja", *(["--quiet"] if quiet else []), "-C", str(build_dir), target],
             check=True,
             cwd=project_root_dir,
             env=env,
@@ -262,6 +263,12 @@ def main():
         "as the cc_wrapper GN argument. Links and archives are not wrapped.",
     )
     parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Hide ninja's progress status; warnings, errors, and the "
+        "FAILED block still print",
+    )
+    parser.add_argument(
         "--gen-only",
         action="store_true",
         help="Run gn gen, gn check, and update compdb only (without building target)",
@@ -292,6 +299,7 @@ def main():
         debug_info=args.debug_info,
         sanitizer=args.sanitizer,
         cc_wrapper=args.cc_wrapper,
+        quiet=args.quiet,
     )
 
 

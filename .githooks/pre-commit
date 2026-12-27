@@ -12,5 +12,7 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 uv run ./tools/check.py --static-only || exit $?
-uv run tools/build.py --target=all
+# --quiet keeps the gate's output at the checks' own lines; a failure
+# still prints the compiler output and the FAILED block.
+uv run tools/build.py --target=all --quiet
 exec uv run ./tools/lint.py --staged
