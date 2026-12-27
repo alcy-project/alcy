@@ -72,6 +72,7 @@ use std::arch::syscall::O_WRONLY
   )
 ]
 use std::arch::syscall::SYS_CLOSE
+
 #[
   when(
     target
@@ -81,6 +82,7 @@ use std::arch::syscall::SYS_CLOSE
   )
 ]
 use std::arch::syscall::SYS_FDATASYNC
+
 #[
   when(
     target
@@ -374,7 +376,8 @@ use std::arch::syscall::syscall4
       disposition: u32,
       attributes: u32,
       template: *u8,
-    ) -> *u8
+    ) ->
+      *u8
 
     fn FlushFileBuffers(file: *u8) -> i32
 
@@ -389,12 +392,16 @@ use std::arch::syscall::syscall4
       src_len: i32,
       dst: *u16,
       dst_len: i32,
-    ) -> i32
+    ) ->
+      i32
   }
 
   const GENERIC_WRITE: u32 := 1073741824u32
+
   const OPEN_EXISTING: u32 := 3u32
+
   const FILE_ATTRIBUTE_NORMAL: u32 := 128u32
+
   const CP_UTF8: u32 := 65001u32
 
   // The file's name in the units the open call reads: the caller's
@@ -412,9 +419,10 @@ use std::arch::syscall::syscall4
     }
     if count <= 0 {
       ret Result::Err(
-        from_errno(unsafe { GetLastError() }).or_panic(
-          "a failed call reports an error",
-        )
+        from_errno(unsafe { GetLastError() })
+          .or_panic(
+            "a failed call reports an error",
+          )
       )
     }
     mut out := Vec::<u16>::with_capacity(count as usize + 1)
@@ -430,9 +438,10 @@ use std::arch::syscall::syscall4
     }
     if written != count {
       ret Result::Err(
-        from_errno(unsafe { GetLastError() }).or_panic(
-          "a failed call reports an error",
-        )
+        from_errno(unsafe { GetLastError() })
+          .or_panic(
+            "a failed call reports an error",
+          )
       )
     }
     unsafe { out.set_len(count as usize) }
@@ -456,18 +465,20 @@ use std::arch::syscall::syscall4
         }
         if file == 0 as *u8 {
           ret Result::Err(
-            from_errno(unsafe { GetLastError() }).or_panic(
-              "a failed call reports an error",
-            )
+            from_errno(unsafe { GetLastError() })
+              .or_panic(
+                "a failed call reports an error",
+              )
           )
         }
         flushed := unsafe { FlushFileBuffers(file) }
         _ := unsafe { CloseHandle(file) }
         if flushed == 0 {
           ret Result::Err(
-            from_errno(unsafe { GetLastError() }).or_panic(
-              "a failed call reports an error",
-            )
+            from_errno(unsafe { GetLastError() })
+              .or_panic(
+                "a failed call reports an error",
+              )
           )
         }
         ret Result::Ok(())
@@ -485,10 +496,19 @@ use std::arch::syscall::syscall4
   }
 }
 
-#[when(
-  target.os != "windows" &&
-  !(target.os == "linux" && (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64"))
-)] {
+#[
+  when(
+    target
+      .os !=
+      "windows" &&
+      !(
+        target
+          .os ==
+          "linux" &&
+          (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+      )
+  )
+] {
   pub fn sync_file(path: &Path) -> Result<(), OsError> {
     _ := path
     panic("file io is not implemented for this target yet")

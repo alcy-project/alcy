@@ -77,136 +77,119 @@ use std::arch::syscall::SEEK_END
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::syscall1
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::syscall2
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::syscall3
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::syscall4
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::syscall6
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::SYS_CLOSE
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::SYS_LSEEK
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::SYS_MMAP
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::SYS_MSYNC
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::SYS_MUNMAP
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::SYS_OPENAT
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::MAP_PRIVATE
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::MAP_SHARED
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::MS_SYNC
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::PROT_READ
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::PROT_WRITE
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 use std::arch::syscall::SEEK_END
@@ -229,8 +212,7 @@ pub struct Mmap {
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 pub struct Mmap {
@@ -250,8 +232,7 @@ pub struct MmapMut {
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 pub struct MmapMut {
@@ -307,33 +288,35 @@ impl Mmap {
     }
     if want == 0u64 {
       _ := unsafe { syscall1(SYS_CLOSE, fd) }
-      ret Result::Ok(Mmap {
-        ptr: 0 as *u8,
-        len: 0usize,
-        base: 0usize,
-        mapped: 0usize,
-      })
+      ret Result::Ok(
+        Mmap {
+          ptr: 0 as *u8,
+          len: 0usize,
+          base: 0usize,
+          mapped: 0usize,
+        }
+      )
     }
     // The 64 KiB line the range's offset lands in, and the mapping
     // that covers the caller's bytes from there.
     skip := offset % MAP_ALIGN
     base := (offset - skip) as i64
     mapped := (want + skip) as i64
-    addr := unsafe {
-      syscall6(SYS_MMAP, 0i64, mapped, PROT_READ, MAP_PRIVATE, fd, base)
-    }
+    addr := unsafe { syscall6(SYS_MMAP, 0i64, mapped, PROT_READ, MAP_PRIVATE, fd, base) }
     _ := unsafe { syscall1(SYS_CLOSE, fd) }
     if addr < 0 {
       ret Result::Err(
         from_errno((0 - addr) as u32).or_panic("a reported errno is never zero")
       )
     }
-    ret Result::Ok(Mmap {
-      ptr: (addr + skip as i64) as *u8,
-      len: want as usize,
-      base: addr as usize,
-      mapped: mapped as usize,
-    })
+    ret Result::Ok(
+      Mmap {
+        ptr: (addr + skip as i64) as *u8,
+        len: want as usize,
+        base: addr as usize,
+        mapped: mapped as usize,
+      }
+    )
   }
 
   pub fn as_slice(self: &Self) -> &[u8] {
@@ -393,12 +376,14 @@ impl MmapMut {
     }
     if want == 0u64 {
       _ := unsafe { syscall1(SYS_CLOSE, fd) }
-      ret Result::Ok(MmapMut {
-        ptr: 0 as *mut u8,
-        len: 0usize,
-        base: 0usize,
-        mapped: 0usize,
-      })
+      ret Result::Ok(
+        MmapMut {
+          ptr: 0 as *mut u8,
+          len: 0usize,
+          base: 0usize,
+          mapped: 0usize,
+        }
+      )
     }
     skip := offset % MAP_ALIGN
     base := (offset - skip) as i64
@@ -420,12 +405,14 @@ impl MmapMut {
         from_errno((0 - addr) as u32).or_panic("a reported errno is never zero")
       )
     }
-    ret Result::Ok(MmapMut {
-      ptr: (addr + skip as i64) as *mut u8,
-      len: want as usize,
-      base: addr as usize,
-      mapped: mapped as usize,
-    })
+    ret Result::Ok(
+      MmapMut {
+        ptr: (addr + skip as i64) as *mut u8,
+        len: want as usize,
+        base: addr as usize,
+        mapped: mapped as usize,
+      }
+    )
   }
 
   pub fn as_slice(self: &Self) -> &[u8] {
@@ -463,8 +450,7 @@ impl MmapMut {
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 impl Mmap {
@@ -512,33 +498,35 @@ impl Mmap {
     }
     if want == 0u64 {
       _ := unsafe { syscall1(SYS_CLOSE, fd) }
-      ret Result::Ok(Mmap {
-        ptr: 0 as *u8,
-        len: 0usize,
-        base: 0usize,
-        mapped: 0usize,
-      })
+      ret Result::Ok(
+        Mmap {
+          ptr: 0 as *u8,
+          len: 0usize,
+          base: 0usize,
+          mapped: 0usize,
+        }
+      )
     }
     // The 64 KiB line the range's offset lands in, and the mapping
     // that covers the caller's bytes from there.
     skip := offset % MAP_ALIGN
     base := (offset - skip) as i64
     mapped := (want + skip) as i64
-    addr := unsafe {
-      syscall6(SYS_MMAP, 0i64, mapped, PROT_READ, MAP_PRIVATE, fd, base)
-    }
+    addr := unsafe { syscall6(SYS_MMAP, 0i64, mapped, PROT_READ, MAP_PRIVATE, fd, base) }
     _ := unsafe { syscall1(SYS_CLOSE, fd) }
     if addr < 0 {
       ret Result::Err(
         from_errno((0 - addr) as u32).or_panic("a reported errno is never zero")
       )
     }
-    ret Result::Ok(Mmap {
-      ptr: (addr + skip as i64) as *u8,
-      len: want as usize,
-      base: addr as usize,
-      mapped: mapped as usize,
-    })
+    ret Result::Ok(
+      Mmap {
+        ptr: (addr + skip as i64) as *u8,
+        len: want as usize,
+        base: addr as usize,
+        mapped: mapped as usize,
+      }
+    )
   }
 
   pub fn as_slice(self: &Self) -> &[u8] {
@@ -558,8 +546,7 @@ impl Mmap {
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 impl MmapMut {
@@ -603,12 +590,14 @@ impl MmapMut {
     }
     if want == 0u64 {
       _ := unsafe { syscall1(SYS_CLOSE, fd) }
-      ret Result::Ok(MmapMut {
-        ptr: 0 as *mut u8,
-        len: 0usize,
-        base: 0usize,
-        mapped: 0usize,
-      })
+      ret Result::Ok(
+        MmapMut {
+          ptr: 0 as *mut u8,
+          len: 0usize,
+          base: 0usize,
+          mapped: 0usize,
+        }
+      )
     }
     skip := offset % MAP_ALIGN
     base := (offset - skip) as i64
@@ -630,12 +619,14 @@ impl MmapMut {
         from_errno((0 - addr) as u32).or_panic("a reported errno is never zero")
       )
     }
-    ret Result::Ok(MmapMut {
-      ptr: (addr + skip as i64) as *mut u8,
-      len: want as usize,
-      base: addr as usize,
-      mapped: mapped as usize,
-    })
+    ret Result::Ok(
+      MmapMut {
+        ptr: (addr + skip as i64) as *mut u8,
+        len: want as usize,
+        base: addr as usize,
+        mapped: mapped as usize,
+      }
+    )
   }
 
   pub fn as_slice(self: &Self) -> &[u8] {
@@ -693,8 +684,7 @@ unsafe fn open_rd(bytes: &[u8]) -> i64 {
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 unsafe fn open_rd(bytes: &[u8]) -> i64 {
@@ -712,8 +702,7 @@ unsafe fn open_wr(bytes: &[u8]) -> i64 {
 
 #[
   when(
-    target.os == "linux" &&
-    (target.arch == "riscv64" || target.arch == "aarch64")
+    target.os == "linux" && (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
 unsafe fn open_wr(bytes: &[u8]) -> i64 {
@@ -739,7 +728,8 @@ extern "C" {
     disposition: u32,
     attributes: u32,
     template: *u8,
-  ) -> *u8
+  ) ->
+    *u8
 
   fn GetFileSizeEx(file: *u8, size: *mut i64) -> i32
 
@@ -750,7 +740,8 @@ extern "C" {
     max_high: u32,
     max_low: u32,
     name: *u8,
-  ) -> *u8
+  ) ->
+    *u8
 
   fn MapViewOfFile(
     mapping: *u8,
@@ -758,7 +749,8 @@ extern "C" {
     offset_high: u32,
     offset_low: u32,
     bytes: usize,
-  ) -> *u8
+  ) ->
+    *u8
 
   fn FlushViewOfFile(addr: *u8, bytes: usize) -> i32
 
@@ -803,9 +795,10 @@ const FILE_MAP_WRITE: u32 := 2u32
 
 #[when(target.os == "windows")]
 fn last_error() -> OsError {
-  ret from_errno(unsafe { GetLastError() }).or_panic(
-    "a failed call reports an error",
-  )
+  ret from_errno(unsafe { GetLastError() })
+    .or_panic(
+      "a failed call reports an error",
+    )
 }
 
 #[when(target.os == "windows")]
@@ -847,66 +840,72 @@ impl Mmap {
     len: u64,
   ) -> Result<Mmap, OsError> {
     unsafe {
-    match open_file(path, false) {
-      Result::Ok(file) => {
-        mut size := 0i64
-        if GetFileSizeEx(file, &mut size as *mut i64) == 0 {
+      match open_file(path, false) {
+        Result::Ok(file) => {
+          mut size := 0i64
+          if GetFileSizeEx(file, &mut size as *mut i64) == 0 {
+            _ := CloseHandle(file)
+            ret Result::Err(last_error())
+          }
+          mut avail := size - offset as i64
+          if avail < 0 {
+            avail = 0
+          }
+          mut want := len
+          if avail as u64 < want {
+            want = avail as u64
+          }
+          if want == 0u64 {
+            _ := CloseHandle(file)
+            ret Result::Ok(
+              Mmap {
+                view: 0 as *u8,
+                len: 0usize,
+                mapping: 0 as *u8,
+              }
+            )
+          }
+          // The line the range's offset lands in, in the units the
+          // mapping call splits it into.
+          base := offset - offset % MAP_ALIGN
+          mapping :=
+            CreateFileMappingW(
+              file,
+              0 as *u8,
+              PAGE_READONLY,
+              (base >> 32) as u32,
+              base as u32,
+              0 as *u8,
+            )
+          if mapping == 0 as *u8 {
+            _ := CloseHandle(file)
+            ret Result::Err(last_error())
+          }
+          view :=
+            MapViewOfFile(
+              mapping,
+              FILE_MAP_READ,
+              (base >> 32) as u32,
+              base as u32,
+              0usize,
+            )
+          if view == 0 as *u8 {
+            _ := CloseHandle(mapping)
+            _ := CloseHandle(file)
+            ret Result::Err(last_error())
+          }
+          // The file lives in the object the view came from; the handle
+          // that opened it has said its piece.
           _ := CloseHandle(file)
-          ret Result::Err(last_error())
+          ret Result::Ok(
+            Mmap {
+              view: unsafe { ptr_offset(view, (offset - base) as isize) },
+              len: want as usize,
+              mapping: mapping,
+            }
+          )
         }
-        mut avail := size - offset as i64
-        if avail < 0 {
-          avail = 0
-        }
-        mut want := len
-        if avail as u64 < want {
-          want = avail as u64
-        }
-        if want == 0u64 {
-          _ := CloseHandle(file)
-          ret Result::Ok(Mmap {
-            view: 0 as *u8,
-            len: 0usize,
-            mapping: 0 as *u8,
-          })
-        }
-        // The line the range's offset lands in, in the units the
-        // mapping call splits it into.
-        base := offset - offset % MAP_ALIGN
-        mapping := CreateFileMappingW(
-          file,
-          0 as *u8,
-          PAGE_READONLY,
-          (base >> 32) as u32,
-          base as u32,
-          0 as *u8,
-        )
-        if mapping == 0 as *u8 {
-          _ := CloseHandle(file)
-          ret Result::Err(last_error())
-        }
-        view := MapViewOfFile(
-          mapping,
-          FILE_MAP_READ,
-          (base >> 32) as u32,
-          base as u32,
-          0usize,
-        )
-        if view == 0 as *u8 {
-          _ := CloseHandle(mapping)
-          _ := CloseHandle(file)
-          ret Result::Err(last_error())
-        }
-        // The file lives in the object the view came from; the handle
-        // that opened it has said its piece.
-        _ := CloseHandle(file)
-        ret Result::Ok(Mmap {
-          view: unsafe { ptr_offset(view, (offset - base) as isize) },
-          len: want as usize,
-          mapping: mapping,
-        })
-      }
-      Result::Err(e) => ret Result::Err(e),
+        Result::Err(e) => ret Result::Err(e),
       }
     }
   }
@@ -943,63 +942,69 @@ impl MmapMut {
     len: u64,
   ) -> Result<MmapMut, OsError> {
     unsafe {
-    match open_file(path, true) {
-      Result::Ok(file) => {
-        mut size := 0i64
-        if GetFileSizeEx(file, &mut size as *mut i64) == 0 {
-          _ := CloseHandle(file)
-          ret Result::Err(last_error())
+      match open_file(path, true) {
+        Result::Ok(file) => {
+          mut size := 0i64
+          if GetFileSizeEx(file, &mut size as *mut i64) == 0 {
+            _ := CloseHandle(file)
+            ret Result::Err(last_error())
+          }
+          mut avail := size - offset as i64
+          if avail < 0 {
+            avail = 0
+          }
+          mut want := len
+          if avail as u64 < want {
+            want = avail as u64
+          }
+          if want == 0u64 {
+            _ := CloseHandle(file)
+            ret Result::Ok(
+              MmapMut {
+                view: 0 as *mut u8,
+                len: 0usize,
+                mapping: 0 as *u8,
+                file: 0 as *u8,
+              }
+            )
+          }
+          base := offset - offset % MAP_ALIGN
+          mapping :=
+            CreateFileMappingW(
+              file,
+              0 as *u8,
+              PAGE_READWRITE,
+              (base >> 32) as u32,
+              base as u32,
+              0 as *u8,
+            )
+          if mapping == 0 as *u8 {
+            _ := CloseHandle(file)
+            ret Result::Err(last_error())
+          }
+          view :=
+            MapViewOfFile(
+              mapping,
+              FILE_MAP_WRITE,
+              (base >> 32) as u32,
+              base as u32,
+              0usize,
+            )
+          if view == 0 as *u8 {
+            _ := CloseHandle(mapping)
+            _ := CloseHandle(file)
+            ret Result::Err(last_error())
+          }
+          ret Result::Ok(
+            MmapMut {
+              view: unsafe { ptr_offset_mut(view as *mut u8, (offset - base) as isize) },
+              len: want as usize,
+              mapping: mapping,
+              file: file,
+            }
+          )
         }
-        mut avail := size - offset as i64
-        if avail < 0 {
-          avail = 0
-        }
-        mut want := len
-        if avail as u64 < want {
-          want = avail as u64
-        }
-        if want == 0u64 {
-          _ := CloseHandle(file)
-          ret Result::Ok(MmapMut {
-            view: 0 as *mut u8,
-            len: 0usize,
-            mapping: 0 as *u8,
-            file: 0 as *u8,
-          })
-        }
-        base := offset - offset % MAP_ALIGN
-        mapping := CreateFileMappingW(
-          file,
-          0 as *u8,
-          PAGE_READWRITE,
-          (base >> 32) as u32,
-          base as u32,
-          0 as *u8,
-        )
-        if mapping == 0 as *u8 {
-          _ := CloseHandle(file)
-          ret Result::Err(last_error())
-        }
-        view := MapViewOfFile(
-          mapping,
-          FILE_MAP_WRITE,
-          (base >> 32) as u32,
-          base as u32,
-          0usize,
-        )
-        if view == 0 as *u8 {
-          _ := CloseHandle(mapping)
-          _ := CloseHandle(file)
-          ret Result::Err(last_error())
-        }
-        ret Result::Ok(MmapMut {
-          view: unsafe { ptr_offset_mut(view as *mut u8, (offset - base) as isize) },
-          len: want as usize,
-          mapping: mapping,
-          file: file,
-        })
-      }
-      Result::Err(e) => ret Result::Err(e),
+        Result::Err(e) => ret Result::Err(e),
       }
     }
   }
@@ -1053,11 +1058,15 @@ impl MmapMut {
 
 #[
   when(
-    target.os != "windows" &&
-    !(target.os == "linux" &&
-      (target.arch == "x86_64" ||
-       target.arch == "riscv64" ||
-       target.arch == "aarch64"))
+    target
+      .os !=
+      "windows" &&
+      !(
+        target
+          .os ==
+          "linux" &&
+          (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+      )
   )
 ]
 pub struct Mmap {
@@ -1066,11 +1075,15 @@ pub struct Mmap {
 
 #[
   when(
-    target.os != "windows" &&
-    !(target.os == "linux" &&
-      (target.arch == "x86_64" ||
-       target.arch == "riscv64" ||
-       target.arch == "aarch64"))
+    target
+      .os !=
+      "windows" &&
+      !(
+        target
+          .os ==
+          "linux" &&
+          (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+      )
   )
 ]
 pub struct MmapMut {
@@ -1079,11 +1092,15 @@ pub struct MmapMut {
 
 #[
   when(
-    target.os != "windows" &&
-    !(target.os == "linux" &&
-      (target.arch == "x86_64" ||
-       target.arch == "riscv64" ||
-       target.arch == "aarch64"))
+    target
+      .os !=
+      "windows" &&
+      !(
+        target
+          .os ==
+          "linux" &&
+          (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+      )
   )
 ]
 impl Mmap {
@@ -1116,11 +1133,15 @@ impl Mmap {
 
 #[
   when(
-    target.os != "windows" &&
-    !(target.os == "linux" &&
-      (target.arch == "x86_64" ||
-       target.arch == "riscv64" ||
-       target.arch == "aarch64"))
+    target
+      .os !=
+      "windows" &&
+      !(
+        target
+          .os ==
+          "linux" &&
+          (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+      )
   )
 ]
 impl MmapMut {
@@ -1145,9 +1166,7 @@ impl MmapMut {
   }
 
   pub fn as_mut_slice(self: &mut Self) -> &mut [u8] {
-    ret unsafe {
-      slice_from_parts_mut(&mut *(self as *Self as *mut u8), self.len)
-    }
+    ret unsafe { slice_from_parts_mut(&mut *(self as *Self as *mut u8), self.len) }
   }
 
   pub fn len(self: &Self) -> usize {
