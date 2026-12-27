@@ -153,6 +153,12 @@ def lint_one_case(
     if case.name in LINT_EXCEPTIONS:
         return case.name, True, ""
     work = stage(case, label)
+    # A case can run its command from a directory beside the case root:
+    # the completion cases keep their package in `probe/` and name it as
+    # the command's cwd, so the lint reads the package where the case
+    # runs it.
+    if case.cli is not None and case.cli.cwd:
+        work = work / case.cli.cwd
     argv = lint_argv(alcy, work)
     if argv is None:
         return case.name, False, "no alcy.toml or .al file to lint"
