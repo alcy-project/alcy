@@ -135,6 +135,8 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
     c.subcommand = Subcommand::New;
   } else if (selected == "init") {
     c.subcommand = Subcommand::Init;
+  } else if (selected == "clean") {
+    c.subcommand = Subcommand::Clean;
   } else if (selected == "check") {
     c.subcommand = Subcommand::Check;
   } else if (selected == "test") {
@@ -275,6 +277,10 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
     }
   }
   c.all_targets = matches.get<bool>("all-targets").unwrap_or(false);
+  // The clean-only flags are declared on `clean`, so the default stands
+  // wherever they are absent.
+  c.clean_cache_only = matches.get<bool>("cache").unwrap_or(false);
+  c.clean_dry_run = matches.get<bool>("dry-run").unwrap_or(false);
   c.freestanding = matches.get<bool>("freestanding").unwrap_or(false);
   // `vcs` is declared on `new` and `init` only, so the default
   // stands wherever it is absent.
@@ -725,6 +731,26 @@ arg::Parser build_parser(i18n::Language language) {
         .add_arg(full_arg(usage));
     add_quiet_arg(init_cmd, usage);
     builder.add_subcommand(std::move(init_cmd).build());
+  }
+  {
+    arg::CommandBuilder clean_cmd = build_subcommand(
+        "clean", std::string(usage.text(i18n::Key::CliCleanAbout)));
+    clean_cmd
+        .add_arg(arg::ArgBuilder("cache")
+                     .help(usage.text(i18n::Key::CliCleanCacheHelp))
+                     .is_flag(true)
+                     .build())
+        .add_arg(arg::ArgBuilder("target")
+                     .help(usage.text(i18n::Key::CliCleanTargetHelp))
+                     .choices(target_choices())
+                     .value_name("TRIPLE")
+                     .build())
+        .add_arg(arg::ArgBuilder("dry-run")
+                     .help(usage.text(i18n::Key::CliCleanDryRunHelp))
+                     .is_flag(true)
+                     .build());
+    add_quiet_arg(clean_cmd, usage);
+    builder.add_subcommand(std::move(clean_cmd).build());
   }
   {
     arg::CommandBuilder check_cmd = build_subcommand(

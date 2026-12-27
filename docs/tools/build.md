@@ -259,4 +259,5 @@ failed to build and the bag says why.
 - [`alcy compile`](compile.md) - a single file, no package
 - [`alcy check`](check.md) - analyze without emitting
 - [`alcy run`](run.md) - build and execute
+- [`alcy clean`](clean.md) - remove the build output
 - `alcy build --help` - the synopsis for this build

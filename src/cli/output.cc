@@ -234,6 +234,10 @@ std::string_view verb_for(const Envelope& envelope, i18n::Language language) {
       return i18n::text<Key::CliVerbCreatedSuite>(language);
     case Outcome::Formatted:
     case Outcome::Piped: return i18n::text<Key::CliVerbFormatted>(language);
+    case Outcome::Cleaned:
+      return envelope.clean_dry_run
+                 ? i18n::text<Key::CliVerbWouldClean>(language)
+                 : i18n::text<Key::CliVerbCleaned>(language);
   }
   return i18n::text<Key::CliVerbFailed>(language);
 }
@@ -253,6 +257,7 @@ const char* outcome_name(Outcome outcome) {
     case Outcome::CreatedPackage: return "created-package";
     case Outcome::CreatedSuite: return "created-suite";
     case Outcome::Formatted: return "formatted";
+    case Outcome::Cleaned: return "cleaned";
     case Outcome::Piped: return "piped";
   }
   return "failed";
@@ -622,7 +627,8 @@ bool note_has_size(const Envelope& envelope) {
     return false;
   }
   return envelope.outcome == Outcome::Built ||
-         envelope.outcome == Outcome::Compiled;
+         envelope.outcome == Outcome::Compiled ||
+         envelope.outcome == Outcome::Cleaned;
 }
 
 // The subject of a result line: what was written, what was created, or
@@ -649,6 +655,22 @@ std::string result_subject(const Envelope& envelope, i18n::Language language) {
       return i18n::format<Key::CliPackageCreatedAt>(
           language, envelope.package_name, envelope.package_dir);
     case Outcome::Checked: return check_counts(envelope, language);
+    case Outcome::Cleaned: {
+      // One directory reads as the path it was; several read as the
+      // count, because a receipt that lists every path of a suite
+      // member's clean stops being scannable.
+      if (envelope.clean_paths.empty()) {
+        return std::string(i18n::text<Key::CliCleanNothing>(language));
+      }
+      if (envelope.clean_paths.size() == 1) {
+        return envelope.clean_paths.front().path;
+      }
+      std::string subject;
+      append_count(subject, envelope.clean_paths.size(),
+                   i18n::text<Key::CliCleanDirectory>(language),
+                   i18n::text<Key::CliCleanDirectories>(language));
+      return subject;
+    }
     case Outcome::Formatted: {
       std::string subject;
       append_count(subject, envelope.file_count,
@@ -1267,6 +1289,25 @@ std::string render_json(const Envelope& envelope, i18n::Language language) {
     out += "null";
   } else {
     append_json_string(out, envelope.link_sdk_path);
+  }
+  if (envelope.outcome == Outcome::Cleaned) {
+    // What the clean removed (or would remove): one entry per
+    // directory, so a tool reads the same list the text report names.
+    out += R"(,"paths":[)";
+    bool first = true;
+    for (const CleanedPath& path : envelope.clean_paths) {
+      if (!first) {
+        out += ',';
+      }
+      first = false;
+      out += R"({"path":)";
+      append_json_string(out, path.path);
+      out += R"(,"bytes":)";
+      append_json_number(out, path.bytes);
+      out += '}';
+    }
+    out += R"(],"dry_run":)";
+    out += envelope.clean_dry_run ? "true" : "false";
   }
   out += R"(,"subject":)";
   const std::string subject = result_subject(envelope, language);

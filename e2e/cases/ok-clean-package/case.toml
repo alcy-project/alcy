@@ -1,0 +1,7 @@
+[cli]
+subcommand = "clean"
+
+[cli.expect]
+exit = 0
+contains = ["nothing to clean"]
+not_contains = ["error"]

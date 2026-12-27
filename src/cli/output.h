@@ -57,6 +57,8 @@ enum class Outcome : u8 {
   CreatedPackage,
   CreatedSuite,
   Formatted,
+  // The build output a clean removed, or would remove under --dry-run.
+  Cleaned,
   // The command wrote its result to standard output. Nothing else may
   // follow it there, so it reports no result line of its own.
   Piped,
@@ -82,6 +84,13 @@ enum class ReceiptKind : u8 {
   Test,
   Fmt,
   Lint,
+};
+
+// One directory a clean removed (or would remove), with the bytes it
+// held. The path is spelled the way the report names it.
+struct CleanedPath {
+  std::string path;
+  u64 bytes = 0;
 };
 
 // One target the command checked or built, with the diagnostics its run
@@ -234,6 +243,13 @@ struct Envelope {
   // existed. The contexts that produced them stay alive here too, so
   // the bags and sources the reports point at outlive the render.
   std::vector<ConfigReport> configs;
+  // What a clean removed, or would remove under `--dry-run`: one entry
+  // per directory, with the bytes it held. Empty for a clean that
+  // found nothing.
+  std::vector<CleanedPath> clean_paths;
+  // Whether the clean was a dry run: the paths are what a real run
+  // would remove, and nothing was written.
+  bool clean_dry_run = false;
   std::vector<std::unique_ptr<pipeline::PipelineContext>> owned_contexts;
   // The closing receipt: a `Summary` line saying what ran and how it
   // ended, printed whenever at least one unit ran. The counts and

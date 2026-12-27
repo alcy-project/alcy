@@ -90,6 +90,18 @@ struct EnclosingSuite {
 // `owner/name`, or `name` when the suite declares no owner.
 std::string suite_spelling(const pkg::SuiteManifest& suite);
 
+// Whether the suite's member list names the directory.
+bool suite_lists_member(const pkg::SuiteManifest& suite,
+                        std::string_view member);
+
+// The suite a package directory sits in, when one does: the walk climbs
+// from the directory to the nearest suite manifest, which has to list
+// the directory for the suite to take it. Nothing when the nearest
+// manifest belongs to a package or there is none.
+std::optional<EnclosingSuite> find_enclosing_suite(
+    PipelineContext& ctx,
+    const path::Path& package_dir);
+
 // Whether the suite lists that member path.
 bool suite_lists_member(const pkg::SuiteManifest& suite,
                         std::string_view member);

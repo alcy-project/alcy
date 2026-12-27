@@ -80,11 +80,16 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config) {
       (config.no_std || !config.deps.empty())) {
     return base::make_err(ConfigError::DepsWithoutCompile);
   }
+  if (config.subcommand == Subcommand::Clean && config.clean_cache_only &&
+      !config.target_list.empty()) {
+    return base::make_err(ConfigError::CleanCacheWithTarget);
+  }
   if (config.json && config.subcommand != Subcommand::Build &&
       config.subcommand != Subcommand::Compile &&
       config.subcommand != Subcommand::Check &&
       config.subcommand != Subcommand::Lint &&
-      config.subcommand != Subcommand::Test) {
+      config.subcommand != Subcommand::Test &&
+      config.subcommand != Subcommand::Clean) {
     return base::make_err(ConfigError::JsonWithoutResult);
   }
   return base::make_ok();
@@ -152,7 +157,8 @@ void append_config_error_diagnostic_impl(
     case ConfigError::BuildOutputWithTargets:
       origin = &config.provenance.output;
       break;
-    case ConfigError::ReleaseWithProfile: break;
+    case ConfigError::ReleaseWithProfile:
+    case ConfigError::CleanCacheWithTarget: break;
     case ConfigError::MissingSubcommand:
     case ConfigError::UnexpectedProgramArgs:
     case ConfigError::BuildSingleFile:
@@ -213,6 +219,8 @@ std::string describe_config_error(ConfigError error, i18n::Language language) {
       return i18n::format<Key::CliBuildFileSingleTarget>(language);
     case ConfigError::BuildOutputWithTargets:
       return i18n::format<Key::CliBuildOutputWithTargets>(language);
+    case ConfigError::CleanCacheWithTarget:
+      return i18n::format<Key::CliCleanCacheWithTarget>(language);
   }
   return i18n::format<Key::CliInvalidConfiguration>(language);
 }

@@ -527,6 +527,7 @@
   F(PipelineCannotRunSystemCompiler, Error, Pipeline, "Cannot run the system compiler") \
   F(PipelineCannotUpdateSuiteManifest, Error, Pipeline, "Cannot add member `{}` to `{}`; add it to [suite] packages by hand") \
   F(PipelineCannotWrite, Error, Pipeline, "Cannot write {} `{}`") \
+  F(PipelineCleanFailed, Error, Pipeline, "Cannot clean `{}`; removing `{}` failed") \
   F(PipelineDependencyBadName, Error, Pipeline, "Dependency `{}` is named `{}`, which is not one module path") \
   F(PipelineDependencyClashesWithDependency, Error, Pipeline, "Two dependencies are named `{}`; rename one of them") \
   F(PipelineDependencyClashesWithPackage, Error, Pipeline, "Dependency `{}` is named like the package that depends on it; rename one of them") \
@@ -615,6 +616,14 @@
   F(CliBytePlural, Note, Pipeline, "bytes") \
   F(CliByteSingular, Note, Pipeline, "byte") \
   F(CliCheckAbout, Note, Pipeline, "Check a package or suite without emitting code") \
+  F(CliCleanAbout, Note, Pipeline, "Remove the build output a package or suite wrote") \
+  F(CliCleanCacheHelp, Note, Pipeline, "Remove the build cache only; keep the artifacts.") \
+  F(CliCleanTargetHelp, Note, Pipeline, "Clean the named target's output only; repeatable.") \
+  F(CliCleanDryRunHelp, Note, Pipeline, "List what would be removed and remove nothing.") \
+  F(CliCleanNothing, Note, Pipeline, "nothing to clean") \
+  F(CliCleanDirectory, Note, Pipeline, "directory") \
+  F(CliCleanDirectories, Note, Pipeline, "directories") \
+  F(CliCleanCacheWithTarget, Note, Pipeline, "`--cache` cleans the whole cache; it cannot be narrowed to one `--target`") \
   F(CliCheckFileHelp, Note, Pipeline, "Check one source file instead of a package or suite directory.") \
   F(CliAllTargetsHelp, Note, Pipeline, "Every target the package declares, or the toolchain default set. With --target, the named targets are selected in addition.") \
   F(CliAllowUnsupportedTargetsHelp, Note, Pipeline, "Warn instead of failing when the package or a dependency does not declare the target") \
@@ -657,7 +666,7 @@
   F(CliFunctionSingular, Note, Pipeline, "function") \
   F(CliInitAbout, Note, Pipeline, "Create a package or suite in an existing directory") \
   F(CliInvalidConfiguration, Note, Pipeline, "Invalid configuration") \
-  F(CliJsonHelp, Note, Pipeline, "Report the result as one JSON document on standard output. Applies to build, compile, check, lint, and test.") \
+  F(CliJsonHelp, Note, Pipeline, "Report the result as one JSON document on standard output. Applies to build, compile, check, clean, lint, and test.") \
   F(CliJobsHelp, Note, Pipeline, "Threads that read the source files at once. The default lets half the machine read; everything after the read is one thread.") \
   F(CliQuietHelp, Note, Pipeline, "Print no announcements, progress, or summary - the command still prints diagnostics and anything asked for explicitly.") \
   F(CliDirectoryHelp, Note, Pipeline, "Change the working directory for this run; every relative path on the command line resolves against it, the way a leading `cd` would") \
@@ -665,7 +674,7 @@
   F(CliConfigDirHelp, Note, Pipeline, "An extra `.alcy/` directory: the toolchain.toml, profile.toml, and lint.toml it holds are read before the package's own and any enclosing directory's") \
   F(CliConfigDirMissing, Error, Pipeline, "The config directory `{}` does not exist") \
   F(CliManifestHelp, Note, Pipeline, "Read the goal package's manifest from this file instead of the root's own alcy.toml. The root does not move: module paths, dependency paths, and suite member paths in the manifest resolve against the root, and `.alcy/` is still looked up beside it") \
-  F(CliJsonOnlyForResultVerbs, Note, Pipeline, "`--json` only means anything for `build`, `compile`, `check`, `lint`, and `test`") \
+  F(CliJsonOnlyForResultVerbs, Note, Pipeline, "`--json` only means anything for `build`, `compile`, `check`, `clean`, `lint`, and `test`") \
   F(CliLangHelp, Note, Pipeline, "Language for every message this run prints. The shell locale is not consulted.") \
   F(CliLinkArgsOverrideHelp, Note, Pipeline, "Argument for the link driver, after the objects. Repeatable, one argument each; overrides .alcy/toolchain.toml.") \
   F(CliLinkerOverrideHelp, Note, Pipeline, "System linker driver for executable builds. Overrides .alcy/toolchain.toml.") \
@@ -745,6 +754,8 @@
   F(CliVerbCreatedSuite, Note, Pipeline, "Created suite") \
   F(CliVerbFailed, Note, Pipeline, "Failed") \
   F(CliVerbFormatted, Note, Pipeline, "Formatted") \
+  F(CliVerbCleaned, Note, Pipeline, "Cleaned") \
+  F(CliVerbWouldClean, Note, Pipeline, "Would clean") \
   F(CliVerbListed, Note, Pipeline, "Listed") \
   F(CliVerbRan, Note, Pipeline, "Ran") \
   F(CliVerbRunning, Note, Pipeline, "Running") \

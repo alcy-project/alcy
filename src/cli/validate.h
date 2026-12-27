@@ -57,6 +57,8 @@ enum class ConfigError : u8 {
   // `--output` names one artifact, so it cannot serve a run that
   // selects several targets.
   BuildOutputWithTargets,
+  // `--cache` removes the whole cache, which no triple narrows.
+  CleanCacheWithTarget,
 };
 
 // Semantic validation of a parsed config, kept separate from grammar

@@ -1,0 +1,7 @@
+[cli]
+subcommand = "clean"
+args = ["--cache", "--target", "x86_64-unknown-linux-gnu"]
+
+[cli.expect]
+exit = "non-zero"
+contains = ["--cache cleans the whole cache"]

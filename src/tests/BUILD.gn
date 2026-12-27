@@ -92,6 +92,7 @@ executable("tests") {
     "pipeline/cache_test.cc",
     "pipeline/call_sites_test.cc",
     "pipeline/check_test.cc",
+    "pipeline/clean_test.cc",
     "pipeline/config_lookup_test.cc",
     "pipeline/dependencies_test.cc",
     "pipeline/hostile_input_test.cc",

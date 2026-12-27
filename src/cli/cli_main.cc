@@ -15,6 +15,7 @@
 #include "base/process_memory.h"
 #include "cli/build_command.h"
 #include "cli/check_command.h"
+#include "cli/clean_command.h"
 #include "cli/cli_config.h"
 #include "cli/compile_command.h"
 #include "cli/fmt_command.h"
@@ -78,6 +79,8 @@ i32 dispatch(const CliConfig& config,
     case Subcommand::Run: return run_run(config, ctx, envelope);
     case Subcommand::New: return result_code(run_new(config, ctx, envelope));
     case Subcommand::Init: return result_code(run_init(config, ctx, envelope));
+    case Subcommand::Clean:
+      return result_code(run_clean(config, ctx, envelope));
     case Subcommand::Check:
       return result_code(run_check(config, ctx, envelope));
     case Subcommand::Test: return run_test(config, ctx, envelope);
@@ -100,6 +103,7 @@ std::string_view command_name(Subcommand subcommand) {
     case Subcommand::Run: return "run";
     case Subcommand::New: return "new";
     case Subcommand::Init: return "init";
+    case Subcommand::Clean: return "clean";
     case Subcommand::Check: return "check";
     case Subcommand::Test: return "test";
     case Subcommand::Fmt: return "fmt";

@@ -23,6 +23,7 @@ and is not repeated here.
 | `alcy lsp` | Speak the Language Server Protocol on standard input/output |
 | `alcy new` | Create a new package directory |
 | `alcy init` | Create a package in an existing directory |
+| `alcy clean` | Remove the build output a package or suite wrote |
 
 ## Invocation basics
 
@@ -150,6 +151,7 @@ command gets its own value.
 | 7 | fmt failed | `fmt` could not read or write a file |
 | 8 | fmt not clean | `fmt --check` found a file whose layout would change |
 | 9 | lint failed | A denied lint finding, or `lint` could not read its input |
+| 11 | clean failed | `clean` found no manifest, or an entry could not be removed |
 
 `lsp` does not return a meaningful exit code on its happy path: it
 serves until the client closes the channel.

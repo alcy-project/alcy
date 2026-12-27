@@ -34,6 +34,7 @@ enum class Subcommand : u8 {
   Run,
   New,
   Init,
+  Clean,
   Check,
   Test,
   Fmt,
@@ -100,12 +101,18 @@ struct CliConfig {
   // on different machines.
   i18n::Language language = i18n::Language::EnUs;
   Subcommand subcommand = Subcommand::None;
-  // The targets to run over, in the order given (`check` and `build`).
-  // Empty means the host alone; the order matters to the report.
+  // The targets to run over, in the order given (`check` and `build`),
+  // or the outputs to clean (`clean`). Empty means the host alone for
+  // the run verbs; the order matters to the report.
   std::vector<std::string> target_list;
   // `--all-targets`: run over the manifest's `targets`, or the toolchain
   // default set when the manifest declares none.
   bool all_targets = false;
+  // `clean --cache`: remove the build cache and keep the artifacts.
+  bool clean_cache_only = false;
+  // `clean --dry-run`: name what a clean would remove and remove
+  // nothing.
+  bool clean_dry_run = false;
   // `--allow-unsupported-targets`: downgrade the dependency target
   // contract to a warning and still run the command.
   bool allow_unsupported_targets = false;

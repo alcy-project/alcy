@@ -30,6 +30,8 @@ source_set("cli") {
     "build_progress.h",
     "check_command.cc",
     "check_command.h",
+    "clean_command.cc",
+    "clean_command.h",
     "cli_config.cc",
     "cli_config.h",
     "cli_main.cc",

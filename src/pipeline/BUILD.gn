@@ -136,6 +136,8 @@ source_set("pipeline") {
     "call_sites.h",
     "check.cc",
     "check.h",
+    "clean.cc",
+    "clean.h",
     "config_lookup.cc",
     "config_lookup.h",
     "dependencies.cc",
