@@ -1480,7 +1480,7 @@ bool Checker::check_type_size(ir::TypeIdx type, diag::Span span) {
 }
 
 // The self type a type position resolves against: the one the caller
-// handed over, or — in a method body, where the calls pass nothing —
+// handed over, or - in a method body, where the calls pass nothing -
 // the type of the impl the method belongs to.
 const ir::TypeIdx* Checker::self_of(const ir::TypeIdx* self) const {
   if (self != nullptr) {
@@ -5998,7 +5998,7 @@ bool Checker::check_fn(u32 module, ast::ItemIdx fn, const ir::TypeIdx* self) {
   const bool saved_allow_comp_markers = allow_comp_markers;
   const bool saved_reported_too_deep = reported_too_deep_;
   // A body's type positions inherit the impl's own type; a nested body
-  // check — a const pre-pass on a callee — carries its own.
+  // check - a const pre-pass on a callee - carries its own.
   const ir::TypeIdx saved_method_self = method_self_;
   method_self_ = self != nullptr ? *self : ir::TypeIdx::invalid();
   // One report per function: the budget is per function, and every

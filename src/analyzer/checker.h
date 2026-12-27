@@ -1110,7 +1110,7 @@ class Checker {
                            const ir::TypeIdx* self,
                            bool behind_ref = false);
   // The self type a type position resolves against: the one the caller
-  // handed over, or — in a method body, where the calls pass nothing —
+  // handed over, or - in a method body, where the calls pass nothing -
   // the type of the impl the method belongs to. Null when neither
   // holds, which is where `Self` names nothing.
   const ir::TypeIdx* self_of(const ir::TypeIdx* self) const;
