@@ -33,13 +33,26 @@ enum class OnOff : u8 { On, Off };
 
 std::optional<OnOff> on_off_from_name(std::string_view name);
 
+// How much debug information a build's objects carry: none, the line
+// tables a statement-level debugger needs, or the full type and
+// variable detail. `line` is what a stack trace, a sanitizer report
+// and stepping at statement granularity need; `full` adds the rest.
+enum class DebugInfoLevel : u8 { Off, Line, Full };
+
+// The spellings the `debug-info` key accepts; nothing for another.
+std::optional<DebugInfoLevel> debug_info_from_name(std::string_view name);
+std::string_view debug_info_name(DebugInfoLevel level);
+
 // One profile table's keys. A key that is unset keeps whatever the
 // profile it belongs to already had: the built-in value for `debug` and
 // `release`, the baseline for a profile the file defines.
 struct ProfileSettings {
   std::optional<bool> optimize = std::nullopt;
+  std::optional<opt::OptLevel> opt_level = std::nullopt;
   std::optional<OnPanic> on_panic = std::nullopt;
   std::optional<bool> overflow_checks = std::nullopt;
+  std::optional<DebugInfoLevel> debug_info = std::nullopt;
+  std::optional<bool> asserts = std::nullopt;
   // Keys of an `[<profile>.opt]` table, in file order.
   std::span<const opt::OptOverride> opt_overrides;
 };

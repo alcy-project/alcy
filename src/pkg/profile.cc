@@ -135,6 +135,37 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
         return base::make_err(diag::Reported{});
       }
       settings.overflow_checks = *flag;
+    } else if (name == "opt-level") {
+      const auto text = node.value<std::string_view>();
+      const std::optional<opt::OptLevel> value =
+          text.has_value() ? opt::opt_level_from_name(*text) : std::nullopt;
+      if (!value.has_value()) {
+        const u32 index = emit_profile<i18n::Key::PkgProfileOptLevelUnknown>(
+            bag, bytes, file, node, DiagCode::ProfileSemanticError, filename);
+        (void)index;
+        return base::make_err(diag::Reported{});
+      }
+      settings.opt_level = *value;
+    } else if (name == "debug-info") {
+      const auto text = node.value<std::string_view>();
+      const std::optional<DebugInfoLevel> value =
+          text.has_value() ? debug_info_from_name(*text) : std::nullopt;
+      if (!value.has_value()) {
+        const u32 index = emit_profile<i18n::Key::PkgProfileDebugInfoUnknown>(
+            bag, bytes, file, node, DiagCode::ProfileSemanticError, filename);
+        (void)index;
+        return base::make_err(diag::Reported{});
+      }
+      settings.debug_info = *value;
+    } else if (name == "asserts") {
+      const auto flag = node.value<bool>();
+      if (!flag.has_value()) {
+        const u32 index = emit_profile<i18n::Key::PkgProfileAssertsNotBool>(
+            bag, bytes, file, node, DiagCode::ProfileSemanticError, filename);
+        (void)index;
+        return base::make_err(diag::Reported{});
+      }
+      settings.asserts = *flag;
     } else if (name == "opt") {
       if (!node.is_table()) {
         (void)emit_profile<i18n::Key::PkgProfileOptNotTable>(
@@ -168,8 +199,9 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
             opt::OptOverride{.feature = *feature, .on = *flag});
       }
     } else {
-      constexpr std::string_view PROFILE_KEYS[] = {"optimize", "on-panic",
-                                                   "overflow-checks", "opt"};
+      constexpr std::string_view PROFILE_KEYS[] = {
+          "optimize",   "opt-level", "on-panic", "overflow-checks",
+          "debug-info", "asserts",   "opt"};
       (void)emit_profile_key_suggestion<i18n::Key::PkgProfileUnknownKey>(
           bag, bytes, file, key, node, text::best_match(name, PROFILE_KEYS),
           DiagCode::ProfileSemanticError, filename, name);
@@ -198,6 +230,28 @@ std::optional<OnPanic> on_panic_from_name(std::string_view name) {
     return OnPanic::Backtrace;
   }
   return std::nullopt;
+}
+
+std::optional<DebugInfoLevel> debug_info_from_name(std::string_view name) {
+  if (name == "off") {
+    return DebugInfoLevel::Off;
+  }
+  if (name == "line") {
+    return DebugInfoLevel::Line;
+  }
+  if (name == "full") {
+    return DebugInfoLevel::Full;
+  }
+  return std::nullopt;
+}
+
+std::string_view debug_info_name(DebugInfoLevel level) {
+  switch (level) {
+    case DebugInfoLevel::Off: return "off";
+    case DebugInfoLevel::Line: return "line";
+    case DebugInfoLevel::Full: return "full";
+  }
+  return "off";
 }
 
 std::optional<OnOff> on_off_from_name(std::string_view name) {

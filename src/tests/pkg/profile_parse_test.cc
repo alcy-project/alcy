@@ -12,6 +12,7 @@
 #include "fpag/base/result.h"
 #include "fpag/mem/arena.h"
 #include "i18n/language.h"
+#include "opt/options.h"
 #include "pkg/profile.h"
 #include "source/source.h"
 
@@ -239,6 +240,92 @@ TEST_CASE("Profile type errors point at the value") {
   }
   CHECK(primary->offset == BYTES.find("\"yes\""));
   CHECK(primary->length == 5);
+}
+
+TEST_CASE("Profile parses an opt-level key") {
+  Fixture f;
+  base::Result<Profiles, diag::Reported> result =
+      parse(f, "[fast]\nopt-level = \"o3\"\n");
+  CHECK(result.is_ok());
+  if (!result.is_ok()) {
+    return;
+  }
+  const Profiles profiles = std::move(result).unwrap();
+  CHECK(profiles.tables.size() == 1);
+  if (profiles.tables.size() != 1) {
+    return;
+  }
+  CHECK(profiles.tables[0].settings.opt_level == opt::OptLevel::O3);
+  CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("Profile rejects an unknown opt-level") {
+  Fixture f;
+  CHECK(parse(f, "[fast]\nopt-level = \"o9\"\n").is_err());
+  CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Profile rejects a mistyped opt-level") {
+  Fixture f;
+  CHECK(parse(f, "[fast]\nopt-level = 3\n").is_err());
+  CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Profile parses a debug-info key") {
+  Fixture f;
+  base::Result<Profiles, diag::Reported> result =
+      parse(f, "[fast]\ndebug-info = \"full\"\n");
+  CHECK(result.is_ok());
+  if (!result.is_ok()) {
+    return;
+  }
+  const Profiles profiles = std::move(result).unwrap();
+  CHECK(profiles.tables.size() == 1);
+  if (profiles.tables.size() != 1) {
+    return;
+  }
+  CHECK(profiles.tables[0].settings.debug_info == DebugInfoLevel::Full);
+  CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("Profile rejects an unknown debug-info level") {
+  Fixture f;
+  CHECK(parse(f, "[fast]\ndebug-info = \"everything\"\n").is_err());
+  CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Profile parses an asserts key") {
+  Fixture f;
+  base::Result<Profiles, diag::Reported> result =
+      parse(f, "[fast]\nasserts = false\n");
+  CHECK(result.is_ok());
+  if (!result.is_ok()) {
+    return;
+  }
+  const Profiles profiles = std::move(result).unwrap();
+  CHECK(profiles.tables.size() == 1);
+  if (profiles.tables.size() != 1) {
+    return;
+  }
+  CHECK(profiles.tables[0].settings.asserts == false);
+  CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("Profile rejects a mistyped asserts") {
+  Fixture f;
+  CHECK(parse(f, "[fast]\nasserts = \"on\"\n").is_err());
+  CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Profile spellings round trip the level names") {
+  CHECK(opt::opt_level_from_name("o0") == opt::OptLevel::O0);
+  CHECK(opt::opt_level_from_name("os") == opt::OptLevel::Os);
+  CHECK(opt::opt_level_from_name("oz") == opt::OptLevel::Oz);
+  CHECK(!opt::opt_level_from_name("O3").has_value());
+  CHECK(opt::opt_level_name(opt::OptLevel::O2) == "o2");
+  CHECK(debug_info_from_name("line") == DebugInfoLevel::Line);
+  CHECK(!debug_info_from_name("everything").has_value());
+  CHECK(debug_info_name(DebugInfoLevel::Full) == "full");
 }
 
 }  // namespace pkg

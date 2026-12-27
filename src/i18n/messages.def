@@ -488,6 +488,9 @@
   F(PkgProfileOptNotTable, Error, Pkg, "Profile `{}`: opt must be a table") \
   F(PkgProfileOnPanicUnknown, Error, Pkg, "Profile `{}`: on-panic must be `abort` or `backtrace`") \
   F(PkgProfileOptimizeNotBool, Error, Pkg, "Profile `{}`: optimize must be a bool") \
+  F(PkgProfileOptLevelUnknown, Error, Pkg, "Profile `{}`: opt-level must be `o0`, `o1`, `o2`, `o3`, `os` or `oz`") \
+  F(PkgProfileDebugInfoUnknown, Error, Pkg, "Profile `{}`: debug-info must be `off`, `line` or `full`") \
+  F(PkgProfileAssertsNotBool, Error, Pkg, "Profile `{}`: asserts must be a bool") \
   F(PkgProfileOverflowChecksNotBool, Error, Pkg, "Profile `{}`: overflow-checks must be a bool") \
   F(PkgProfileTomlSyntaxError, Error, Pkg, "Profile `{}`: TOML syntax error: {}") \
   F(PkgSpecImplementDuplicate, Error, Pkg, "Manifest `{}`: duplicate [spec] implement entry `{}`") \
