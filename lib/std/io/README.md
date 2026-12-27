@@ -1,0 +1,62 @@
+# alcy/std/io
+
+Reading and writing whole files, the standard streams, and the
+sync that makes written bytes durable. A mapping lives beside this
+package in `alcy/std/mmap`, which hands the caller the file's bytes
+where the kernel put them.
+
+## The two levels a write answers
+
+A write answers when the bytes left this process. On every target the
+kernel keeps written bytes in a cache shared by the whole machine, so
+another process reading the file sees them from then on; nothing a
+crash of this process takes away is lost. What a write does not answer
+is the machine losing power: the bytes are in the kernel's hands, not
+the device's.
+
+A sync answers that. `io::file::sync_file` returns when the file's
+dirty pages are on the device, so the bytes survive the power going
+away. `io::file::sync_file_data` answers the same for the data and
+lets the metadata a read does not need — timestamps, mostly — wait
+for the kernel's own schedule. Windows draws no such line:
+`FlushFileBuffers` carries the data and the metadata alike, so both
+calls answer to the same strength there and neither is weaker than a
+`fdatasync` would be.
+
+A sync opens the file for writing — making bytes durable is a
+writer's claim — and takes the errors the open and the sync report
+through `OsError`.
+
+`MmapMut::flush` answers at the second level too: the mapped pages go
+to the file, and the file's buffers to the device, before it returns.
+
+## What a write does not promise
+
+`write_file_bytes` truncates the file it writes and is not atomic: a
+process that dies part-way leaves the bytes it managed to put in the
+page cache, and nothing more. A caller that needs the old contents or
+the new ones, never a mixture, writes to a fresh name and renames —
+a surface this package does not carry yet.
+
+A file created and synced is durable in its contents. The *name* it
+was created under is a directory entry, and lives in the directory:
+making a fresh name survive power loss takes a sync of the directory
+itself, which this package does not carry yet.
+
+## The standard streams
+
+`print` and its forms write through to the kernel as they format: no
+user-side buffer holds the bytes back, so there is nothing to flush
+and a crash loses only what a crash of the process would lose
+anyway. `sys::raw::write` answers the counts, and the interrupted
+call retries inside the print machinery.
+
+## What each target carries
+
+Linux on x86_64, riscv64, and aarch64 answers the file calls and the
+syncs through the `arch` package's syscall wrappers. Windows answers
+them through kernel32, declared as a foreign interface the link
+resolves; `sync_file_data` is `FlushFileBuffers` there. Every other
+target reports the gap with the panic the unimplemented surfaces
+raise, and a mapping names no concept at all where no mapping call
+exists (`alcy/std/mmap`).

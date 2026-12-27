@@ -5,18 +5,10 @@
 - `Result<T, E>` and `Option<T>` are ordinary generic enums defined in
   the `alcy/std/core` prelude. The compiler holds no knowledge of
   their names, shapes, or methods; a user module may shadow either
-  name.
-- `Result` has variants `Ok(T)` and `Err(E)`; `Option` has `Some(T)`
-  and `None`. Both compose as ordinary algebraic types for region
-  purposes (field intersection and projection apply unchanged).
-- Core provides the extraction family (`unwrap_or`,
-  `unwrap_or_else`, `or_panic`, `or_panic_with`), the fallback family
-  (`or`, `or_else`), the predicates (`is_some`, `is_none`, `is_ok`,
-  `is_err`), and the closure combinators (`map`, `and_then`,
-  `filter`, `ok_or`) as ordinary `impl` methods. The `unwrap_` names
-  never abort: they always produce a value. A name that can abort
-  says so (`or_panic`, `or_panic_with`), and no bare `unwrap` or
-  `expect` exists.
+  name. Both compose as ordinary algebraic types for region purposes
+  (field intersection and projection apply unchanged), and the
+  methods they carry are the standard library's own (see the
+  library's documentation).
 
 ## The `?` operator
 

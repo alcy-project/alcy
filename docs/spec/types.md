@@ -131,11 +131,11 @@
   `IndexMut`; `&a[i]` reads through `Index`. Arrays and slices keep
   their builtin indexing, and a nominal type with no implementation is
   not indexable.
-- The standard containers implement the pair: `Vec<T>` with `usize`
-  and `T`, `String` with `usize` and `u8`, and `HashMap<K, V>` with
-  `K` and `V`. The specs are sealed to the `alcy/std` suite, so the
-  operator covers these types until a package lists the spec in its own
-  `[spec] implement` (see `modules.md`).
+- The specs are sealed to the `alcy/std` suite, so the operator
+  covers the containers the suite implements the pair for until a
+  package lists the spec in its own `[spec] implement` (see
+  `modules.md`); which containers those are is the library's own
+  documentation.
 
 ## Equality over specs
 
@@ -146,14 +146,12 @@
   builtin comparable.
 - `Eq` is the reflexivity marker over `PartialEq` and declares no
   method of its own: implementing it requires a `PartialEq`
-  implementation for the same type. `String` implements both; floats
-  implement only `PartialEq`, because IEEE equality is not reflexive.
-- `Vec<T>` compares lengths and then elements through `PartialEq` in
-  turn, and `String` compares its bytes. The element's capability is
-  the implementation's `PartialEq` bound, checked at each use, and the
-  body itself is checked once at its definition: comparing
-  a vector of a type without `PartialEq` names that use rather than a
-  line inside the implementation.
+  implementation for the same type. The element's capability is the
+  implementation's `PartialEq` bound, checked at each use, and the
+  body itself is checked once at its definition: comparing a value of
+  a type without `PartialEq` names that use rather than a line inside
+  the implementation. What the suite's own containers compare like is
+  the library's documentation.
 
 ## Hashing over specs
 
@@ -164,28 +162,14 @@
 - `HashMap<K, V>` and `HashSet<T>` ask for `K: Hash + Eq`. The table
   hashes to pick a group and compares with `Eq` to resolve the
   candidates inside it; a type with a digest but no equality can be
-  hashed without ever being a key.
-- The standard tables are flat open addressing in groups of eight
-  slots. A control byte per slot carries the digest's low seven bits,
-  a lookup probes groups along a triangular sequence and stops at the
-  first group holding an empty slot, and the table rehashes at
-  seven-eighths occupancy. `capacity()` reports the entries the room
-  holds without a rehash, not the slot count. Iteration walks the
-  slots in physical order, and a rehash moves entries between slots,
-  so the order is unspecified: a program must not depend on it, only
-  on visiting every live entry once.
-- `str`, `String`, and the integer widths implement `Hash` in the
-  suite. A string hashes the bytes it views, so a `str` and a `String`
-  with the same bytes share a digest. The digests are deterministic:
-  no seed enters them, so the same value hashes the same in every run,
+  hashed without ever being a key. The digests are deterministic: no
+  seed enters them, so the same value hashes the same in every run,
   and a table keyed by hostile input has no flood defence until
-  hashing grows a seeded form. Mixing the digest once more inside a
-  table would not give one - inputs that share a digest still share it
-  after the mix - so the defence, if it comes, belongs to the hash
-  itself. Like `Eq`, `Hash` is sealed: a package outside the suite
-  opts in by listing it in `[spec] implement = [...]` (see
-  `modules.md`); without that opt-in a user-defined type cannot be a
-  table key.
+  hashing grows a seeded form. Like `Eq`, `Hash` is sealed: a package
+  outside the suite opts in by listing it in `[spec] implement = [...]`
+  (see `modules.md`); without that opt-in a user-defined type cannot
+  be a table key. What the suite's own tables hash and how they lay
+  their slots out is the library's documentation.
 
 ## Comparison over specs
 
