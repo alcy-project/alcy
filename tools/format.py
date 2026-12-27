@@ -232,12 +232,6 @@ def format_files(dry_run: bool, timings: bool = False) -> int:
             f"format: {time.perf_counter() - started:7.3f}s  total",
             file=sys.stderr,
         )
-    if ok:
-        print(
-            "format: the tree is formatted"
-            if dry_run
-            else "format: the sources are formatted"
-        )
     return 0 if ok else 1
 
 
@@ -249,10 +243,6 @@ def main():
     if rest:
         print(f"usage: {sys.argv[0]} [--dry-run] [--timings]", file=sys.stderr)
         return 2
-    if dry_run:
-        import os
-
-        print(f"{os.path.basename(__file__)}: dry run enabled")
 
     return format_files(dry_run, timings)
 

@@ -109,18 +109,28 @@ def main() -> int:
     os.chdir(project_root_dir)
     py = python_runner()
 
-    def run(*command: str) -> None:
-        """One check: the first failure is where the run stops."""
+    def run(*command: str, quiet: bool = False) -> None:
+        """One check: the first failure is where the run stops.
+
+        A quiet check holds the tool's output back and prints it only
+        with the failure it belongs to: the rule tests and the linters
+        have nothing per-run to say on a clean tree. Stderr a pass
+        leaves behind still prints — it is a warning, not noise.
+        """
         # The boundary names the check before its output, so a silent check
         # and a talkative one read as steps of one run rather than as
         # stray output.
         label = " ".join(command)
         print(f"==> {label}", flush=True)
-        returncode = subprocess.run(list(command)).returncode
+        proc = subprocess.run(list(command), capture_output=quiet, text=True)
         timing.mark(label)
-        status = "ok" if returncode == 0 else "FAILED"
+        if quiet and proc.stderr:
+            sys.stderr.write(proc.stderr)
+        if quiet and proc.returncode != 0 and proc.stdout:
+            print(proc.stdout, end="")
+        status = "ok" if proc.returncode == 0 else "FAILED"
         print(f"==> {status}: {label}", flush=True)
-        if returncode != 0:
+        if proc.returncode != 0:
             sys.exit(f"error: check failed: {label}")
 
     def tool(script: str, *flags: str) -> None:
@@ -179,12 +189,12 @@ def main() -> int:
         run("env", "RUST_LOG=error", "taplo", "fmt", "--check")
 
     if py[0] == "uv":
-        run(*py, "ast-grep", "test")
-        run(*py, "ast-grep", "scan", "--error", "src")
-        run(*py, "rumdl", "check", ".")
-        run(*py, "ruff", "check", "tools")
-        run(*py, "ruff", "format", "--check", "tools")
-        run(*py, "jactionlint")
+        run(*py, "ast-grep", "test", quiet=True)
+        run(*py, "ast-grep", "scan", "--error", "src", quiet=True)
+        run(*py, "rumdl", "check", ".", quiet=True)
+        run(*py, "ruff", "check", "tools", quiet=True)
+        run(*py, "ruff", "format", "--check", "tools", quiet=True)
+        run(*py, "jactionlint", quiet=True)
     else:
         print(
             "note: uv not found, so the rule, Markdown, "

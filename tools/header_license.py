@@ -145,10 +145,7 @@ def apply_to_files(dry_run: bool) -> bool:
 
 
 def main():
-    dry_run = False
-    if len(sys.argv) == 2 and sys.argv[1] == "--dry-run":
-        print("dry run enabled")
-        dry_run = True
+    dry_run = len(sys.argv) == 2 and sys.argv[1] == "--dry-run"
 
     success = apply_to_files(dry_run)
     if not success:
