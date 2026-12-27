@@ -1,11 +1,6 @@
 // A write is visible to the reads of this process the moment it
 // answers; the sync answers when the bytes survive the power going
 // away. The case walks both calls and the file they left behind.
-use std::io::file::read_file_bytes
-use std::io::file::sync_file
-use std::io::file::sync_file_data
-use std::io::file::write_file_bytes
-use std::path::prelude::Path
 
 fn main() -> i32 {
   p := Path::from_str("/tmp/alcy_file_sync_e2e.bin")
