@@ -663,6 +663,7 @@ arg::Parser build_parser(i18n::Language language) {
                           .help(usage.text(i18n::Key::CliFeatureHelp))
                           .value_name("NAME")
                           .build());
+    add_alias_arg(build_cmd, usage);
     build_cmd.add_arg(arg::ArgBuilder("all-targets")
                           .help(usage.text(i18n::Key::CliAllTargetsHelp))
                           .is_flag(true)
