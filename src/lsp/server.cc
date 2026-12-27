@@ -14,6 +14,7 @@
 #include "fpag/base/result.h"
 #include "lsp/analysis.h"
 #include "lsp/analysis_cache.h"
+#include "lsp/attribute.h"
 #include "lsp/call_hierarchy.h"
 #include "lsp/code_actions.h"
 #include "lsp/code_lens.h"
@@ -756,6 +757,20 @@ void Server::hover(const text::JsonValue& id, const text::JsonValue& params) {
     send_result(id, std::move(result));
     return;
   }
+  if (in_attribute(document->text(),
+                   document->index().byte_offset(document->text(), position))) {
+    const std::optional<std::string> markdown = attribute_hover(
+        *document, cache_.analysis_for(*document).context(), position);
+    if (markdown.has_value()) {
+      text::JsonValue contents = text::JsonValue::make_object();
+      contents.set("kind", make_string("markdown"));
+      contents.set("value", make_string(*markdown));
+      text::JsonValue result = text::JsonValue::make_object();
+      result.set("contents", std::move(contents));
+      send_result(id, std::move(result));
+      return;
+    }
+  }
   const DocumentAnalysis& analysis = cache_.analysis_for(*document);
   const std::optional<std::string> markdown =
       hover_markdown(*document, analysis, position);
@@ -1059,6 +1074,11 @@ void Server::completion(const text::JsonValue& id,
   }
   if (manifest_document(document->uri())) {
     send_result(id, manifest_completion(*document, position));
+    return;
+  }
+  if (in_attribute(document->text(),
+                   document->index().byte_offset(document->text(), position))) {
+    send_result(id, attribute_completion(*document, position));
     return;
   }
   send_result(id, completion_items(*document, cache_.analysis_for(*document),
