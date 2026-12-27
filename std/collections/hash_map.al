@@ -91,11 +91,13 @@ fn block_words<K, V>(cap: usize) -> usize {
 }
 
 // The first slot of a match word: the lowest byte with its top bit
-// set. The caller holds a non-zero word.
+// set. The caller holds a non-zero word, and the scan stops at the
+// word's end as well, so a zero word reads as zero rather than
+// stepping shifts past the width.
 fn first_slot(bits: u64) -> usize {
   mut w := bits
   mut i := 0 as usize
-  while (w & 0xffu64) == 0u64 {
+  while w != 0u64 && (w & 0xffu64) == 0u64 {
     w = w >> 8u64
     i = i + 1
   }
