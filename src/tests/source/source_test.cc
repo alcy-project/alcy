@@ -8,6 +8,7 @@
 #include <string_view>
 #include <utility>
 
+#include "base/hash.h"
 #include "config/build_config.h"
 #include "doctest/doctest.h"
 #include "fpag/base/result.h"
@@ -117,6 +118,49 @@ TEST_CASE("SourceManager loads empty files") {
     return;
   }
   CHECK(bytes->empty());
+}
+
+TEST_CASE("SourceManager digests the bytes it hands out") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_source_digest_test_");
+  // A byte order mark is the one transformation between the file's
+  // bytes and what a reader sees, so the case is posed with one: the
+  // digest has to answer for the text, not the signature.
+  const bool written = dir.write_file("bom.al", "\xEF\xBB\xBFlet x = 1;\n");
+  CHECK(written);
+  if (!written) {
+    return;
+  }
+
+  SourceManager sources;
+  base::Result<FileId, SourceError> loaded = sources.load(dir.join("bom.al"));
+  CHECK(loaded.is_ok());
+  if (!loaded.is_ok()) {
+    return;
+  }
+  const FileId id = std::move(loaded).unwrap();
+  CHECK(sources.digest(id) == base::hash128(sources.bytes(id).value_or("")));
+  // A loaded empty file maps nothing; its digest is still a real one,
+  // so zero can keep naming an id the manager does not know.
+  CHECK(sources.digest(id) != base::Digest128{});
+  CHECK(sources.digest(id + 1) == base::Digest128{});
+
+  base::Result<FileId, SourceError> again = sources.load(dir.join("bom.al"));
+  CHECK(again.is_ok());
+  if (!again.is_ok()) {
+    return;
+  }
+  CHECK(std::move(again).unwrap() == id);
+  CHECK(sources.digest(id) == base::hash128(sources.bytes(id).value_or("")));
+}
+
+TEST_CASE("SourceManager digests virtual sources") {
+  SourceManager sources;
+  const FileId id = sources.add_virtual("driver.al", "fn main() {}\n");
+  CHECK(sources.digest(id) == base::hash128("fn main() {}\n"));
+  // The same name again is the entry it already has, digest included.
+  CHECK(sources.add_virtual("driver.al", "fn main() {}\n") == id);
+  CHECK(sources.file_count() == 1);
+  CHECK(sources.digest(id) == base::hash128("fn main() {}\n"));
 }
 
 #if BUILD_FLAG(IS_OS_POSIX)

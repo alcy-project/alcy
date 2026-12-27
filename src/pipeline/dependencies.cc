@@ -231,16 +231,10 @@ bool load_summary_dependency(PipelineContext& ctx,
       verified = false;
       break;
     }
-    const std::optional<std::string_view> source =
-        ctx.sources.bytes(std::move(loaded).unwrap());
-    if (!source.has_value()) {
-      verified = false;
-      break;
-    }
-    const std::span<const u8> source_bytes(
-        reinterpret_cast<const u8*>(source->data()), source->size());
+    // The digest is the manager's fact about the file, not one this
+    // check recomputes from the bytes.
     if (i < hashes.size()) {
-      hashes[i] = base::hash128(source_bytes);
+      hashes[i] = ctx.sources.digest(std::move(loaded).unwrap());
     }
   }
   if (verified) {

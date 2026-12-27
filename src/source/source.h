@@ -10,6 +10,7 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "base/hash.h"
 #include "fpag/base/limits.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
@@ -77,6 +78,11 @@ class SourceManager {
   void reset();
 
   std::optional<std::string_view> name(FileId id) const;
+  // The digest of the bytes `bytes(id)` returns, computed once as the
+  // file entered the manager. A zero digest names an unknown id: no
+  // loaded source hashes to one, so it stays distinguishable from a
+  // real digest of empty content.
+  base::Digest128 digest(FileId id) const;
   // True when the source is memory-mapped rather than held in memory.
   bool is_mapped(FileId id) const;
   usize file_count() const { return entries_.size(); }
@@ -89,6 +95,8 @@ class SourceManager {
     std::string path;
     // Index into `virtuals_`, or NO_VIRTUAL for a mapped file.
     u32 virtual_index = NO_VIRTUAL;
+    // The digest of what `bytes` returns for this entry.
+    base::Digest128 digest;
   };
 
   static constexpr u32 NO_VIRTUAL = U32_MAX;

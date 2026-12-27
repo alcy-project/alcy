@@ -8,6 +8,7 @@
 #include <string_view>
 #include <utility>
 
+#include "base/hash.h"
 #include "fpag/base/numeric.h"
 #include "fpag/base/result.h"
 #include "fpag/io/file_handle.h"
@@ -65,6 +66,10 @@ base::Result<FileId, SourceError> SourceManager::load(std::string_view path) {
   }
   entries_.push_back(std::move(entry));
   const FileId id = static_cast<FileId>(entries_.size() - 1);
+  // The digest reads through `bytes`, so it covers exactly the view
+  // every consumer sees - the BOM-stripped text - and not the raw map.
+  entries_.back().digest =
+      base::hash128(bytes(id).value_or(std::string_view{}));
   by_name_.emplace(entries_.back().path, id);
   return base::make_ok(id);
 }
@@ -83,6 +88,10 @@ FileId SourceManager::add_virtual(std::string_view name,
   entry.virtual_index = static_cast<u32>(virtuals_.size() - 1);
   entries_.push_back(std::move(entry));
   const FileId id = static_cast<FileId>(entries_.size() - 1);
+  // `bytes` here is the parameter, so the accessor is named through
+  // `this`: the digest covers the same view the accessor hands out.
+  entries_.back().digest =
+      base::hash128(this->bytes(id).value_or(std::string_view{}));
   by_name_.emplace(entries_.back().path, id);
   return id;
 }
@@ -115,6 +124,13 @@ std::optional<std::string_view> SourceManager::name(FileId id) const {
     return std::nullopt;
   }
   return entries_[id].path;
+}
+
+base::Digest128 SourceManager::digest(FileId id) const {
+  if (id >= entries_.size()) {
+    return base::Digest128{};
+  }
+  return entries_[id].digest;
 }
 
 bool SourceManager::is_mapped(FileId id) const {

@@ -79,9 +79,7 @@ SourceFiles source_file_table(PipelineContext& ctx,
       continue;
     }
     files.names[id] = ctx.sources.name(id).value_or(std::string_view{});
-    const std::string_view bytes =
-        ctx.sources.bytes(id).value_or(std::string_view{});
-    files.hashes[id] = base::hash128(bytes);
+    files.hashes[id] = ctx.sources.digest(id);
   }
   return files;
 }
