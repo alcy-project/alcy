@@ -14,6 +14,7 @@ import format
 import gn_check
 import header_license
 from utils import timing
+from utils.ascii import check_ascii_only
 from utils.command import run_commands_in_parallel
 from utils.paths import (
     excluded_source_dirs,
@@ -156,28 +157,6 @@ def target_files(target_dirs: list[Path]):
                 if f.suffix in header_extensions:
                     header_files.append(relative_path)
     return files, comp_files, header_files
-
-
-def check_ascii_only(files: list[str]) -> bool:
-    """Ensure all target source files contain strictly ASCII characters."""
-    passed = True
-    for rel_path in files:
-        filepath = project_root_dir / rel_path
-        try:
-            with open(filepath, encoding="ascii") as f:
-                f.read()
-        except UnicodeDecodeError:
-            passed = False
-            with open(filepath, encoding="utf-8", errors="replace") as f:
-                for line_num, line in enumerate(f, start=1):
-                    for col_num, char in enumerate(line, start=1):
-                        if ord(char) > 127:
-                            print(
-                                f"Non-ASCII character error: "
-                                f"{rel_path}:{line_num}:{col_num}: "
-                                f"found '{char}' (U+{ord(char):04X}) in: {line.strip()}"
-                            )
-    return passed
 
 
 # Headers whose translation unit is generated: the generator already

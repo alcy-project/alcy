@@ -79,10 +79,10 @@ def main() -> int:
         "--static-only",
         action="store_true",
         help="run the checks that read the tree — spelling, TOML, "
-        "ast-grep, Markdown, workflows, ruff, the spec and template "
-        "tables, and the tree formatting — and stop before anything "
-        "that builds or reads a build product. This is the set the "
-        "pre-commit hook runs",
+        "ast-grep, Markdown, workflows, ruff, the ASCII purity of the "
+        "sources, the spec and template tables, and the tree "
+        "formatting — and stop before anything that builds or reads a "
+        "build product. This is the set the pre-commit hook runs",
     )
     parser.add_argument(
         "--no-opt-diff",
@@ -201,6 +201,11 @@ def main() -> int:
             "Python and workflow checks did not run",
             file=sys.stderr,
         )
+
+    # A byte outside ASCII never lands in a diagnostic the compiler
+    # prints or a terminal the reader runs, so the sources the tree
+    # carries are held to the one encoding.
+    tool("check_ascii.py")
 
     # The specification is what a program is written against, and the
     # compiler is how this one happens to implement it. That boundary is
