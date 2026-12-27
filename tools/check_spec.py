@@ -71,10 +71,6 @@ def main() -> int:
             "state the rule, and let the compiler's own docs carry the detail"
         )
         return 1
-    print(
-        "the specification names no implementation "
-        f"({SPEC_DIR.relative_to(project_root_dir)})"
-    )
     return 0
 
 
