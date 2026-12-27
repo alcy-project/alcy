@@ -1248,11 +1248,11 @@ fn decompose_code(code: u32, compat: bool, out: &mut Vec<u32>) {
   if compat {
     match compat_lookup(code) {
       Option::Some(i) => {
-        off := unicode::tables::COMPAT_OFF[i]
-        len := unicode::tables::COMPAT_LEN[i]
+        off := std::unicode::tables::COMPAT_OFF[i]
+        len := std::unicode::tables::COMPAT_LEN[i]
         mut k := 0u32
         while k < len {
-          decompose_code(unicode::tables::COMPAT_POOL[(off + k) as usize], compat, out)
+          decompose_code(std::unicode::tables::COMPAT_POOL[(off + k) as usize], compat, out)
           k = k + 1u32
         }
         ret
@@ -1274,15 +1274,15 @@ fn push_code(out: &mut Vec<u32>, code: u32) {
 
 fn canon_lookup(code: u32) -> Option<(u32, u32)> {
   mut lo := 0usize
-  mut hi := unicode::tables::CANON_CP_LEN
+  mut hi := std::unicode::tables::CANON_CP_LEN
   while lo < hi {
     mid := (lo + hi) / 2usize
-    if code < unicode::tables::CANON_CP[mid] {
+    if code < std::unicode::tables::CANON_CP[mid] {
       hi = mid
-    } else if code > unicode::tables::CANON_CP[mid] {
+    } else if code > std::unicode::tables::CANON_CP[mid] {
       lo = mid + 1usize
     } else {
-      ret Option::Some((unicode::tables::CANON_A[mid], unicode::tables::CANON_B[mid]))
+      ret Option::Some((std::unicode::tables::CANON_A[mid], std::unicode::tables::CANON_B[mid]))
     }
   }
   ret Option::None
@@ -1290,12 +1290,12 @@ fn canon_lookup(code: u32) -> Option<(u32, u32)> {
 
 fn compat_lookup(code: u32) -> Option<usize> {
   mut lo := 0usize
-  mut hi := unicode::tables::COMPAT_CP_LEN
+  mut hi := std::unicode::tables::COMPAT_CP_LEN
   while lo < hi {
     mid := (lo + hi) / 2usize
-    if code < unicode::tables::COMPAT_CP[mid] {
+    if code < std::unicode::tables::COMPAT_CP[mid] {
       hi = mid
-    } else if code > unicode::tables::COMPAT_CP[mid] {
+    } else if code > std::unicode::tables::COMPAT_CP[mid] {
       lo = mid + 1usize
     } else {
       ret Option::Some(mid)
@@ -1306,15 +1306,15 @@ fn compat_lookup(code: u32) -> Option<usize> {
 
 fn combining_class_of(code: u32) -> u32 {
   mut lo := 0usize
-  mut hi := unicode::tables::CCC_CP_LEN
+  mut hi := std::unicode::tables::CCC_CP_LEN
   while lo < hi {
     mid := (lo + hi) / 2usize
-    if code < unicode::tables::CCC_CP[mid] {
+    if code < std::unicode::tables::CCC_CP[mid] {
       hi = mid
-    } else if code > unicode::tables::CCC_CP[mid] {
+    } else if code > std::unicode::tables::CCC_CP[mid] {
       lo = mid + 1usize
     } else {
-      ret unicode::tables::CCC_VALUE[mid]
+      ret std::unicode::tables::CCC_VALUE[mid]
     }
   }
   ret 0u32
@@ -1359,12 +1359,12 @@ fn compose_of(starter: u32, cp: u32) -> Option<u32> {
   }
   key := (starter as u64) << 42u64 | (cp as u64) << 21u64
   mut lo := 0usize
-  mut hi := unicode::tables::COMPOSE_KEY_LEN
+  mut hi := std::unicode::tables::COMPOSE_KEY_LEN
   while lo < hi {
     mid := (lo + hi) / 2usize
-    entry := unicode::tables::COMPOSE_KEY[mid]
+    entry := std::unicode::tables::COMPOSE_KEY[mid]
     if entry == key {
-      ret Option::Some(unicode::tables::COMPOSE_OUT[mid])
+      ret Option::Some(std::unicode::tables::COMPOSE_OUT[mid])
     } else if entry < key {
       lo = mid + 1usize
     } else {

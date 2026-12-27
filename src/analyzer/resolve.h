@@ -73,14 +73,17 @@ constexpr u32 NO_PACKAGE_ROOT = U32_MAX;
 
 // One package root the tree carries besides its own: a staged
 // standard-library member or a path dependency, staged behind a
-// fileless root module. `identity` is the name a `use` or a
-// qualified path spells; `module` is the fileless root it opens.
-// A path dependency is trimmed to its `[modules] export` list, so
-// `exports` names the modules it makes public; a staged
-// standard-library member opens through its facade, so nothing
-// trims it. Views borrow the caller's storage.
+// fileless root module. `identity` is the name the second path
+// segment spells for a member of a project, and the head a `use`
+// spells for a flat one; `head` is the project namespace the root
+// sits under, empty for a flat dependency. `module` is the fileless
+// root it opens. A path dependency is trimmed to its
+// `[modules] export` list, so `exports` names the modules it makes
+// public; a staged standard-library member opens through its facade,
+// so nothing trims it. Views borrow the caller's storage.
 struct PackageRoot {
   std::string_view identity;
+  std::string_view head;
   u32 module = NO_MODULE;
   bool trimmed = false;
   std::span<const std::string_view> exports;
@@ -93,10 +96,13 @@ struct PackageRoot {
 // that project. One row per package - the root's, each path
 // dependency's, each staged standard-library member's - so an
 // implementation's package is placed even when it seals nothing.
+// `head` is the namespace the dependency line binds the package
+// under, empty for the root package and for a flat dependency.
 // Views borrow the caller's storage.
 struct PackagePolicy {
   std::string_view package;
   std::string_view project;
+  std::string_view head;
   std::span<const std::string_view> project_only;
   // Specs another package's seal lets this one implement
   // (`[spec] implement = [...]`).
@@ -334,6 +340,10 @@ struct StdHint {
 // caller's storage.
 struct DependencyPackage {
   std::string_view identity;
+  // The namespace head the dependency line binds the package under:
+  // the project's name (or its `as` override) for a member of one,
+  // empty for a flat dependency, whose identity is itself the head.
+  std::string_view head;
   std::span<const std::string_view> exports;
   std::span<const ParsedModule> modules;
   // The object to link when the package was resolved from a summary;

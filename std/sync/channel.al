@@ -13,19 +13,19 @@
 // refused with the value back, so nothing is silently lost.
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::heap::alloc
+use std::alloc::heap::alloc
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::heap::dealloc
+use std::alloc::heap::dealloc
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use core::mem::drop_in_place
+use std::core::mem::drop_in_place
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::heap::uninit_write
+use std::alloc::heap::uninit_write
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::vec::Vec
+use std::alloc::vec::Vec
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use package::condvar::Condvar

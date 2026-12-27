@@ -341,6 +341,8 @@ bool load_dependency(PipelineContext& ctx,
                      const path::Path& dir,
                      std::string_view spec,
                      std::string_view project,
+                     std::string_view head,
+                     std::string_view alias,
                      std::string_view expected_name,
                      const pkg::ProjectManifest* project_manifest,
                      const std::optional<diag::Origin>& declaration,
@@ -416,6 +418,8 @@ bool load_dependency(PipelineContext& ctx,
   dependency.manifest = manifest;
   dependency.declaration = declaration;
   dependency.project = project;
+  dependency.head = head;
+  dependency.alias = alias;
   // A fresh summary answers for the package's sources; a package the
   // build left one for is not read at all.
   if (!load_summary_dependency(ctx, dir, manifest, dependency)) {
@@ -566,8 +570,9 @@ bool load_project_members(PipelineContext& ctx,
       member_spec += std::string(member);
     }
     if (!load_dependency(ctx, resolution, dir.join(member), member_spec,
-                         member_project, pkg::project_member_name(member),
-                         project, dep.origin, contributed)) {
+                         member_project, dep.as.empty() ? dep.project : dep.as,
+                         dep.as, pkg::project_member_name(member), project,
+                         dep.origin, contributed)) {
       return false;
     }
   }
@@ -611,8 +616,8 @@ bool load_path_edge(PipelineContext& ctx,
     return true;
   }
   const path::Path dir = parent_dir.join(dep.path);
-  return load_dependency(ctx, resolution, dir, dep.spec, {}, {}, nullptr,
-                         dep.origin, contributed);
+  return load_dependency(ctx, resolution, dir, dep.spec, {}, {}, dep.as, {},
+                         nullptr, dep.origin, contributed);
 }
 
 // The resolution itself: it walks the tables and the run's staged

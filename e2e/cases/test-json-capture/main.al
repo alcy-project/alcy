@@ -1,5 +1,5 @@
 #[allow("unused-import", reason = "used only inside #[when(testing)]")]
-use io::print::print
+use std::io::print::print
 
 fn main() -> i32 {
   ret 0

@@ -5,6 +5,7 @@
 
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "diag/bag.h"
@@ -20,6 +21,10 @@ namespace pipeline {
 // selection outlives any context.
 struct StdSelection {
   std::vector<std::string_view> members;
+  // The namespace head each project in the selection binds under: the
+  // project's name, or the first dependency line's `as` override. A
+  // selection holds at most the embedded project today.
+  std::vector<std::pair<std::string_view, std::string_view>> project_heads;
 };
 
 // Resolves manifest dependencies against the embedded `alcy/std`

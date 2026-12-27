@@ -102,37 +102,37 @@ const F_SETFD: i32 := 2
 const FD_CLOEXEC: i32 := 1
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::vec::Vec
+use std::alloc::vec::Vec
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use ffi::cstring::CString
+use std::ffi::cstring::CString
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use sys::error::ErrorKind
+use std::sys::error::ErrorKind
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use sys::error::OsError
+use std::sys::error::OsError
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use sys::error::errno
+use std::sys::error::errno
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use sys::error::from_errno
+use std::sys::error::from_errno
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use sys::raw::read
+use std::sys::raw::read
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use sys::fd::Fd
+use std::sys::fd::Fd
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use text::string::String
+use std::text::string::String
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use thread::prelude::JoinHandle
+use std::thread::prelude::JoinHandle
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use thread::prelude::spawn
+use std::thread::prelude::spawn
 
 // What the child process does with the three standard descriptors.
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]

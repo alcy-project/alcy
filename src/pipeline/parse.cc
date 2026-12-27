@@ -366,7 +366,7 @@ base::Result<analyzer::ModuleTree, diag::Reported> resolve_inputs(
       parsed.push_back(parsed_module(sources, input.input));
     }
     parsed_dependencies.push_back(analyzer::DependencyPackage{
-        dependency.identity, dependency.exports, parsed});
+        dependency.identity, dependency.head, dependency.exports, parsed});
   }
   return analyzer::resolve_modules(root, parsed_modules, package_name, ctx.ast,
                                    ctx.bag, parsed_prelude, std_hints,

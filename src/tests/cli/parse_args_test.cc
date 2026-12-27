@@ -74,6 +74,7 @@ TEST_CASE("Parse build subcommand") {
                             .program_args = {},
                             .no_std = false,
                             .deps = {},
+                            .alias_list = {},
                             .fmt_check = false,
                             .lint_allow = {},
                             .lint_warn = {},

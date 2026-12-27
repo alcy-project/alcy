@@ -69,13 +69,13 @@ RUNNER_AL = r"""// Copyright 2026 The Alcy Project Authors
 //
 // Generated into a scratch package by the driver; never built in-tree.
 
-use io::reader::BufReader
-use io::print::println
-use core::str::str_len
-use core::str::str_slice
-use core::str::str_byte
-use text::string::String
-use unicode::graphemes::graphemes
+use std::io::reader::BufReader
+use std::io::print::println
+use std::core::str::str_len
+use std::core::str::str_slice
+use std::core::str::str_byte
+use std::text::string::String
+use std::unicode::graphemes::graphemes
 
 fn hex_digit(b: u8) -> u32 {
   if b >= 0x30u8 && b <= 0x39u8 {

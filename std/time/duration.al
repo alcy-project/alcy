@@ -7,12 +7,12 @@
 // reaches ~584 years from zero; the checked constructors and
 // arithmetic refuse what does not fit instead of wrapping.
 
-use core::cmp::Ordering
-use fmt::display::Display
-use fmt::display::display_u64
+use std::core::cmp::Ordering
+use std::fmt::display::Display
+use std::fmt::display::display_u64
 
 #[when(testing)]
-use fmt::format::format
+use std::fmt::format::format
 
 // Writes `self` as seconds with a fractional part, its trailing zeros
 // cut: `0s`, `1.5s`, `1.000000005s`. The rendering never runs past 31

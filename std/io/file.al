@@ -10,8 +10,8 @@
 // the same API with bodies that report the gap and stop; the extern
 // "C" route for those is a separate piece of work.
 
-use path::prelude::Path
-use sys::error::from_errno
+use std::path::prelude::Path
+use std::sys::error::from_errno
 
 #[
   when(
@@ -21,7 +21,7 @@ use sys::error::from_errno
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::AT_FDCWD
+use std::arch::syscall::AT_FDCWD
 
 #[
   when(
@@ -31,7 +31,7 @@ use arch::syscall::AT_FDCWD
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::O_CREAT
+use std::arch::syscall::O_CREAT
 
 #[
   when(
@@ -41,7 +41,7 @@ use arch::syscall::O_CREAT
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::O_RDONLY
+use std::arch::syscall::O_RDONLY
 
 #[
   when(
@@ -51,7 +51,7 @@ use arch::syscall::O_RDONLY
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::O_TRUNC
+use std::arch::syscall::O_TRUNC
 
 #[
   when(
@@ -61,7 +61,7 @@ use arch::syscall::O_TRUNC
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::O_WRONLY
+use std::arch::syscall::O_WRONLY
 
 #[
   when(
@@ -71,7 +71,7 @@ use arch::syscall::O_WRONLY
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_CLOSE
+use std::arch::syscall::SYS_CLOSE
 #[
   when(
     target
@@ -80,7 +80,7 @@ use arch::syscall::SYS_CLOSE
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_FDATASYNC
+use std::arch::syscall::SYS_FDATASYNC
 #[
   when(
     target
@@ -89,7 +89,7 @@ use arch::syscall::SYS_FDATASYNC
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_FSYNC
+use std::arch::syscall::SYS_FSYNC
 
 #[
   when(
@@ -99,7 +99,7 @@ use arch::syscall::SYS_FSYNC
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_OPENAT
+use std::arch::syscall::SYS_OPENAT
 
 #[
   when(
@@ -109,7 +109,7 @@ use arch::syscall::SYS_OPENAT
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_READ
+use std::arch::syscall::SYS_READ
 
 #[
   when(
@@ -119,7 +119,7 @@ use arch::syscall::SYS_READ
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_WRITE
+use std::arch::syscall::SYS_WRITE
 
 #[
   when(
@@ -129,7 +129,7 @@ use arch::syscall::SYS_WRITE
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::syscall1
+use std::arch::syscall::syscall1
 
 #[
   when(
@@ -139,7 +139,7 @@ use arch::syscall::syscall1
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::syscall3
+use std::arch::syscall::syscall3
 
 #[
   when(
@@ -149,7 +149,7 @@ use arch::syscall::syscall3
       (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::syscall4
+use std::arch::syscall::syscall4
 
 #[
   when(

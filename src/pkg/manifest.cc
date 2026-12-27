@@ -376,6 +376,7 @@ base::Result<Dependency, diag::Reported> parse_dependency(
         .project = {},
         .member = {},
         .project_glob = false,
+        .as = {},
         .source = DependencySource::Path,
         .path = copy_str(arena, std::move(path).unwrap()),
         .version = {},
@@ -414,8 +415,11 @@ base::Result<Dependency, diag::Reported> parse_dependency(
       dep_string(bag, bytes, file, filename, spec, table, "rev", &has_rev);
   base::Result<std::string_view, diag::Reported> registry = dep_string(
       bag, bytes, file, filename, spec, table, "registry", &has_registry);
+  bool has_as = false;
+  base::Result<std::string_view, diag::Reported> as_name =
+      dep_string(bag, bytes, file, filename, spec, table, "as", &has_as);
   if (path.is_err() || version.is_err() || git.is_err() || branch.is_err() ||
-      tag.is_err() || rev.is_err() || registry.is_err()) {
+      tag.is_err() || rev.is_err() || registry.is_err() || as_name.is_err()) {
     return base::make_err(diag::Reported{});
   }
   const std::string_view path_text = std::move(path).unwrap();
@@ -425,10 +429,11 @@ base::Result<Dependency, diag::Reported> parse_dependency(
   const std::string_view tag_text = std::move(tag).unwrap();
   const std::string_view rev_text = std::move(rev).unwrap();
   const std::string_view registry_text = std::move(registry).unwrap();
+  const std::string_view as_text = std::move(as_name).unwrap();
   for (const auto& [key, node] : table) {
     const std::string_view field = key.str();
     constexpr std::string_view DEPENDENCY_FIELDS[] = {
-        "path", "version", "git", "branch", "tag", "rev", "registry"};
+        "path", "version", "git", "branch", "tag", "rev", "registry", "as"};
     bool known_field = false;
     for (const std::string_view candidate : DEPENDENCY_FIELDS) {
       if (candidate == field) {
@@ -514,6 +519,7 @@ base::Result<Dependency, diag::Reported> parse_dependency(
       .project = {},
       .member = {},
       .project_glob = false,
+      .as = has_as ? copy_str(arena, as_text) : std::string_view{},
       .source = DependencySource::Unspecified,
       .path = {},
       .version = {},

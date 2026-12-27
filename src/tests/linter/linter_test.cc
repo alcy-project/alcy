@@ -264,7 +264,7 @@ TEST_CASE("redundant-import reports an import the prelude already provides") {
   if (!dir.write_file("proj/alcy.toml", STD_MANIFEST) ||
       !dir.write_file(
           "proj/main.al",
-          "use core::all\n\nfn main() -> i32 {\n  ret if all(\n"
+          "use std::core::all\n\nfn main() -> i32 {\n  ret if all(\n"
           "      [2i32].iter(), [](x: &i32) -> *x > 1i32) { 1 } else { 0 }\n"
           "}\n")) {
     return;
@@ -299,7 +299,7 @@ TEST_CASE("redundant-import reports an import the prelude already provides") {
   CHECK(findings_for(ctx.bag, "redundant-import") == 1);
   // The finding covers the whole use item, which is what an editor
   // grays and what the fix removes; the message still names `all`.
-  CHECK(finding_text(ctx, "redundant-import") == "use core::all");
+  CHECK(finding_text(ctx, "redundant-import") == "use std::core::all");
   const diag::TextEdit* fix = fix_for(ctx.bag, "redundant-import");
   CHECK(fix != nullptr);
   if (fix != nullptr) {
@@ -311,11 +311,12 @@ TEST_CASE("redundant-import reports an import the prelude already provides") {
 TEST_CASE("redundant-import groups several imports into one finding") {
   io::TempDir dir = io::TempDir::create_unique("alcy_linter_redundant_grp_");
   CHECK(dir.write_file("proj/alcy.toml", STD_MANIFEST));
-  CHECK(dir.write_file("proj/main.al",
-                       "use core::all\nuse core::any\n\nfn main() -> i32 {\n"
-                       "  a := all([2i32].iter(), [](x: &i32) -> *x > 1i32)\n"
-                       "  b := any([3i32].iter(), [](x: &i32) -> *x > 2i32)\n"
-                       "  ret if a { 1 } else if b { 2 } else { 0 }\n}\n"));
+  CHECK(dir.write_file(
+      "proj/main.al",
+      "use std::core::all\nuse std::core::any\n\nfn main() -> i32 {\n"
+      "  a := all([2i32].iter(), [](x: &i32) -> *x > 1i32)\n"
+      "  b := any([3i32].iter(), [](x: &i32) -> *x > 2i32)\n"
+      "  ret if a { 1 } else if b { 2 } else { 0 }\n}\n"));
   pipeline::PipelineContext ctx{i18n::Language::EnUs};
   base::Result<path::Path, path::PathError> root =
       path::Path::from_native(dir.join("proj"));
@@ -356,7 +357,7 @@ TEST_CASE("redundant-import leaves an aliased use alone") {
   if (!dir.write_file("proj/alcy.toml", STD_MANIFEST) ||
       !dir.write_file(
           "proj/main.al",
-          "use core::all as every\n\nfn main() -> i32 {\n  ret if every(\n"
+          "use std::core::all as every\n\nfn main() -> i32 {\n  ret if every(\n"
           "      [2i32].iter(), [](x: &i32) -> *x > 1i32) { 1 } else { 0 }\n"
           "}\n")) {
     return;

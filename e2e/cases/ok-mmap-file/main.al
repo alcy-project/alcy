@@ -2,9 +2,9 @@
 // bytes a map hands back are the bytes the file holds, the writes go
 // to the file when the flush answers, and a range names the bytes it
 // asked for.
-use io::file::read_file_bytes
-use io::file::write_file_bytes
-use path::prelude::Path
+use std::io::file::read_file_bytes
+use std::io::file::write_file_bytes
+use std::path::prelude::Path
 
 fn read_back(p: &Path) -> i32 {
   match read_file_bytes(p) {

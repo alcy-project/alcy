@@ -102,11 +102,18 @@ std::vector<analyzer::PackagePolicy> std_package_policies(
     const StdSelection& selection) {
   std::vector<analyzer::PackagePolicy> policies;
   policies.reserve(selection.members.size());
+  // The namespace head the selection binds the project under: the
+  // first dependency line's spelling, `std` when none aliased it.
+  std::string_view head = STD_PROJECT_IDENTITY;
+  if (!selection.project_heads.empty()) {
+    head = selection.project_heads.front().second;
+  }
   for (std::string_view member : selection.members) {
     const StdPackageSeals* const seals = std_seals_for(member);
     policies.push_back(analyzer::PackagePolicy{
         member,
         STD_SUITE_IDENTITY,
+        head,
         seals == nullptr ? std::span<const std::string_view>{}
                          : std::span<const std::string_view>(
                                seals->project_only,

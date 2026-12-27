@@ -53,6 +53,9 @@ extern const usize STD_PACKAGE_SEAL_COUNT;
 
 // The embedded project's identity, the spelling a project specifier uses.
 inline constexpr std::string_view STD_SUITE_IDENTITY = "alcy/std";
+// The namespace head the embedded project's members bind under, when
+// no dependency line aliases the project.
+inline constexpr std::string_view STD_PROJECT_IDENTITY = "std";
 
 // The seals the embedded member `name` declares, or nullptr for a name
 // that is no member.

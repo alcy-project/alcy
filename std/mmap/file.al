@@ -14,10 +14,10 @@
 // at or past the end maps nothing at all. What the caller sees is the
 // bytes they named, whatever the kernel had to map to get there.
 
-use core::num
-use path::prelude::Path
-use sys::error::OsError
-use sys::error::from_errno
+use std::core::num
+use std::path::prelude::Path
+use std::sys::error::OsError
+use std::sys::error::from_errno
 
 // The boundary every supported kernel maps on, in bytes: the common
 // multiple of the page sizes the targets run with and of the
@@ -25,55 +25,55 @@ use sys::error::from_errno
 const MAP_ALIGN: u64 := 65536u64
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::syscall1
+use std::arch::syscall::syscall1
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::syscall2
+use std::arch::syscall::syscall2
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::syscall3
+use std::arch::syscall::syscall3
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::syscall4
+use std::arch::syscall::syscall4
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::syscall6
+use std::arch::syscall::syscall6
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::SYS_CLOSE
+use std::arch::syscall::SYS_CLOSE
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::SYS_LSEEK
+use std::arch::syscall::SYS_LSEEK
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::SYS_MMAP
+use std::arch::syscall::SYS_MMAP
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::SYS_MSYNC
+use std::arch::syscall::SYS_MSYNC
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::SYS_MUNMAP
+use std::arch::syscall::SYS_MUNMAP
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::SYS_OPENAT
+use std::arch::syscall::SYS_OPENAT
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::MAP_PRIVATE
+use std::arch::syscall::MAP_PRIVATE
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::MAP_SHARED
+use std::arch::syscall::MAP_SHARED
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::MS_SYNC
+use std::arch::syscall::MS_SYNC
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::PROT_READ
+use std::arch::syscall::PROT_READ
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::PROT_WRITE
+use std::arch::syscall::PROT_WRITE
 
 #[when(target.os == "linux" && target.arch == "x86_64")]
-use arch::syscall::SEEK_END
+use std::arch::syscall::SEEK_END
 
 #[
   when(
@@ -81,7 +81,7 @@ use arch::syscall::SEEK_END
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::syscall1
+use std::arch::syscall::syscall1
 
 #[
   when(
@@ -89,7 +89,7 @@ use arch::syscall::syscall1
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::syscall2
+use std::arch::syscall::syscall2
 
 #[
   when(
@@ -97,7 +97,7 @@ use arch::syscall::syscall2
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::syscall3
+use std::arch::syscall::syscall3
 
 #[
   when(
@@ -105,7 +105,7 @@ use arch::syscall::syscall3
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::syscall4
+use std::arch::syscall::syscall4
 
 #[
   when(
@@ -113,7 +113,7 @@ use arch::syscall::syscall4
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::syscall6
+use std::arch::syscall::syscall6
 
 #[
   when(
@@ -121,7 +121,7 @@ use arch::syscall::syscall6
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_CLOSE
+use std::arch::syscall::SYS_CLOSE
 
 #[
   when(
@@ -129,7 +129,7 @@ use arch::syscall::SYS_CLOSE
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_LSEEK
+use std::arch::syscall::SYS_LSEEK
 
 #[
   when(
@@ -137,7 +137,7 @@ use arch::syscall::SYS_LSEEK
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_MMAP
+use std::arch::syscall::SYS_MMAP
 
 #[
   when(
@@ -145,7 +145,7 @@ use arch::syscall::SYS_MMAP
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_MSYNC
+use std::arch::syscall::SYS_MSYNC
 
 #[
   when(
@@ -153,7 +153,7 @@ use arch::syscall::SYS_MSYNC
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_MUNMAP
+use std::arch::syscall::SYS_MUNMAP
 
 #[
   when(
@@ -161,7 +161,7 @@ use arch::syscall::SYS_MUNMAP
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SYS_OPENAT
+use std::arch::syscall::SYS_OPENAT
 
 #[
   when(
@@ -169,7 +169,7 @@ use arch::syscall::SYS_OPENAT
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::MAP_PRIVATE
+use std::arch::syscall::MAP_PRIVATE
 
 #[
   when(
@@ -177,7 +177,7 @@ use arch::syscall::MAP_PRIVATE
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::MAP_SHARED
+use std::arch::syscall::MAP_SHARED
 
 #[
   when(
@@ -185,7 +185,7 @@ use arch::syscall::MAP_SHARED
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::MS_SYNC
+use std::arch::syscall::MS_SYNC
 
 #[
   when(
@@ -193,7 +193,7 @@ use arch::syscall::MS_SYNC
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::PROT_READ
+use std::arch::syscall::PROT_READ
 
 #[
   when(
@@ -201,7 +201,7 @@ use arch::syscall::PROT_READ
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::PROT_WRITE
+use std::arch::syscall::PROT_WRITE
 
 #[
   when(
@@ -209,7 +209,7 @@ use arch::syscall::PROT_WRITE
     (target.arch == "riscv64" || target.arch == "aarch64")
   )
 ]
-use arch::syscall::SEEK_END
+use std::arch::syscall::SEEK_END
 
 // ---------------------------------------------------------------------------
 // Linux: the mapping is a handful of calls the kernel answers

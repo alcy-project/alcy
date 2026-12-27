@@ -4,6 +4,6 @@
 fn main() -> i32 {
   values := [3i32, 1i32]
   srt(&mut values)
-  use sort::unstable::sort as srt
+  use std::sort::unstable::sort as srt
   ret 0
 }

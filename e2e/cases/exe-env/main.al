@@ -1,6 +1,6 @@
 // Environment access: an existing variable arrives as bytes, a
 // missing one arrives as None. PATH is present in any normal process.
-use env::env
+use std::env::env
 
 fn main() -> i32 {
   match env("PATH") {

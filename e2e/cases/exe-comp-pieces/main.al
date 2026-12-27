@@ -1,4 +1,4 @@
-use fmt::display::comp_pieces
+use std::fmt::display::comp_pieces
 
 comp fn check(comp s: str) -> usize {
   mut n := 0usize

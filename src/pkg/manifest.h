@@ -64,6 +64,10 @@ struct Dependency {
   std::string_view project;
   std::string_view member;
   bool project_glob = false;
+  // The namespace head the dependency binds under, from the table's
+  // `as` key. Empty means the default: the project's name for a
+  // member of one, the package's name otherwise.
+  std::string_view as;
   DependencySource source = DependencySource::Unspecified;
   // Local directory for `Path`, repo-relative subpath for `Git`.
   std::string_view path;

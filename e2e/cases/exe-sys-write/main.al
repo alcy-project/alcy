@@ -1,7 +1,7 @@
 // The faithful descriptor write: one write(2) answering
 // the bytes it accepted, and the error a bad descriptor reports.
 
-use sys::raw::write_str
+use std::sys::raw::write_str
 
 fn main() -> i32 {
   match write_str(Fd::stdout(), "hi\n") {

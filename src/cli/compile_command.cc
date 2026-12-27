@@ -27,6 +27,7 @@
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
 #include "pipeline/std_select.h"
+#include "pkg/arena_copy.h"
 #include "pkg/manifest.h"
 #include "pkg/profile.h"
 #include "pkg/toolchain.h"
@@ -70,6 +71,16 @@ base::Result<pipeline::StdSelection, diag::Reported> compile_selection(
     }
     deps.push_back(std::move(parsed).unwrap());
   }
+  // The command line's `--alias` renames the head a dependency binds
+  // under, the way a dependency table's `as` would.
+  for (pkg::Dependency& dep : deps) {
+    for (const std::string& alias : ctx.alias_list) {
+      const usize eq = alias.find('=');
+      if (eq != std::string::npos && alias.substr(0, eq) == dep.spec) {
+        dep.as = pkg::copy_str(ctx.arena, alias.substr(eq + 1));
+      }
+    }
+  }
   // A dependency flag never names the project a file sits in: a compile
   // reads one file, and the selection has no enclosing project to fall
   // back to.
@@ -94,6 +105,7 @@ ResultCode run_compile(const CliConfig& config,
   // reproducible from the command alone.
   ctx.freestanding = config.freestanding;
   ctx.feature_list = config.feature_list;
+  ctx.alias_list = config.alias_list;
   const pipeline::LinkOptions link =
       resolve_link_options(config, pkg::Toolchain{}, ctx.target.triple);
   // The same rule for profiles: `--profile` selects a built-in one and

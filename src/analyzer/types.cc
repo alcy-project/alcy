@@ -569,6 +569,10 @@ std::optional<std::string_view> Checker::spelling_child_module(
     for (const auto& entry : root_by_identity_) {
       candidates.push_back(entry.first);
     }
+    for (const auto& [head, roots] : root_by_head_) {
+      (void)roots;
+      candidates.push_back(head);
+    }
   }
   return text::best_match(name, candidates);
 }
@@ -1030,10 +1034,53 @@ bool Checker::walk_module_prefix(u32 module,
     // module's children and the package's roots.
     current = bound->import.target_module;
   } else {
-    const auto root = root_by_identity_.find(head);
-    if (root != root_by_identity_.end()) {
-      current = tree.package_roots[root->second].module;
-      opened_root = root->second;
+    // A project head opens a member's root: the head names the
+    // project the dependency line bound, and the segment after it
+    // names the member package. The member root is the walk's
+    // starting module, one segment deeper than a flat head's.
+    const auto group = root_by_head_.find(head);
+    if (group != root_by_head_.end()) {
+      if (segments.size() < 3) {
+        unresolved_segment(head, segments[0].span, {});
+        return false;
+      }
+      bool member_found = false;
+      for (const u32 index : group->second) {
+        if (tree.package_roots[index].identity == segments[1].name) {
+          current = tree.package_roots[index].module;
+          opened_root = index;
+          member_found = true;
+          break;
+        }
+      }
+      if (!member_found) {
+        // A member the project declares but this build does not select
+        // is a manifest line away, so the diagnostic names it rather
+        // than reading the segment as an unresolved name. A member the
+        // standard library's own table spells names the dependency that
+        // would select it.
+        std::string_view member = segments[1].name;
+        const std::string_view hinted = std_hint_package(std_hints, member);
+        if (!hinted.empty()) {
+          const u32 index =
+              bag.emit<i18n::Key::AnalyzerProjectMemberNotSelected>(
+                  DiagCode::UnresolvedImport, segments[1].span, member, head,
+                  hinted);
+          (void)index;
+        } else {
+          const u32 index = bag.emit<i18n::Key::AnalyzerProjectMemberMissing>(
+              DiagCode::UnresolvedImport, segments[1].span, member, head);
+          (void)index;
+        }
+        return false;
+      }
+    }
+    if (opened_root == analyzer::NO_PACKAGE_ROOT) {
+      const auto root = root_by_identity_.find(head);
+      if (root != root_by_identity_.end()) {
+        current = tree.package_roots[root->second].module;
+        opened_root = root->second;
+      }
     }
     if (opened_root == analyzer::NO_PACKAGE_ROOT) {
       current = find_child_module(module, head);
@@ -1052,9 +1099,15 @@ bool Checker::walk_module_prefix(u32 module,
   }
   // One past the last segment the module walk reads: the middle
   // segments are modules, unless the walk stopped at a type head,
-  // which is no part of the module path.
+  // which is no part of the module path. A nested head spent two
+  // segments opening the member's root, so the walk starts one
+  // segment deeper than a flat head's.
+  const usize walk_from = opened_root == analyzer::NO_PACKAGE_ROOT ||
+                                  tree.package_roots[opened_root].head.empty()
+                              ? 1
+                              : 2;
   usize module_span = segments.size() - 1;
-  for (usize i = 1; i + 1 < segments.size(); ++i) {
+  for (usize i = walk_from; i + 1 < segments.size(); ++i) {
     const u32 parent = current;
     current = find_child_module(parent, segments[i].name);
     if (current == NO_MODULE) {
@@ -1095,7 +1148,7 @@ bool Checker::walk_module_prefix(u32 module,
   // inside the dependency stays inside it.
   if (opened_root != analyzer::NO_PACKAGE_ROOT) {
     std::string module_path;
-    for (usize i = 1; i < module_span; ++i) {
+    for (usize i = walk_from; i < module_span; ++i) {
       if (!module_path.empty()) {
         module_path.push_back('/');
       }
@@ -5118,7 +5171,9 @@ bool Checker::resolve_value_path_impl(u32 module,
     // facade, not an unresolved name.
     const bool opens_root =
         child == NO_MODULE && !module_walk_head(head) && !opens_scoped &&
-        root_by_identity_.find(head) != root_by_identity_.end();
+        (root_by_identity_.find(head) != root_by_identity_.end() ||
+         (root_by_head_.find(head) != root_by_head_.end() &&
+          node.segments.size() >= 3));
     if (child != NO_MODULE || module_walk_head(head) || opens_root ||
         opens_scoped) {
       u32 target = NO_MODULE;
@@ -6414,7 +6469,11 @@ base::Result<CheckedPackage, diag::Reported> check_package(
       }
     }
     for (u32 i = 0; i < static_cast<u32>(tree.package_roots.size()); ++i) {
-      checker.root_by_identity_.emplace(tree.package_roots[i].identity, i);
+      if (tree.package_roots[i].head.empty()) {
+        checker.root_by_identity_.emplace(tree.package_roots[i].identity, i);
+        continue;
+      }
+      checker.root_by_head_[tree.package_roots[i].head].push_back(i);
     }
   }
   checker.validate_generic_annotations();

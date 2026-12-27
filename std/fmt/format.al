@@ -3,13 +3,13 @@
 
 // `alcy/std/fmt`: formatting into an owned string.
 
-use core::str::str_byte
-use core::str::str_len
-use fmt::display::comp_pieces
-use fmt::display::Display
-use fmt::display::DisplayPrecision
-use fmt::display::FloatFormat
-use text::string::String
+use std::core::str::str_byte
+use std::core::str::str_len
+use std::fmt::display::comp_pieces
+use std::fmt::display::Display
+use std::fmt::display::DisplayPrecision
+use std::fmt::display::FloatFormat
+use std::text::string::String
 
 // The spare bytes from `off` as a writable view. The expansion
 // reserves one byte past the measured total, so `off` always names a

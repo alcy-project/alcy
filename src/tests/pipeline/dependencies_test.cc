@@ -678,7 +678,7 @@ TEST_CASE("Projects load every member a glob selects") {
       "[[bin]]\nname = \"app\"\npath = \"main.al\"\n\n"
       "[dependencies]\n\"acme/tools/*\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
-        "use cli::run::go;\nuse fmt::show::shout;\n\nfn main() "
+        "use tools::cli::run::go;\nuse tools::fmt::show::shout;\n\nfn main() "
         "-> i32 {\n  ret go() + shout(1)\n}\n"}});
   const bool project_setup = write_tools_project(dir);
   CHECK(setup);
@@ -707,7 +707,7 @@ TEST_CASE("Projects load one member a specifier names") {
       "[[bin]]\nname = \"app\"\npath = \"main.al\"\n\n"
       "[dependencies]\n\"acme/tools/cli\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
-        "use cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
+        "use tools::cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
   const bool project_setup = write_tools_project(dir);
   CHECK(setup);
   CHECK(project_setup);
@@ -736,7 +736,7 @@ TEST_CASE("Projects share members two specifiers name") {
       "[dependencies]\n\"acme/tools/*\" = { path = \"vendor/tools\" }\n"
       "\"acme/tools/cli\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
-        "use cli::run::go;\nuse fmt::show::shout;\n\nfn main() "
+        "use tools::cli::run::go;\nuse tools::fmt::show::shout;\n\nfn main() "
         "-> i32 {\n  ret go() + shout(1)\n}\n"}});
   const bool project_setup = write_tools_project(dir);
   CHECK(setup);
@@ -833,7 +833,7 @@ TEST_CASE("A project member delivered by path takes its inherited keys") {
       "[[bin]]\nname = \"app\"\npath = \"main.al\"\n\n"
       "[dependencies]\n\"acme/tools/cli\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
-        "use cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
+        "use tools::cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
   const bool project_setup =
       write_package(dir, "proj/vendor/tools",
                     "[project]\nowner = \"acme\"\nname = \"tools\"\n"
@@ -869,7 +869,7 @@ TEST_CASE("A project member is addressed by the last path segment") {
       "[[bin]]\nname = \"app\"\npath = \"main.al\"\n\n"
       "[dependencies]\n\"acme/tools/cli\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
-        "use cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
+        "use tools::cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
   const bool project_setup =
       write_package(dir, "proj/vendor/tools",
                     "[project]\nowner = \"acme\"\nname = \"tools\"\n"
@@ -988,7 +988,7 @@ TEST_CASE("Projects resolve a member's own dependencies") {
       "[[bin]]\nname = \"app\"\npath = \"main.al\"\n\n"
       "[dependencies]\n\"acme/tools/cli\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
-        "use cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
+        "use tools::cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
   const bool project_setup =
       write_package(dir, "proj/vendor/tools", TOOLS_SUITE_MANIFEST, {}) &&
       write_package(
@@ -1035,7 +1035,7 @@ TEST_CASE("Projects reject a member resolving back into its project") {
       "[[bin]]\nname = \"app\"\npath = \"main.al\"\n\n"
       "[dependencies]\n\"acme/tools/*\" = { path = \"vendor/tools\" }\n",
       {{"main.al",
-        "use cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
+        "use tools::cli::run::go;\n\nfn main() -> i32 {\n  ret go()\n}\n"}});
   const bool project_setup =
       write_package(dir, "proj/vendor/tools", TOOLS_SUITE_MANIFEST, {}) &&
       write_package(dir, "proj/vendor/tools/cli",

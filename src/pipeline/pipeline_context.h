@@ -104,6 +104,10 @@ struct PipelineContext {
   // The CPU features the command line names, in the order given: a
   // `-` prefix removes one the manifest declared, the rest add.
   std::vector<std::string> feature_list;
+  // The namespace heads the command line renames, as `spec=name`
+  // pairs spelled `--alias "spec=name"`. A root dependency whose
+  // specifier matches binds under the name.
+  std::vector<std::string> alias_list;
   // The CPU features the build declares, resolved once per run: the
   // manifest's [target] features with the command line's --feature
   // applied. `target.has(...)` gates read this set.

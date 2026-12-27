@@ -27,16 +27,16 @@ extern "C" {
 }
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::heap::alloc
+use std::alloc::heap::alloc
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::heap::dealloc
+use std::alloc::heap::dealloc
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use package::mutex::MutexGuard
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use time::duration::Duration
+use std::time::duration::Duration
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 #[repr(C)]

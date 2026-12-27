@@ -1,7 +1,7 @@
 // Celsius in, Fahrenheit out: one number on standard input, one on
 // standard output. The arithmetic is the units package's.
 
-use units::c_to_f
+use temperature::units::c_to_f
 
 fn main() -> i32 {
   mut scanner := Scanner::stdin()

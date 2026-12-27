@@ -282,6 +282,8 @@
   F(AnalyzerMainReturnType, Error, Analyzer, "Function `main` must return `()`, `i32`, or a two-variant enum whose first variant holds `()`") \
   F(AnalyzerMangleOnGeneric, Error, Analyzer, "A generic function cannot be declared with `#[mangle(never)]`") \
   F(AnalyzerMangleOnMain, Error, Analyzer, "Function `main` cannot be declared with `#[mangle(never)]`") \
+  F(AnalyzerProjectMemberNotSelected, Error, Analyzer, "Member `{}` of project `{}` is not selected; add `alcy/std/{}` to [dependencies]") \
+  F(AnalyzerProjectMemberMissing, Error, Analyzer, "Member `{}` of project `{}` is not selected; add the dependency that names it") \
   F(AnalyzerMainTakesParameters, Error, Analyzer, "Function `main` must take no parameters") \
   F(AnalyzerMatchMissingVariant, Error, Analyzer, "Non-exhaustive match: missing `{}`") \
   F(AnalyzerMatchNotCovered, Error, Analyzer, "Non-exhaustive match: `{}` not covered") \
@@ -621,6 +623,7 @@
   F(CliBuildTakesDirectory, Note, Pipeline, "The `build` command takes a package or project directory; use `compile` for a file") \
   F(CliBuildTargetHelp, Note, Pipeline, "Target to build for; repeatable. With --all-targets, the named targets are built in addition to the set it selects") \
   F(CliFeatureHelp, Note, Pipeline, "CPU feature the build may use; repeatable. A `-` prefix removes one the manifest declared. Names the toolchain's feature table spells") \
+  F(CliAliasHelp, Note, Pipeline, "Namespace head a dependency binds under, overriding its `as`: `--alias alcy/std/*=stdlib`. Repeatable; the specifier matches the dependency as written") \
   F(PipelineUnknownFeature, Error, Pipeline, "Feature `{}` is not a CPU feature the toolchain knows; the known features are: {}") \
   F(PipelineFeatureWrongArch, Error, Pipeline, "Feature `{}` belongs to `{}`; this build targets `{}`") \
   F(CliBuildFileSingleTarget, Note, Pipeline, "`--file` builds one source for one target; name targets only without `--file`") \

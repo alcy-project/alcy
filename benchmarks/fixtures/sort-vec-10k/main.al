@@ -9,8 +9,8 @@
 // The input is generated in memory: nothing about the run depends on
 // the filesystem beyond reading this source.
 
-use core::mem::wrapping_add
-use core::mem::wrapping_mul
+use std::core::mem::wrapping_add
+use std::core::mem::wrapping_mul
 
 fn main() {
   mut state := 0x243f6a8885a308d3u64

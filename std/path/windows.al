@@ -7,8 +7,8 @@
 // representable here; a path is what the operating system was handed
 // only within those units.
 
-use core::str::is_utf8
-use core::str::from_utf8
+use std::core::str::is_utf8
+use std::core::str::from_utf8
 
 #[when(target.os == "windows")]
 pub struct Path {

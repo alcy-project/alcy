@@ -244,7 +244,7 @@ class Resolver {
       out.push_back(name);
     }
     for (const PackageRoot& root : package_roots_) {
-      out.push_back(root.identity);
+      out.push_back(root.head.empty() ? root.identity : root.head);
     }
     if (!package_name.empty()) {
       out.push_back(package_name);
@@ -579,8 +579,9 @@ class Resolver {
         return false;
       }
       const u32 root_index = static_cast<u32>(package_roots_.size());
-      package_roots_.push_back(PackageRoot{dependency.identity, root_module,
-                                           true, dependency.exports});
+      package_roots_.push_back(PackageRoot{dependency.identity, dependency.head,
+                                           root_module, true,
+                                           dependency.exports});
       module_roots_[root_module] = root_index;
       for (const ParsedModule& input : dependency.modules) {
         attach_dependency_module(root_module, root_index, input.input.name,
@@ -1308,6 +1309,10 @@ class Resolver {
     // same name, so a dependency is reached by its identity and a
     // same-named module by `package::` or `self::`.
     u32 opened_root = NO_PACKAGE_ROOT;
+    // The head spent two segments opening the member root: a project
+    // head names the project, and the segment after it names the
+    // member package.
+    bool nested = false;
     if (head == "package") {
       // The root of the package this module belongs to: each package's
       // modules hang under their own root, so the top of the parent
@@ -1321,11 +1326,51 @@ class Resolver {
     } else if (head == "self") {
       current = module;
     } else {
+      // A project head opens a member's root: the head names the
+      // project the dependency line bound, and the segment after it
+      // names the member package. The member root is the walk's
+      // starting module, one segment deeper than a flat head's.
+      bool project_head = false;
       for (u32 i = 0; i < static_cast<u32>(package_roots_.size()); ++i) {
-        if (package_roots_[i].identity == head) {
-          current = package_roots_[i].module;
-          opened_root = i;
-          break;
+        if (!package_roots_[i].head.empty() && package_roots_[i].head == head) {
+          project_head = true;
+          if (segments.size() >= 3 &&
+              package_roots_[i].identity == segments[1]) {
+            current = package_roots_[i].module;
+            opened_root = i;
+            nested = true;
+            break;
+          }
+        }
+      }
+      if (project_head && !nested && segments.size() >= 2) {
+        // A member the project declares but this build does not select
+        // is a manifest line away, so the diagnostic names the member
+        // and the dependency that would select it rather than reading
+        // the segment as an unresolved name.
+        const std::string_view member = segments[1];
+        const std::string_view hinted = std_hint_package(std_hints_, member);
+        if (!hinted.empty()) {
+          const u32 index =
+              bag.emit<i18n::Key::AnalyzerProjectMemberNotSelected>(
+                  DiagCode::UnresolvedImport, path.segments[1].span, member,
+                  head, hinted);
+          (void)index;
+          return;
+        }
+        const u32 index = bag.emit<i18n::Key::AnalyzerProjectMemberMissing>(
+            DiagCode::UnresolvedImport, path.segments[1].span, member, head);
+        (void)index;
+        return;
+      }
+      if (!nested) {
+        for (u32 i = 0; i < static_cast<u32>(package_roots_.size()); ++i) {
+          if (package_roots_[i].head.empty() &&
+              package_roots_[i].identity == head) {
+            current = package_roots_[i].module;
+            opened_root = i;
+            break;
+          }
         }
       }
       if (opened_root == NO_PACKAGE_ROOT) {
@@ -1356,7 +1401,11 @@ class Resolver {
         return;
       }
     }
-    for (usize i = 1; i + 1 < segments.size(); ++i) {
+    // A nested head (`std::core::...`) spent two segments opening the
+    // member's root, so the module walk starts one segment deeper than
+    // a flat head's.
+    const usize walk_from = nested ? 2 : 1;
+    for (usize i = walk_from; i + 1 < segments.size(); ++i) {
       const u32 parent = current;
       const u32 opened = find_child_module(current, segments[i]);
       if (opened == NO_MODULE) {
@@ -1391,7 +1440,7 @@ class Resolver {
     // A use from inside the dependency stays inside it.
     if (opened_root != NO_PACKAGE_ROOT) {
       std::string module_path;
-      for (usize i = 1; i + 1 < segments.size(); ++i) {
+      for (usize i = walk_from; i + 1 < segments.size(); ++i) {
         if (!module_path.empty()) {
           module_path.push_back('/');
         }
@@ -1639,8 +1688,8 @@ class Resolver {
         continue;
       }
       const u32 member_index = static_cast<u32>(package_roots_.size());
-      package_roots_.push_back(
-          PackageRoot{policy.package, member_root, /*trimmed=*/false, {}});
+      package_roots_.push_back(PackageRoot{
+          policy.package, policy.head, member_root, /*trimmed=*/false, {}});
       module_roots_[member_root] = member_index;
     }
     // Every module now exists and every edge is in place, so the

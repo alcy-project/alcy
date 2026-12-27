@@ -13,10 +13,10 @@
 namespace lsp {
 
 TEST_CASE("A finding whose repair is deletion carries the Unnecessary tag") {
-  const Document document(
-      "file:///main.al", "alcy", 1,
-      "use core::all\nuse core::all\n\nfn main() -> i32 {\n  unused := 7\n"
-      "  ret 0\n}\n");
+  const Document document("file:///main.al", "alcy", 1,
+                          "use std::core::all\nuse std::core::all\n\nfn main() "
+                          "-> i32 {\n  unused := 7\n"
+                          "  ret 0\n}\n");
   const text::JsonValue report = document_diagnostic_report(document);
   const text::JsonValue* items = report.find("items");
   CHECK(items != nullptr);

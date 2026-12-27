@@ -3,7 +3,7 @@
 
 // `alcy/std/io`: reading bytes through a buffer over a descriptor.
 
-use sys::raw::read
+use std::sys::raw::read
 
 // The capacity a reader starts with: a token or a line rarely needs
 // more than one read behind it.

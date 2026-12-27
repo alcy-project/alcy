@@ -533,6 +533,17 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   closure_deps.reserve(manifest.dependency_count);
   for (u32 i = 0; i < manifest.dependency_count; ++i) {
     closure_deps.push_back(manifest.dependencies[i]);
+    // The command line's `--alias` renames the head a root dependency
+    // binds under: the command line overrides the manifest, the way
+    // its other overrides do, and a dependency's own manifest line
+    // keeps its spelling.
+    for (const std::string& alias : ctx.alias_list) {
+      const usize eq = alias.find('=');
+      if (eq != std::string::npos &&
+          alias.substr(0, eq) == closure_deps.back().spec) {
+        closure_deps.back().as = pkg::copy_str(ctx.arena, alias.substr(eq + 1));
+      }
+    }
   }
   for (const LoadedDependency& dependency : dependencies) {
     for (u32 i = 0; i < dependency.manifest.dependency_count; ++i) {
@@ -574,8 +585,15 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   std::vector<std::string_view> identities;
   identities.reserve(dependencies.size());
   for (const LoadedDependency& dependency : dependencies) {
-    identities.push_back(
-        pkg::copy_str(ctx.arena, package_identity(dependency.manifest.name)));
+    // A flat dependency's `as` renames the head it binds under: the
+    // identity is the head, and no second segment sits behind it. A
+    // project member keeps its package name, which the project head
+    // qualifies.
+    const std::string identity =
+        dependency.project.empty() && !dependency.alias.empty()
+            ? std::string(dependency.alias)
+            : package_identity(dependency.manifest.name);
+    identities.push_back(pkg::copy_str(ctx.arena, identity));
   }
   for (usize i = 0; i < identities.size(); ++i) {
     if (identities[i] == manifest.name) {
@@ -812,7 +830,7 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
     const LoadedDependency& dependency = dependencies[i];
     const usize end = begin + dependency.modules.size();
     sources.dependencies.push_back(analyzer::DependencyPackage{
-        identities[i],
+        identities[i], dependency.head,
         std::span<const std::string_view>(
             dependency.manifest.modules.exports,
             dependency.manifest.modules.export_count),
@@ -826,8 +844,11 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   // staged as an embedded member is the exception: it carries the
   // embedded project's identity, because that is the identity its tree was
   // staged with and the one its own sealed specs are implemented under.
+  // The member is in the project's namespace too: `std::fmt` reaches the
+  // member's own root the way a dependent's `use` would.
   sources.policies.push_back(analyzer::PackagePolicy{
       manifest.name, member.empty() ? std::string_view{} : STD_SUITE_IDENTITY,
+      member.empty() ? std::string_view{} : STD_PROJECT_IDENTITY,
       std::span<const std::string_view>(manifest.project_only,
                                         manifest.project_only_count),
       std::span<const std::string_view>(manifest.implement,
@@ -835,7 +856,7 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
   for (usize i = 0; i < dependencies.size(); ++i) {
     const pkg::PackageManifest& dependency = dependencies[i].manifest;
     sources.policies.push_back(analyzer::PackagePolicy{
-        identities[i], dependencies[i].project,
+        identities[i], dependencies[i].project, dependencies[i].head,
         std::span<const std::string_view>(dependency.project_only,
                                           dependency.project_only_count),
         std::span<const std::string_view>(dependency.implement,
@@ -967,7 +988,7 @@ base::Result<Artifact, diag::Reported> resolve_target(
   if (staged_member) {
     // The staged modules hang below a fileless member root, and the
     // tree's root is a file: an empty virtual one standing in for the
-    // member's root, so `package::` and `use fmt::display::Display`
+    // member's root, so `package::` and `use std::fmt::display::Display`
     // spell the member the way its sources do.
     const source::FileId anchor = ctx.sources.add_virtual(
         std::string(member) + std::string(path::SOURCE_EXTENSION),
@@ -1112,7 +1133,7 @@ base::Result<LoadedPackage, diag::Reported> load_package(
 // member of that name. Seals aside, the member the package stands for is
 // found by those names, which is what lets the compiler read the
 // package's own sources with the member's staged spelling in scope; the
-// sources name themselves by it (`use fmt::display::Display` inside fmt),
+// sources name themselves by it (`use std::fmt::display::Display` inside fmt),
 // so the tree stages the package under its member path exactly as the
 // sealed members are staged.
 std::string_view embedded_member_any(const LoadedPackage& package) {

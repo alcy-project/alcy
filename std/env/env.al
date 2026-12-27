@@ -7,8 +7,8 @@
 // `Some` of an empty vector.
 
 #[when(target.os != "windows")]
-use sys::environ::environ_entry
-use sys::raw::cstr_len
+use std::sys::environ::environ_entry
+use std::sys::raw::cstr_len
 
 #[when(target.os != "windows")] {
   // The bytes of entry `index`; the scan below walks them by pointer.

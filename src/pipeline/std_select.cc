@@ -128,12 +128,25 @@ base::Result<StdSelection, diag::Reported> resolve_std_selection(
       globbed = true;
       glob_spec = dep.spec;
       glob_origin = dep.origin;
+      if (selection.project_heads.empty()) {
+        selection.project_heads.emplace_back(
+            dep.project, dep.as.empty() ? dep.project : dep.as);
+      }
       continue;
     }
     if (find_member(dep.member) == nullptr) {
       (void)emit_std<i18n::Key::PipelineDependencyNotAStdMember>(
           bag, dep.origin, DiagCode::NotImplemented, dep.spec);
       return base::make_err(diag::Reported{});
+    }
+    if (selection.project_heads.empty() ||
+        selection.project_heads.front().first != dep.project) {
+      // The first line that names the project binds its head; the rest
+      // of the closure lives under it.
+      if (selection.project_heads.empty()) {
+        selection.project_heads.emplace_back(
+            dep.project, dep.as.empty() ? dep.project : dep.as);
+      }
     }
     if (!is_selected_member(selection.members, dep.member)) {
       selection.members.push_back(dep.member);

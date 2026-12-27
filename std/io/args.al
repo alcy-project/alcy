@@ -3,8 +3,8 @@
 
 // `alcy/std/io`: the process arguments.
 
-use sys::args::arg
-use sys::args::arg_count
+use std::sys::args::arg
+use std::sys::args::arg_count
 
 // The number of arguments, the program name first.
 pub fn args_len() -> usize {

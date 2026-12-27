@@ -1,5 +1,5 @@
 #[allow("unused-import", reason = "used only inside #[when(testing)]")]
-use util::answer
+use pair::util::answer
 
 fn main() -> i32 {
   ret 0

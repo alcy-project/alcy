@@ -4,8 +4,8 @@
 // A view over bytes that end in a terminator, the shape a
 // declaration that borrows a string hands back.
 
-use core::str::from_utf8
-use core::str::Utf8Error
+use std::core::str::from_utf8
+use std::core::str::Utf8Error
 
 pub struct CStr {
   ptr: *u8,

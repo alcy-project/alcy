@@ -223,7 +223,7 @@ impl<T, A: Allocator> Vec<T, A> {
   // order and equal elements keep theirs. Elements move by swapping
   // through the buffer, so a move-only `T` never copies.
   pub fn sort_by(mut self: &mut Self, less: (&T, &T) -> bool) {
-    sort::stable::sort_by(self.as_mut_slice(), less)
+    std::sort::stable::sort_by(self.as_mut_slice(), less)
   }
 
   // A left fold: `acc` starts the state and `step` carries it across
@@ -594,7 +594,7 @@ impl<T: PartialEq, A: Allocator> Vec<T, A> {
 // `PartialOrd` sorts through `sort_by`.
 impl<T: Ord, A: Allocator> Vec<T, A> {
   pub fn sort(mut self: &mut Self) {
-    sort::stable::sort(self.as_mut_slice())
+    std::sort::stable::sort(self.as_mut_slice())
   }
 }
 

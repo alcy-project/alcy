@@ -1,7 +1,7 @@
 // The platform errno maps to a stable portable kind. An unmapped
 // number is Other, not a raw kind that happens to look valid. EAGAIN
 // is deliberately omitted: its number differs between Linux and BSD.
-use sys::error::from_errno
+use std::sys::error::from_errno
 
 fn kind_of(code: u32) -> ErrorKind {
   ret from_errno(code).or_panic("a nonzero errno reports an error").kind()

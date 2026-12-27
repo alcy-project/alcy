@@ -3,7 +3,7 @@
 
 // `alcy/std/sys`: the faithful descriptor calls.
 
-use core::mem::read as intrinsic_read
+use std::core::mem::read as intrinsic_read
 use package::error::from_errno
 
 #[when(target.os == "wasi" && target.env == "p1")]

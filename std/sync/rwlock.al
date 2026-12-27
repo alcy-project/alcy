@@ -22,13 +22,13 @@ extern "C" {
 }
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::heap::alloc
+use std::alloc::heap::alloc
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::heap::dealloc
+use std::alloc::heap::dealloc
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use core::mem::drop_in_place
+use std::core::mem::drop_in_place
 
 // glibc 56, musl 56, macOS 200 bytes; the buffer stays 256 bytes.
 // Growing it is a compatibility fix, not an optimization.

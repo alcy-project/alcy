@@ -70,6 +70,7 @@ ConfigReport run_config_build(
   build_ctx->manifest = config.manifest;
   build_ctx->allow_unsupported_targets = config.allow_unsupported_targets;
   build_ctx->feature_list = config.feature_list;
+  build_ctx->alias_list = config.alias_list;
 
   ConfigReport report;
   report.target = spec.triple;
@@ -208,6 +209,7 @@ ResultCode run_build(const CliConfig& config,
     ctx.no_cache = config.no_cache;
     ctx.allow_unsupported_targets = config.allow_unsupported_targets;
     ctx.feature_list = config.feature_list;
+    ctx.alias_list = config.alias_list;
     const pipeline::LinkOptions link =
         resolve_link_options(config, pkg::Toolchain{}, ctx.target.triple);
     base::Result<pipeline::BuildProfile, diag::Reported> resolved =
@@ -298,6 +300,7 @@ ResultCode run_build(const CliConfig& config,
     ctx.no_cache = config.no_cache;
     ctx.allow_unsupported_targets = config.allow_unsupported_targets;
     ctx.feature_list = config.feature_list;
+    ctx.alias_list = config.alias_list;
     const pipeline::LinkOptions link =
         resolve_link_options(config, tool, ctx.target.triple);
     base::Result<pkg::Profiles, diag::Reported> profiles =

@@ -1585,6 +1585,11 @@ class Checker {
   // whose tail matched, and named a package by walking the roots.
   std::vector<std::unordered_map<std::string_view, u32>> children_by_tail_;
   std::unordered_map<std::string_view, u32> root_by_identity_;
+  // The project namespace heads: the head a dependency line bound,
+  // naming the package roots that live under it. A path opens a
+  // member through the head and the member's own name, one segment
+  // deeper than a flat head's.
+  std::unordered_map<std::string_view, std::vector<u32>> root_by_head_;
   // An address as a key. The default hash is the address itself, whose low
   // bits carry the alignment every such key shares, so a table with a
   // power-of-two bucket count puts them in every k-th bucket. Mixing the bits

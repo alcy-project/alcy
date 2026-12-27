@@ -39,6 +39,14 @@ struct LoadedDependency {
   // failure points back to.
   std::optional<diag::Origin> declaration = std::nullopt;
   std::string_view project;
+  // The line's `as` override as written, empty when absent. A flat
+  // dependency folds it into its identity; a project dependency
+  // renames the namespace head with it.
+  std::string_view alias;
+  // The namespace head a project dependency binds its members under:
+  // the project's name, or the line's `as` override. Empty for a
+  // flat dependency, which is its own head.
+  std::string_view head;
   std::vector<analyzer::ModuleInput> modules;
   std::vector<source::FileId> files;
   // A package resolved from a summary carries the artifact ;

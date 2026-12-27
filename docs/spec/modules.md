@@ -28,8 +28,8 @@
   of the language. An import resolves the name through modules, types,
   specs and values in that order, importing a name found in each. The
   segments before the last open modules only: a type is no module, and
-  a variant follows its enum, so `use core::Result::Ok` names nothing
-  any import can carry - `use core::Result` puts `Ok` in scope. An
+  a variant follows its enum, so `use std::core::Result::Ok` names nothing
+  any import can carry - `use std::core::Result` puts `Ok` in scope. An
   import naming exactly what an earlier import in the module already
   names changes nothing: the first binding stands and the repeat is
   reported, not refused. Two explicit imports under one name that

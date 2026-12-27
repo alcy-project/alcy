@@ -19,37 +19,37 @@
 // value.
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::heap::alloc
+use std::alloc::heap::alloc
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::heap::dealloc
+use std::alloc::heap::dealloc
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::heap::uninit_assume
+use std::alloc::heap::uninit_assume
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::heap::uninit_write
+use std::alloc::heap::uninit_write
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use core::mem::drop_in_place
+use std::core::mem::drop_in_place
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use core::mem::read
+use std::core::mem::read
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use sys::error::OsError
+use std::sys::error::OsError
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use sys::error::errno
+use std::sys::error::errno
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use sys::error::from_errno
+use std::sys::error::from_errno
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use time::duration::Duration
+use std::time::duration::Duration
 
 #[when(testing && !target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use alloc::vec::Vec
+use std::alloc::vec::Vec
 
 // pthread_create is the one creation entry point on both platforms;
 // the attributes pointer stays null for the defaults. A pthread_t is

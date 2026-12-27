@@ -379,7 +379,7 @@ TEST_CASE("Check resolves a facade-qualified type annotation") {
   if (!setup) {
     return;
   }
-  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}}};
+  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}, {}}};
   Fixture f;
   const CheckOutcome result = check_with_policies(
       dir, "main.al",
@@ -403,7 +403,7 @@ TEST_CASE("Check calls a facade-qualified function") {
   if (!setup) {
     return;
   }
-  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}}};
+  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}, {}}};
   Fixture f;
   const CheckOutcome result = check_with_policies(
       dir, "main.al",
@@ -433,7 +433,7 @@ TEST_CASE("Check resolves a facade-qualified variant in a pattern") {
   if (!setup) {
     return;
   }
-  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}}};
+  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}, {}}};
   Fixture f;
   const CheckOutcome result = check_with_policies(
       dir, "main.al",
@@ -458,7 +458,7 @@ TEST_CASE("Check reads a facade-qualified associated const") {
   if (!setup) {
     return;
   }
-  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}}};
+  const PackagePolicy policies[] = {{"dep", "alcy/std", {}, {}, {}}};
   Fixture f;
   const CheckOutcome result = check_with_policies(
       dir, "main.al",
@@ -5015,8 +5015,8 @@ TEST_CASE("Check refuses a sealed spec implementation outside its package") {
   }
   const std::string_view seals[] = {"Sealed"};
   const PackagePolicy policies[] = {
-      {"core", "alcy/std", seals, {}},
-      {"testpkg", "", {}, {}},
+      {"core", "alcy/std", {}, seals, {}},
+      {"testpkg", "", {}, {}, {}},
   };
   Fixture f;
   const CheckOutcome result =
@@ -5074,8 +5074,8 @@ TEST_CASE("Check admits a sealed spec implementation from the same project") {
   }
   const std::string_view seals[] = {"Sealed"};
   const PackagePolicy policies[] = {
-      {"core", "alcy/std", seals, {}},
-      {"testpkg", "alcy/std", {}, {}},
+      {"core", "alcy/std", {}, seals, {}},
+      {"testpkg", "alcy/std", {}, {}, {}},
   };
   Fixture f;
   const CheckOutcome result =
@@ -5110,8 +5110,8 @@ TEST_CASE("Check reads an arithmetic spec implementation") {
   const std::string_view seals[] = {"Add"};
   const std::string_view implemented[] = {"Add"};
   const PackagePolicy policies[] = {
-      {"core", "alcy/std", seals, {}},
-      {"testpkg", "", {}, implemented},
+      {"core", "alcy/std", {}, seals, {}},
+      {"testpkg", "", {}, {}, implemented},
   };
   Fixture f;
   const CheckOutcome result =
@@ -5204,8 +5204,8 @@ TEST_CASE("Check reads a comparison spec implementation") {
   const std::string_view seals[] = {"PartialOrd"};
   const std::string_view implemented[] = {"PartialOrd"};
   const PackagePolicy policies[] = {
-      {"core", "alcy/std", seals, {}},
-      {"testpkg", "", {}, implemented},
+      {"core", "alcy/std", {}, seals, {}},
+      {"testpkg", "", {}, {}, implemented},
   };
   Fixture f;
   const CheckOutcome result =
@@ -5278,7 +5278,7 @@ TEST_CASE("Check reports a seal that names no declared spec") {
   }
   const std::string_view seals[] = {"Shown", "Missing"};
   const PackagePolicy policies[] = {
-      {"testpkg", "", seals, {}},
+      {"testpkg", "", {}, seals, {}},
   };
   Fixture f;
   const CheckOutcome result =

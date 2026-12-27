@@ -1,7 +1,7 @@
 // Fahrenheit in, Celsius out: the other direction of the same
 // conversion, sharing the units package with c2f.
 
-use units::f_to_c
+use temperature::units::f_to_c
 
 fn main() -> i32 {
   mut scanner := Scanner::stdin()

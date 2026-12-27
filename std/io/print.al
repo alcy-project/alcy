@@ -6,17 +6,17 @@
 // Each print wrapper is an expansion: it formats its arguments into an
 // owned string and writes that string to the named descriptor.
 
-use core::str::str_byte
-use core::str::str_len
-use core::str::str_slice
-use fmt::display::comp_pieces
-use fmt::display::Display
-use fmt::display::DisplayPrecision
-use fmt::display::FloatFormat
-use sys::error::ErrorKind
-use sys::fd::Fd
-use sys::raw::write_str
-use text::string::String
+use std::core::str::str_byte
+use std::core::str::str_len
+use std::core::str::str_slice
+use std::fmt::display::comp_pieces
+use std::fmt::display::Display
+use std::fmt::display::DisplayPrecision
+use std::fmt::display::FloatFormat
+use std::sys::error::ErrorKind
+use std::sys::fd::Fd
+use std::sys::raw::write_str
+use std::text::string::String
 
 fn emit(fd: Fd, text: str) {
   mut off := 0 as usize

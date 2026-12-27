@@ -1,4 +1,4 @@
-use collections::prelude::HashMap
+use std::collections::prelude::HashMap
 
 fn main() -> i32 {
   mut m := HashMap::<usize, usize>::new()

@@ -201,6 +201,10 @@ struct CliConfig {
   // fragment form (`alcy/std/core`, or `name = { ... }`). Views borrow
   // argv storage like input.
   std::vector<std::string_view> deps;
+  // The namespace head a dependency binds under, overriding the
+  // dependency table's `as`: `--alias "alcy/std/*=stdlib"`. Views
+  // borrow argv storage like input.
+  std::vector<std::string> alias_list;
   // fmt was asked to report the files whose layout would change rather
   // than write them.
   bool fmt_check = false;

@@ -10,4 +10,4 @@
 //
 // The `syscall` module holds the Linux raw system call surface, per
 // architecture, and is reached by path rather than re-exported here:
-// `use arch::syscall::syscall3` and the `SYS_*` numbers beside it.
+// `use std::arch::syscall::syscall3` and the `SYS_*` numbers beside it.

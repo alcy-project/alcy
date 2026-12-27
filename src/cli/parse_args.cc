@@ -307,6 +307,11 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
       });
     }
   }
+  for (const arg::MatchedValue& entry : matches.find_all("alias")) {
+    if (!entry.value.empty()) {
+      c.alias_list.emplace_back(entry.value);
+    }
+  }
 
   const std::span<const std::string_view> positionals = matches.positionals();
   if (c.subcommand == Subcommand::Completion) {
@@ -550,6 +555,13 @@ void add_feature_arg(arg::CommandBuilder& cmd, const UsageText& usage) {
                   .build());
 }
 
+void add_alias_arg(arg::CommandBuilder& cmd, const UsageText& usage) {
+  cmd.add_arg(arg::ArgBuilder("alias")
+                  .help(usage.text(i18n::Key::CliAliasHelp))
+                  .value_name("SPEC=NAME")
+                  .build());
+}
+
 void add_link_args(arg::CommandBuilder& cmd, const UsageText& usage) {
   cmd.add_arg(arg::ArgBuilder("linker")
                   .help(usage.text(i18n::Key::CliLinkerOverrideHelp))
@@ -702,6 +714,7 @@ arg::Parser build_parser(i18n::Language language) {
                             .build());
     add_target_arg(compile_cmd, usage);
     add_feature_arg(compile_cmd, usage);
+    add_alias_arg(compile_cmd, usage);
     compile_cmd
         .add_arg(arg::ArgBuilder("linker")
                      .help(usage.text(i18n::Key::CliCompileLinkerHelp))
@@ -734,6 +747,7 @@ arg::Parser build_parser(i18n::Language language) {
     add_backend_arg(run_cmd, usage);
     add_target_arg(run_cmd, usage);
     add_feature_arg(run_cmd, usage);
+    add_alias_arg(run_cmd, usage);
     add_link_args(run_cmd, usage);
     run_cmd
         .add_arg(arg::ArgBuilder("manifest")
@@ -817,6 +831,7 @@ arg::Parser build_parser(i18n::Language language) {
                 .is_flag(true)
                 .build());
     add_feature_arg(check_cmd, usage);
+    add_alias_arg(check_cmd, usage);
     add_quiet_arg(check_cmd, usage);
     builder.add_subcommand(std::move(check_cmd).build());
   }
@@ -828,6 +843,7 @@ arg::Parser build_parser(i18n::Language language) {
     add_backend_arg(test_cmd, usage);
     add_target_arg(test_cmd, usage);
     add_feature_arg(test_cmd, usage);
+    add_alias_arg(test_cmd, usage);
     add_link_args(test_cmd, usage);
     test_cmd
         .add_arg(arg::ArgBuilder("manifest")

@@ -63,7 +63,8 @@ ResolveCase resolve_case(VirtualDir& dir,
                          std::string_view root_rel,
                          std::initializer_list<std::string_view> rels,
                          Fixture& f,
-                         std::string_view package_name = "testpkg") {
+                         std::string_view package_name = "testpkg",
+                         std::span<const DependencyPackage> dependencies = {}) {
   std::vector<ModuleInput> inputs;
   source::FileId root = source::UNKNOWN_FILE;
   std::deque<std::string> name_storage;
@@ -78,8 +79,8 @@ ResolveCase resolve_case(VirtualDir& dir,
     }
     inputs.push_back(*input);
   }
-  base::Result<ModuleTree, diag::Reported> result =
-      pipeline::resolve_inputs(f.ctx, root, inputs, package_name);
+  base::Result<ModuleTree, diag::Reported> result = pipeline::resolve_inputs(
+      f.ctx, root, inputs, package_name, {}, {}, dependencies);
   if (result.is_err()) {
     ModuleTree empty;
     empty.modules = {};
@@ -288,6 +289,11 @@ TEST_CASE("Resolve resolves imports across modules") {
       resolve_case(dir, "main.al", {"main.al", "a.al", "util.al"}, f);
   CHECK(result.ok);
   if (!result.ok) {
+    std::string seen;
+    f.bag.for_each([&](const diag::Diagnostic& d) {
+      seen += std::string(d.message) + " | ";
+    });
+    CHECK_MESSAGE(false, seen);
     return;
   }
   const ModuleNode* root = find_module(result.tree, "");
@@ -654,7 +660,8 @@ base::Result<ModuleTree, diag::Reported> resolve_dep_case(
     Fixture& f,
     std::vector<ParsedModule>& dependency_modules,
     std::vector<std::string_view>& export_storage,
-    std::string_view package_name = "testpkg") {
+    std::string_view package_name = "testpkg",
+    std::string_view head = {}) {
   std::deque<std::string> name_storage;
   std::vector<ModuleInput> inputs;
   std::vector<ModuleInput> dep_inputs;
@@ -704,7 +711,7 @@ base::Result<ModuleTree, diag::Reported> resolve_dep_case(
     export_storage.push_back(exported);
   }
   const DependencyPackage dependency{
-      identity, std::span<const std::string_view>(export_storage),
+      identity, head, std::span<const std::string_view>(export_storage),
       std::span<const ParsedModule>(dependency_modules)};
   return resolve_modules(root, modules, package_name, f.ctx.ast, f.bag, {}, {},
                          std::span<const DependencyPackage>{&dependency, 1});
@@ -782,7 +789,7 @@ TEST_CASE("Resolve nests a facade beside its sibling modules") {
 struct StagedCase {
   std::deque<std::string> prelude_storage;
   std::vector<ModuleInput> prelude_inputs;
-  PackagePolicy policy{"dep", "alcy/std", {}, {}};
+  PackagePolicy policy{"dep", "alcy/std", {}, {}, {}};
 };
 
 bool stage_dep(Fixture& f, VirtualDir& dir, StagedCase& staged) {
@@ -1435,6 +1442,78 @@ TEST_CASE("Resolve reports a use whose segment names a value") {
     }
   });
   CHECK(named_the_value);
+}
+
+TEST_CASE("A project head opens the member a dependency line names") {
+  // A dependency line whose specifier names a project binds its member
+  // under the project's name: the head is the project, the second
+  // segment is the member, and the rest is the member's module path.
+  VirtualDir dir;
+  VirtualDir dep_dir;
+  const bool setup = tests::write_all(
+      dir,
+      {{"main.al",
+        "use std::core::mem::help\n\nfn main() -> i32 {\n  ret help()\n}\n"}});
+  const bool dep_setup = tests::write_all(
+      dep_dir, {{"mem.al", "pub fn help() -> i32 {\n  ret 7\n}\n"}});
+  CHECK(setup);
+  CHECK(dep_setup);
+  if (!setup || !dep_setup) {
+    return;
+  }
+  Fixture f;
+  std::vector<ParsedModule> dependency_modules;
+  std::vector<std::string_view> export_storage;
+  base::Result<ModuleTree, diag::Reported> result = resolve_dep_case(
+      dir, "main.al", {"main.al"}, dep_dir, "core", {"mem"}, {"mem.al"}, f,
+      dependency_modules, export_storage, "testpkg", "std");
+  CHECK(result.is_ok());
+  if (result.is_err() || f.bag.has_errors()) {
+    std::string seen;
+    f.bag.for_each([&](const diag::Diagnostic& d) {
+      seen += std::string(d.message) + " | ";
+    });
+    CHECK_MESSAGE(false, seen);
+    return;
+  }
+  const ModuleTree tree = std::move(result).unwrap();
+  CHECK(tree.package_roots.size() == 1);
+  if (tree.package_roots.size() == 1) {
+    CHECK(tree.package_roots[0].head == "std");
+    CHECK(tree.package_roots[0].identity == "core");
+  }
+}
+
+TEST_CASE("A project head that names an unselected member is refused") {
+  // The head `std` is bound, but the member the second segment names
+  // was never selected: the diagnostic names the member and the
+  // dependency that would select it, not the segment as an unresolved
+  // name.
+  VirtualDir dir;
+  VirtualDir dep_dir;
+  const bool setup = tests::write_all(
+      dir, {{"main.al", "use std::fmt::show\n\nfn main() {}\n"}});
+  const bool dep_setup = tests::write_all(
+      dep_dir, {{"mem.al", "pub fn help() -> i32 {\n  ret 7\n}\n"}});
+  CHECK(setup);
+  CHECK(dep_setup);
+  if (!setup || !dep_setup) {
+    return;
+  }
+  Fixture f;
+  std::vector<ParsedModule> dependency_modules;
+  std::vector<std::string_view> export_storage;
+  resolve_dep_case(dir, "main.al", {"main.al"}, dep_dir, "core", {"mem"},
+                   {"mem.al"}, f, dependency_modules, export_storage, "testpkg",
+                   "std");
+  bool named_the_member = false;
+  f.bag.for_each([&](const diag::Diagnostic& d) {
+    if (d.message.find("`fmt`") != std::string_view::npos &&
+        d.message.find("not selected") != std::string_view::npos) {
+      named_the_member = true;
+    }
+  });
+  CHECK(named_the_member);
 }
 
 TEST_CASE("Resolving on several threads gives what resolving on one gives") {

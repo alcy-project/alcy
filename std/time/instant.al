@@ -10,7 +10,7 @@
 // not under the kernel-only link, which has no libc to call.
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
-use core::cmp::Ordering
+use std::core::cmp::Ordering
 
 #[when(!target.freestanding && (target.os == "linux" || target.os == "darwin"))]
 use package::duration::Duration
