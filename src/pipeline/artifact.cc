@@ -691,8 +691,13 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
     // lowering stores into is the one this lookup asks, so a hit here and
     // a hit there are the same entry.
     const path::Path cache_root = cache_dir.join(".cache");
+    // As in `lower_target`: a debug-information build lowers fresh,
+    // because the stored form carries no debug records yet.
     std::optional<lowering::LoweredPackage> cached =
-        cache_load(ctx, cache_entry_path(cache_root.as_view(), key), identity);
+        ctx.profile_facts.debug_info == "off"
+            ? cache_load(ctx, cache_entry_path(cache_root.as_view(), key),
+                         identity)
+            : std::nullopt;
     if (cached.has_value()) {
       ctx.cache_outcome =
           combine_cache_outcome(ctx.cache_outcome, CacheOutcome::Hit);

@@ -124,6 +124,24 @@ struct LoweredPackage {
   std::vector<u32> type_origins;
   std::vector<u8> not_movable;
   std::vector<u8> needs_drop;
+  // One named local a debugger can show: the alloca register holding
+  // it, its type, and where it was bound. Recorded beside `addr_names`
+  // at each binding; unnamed temporaries, captures, and synthesized
+  // bindings never land here. Function attribution is derived from
+  // the register's defining instruction, so clones record theirs the
+  // same way.
+  struct DebugVar {
+    ir::RegisterIdx addr;
+    ir::TypeIdx type;
+    std::string_view name;
+    diag::Span decl;
+    bool is_param = false;
+  };
+  std::vector<DebugVar> debug_vars;
+  // Parallel to the storage's functions: where each function was
+  // declared. Functions no source place declared (clones, synthesized
+  // bodies) carry an unknown-file span.
+  std::vector<diag::Span> func_spans;
 };
 
 // How many functions one package may reserve. A package that needs more

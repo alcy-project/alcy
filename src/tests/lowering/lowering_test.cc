@@ -38,6 +38,7 @@
 #include "ir/verifier.h"
 #include "lowering/diag_code.h"
 #include "opt/options.h"
+#include "source/source.h"
 #include "symbol/mangle.h"
 #include "tests/lowering/lowering_fixture.h"
 
@@ -1371,6 +1372,51 @@ TEST_CASE("The specialization resolves a dispatch to a generic impl") {
     saw_concrete = saw_concrete || !mentions;
   }
   CHECK(saw_concrete);
+}
+
+TEST_CASE("Lower records named locals and function declarations") {
+  VirtualDir dir;
+  write_all(dir, {{"main.al",
+                   "fn add(a: i32, b: i32) -> i32 {\n"
+                   "  x := a + b\n"
+                   "  ret x\n"
+                   "}\n"
+                   "fn main() -> i32 {\n"
+                   "  ret add(40, 2)\n"
+                   "}\n"}});
+  Fixture f;
+  const LowerCase result = lower_case(dir, "main.al", {"main.al"}, f);
+  CHECK(result.ok);
+  CHECK(result.lowered.has_value());
+  if (!result.ok || !result.lowered.has_value()) {
+    return;
+  }
+  const LoweredPackage& lowered = *result.lowered;
+  bool saw_param = false;
+  bool saw_local = false;
+  for (const LoweredPackage::DebugVar& var : lowered.debug_vars) {
+    CHECK(var.decl.file != source::UNKNOWN_FILE);
+    CHECK(var.addr.is_valid());
+    if (var.name == "a" || var.name == "b") {
+      saw_param = saw_param || var.is_param;
+    }
+    if (var.name == "x") {
+      saw_local = !var.is_param;
+    }
+  }
+  CHECK(saw_param);
+  CHECK(saw_local);
+  const ir::Storage& storage = *lowered.storage;
+  bool saw_decl = false;
+  for (const ir::FunctionIdx idx : storage.functions().idx_range()) {
+    if (f.strings.get(storage.functions()[idx].meta.name) != "add") {
+      continue;
+    }
+    if (idx.idx < lowered.func_spans.size()) {
+      saw_decl = lowered.func_spans[idx.idx].file != source::UNKNOWN_FILE;
+    }
+  }
+  CHECK(saw_decl);
 }
 
 }  // namespace lowering

@@ -705,6 +705,14 @@ ir::RegisterIdx Lowerer::clone_register(ir::RegisterIdx source,
     const LoweredPackage::AddrInfo info = addr_names_[named];
     addr_names_.push_back(LoweredPackage::AddrInfo{
         clone, info.name, info.is_param, info.is_capture});
+    const u32 named_var = source.idx < debug_var_positions_.size()
+                              ? debug_var_positions_[source.idx]
+                              : base::INVALID_IDX;
+    if (named_var != base::INVALID_IDX) {
+      const LoweredPackage::DebugVar var = debug_vars_[named_var];
+      debug_vars_.push_back(LoweredPackage::DebugVar{clone, type, var.name,
+                                                     var.decl, var.is_param});
+    }
   }
   return clone;
 }
@@ -977,6 +985,16 @@ void Lowerer::clone_body(ir::FunctionIdx source_idx,
       const u32 reg = addr_names_[i].addr.idx;
       if (reg < addr_name_positions_.size()) {
         addr_name_positions_[reg] = i;
+      }
+    }
+  }
+  if (debug_var_positions_.empty() && !debug_vars_.empty()) {
+    debug_var_positions_.assign(builder.state().registers.size(),
+                                base::INVALID_IDX);
+    for (u32 i = 0; i < debug_vars_.size(); ++i) {
+      const u32 reg = debug_vars_[i].addr.idx;
+      if (reg < debug_var_positions_.size()) {
+        debug_var_positions_[reg] = i;
       }
     }
   }

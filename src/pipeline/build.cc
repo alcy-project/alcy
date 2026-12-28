@@ -1237,7 +1237,12 @@ base::Result<lowering::LoweredPackage, diag::Reported> lower_target(
   if (location.has_value()) {
     cache_dir = location->dir;
     entry = cache_entry_path(cache_dir, location->key);
-    cached = cache_load(ctx, entry, location->identity);
+    // A build that asks for debug information lowers fresh: the
+    // stored form carries no debug records yet, and a hit would emit
+    // objects without the declarations and variables it asked for.
+    cached = ctx.profile_facts.debug_info == "off"
+                 ? cache_load(ctx, entry, location->identity)
+                 : std::nullopt;
     if (cached_out != nullptr) {
       *cached_out = cached.has_value();
     }

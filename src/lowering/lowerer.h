@@ -125,6 +125,15 @@ class Lowerer {
   // knows.
   std::unordered_map<u32, u32> trace_by_function_;
   std::vector<LoweredPackage::AddrInfo> addr_names_;
+  // The debugger's view of the bindings above, recorded beside them.
+  std::vector<LoweredPackage::DebugVar> debug_vars_;
+  // Register index -> position in `debug_vars_`, built beside
+  // `addr_name_positions_` so a clone can copy its source's record.
+  std::vector<u32> debug_var_positions_;
+  // Where the body being lowered was declared, published into
+  // `func_spans_` when the body publishes.
+  diag::Span body_def_span_{};
+  std::vector<diag::Span> func_spans_;
   // Register index -> position in `addr_names_`. Built once before the
   // first body is cloned: a clone's sources are bodies the original
   // lowering recorded, and a clone appends its own allocas past the
@@ -1621,6 +1630,13 @@ class Lowerer {
                     u32 local,
                     std::vector<u32> path,
                     diag::Span span);
+  // Records one named binding for the debugger, beside the address
+  // name the borrow pass reads. Unnamed bindings record nothing.
+  void record_debug_var(ir::RegisterIdx addr,
+                        std::string_view name,
+                        ir::TypeIdx type,
+                        diag::Span decl,
+                        bool is_param);
   void record_place_end(OwnershipEvent::Kind kind,
                         ir::OperandIdx place,
                         ir::TypeIdx type,

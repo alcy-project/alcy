@@ -870,6 +870,7 @@ void Lowerer::bind_pattern(ast::PatternIdx pattern, Val init) {
       record_event(OwnershipEvent::Kind::Bind,
                    static_cast<u32>(locals.size() - 1), {}, node.span);
       addr_names_.push_back({addr, name, binding_param_});
+      record_debug_var(addr, name, init.type, node.span, binding_param_);
       return;
     }
     case ast::PatternKind::Tuple: {

@@ -272,7 +272,11 @@ std::optional<lowering::LoweredPackage> cache_load(
       // the bytes the fresh build wrote
       {},
       std::move(entry.not_movable),
-      std::move(entry.needs_drop)};
+      std::move(entry.needs_drop),
+      // The stored form carries no debug records yet; a build that
+      // asks for debug information bypasses the load instead.
+      {},
+      {}};
 }
 
 bool cache_store(std::string_view dir,

@@ -2508,6 +2508,7 @@ const analyzer::CheckedModule::StructInfo* Lowerer::struct_info(
 }
 
 void Lowerer::begin_body() {
+  body_def_span_ = {};
   reset_locals();
   local_index_.reset();
   ownership_.clear();
@@ -2551,6 +2552,7 @@ void Lowerer::lower_fn(const FnEntry& entry) {
   const bool variadic = !fn.params.empty() && fn.params.back().is_variadic;
   switch_to(reserve_block());
   cur_span_ = fn.name.span;
+  body_def_span_ = fn.name.span;
   // Entry block parameters arrive in declaration order, skipping
   // comp parameters (their values ride the specialization).
   ir::BlockParamSeq param_seq;
@@ -2724,6 +2726,7 @@ void Lowerer::lower_closure_fn(const FnEntry& entry) {
   }
   switch_to(reserve_block());
   cur_span_ = ast.exprs[entry.closure].span;
+  body_def_span_ = ast.exprs[entry.closure].span;
   const u64 closure_key =
       (static_cast<u64>(entry.closure.idx) << 32) | entry.inst;
   const auto depth_found = closure_body_depth_.find(closure_key);
@@ -2806,6 +2809,7 @@ void Lowerer::lower_closure_fn(const FnEntry& entry) {
         record_event(OwnershipEvent::Kind::Bind,
                      static_cast<u32>(locals.size() - 1), {}, cur_span_);
         addr_names_.push_back({addr, name, binding_param_});
+        record_debug_var(addr, name, ptype, cur_span_, /*is_param=*/true);
       }
       // The caller owns what arrived here, so these slots outlive the
       // return that ends the frame.
@@ -2888,6 +2892,12 @@ void Lowerer::lower_closure_fn(const FnEntry& entry) {
 // parameters. A specialization clones blocks of its own between
 // bodies, so the reservation counter catches up with the table here.
 void Lowerer::publish_body(ir::FunctionIdx fn) {
+  if (fn.is_valid()) {
+    if (func_spans_.size() <= fn.idx) {
+      func_spans_.resize(fn.idx + 1);
+    }
+    func_spans_[fn.idx] = body_def_span_;
+  }
   place_ends();
   if (failed) {
     return;
@@ -3283,6 +3293,12 @@ void Lowerer::run() {
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, entry.name,
                                                "lower-fn");
       lower_fn(entry);
+    }
+    if (entry.idx.is_valid()) {
+      if (func_spans_.size() <= entry.idx.idx) {
+        func_spans_.resize(entry.idx.idx + 1);
+      }
+      func_spans_[entry.idx.idx] = body_def_span_;
     }
     if (failed) {
       return ir::BlockIdxRange{};
@@ -3989,6 +4005,9 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
   std::vector<std::vector<diag::Span>> specialization_traces =
       std::move(lowerer.specialization_traces_);
   std::vector<LoweredPackage::AddrInfo> addrs = std::move(lowerer.addr_names_);
+  std::vector<LoweredPackage::DebugVar> debug_vars =
+      std::move(lowerer.debug_vars_);
+  std::vector<diag::Span> func_spans = std::move(lowerer.func_spans_);
   // The borrow pass reads both tables through the lowered package, so
   // they travel with it; the lowerer itself is moved into finish()
   // below.
@@ -4022,7 +4041,9 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
                          std::move(summary_fields),
                          std::move(type_origins),
                          std::move(not_movable),
-                         std::move(needs_drop)};
+                         std::move(needs_drop),
+                         std::move(debug_vars),
+                         std::move(func_spans)};
   give_back();
   return base::make_ok(std::move(lowered));
 }

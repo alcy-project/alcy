@@ -14,6 +14,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -222,6 +223,18 @@ void Lowerer::record_end(u32 mark, diag::Span span) {
   }
   site.span = span;
   end_sites_.push_back(std::move(site));
+}
+
+void Lowerer::record_debug_var(ir::RegisterIdx addr,
+                               std::string_view name,
+                               ir::TypeIdx type,
+                               diag::Span decl,
+                               bool is_param) {
+  if (name.empty() || !addr.is_valid()) {
+    return;
+  }
+  debug_vars_.push_back(
+      LoweredPackage::DebugVar{addr, type, name, decl, is_param});
 }
 
 void Lowerer::record_event(OwnershipEvent::Kind kind,
