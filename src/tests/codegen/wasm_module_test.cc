@@ -488,6 +488,10 @@ base::Result<std::vector<u8>, codegen::EmitError> emit_test_module(
       .module_name = {},
       .kind = codegen::OutputKind::Module,
       .options = codegen::EmitOptions{},
+      .debug_files = {},
+      .instr_locations = {},
+      .func_locations = {},
+      .debug_variables = {},
   };
   return emit_module(std::move(request));
 }
