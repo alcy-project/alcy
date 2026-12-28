@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "codegen/backend.h"
 #include "codegen/llvm/common.h"
 #include "codegen/llvm/target.h"
 #include "config/build_config.h"
@@ -34,8 +35,11 @@
 #include "ir/symbol_table.h"
 #include "ir/type.h"
 #include "ir/type_util.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/IR/Constants.h"
+#include "llvm/IR/DIBuilder.h"
 #include "llvm/IR/DataLayout.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalVariable.h"
@@ -43,6 +47,7 @@
 #include "llvm/IR/Module.h"
 #include "opt/table.h"
 #include "overlay/overlay.h"
+#include "pkg/profile.h"
 #include "source/source.h"
 #include "symbol/mangle.h"
 
@@ -66,7 +71,11 @@ LlvmIrEmitter::LlvmIrEmitter(
     std::span<const diag::Span> instr_spans,
     std::span<const str::StringPoolId> site_names,
 
-    const opt::OptimizationTable* facts)
+    const opt::OptimizationTable* facts,
+    pkg::DebugInfoLevel debug_level,
+    std::span<const codegen::SourceLocation> instr_locations,
+    std::span<const codegen::SourceLocation> func_locations,
+    std::span<const str::StringPoolId> debug_files)
     : module_(module),
       storage_(std::move(storage)),
       builder_(std::make_unique<IRBuilder>(module_->getContext())),
@@ -81,7 +90,93 @@ LlvmIrEmitter::LlvmIrEmitter(
       backtrace_(backtrace),
       instr_spans_(instr_spans),
       site_names_(site_names),
-      facts_(facts) {}
+      facts_(facts),
+      debug_level_(debug_level),
+      instr_locations_(instr_locations),
+      func_locations_(func_locations),
+      debug_file_names_(debug_files) {}
+
+LlvmIrEmitter::~LlvmIrEmitter() = default;
+
+void LlvmIrEmitter::begin_debug() {
+  if (debug_level_ == pkg::DebugInfoLevel::Off) {
+    return;
+  }
+  debug_builder_ = std::make_unique<::llvm::DIBuilder>(*module_);
+  // The builder does not stamp the metadata version; without it
+  // readers (and the bitcode round trip the split path takes) treat
+  // the debug info as an unknown older form and drop it.
+  module_->addModuleFlag(::llvm::Module::Warning, "Debug Info Version",
+                         ::llvm::DEBUG_METADATA_VERSION);
+  module_->addModuleFlag(::llvm::Module::Warning, "Dwarf Version", 5);
+  debug_files_.reserve(debug_file_names_.size());
+  for (const str::StringPoolId id : debug_file_names_) {
+    const std::string_view path = interner_->get(id);
+    const usize slash = path.rfind('/');
+    const std::string_view dir = slash == std::string_view::npos
+                                     ? std::string_view(".")
+                                     : path.substr(0, slash);
+    const std::string_view base =
+        slash == std::string_view::npos ? path : path.substr(slash + 1);
+    debug_files_.push_back(debug_builder_->createFile(base, dir));
+  }
+  ::llvm::DIFile* primary = debug_files_.empty()
+                                ? debug_builder_->createFile("", "")
+                                : debug_files_.front();
+  compile_unit_ = debug_builder_->createCompileUnit(
+      ::llvm::dwarf::DW_LANG_C99, primary, "alcy", facts_ != nullptr, "", 0, "",
+      debug_level_ == pkg::DebugInfoLevel::Line
+          ? ::llvm::DICompileUnit::LineTablesOnly
+          : ::llvm::DICompileUnit::FullDebug);
+  subprograms_.assign(storage_->functions().size(), nullptr);
+  // Line tables need a subroutine type to verify against but read
+  // nothing from it; `full` builds the real signatures.
+  subroutine_type_ = debug_builder_->createSubroutineType(
+      debug_builder_->getOrCreateTypeArray({}));
+}
+
+void LlvmIrEmitter::declare_debug_function(ir::FunctionIdx idx,
+                                           ::llvm::Function* llvm_function,
+                                           const ir::FunctionMeta& meta) {
+  if (debug_builder_ == nullptr) {
+    return;
+  }
+  codegen::SourceLocation at;
+  if (idx.idx < func_locations_.size()) {
+    at = func_locations_[idx.idx];
+  }
+  ::llvm::DIFile* file = compile_unit_->getFile();
+  if (at.file != codegen::SourceLocation::NO_FILE &&
+      at.file < debug_files_.size()) {
+    file = debug_files_[at.file];
+  }
+  const u32 line = at.line != 0 ? at.line : 1;
+  ::llvm::DISubprogram* subprogram = debug_builder_->createFunction(
+      compile_unit_, display_name(meta), llvm_function->getName(), file, line,
+      subroutine_type_, line, ::llvm::DINode::FlagZero,
+      ::llvm::DISubprogram::SPFlagDefinition);
+  llvm_function->setSubprogram(subprogram);
+  if (idx.idx < subprograms_.size()) {
+    subprograms_[idx.idx] = subprogram;
+  }
+}
+
+void LlvmIrEmitter::set_instruction_debug_location(
+    ir::InstructionIdx instr_idx) {
+  if (debug_builder_ == nullptr || current_subprogram_ == nullptr) {
+    return;
+  }
+  if (instr_idx.idx >= instr_locations_.size()) {
+    return;
+  }
+  const codegen::SourceLocation& at = instr_locations_[instr_idx.idx];
+  if (at.file == codegen::SourceLocation::NO_FILE || at.line == 0) {
+    builder_->SetCurrentDebugLocation({});
+    return;
+  }
+  builder_->SetCurrentDebugLocation(::llvm::DILocation::get(
+      module_->getContext(), at.line, at.column, current_subprogram_));
+}
 
 void LlvmIrEmitter::check_state() {
   DCHECK_MSG(module_, "LLVM Module is null");
@@ -361,6 +456,7 @@ void LlvmIrEmitter::check_state() {
 
 EmittedBacktrace LlvmIrEmitter::emit() && noexcept {
   check_state();
+  begin_debug();
 
   values_.resize_functions(storage_->functions().size());
   values_.resize_registers(storage_->registers().size());
@@ -521,6 +617,7 @@ EmittedBacktrace LlvmIrEmitter::emit() && noexcept {
       visible_functions_.push_back(
           BacktraceName{llvm_function, display_name(function.meta)});
     }
+    declare_debug_function(function_idx, llvm_function, function.meta);
   }
   for (const ir::FunctionIdx function_idx : storage_->functions().idx_range()) {
     if (parametric[function_idx.idx] || !kept(function_idx)) {
@@ -536,11 +633,21 @@ EmittedBacktrace LlvmIrEmitter::emit() && noexcept {
     {
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(
           profiler_, interner_->get(function.meta.name), "emit-fn");
+      if (function_idx.idx < subprograms_.size()) {
+        current_subprogram_ = subprograms_[function_idx.idx];
+      }
       emit_function(values_.function(function_idx), function);
+      current_subprogram_ = nullptr;
+      if (debug_builder_ != nullptr) {
+        builder_->SetCurrentDebugLocation({});
+      }
     }
   }
   if (entry_function != nullptr) {
     emit_entry(entry_function, entry_return);
+  }
+  if (debug_builder_ != nullptr) {
+    debug_builder_->finalize();
   }
 
 #if BUILD_FLAG(IS_DEBUG)
@@ -805,6 +912,7 @@ void LlvmIrEmitter::emit_check_prelude(const ir::Instruction& instr,
 void LlvmIrEmitter::emit_instruction(ir::InstructionIdx instr_idx,
                                      const ir::Instruction& instr) {
   check_state();
+  set_instruction_debug_location(instr_idx);
 
   using Op = ir::Opcode;
 

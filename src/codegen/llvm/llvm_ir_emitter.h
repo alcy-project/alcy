@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "codegen/backend.h"
 #include "codegen/llvm/declaration.h"
 #include "codegen/llvm/llvm_ir_storage.h"
 #include "codegen/llvm/target.h"
@@ -26,10 +27,16 @@
 #include "llvm/ADT/StringRef.h"
 #include "opt/table.h"
 #include "overlay/overlay.h"
+#include "pkg/profile.h"
 
 namespace llvm {
 class AllocaInst;
 class BasicBlock;
+class DIBuilder;
+class DICompileUnit;
+class DIFile;
+class DISubprogram;
+class DISubroutineType;
 class Function;
 class Module;
 }  // namespace llvm
@@ -94,8 +101,12 @@ class LlvmIrEmitter {
                 bool backtrace = false,
                 std::span<const diag::Span> instr_spans = {},
                 std::span<const str::StringPoolId> site_names = {},
-                const opt::OptimizationTable* facts = nullptr);
-  ~LlvmIrEmitter() = default;
+                const opt::OptimizationTable* facts = nullptr,
+                pkg::DebugInfoLevel debug_level = pkg::DebugInfoLevel::Off,
+                std::span<const codegen::SourceLocation> instr_locations = {},
+                std::span<const codegen::SourceLocation> func_locations = {},
+                std::span<const str::StringPoolId> debug_files = {});
+  ~LlvmIrEmitter();
 
   LlvmIrEmitter(const LlvmIrEmitter&) = delete;
   LlvmIrEmitter& operator=(const LlvmIrEmitter&) = delete;
@@ -206,6 +217,19 @@ class LlvmIrEmitter {
   void setup_immutables(const std::vector<bool>& referenced);
   void setup_external_functions(const std::vector<bool>& referenced);
 
+  // The debug-info builder's setup: the compile unit and one file
+  // per rendered source file, before any function is declared.
+  // `begin_debug` runs only when the emission carries debug
+  // information; `declare_debug_function` then attaches a
+  // subprogram to each declared function, and
+  // `set_instruction_debug_location` names each instruction's
+  // source place as it emits.
+  void begin_debug();
+  void declare_debug_function(ir::FunctionIdx idx,
+                              ::llvm::Function* llvm_function,
+                              const ir::FunctionMeta& meta);
+  void set_instruction_debug_location(ir::InstructionIdx instr_idx);
+
   // True for a zero-parameter `main` whose return form maps to an
   // exit code: `()`, `i32`, or a two-variant enum whose first variant
   // holds `` (see).
@@ -262,6 +286,19 @@ class LlvmIrEmitter {
   std::span<const diag::Span> instr_spans_;
   std::span<const str::StringPoolId> site_names_;
   const opt::OptimizationTable* facts_ = nullptr;
+  // The rendered debug locations beside the spans, and the builder
+  // that turns them into metadata. All empty when the emission
+  // carries no debug information.
+  pkg::DebugInfoLevel debug_level_ = pkg::DebugInfoLevel::Off;
+  std::span<const codegen::SourceLocation> instr_locations_;
+  std::span<const codegen::SourceLocation> func_locations_;
+  std::span<const str::StringPoolId> debug_file_names_;
+  std::unique_ptr<::llvm::DIBuilder> debug_builder_;
+  ::llvm::DICompileUnit* compile_unit_ = nullptr;
+  std::vector<::llvm::DIFile*> debug_files_;
+  std::vector<::llvm::DISubprogram*> subprograms_;
+  ::llvm::DISubprogram* current_subprogram_ = nullptr;
+  ::llvm::DISubroutineType* subroutine_type_ = nullptr;
   // Calls this emission gave a block of their own, with the block that
   // continues after each. Successor PHIs are rewritten from the former
   // to the latter once the function is whole.

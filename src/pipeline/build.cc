@@ -322,13 +322,15 @@ void attach_backend_suggestions(diag::DiagnosticBuilder& builder,
 }
 
 // The most debug information the chosen backend, target and output
-// kind can carry. No backend carries any yet; the LLVM backend gains
-// `line` first and `full` after it, the direct backends theirs after
-// that, and wasm last.
+// kind can carry. The LLVM backend carries `line` on native targets
+// (and `full` once types and variables land); the direct backends
+// and wasm carry theirs after that.
 pkg::DebugInfoLevel supported_debug_info(PipelineContext& ctx,
                                          codegen::OutputKind kind) {
-  (void)ctx;
   (void)kind;
+  if (ctx.backend == codegen::Backend::Llvm && !ctx.target.is_wasm()) {
+    return pkg::DebugInfoLevel::Line;
+  }
   return pkg::DebugInfoLevel::Off;
 }
 

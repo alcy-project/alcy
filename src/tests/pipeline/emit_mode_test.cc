@@ -28,8 +28,11 @@
 #include "pipeline/build.h"
 #include "pipeline/build_plan.h"
 #include "pipeline/diag_code.h"
+#include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
+#include "pipeline/profile.h"
 #include "pipeline/std_select.h"
+#include "pkg/profile.h"
 #include "source/source.h"
 #include "tests/util/test_util.h"
 
@@ -83,6 +86,61 @@ TEST_CASE("A build writes an object where it was asked for one") {
   const std::string object = read_file(object_path);
   // Object magic: a relocatable, not a script we happened to write.
   CHECK(tests::is_object_bytes(object));
+}
+
+TEST_CASE("A debug-info build's object carries line tables") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_emit_debug_line_test_");
+  const std::string source = dir.join("main.al");
+  CHECK(dir.write_file("main.al", PROGRAM));
+  const std::string object_path = dir.join("out.o");
+  {
+    PipelineContext ctx{i18n::Language::EnUs};
+    ctx.backend = LLVM_BACKEND;
+    base::Result<std::string, diag::Reported> built = build_single_file(
+        ctx, source, object_path,
+        BuildPlan{
+            .profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Line,
+                                    .debug_info_explicit = true},
+            .link = LinkOptions{}},
+        EmitMode::Object, pipeline::full_std_selection());
+    CHECK(built.is_ok());
+  }
+  const std::string object = read_file(object_path);
+  CHECK(object.find(".debug_line") != std::string::npos);
+  CHECK(object.find(".debug_info") != std::string::npos);
+
+  // The same build without the level carries neither section.
+  const std::string plain_path = dir.join("plain.o");
+  {
+    PipelineContext ctx{i18n::Language::EnUs};
+    ctx.backend = LLVM_BACKEND;
+    base::Result<std::string, diag::Reported> built =
+        build_single_file(ctx, source, plain_path, BuildPlan{},
+                          EmitMode::Object, pipeline::full_std_selection());
+    CHECK(built.is_ok());
+  }
+  CHECK(read_file(plain_path).find(".debug_line") == std::string::npos);
+}
+
+TEST_CASE("An explicit debug level a backend cannot carry is refused") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_emit_debug_refused_test_");
+  const std::string source = dir.join("main.al");
+  CHECK(dir.write_file("main.al", PROGRAM));
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = codegen::Backend::Direct;
+  ctx.target =
+      codegen::Target{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
+  base::Result<std::string, diag::Reported> refused = build_single_file(
+      ctx, source, dir.join("out.o"),
+      BuildPlan{.profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Line,
+                                        .debug_info_explicit = true},
+                .link = LinkOptions{}},
+      EmitMode::Object, pipeline::full_std_selection());
+  CHECK(refused.is_err());
+  CHECK(tests::has_message(
+      ctx.bag,
+      "The `direct` backend cannot carry `line` debug information for "
+      "this output"));
 }
 #endif  // !BUILD_FLAG(IS_OS_ASMJS
 

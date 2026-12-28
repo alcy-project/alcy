@@ -24,9 +24,11 @@ source_set("codegen") {
     "//src/ir",
     "//src/opt",
     "//src/overlay",
-    "//src/pkg",
     "//src/symbol",
     "//src/target",
   ]
+
+  # Public because `backend.h` names the profile's debug-info level.
+  public_deps = [ "//src/pkg" ]
   configs += [ "//src:alcy_config" ]
 }

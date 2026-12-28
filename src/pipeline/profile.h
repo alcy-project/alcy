@@ -41,7 +41,7 @@ struct BuildProfile {
   // the file defines say on, `release` says off.
   bool asserts = true;
   // The resolved optimizer configuration; backends see this, not names.
-  opt::OptimizationOptions optimizations;
+  opt::OptimizationOptions optimizations{};
 
   // Whether any optimization runs at all: the level read as a switch,
   // for the gates that only care about that much.
