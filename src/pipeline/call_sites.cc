@@ -11,10 +11,14 @@
 #include <string_view>
 #include <vector>
 
+#include "codegen/backend.h"
 #include "diag/render.h"
 #include "diag/span.h"
 #include "fpag/base/numeric.h"
 #include "fpag/str/string_pool_id.h"
+#include "ir/common.h"
+#include "ir/storage.h"
+#include "lowering/lowering.h"
 #include "pipeline/pipeline_context.h"
 #include "source/source.h"
 
@@ -73,6 +77,117 @@ std::vector<str::StringPoolId> render_instr_sites(
     const std::optional<str::StringPoolId> id = ctx.strings.intern_copied(
         std::string_view(site, static_cast<usize>(into - site)));
     out[at] = id.value_or(str::EMPTY_STRING_ID);
+  }
+  return out;
+}
+
+DebugLocations render_debug_locations(PipelineContext& ctx,
+                                      const lowering::LoweredPackage& package) {
+  DebugLocations out;
+  const ir::Storage& storage = *package.storage;
+  out.instr.assign(storage.instrs().size(), codegen::SourceLocation{});
+  out.funcs.assign(storage.functions().size(), codegen::SourceLocation{});
+
+  // Every span that needs a position, in one sorted pass so a single
+  // cursor answers them all.
+  struct Ref {
+    const diag::Span* span;
+    codegen::SourceLocation* out;
+  };
+  std::vector<codegen::SourceLocation> var_decls(package.debug_vars.size(),
+                                                 codegen::SourceLocation{});
+  std::vector<Ref> refs;
+  refs.reserve(package.instr_spans.size() + package.func_spans.size() +
+               package.debug_vars.size());
+  const usize instr_count =
+      std::min(package.instr_spans.size(), out.instr.size());
+  for (usize i = 0; i < instr_count; ++i) {
+    refs.push_back(Ref{&package.instr_spans[i], &out.instr[i]});
+  }
+  const usize func_count =
+      std::min(package.func_spans.size(), out.funcs.size());
+  for (usize i = 0; i < func_count; ++i) {
+    refs.push_back(Ref{&package.func_spans[i], &out.funcs[i]});
+  }
+  for (usize i = 0; i < package.debug_vars.size(); ++i) {
+    refs.push_back(Ref{&package.debug_vars[i].decl, &var_decls[i]});
+  }
+  std::vector<Ref> live;
+  live.reserve(refs.size());
+  for (const Ref& ref : refs) {
+    if (ref.span->file != source::UNKNOWN_FILE) {
+      live.push_back(ref);
+    }
+  }
+  const auto by_position = [](const Ref& left, const Ref& right) {
+    if (left.span->file != right.span->file) {
+      return left.span->file < right.span->file;
+    }
+    return left.span->offset < right.span->offset;
+  };
+  if (!std::is_sorted(live.begin(), live.end(), by_position)) {
+    std::sort(live.begin(), live.end(), by_position);
+  }
+  std::vector<u32> file_index(ctx.sources.file_count(),
+                              codegen::SourceLocation::NO_FILE);
+  diag::LineCursor cursor;
+  for (const Ref& ref : live) {
+    const source::FileId file = ref.span->file;
+    if (file >= file_index.size()) {
+      continue;
+    }
+    const std::optional<std::string_view> bytes = ctx.sources.bytes(file);
+    if (!bytes.has_value()) {
+      continue;
+    }
+    u32& slot = file_index[file];
+    if (slot == codegen::SourceLocation::NO_FILE) {
+      const std::optional<std::string_view> name = ctx.sources.name(file);
+      if (!name.has_value()) {
+        continue;
+      }
+      const std::optional<str::StringPoolId> id =
+          ctx.strings.intern_copied(*name);
+      if (!id.has_value()) {
+        continue;
+      }
+      slot = static_cast<u32>(out.files.size());
+      out.files.push_back(*id);
+    }
+    const diag::LineColumn position = cursor.locate(*bytes, ref.span->offset);
+    *ref.out = codegen::SourceLocation{slot, position.line, position.column};
+  }
+
+  // A variable belongs to the function whose body defines its
+  // register.
+  std::vector<ir::FunctionIdx> reg_function(storage.registers().size(),
+                                            ir::FunctionIdx::invalid());
+  for (const ir::FunctionIdx fn : storage.functions().idx_range()) {
+    for (const ir::BlockIdx block : storage.functions()[fn].blocks) {
+      for (const ir::InstructionIdx instr : storage.blocks()[block].instrs) {
+        const ir::RegisterIdx dst = storage.instrs()[instr].dst;
+        if (dst.is_valid() && dst.idx < reg_function.size()) {
+          reg_function[dst.idx] = fn;
+        }
+      }
+    }
+  }
+  for (usize i = 0; i < package.debug_vars.size(); ++i) {
+    const lowering::LoweredPackage::DebugVar& var = package.debug_vars[i];
+    if (!var.addr.is_valid() || var.addr.idx >= reg_function.size()) {
+      continue;
+    }
+    const ir::FunctionIdx fn = reg_function[var.addr.idx];
+    if (!fn.is_valid()) {
+      continue;
+    }
+    const std::optional<str::StringPoolId> id =
+        ctx.strings.intern_copied(var.name);
+    if (!id.has_value()) {
+      continue;
+    }
+    out.vars.push_back(codegen::DebugVariable{fn, var.addr, var.type, *id,
+                                              var_decls[i], var.is_param});
   }
   return out;
 }

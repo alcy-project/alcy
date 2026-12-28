@@ -98,6 +98,28 @@ struct EmitOptions {
   debug::Profiler* profiler = nullptr;
 };
 
+// One source position a debug record names: a file by index into
+// `EmitRequest::debug_files`, and a 1-based line and column. The
+// invalid file index marks a position no source file backs (a
+// synthesized or cloned body).
+struct SourceLocation {
+  static constexpr u32 NO_FILE = ~0u;
+  u32 file = NO_FILE;
+  u32 line = 0;
+  u32 column = 0;
+};
+
+// One named local a debugger can show: the register holding it, in
+// the function that defines that register.
+struct DebugVariable {
+  ir::FunctionIdx function;
+  ir::RegisterIdx reg;
+  ir::TypeIdx type;
+  str::StringPoolId name = str::EMPTY_STRING_ID;
+  SourceLocation decl;
+  bool is_param = false;
+};
+
 // One emission request. The storage is moved in: the emitter consumes the
 // IR, and the proof it carries is what lets the backends trust it. Every
 // field here is input, or a question `supports` already answered; what the
@@ -141,6 +163,15 @@ struct EmitRequest {
   const opt::OptimizationTable* facts = nullptr;
   OutputKind kind = OutputKind::Object;
   EmitOptions options;
+  // The rendered debug locations, present only when the emission
+  // carries debug information (`options.debug_info` above `off`):
+  // the file spellings the locations index, one location per
+  // instruction and per function, and every named local. Empty spans
+  // mean the emission asked for none.
+  std::span<const str::StringPoolId> debug_files;
+  std::span<const SourceLocation> instr_locations;
+  std::span<const SourceLocation> func_locations;
+  std::span<const DebugVariable> debug_variables;
 };
 
 // A backend implementation. `emit` owns the request: the storage moves

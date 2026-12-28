@@ -189,6 +189,10 @@ extern "C" i32 alcy_compile(const u8* src, usize len, AlcyResult* out) {
                                       .parts = 1,
                                       .workers = 1,
                                       .profiler = ctx.profiler},
+      .debug_files = {},
+      .instr_locations = {},
+      .func_locations = {},
+      .debug_variables = {},
   };
   base::Result<std::vector<u8>, codegen::EmitError> bytes =
       pipeline::emit_with_backend(ctx.backend, std::move(request));

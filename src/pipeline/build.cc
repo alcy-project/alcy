@@ -439,6 +439,7 @@ struct Emission {
   std::vector<str::StringPoolId> site_names;
   overlay::Overlay checks;
   std::optional<opt::OptimizationTable> facts;
+  std::optional<DebugLocations> debug_locations;
   // A library's surface functions, by index: what a dependent links by.
   std::vector<ir::FunctionIdx> exported_functions;
   std::optional<codegen::EmitRequest> request;
@@ -455,6 +456,11 @@ struct Emission {
     if (profile.overflow_checks ||
         profile.on_panic == pkg::OnPanic::Backtrace) {
       site_names = render_instr_sites(ctx, package.instr_spans);
+    }
+    const pkg::DebugInfoLevel debug_level =
+        effective_debug_info(ctx, kind, profile);
+    if (debug_level != pkg::DebugInfoLevel::Off) {
+      debug_locations = render_debug_locations(ctx, package);
     }
     // The build's checks ride beside the IR: one walk turns the
     // profile into per-instruction entries the backend realizes. A build
@@ -505,12 +511,27 @@ struct Emission {
                 .asm_syntax = ctx.asm_syntax,
                 .backtrace = profile.on_panic == pkg::OnPanic::Backtrace,
                 .opt_level = profile.opt_level,
-                .debug_info = effective_debug_info(ctx, kind, profile),
+                .debug_info = debug_level,
                 .optimizations = profile.optimizations,
                 .parts = parts,
                 .workers = workers,
                 .profiler = ctx.profiler,
             },
+        .debug_files = debug_locations ? std::span<const str::StringPoolId>(
+                                             debug_locations->files)
+                                       : std::span<const str::StringPoolId>{},
+        .instr_locations = debug_locations
+                               ? std::span<const codegen::SourceLocation>(
+                                     debug_locations->instr)
+                               : std::span<const codegen::SourceLocation>{},
+        .func_locations = debug_locations
+                              ? std::span<const codegen::SourceLocation>(
+                                    debug_locations->funcs)
+                              : std::span<const codegen::SourceLocation>{},
+        .debug_variables =
+            debug_locations
+                ? std::span<const codegen::DebugVariable>(debug_locations->vars)
+                : std::span<const codegen::DebugVariable>{},
     };
   }
 
