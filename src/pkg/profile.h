@@ -29,6 +29,15 @@ enum class OnPanic : u8 { Abort, Backtrace };
 std::optional<OnPanic> on_panic_from_name(std::string_view name);
 std::string_view on_panic_name(OnPanic behavior);
 
+// The backends a profile can name. `Auto` picks the best available backend
+// for the target, output kind, and optimization setting; the other two
+// request a family that may fall back when the target or output kind
+// cannot use it.
+enum class ProfileBackend : u8 { Auto, Llvm, Direct };
+
+std::optional<ProfileBackend> profile_backend_from_name(std::string_view name);
+std::string_view profile_backend_name(ProfileBackend backend);
+
 // The two spellings a boolean profile key takes on the command line.
 enum class OnOff : u8 { On, Off };
 
@@ -53,6 +62,7 @@ struct ProfileSettings {
   std::optional<bool> overflow_checks = std::nullopt;
   std::optional<DebugInfoLevel> debug_info = std::nullopt;
   std::optional<bool> asserts = std::nullopt;
+  std::optional<ProfileBackend> backend = std::nullopt;
   // Keys of an `[<profile>.opt]` table, in file order.
   std::span<const opt::OptOverride> opt_overrides;
 };

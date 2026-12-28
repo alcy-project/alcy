@@ -14,8 +14,11 @@
 namespace codegen {
 namespace {
 
-constexpr std::array<Backend, 2> FALLBACK_ORDER = {Backend::Llvm,
-                                                   Backend::Direct};
+constexpr std::array<Backend, 2> CAPABILITY_ORDER = {Backend::Llvm,
+                                                     Backend::Direct};
+constexpr std::array<Backend, 2> DIRECT_FIRST = {Backend::Direct,
+                                                 Backend::Llvm};
+constexpr std::array<Backend, 2> LLVM_FIRST = {Backend::Llvm, Backend::Direct};
 
 bool has_llvm_pair(TargetArch arch) {
   switch (arch) {
@@ -209,7 +212,7 @@ std::vector<Backend> capable_backends(const Target& target,
                                       OutputKind kind,
                                       bool optimize) {
   std::vector<Backend> answer;
-  for (const Backend backend : FALLBACK_ORDER) {
+  for (const Backend backend : CAPABILITY_ORDER) {
     if (!is_usable(backend, target, kind, optimize)) {
       continue;
     }
@@ -255,34 +258,22 @@ Backend default_backend() {
   return default_backend(host_target());
 }
 
-namespace {
-
-Backend preferred_backend(const Target& target, bool optimize) {
-  if (!optimize && is_available(Backend::Direct, target) &&
-      supports(Backend::Direct, OutputKind::Object, target)) {
-    return Backend::Direct;
-  }
-  return default_backend(target);
-}
-
-}  // namespace
-
 Backend select_backend(const Target& target, OutputKind kind, bool optimize) {
-  const Backend preferred = preferred_backend(target, optimize);
-  if (is_usable(preferred, target, kind, optimize)) {
-    return preferred;
-  }
-  for (const Backend backend : capable_backends(target, kind, optimize)) {
-    if (backend != preferred) {
+  const std::array<Backend, 2>& order =
+      target.is_wasm() ? DIRECT_FIRST : (optimize ? LLVM_FIRST : DIRECT_FIRST);
+  for (const Backend backend : order) {
+    if (is_usable(backend, target, kind, optimize)) {
       return backend;
     }
   }
-  return preferred;
-}
-
-bool selection_fell_back(const Target& target, OutputKind kind, bool optimize) {
-  return select_backend(target, kind, optimize) !=
-         preferred_backend(target, optimize);
+  // No candidate can answer this request. Name an available preference so
+  // the refusal reports a concrete backend rather than none.
+  for (const Backend backend : order) {
+    if (is_available(backend, target)) {
+      return backend;
+    }
+  }
+  return order.front();
 }
 
 }  // namespace codegen

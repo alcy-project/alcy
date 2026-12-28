@@ -30,9 +30,9 @@ enum class TargetArch : u8 {
 
 [[nodiscard]] TargetArch target_arch(const Target& target);
 
-// The backend a command uses when it names none: a wasm target prefers
-// the direct emitter, everything else LLVM, and None when the build
-// carries no backend for that target.
+// The backend a target starts from before a command resolves selection:
+// a wasm target prefers the direct emitter, everything else LLVM, and
+// None when the build carries no backend for that target.
 [[nodiscard]] Backend default_backend(const Target& target);
 
 // The same for the host machine.
@@ -54,25 +54,19 @@ enum class TargetArch : u8 {
 // on the pipeline's IR passes instead and answer true here.
 [[nodiscard]] bool can_optimize(Backend backend);
 
-// The backends this binary can use for a request, in fallback order.
+// The backends this binary can use for a request, in capability order.
 [[nodiscard]] std::vector<Backend> capable_backends(const Target& target,
                                                     OutputKind kind,
                                                     bool optimize = false);
 
-// The backend a request uses when it names none. The preferred answer
-// stands when it is usable, otherwise the first usable candidate in
-// fallback order; when none is usable it still names the preference so a
-// refusal describes a concrete backend.
+// The backend automatic selection uses for a request: wasm prefers the
+// direct emitter (for its final module), other targets prefer direct for
+// unoptimized requests and LLVM for optimized ones, and only usable
+// backends are candidates. When none is usable it names an available
+// preference so a refusal describes a concrete backend.
 [[nodiscard]] Backend select_backend(const Target& target,
                                      OutputKind kind,
                                      bool optimize);
-
-// Whether selection had to step past the target's preferred backend to
-// answer the request: the configuration a refusal reports chose a
-// fallback rather than the default.
-[[nodiscard]] bool selection_fell_back(const Target& target,
-                                       OutputKind kind,
-                                       bool optimize);
 
 // Why a named backend could not answer: it is absent from this binary,
 // it cannot write this target and output kind, or the name is unknown.

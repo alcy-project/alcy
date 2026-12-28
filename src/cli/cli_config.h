@@ -331,10 +331,11 @@ pipeline::LinkOptions resolve_link_options(const CliConfig& config,
 void apply_profile_facts(pipeline::PipelineContext& ctx,
                          const pipeline::BuildProfile& profile);
 
-// Sets the backend this invocation uses: the one it named, or the first
-// that serves the mode's output kind and the resolved profile's
-// optimization. The profile is what decides whether a backend with no
-// optimizer is acceptable, so this runs once the profile is resolved.
+// Sets the backend this invocation uses: the one --backend named, the one
+// the profile requests (falling back with a warning when it cannot serve
+// the target and output kind), or the automatic selection for the target,
+// output kind, and optimization setting. The Alcy IR modes need no
+// backend and leave it None. Runs once the profile is resolved.
 void resolve_backend_options(const CliConfig& config,
                              pipeline::PipelineContext& ctx,
                              const pipeline::BuildProfile& profile);

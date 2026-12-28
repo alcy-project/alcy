@@ -1,0 +1,8 @@
+[cli]
+subcommand = "compile"
+args = ["--emit=ir", "--backend=direct", "--json", "-o", "out.ir"]
+
+[cli.expect]
+exit = 0
+contains = ["\"backend\":\"none\"", "\"diagnostics\":[]"]
+not_contains = ["warning", "error"]

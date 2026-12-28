@@ -1,0 +1,12 @@
+[cli]
+subcommand = "compile"
+args = ["--release", "--target=wasm32-unknown-emscripten"]
+
+[cli.expect]
+exit = 0
+contains = [
+  "warning[WI046]",
+  "Backend llvm from profile release cannot write executable",
+  "falling back to direct",
+]
+not_contains = ["error["]

@@ -487,6 +487,7 @@
   F(PkgProfileNotLoaded, Error, Pipeline, "Profile `{}` is not a loaded file") \
   F(PkgProfileOptNotBool, Error, Pkg, "Profile `{}`: optimizer feature `{}` must be a bool") \
   F(PkgProfileOptNotTable, Error, Pkg, "Profile `{}`: opt must be a table") \
+  F(PkgProfileBackendUnknown, Error, Pkg, "Profile `{}`: backend must be `auto`, `llvm`, or `direct`") \
   F(PkgProfileOnPanicUnknown, Error, Pkg, "Profile `{}`: on-panic must be `abort` or `backtrace`") \
   F(PkgProfileOptLevelUnknown, Error, Pkg, "Profile `{}`: opt-level must be `o0`, `o1`, `o2`, `o3`, `os` or `oz`") \
   F(PkgProfileDebugInfoUnknown, Error, Pkg, "Profile `{}`: debug-info must be `off`, `line` or `full`") \
@@ -507,6 +508,8 @@
   F(PkgToolchainUnknownKey, Error, Pkg, "Toolchain `{}`: unknown key `{}`") \
   F(PkgDidYouMean, Note, Pkg, "did you mean `{}`?") \
   /* pipeline */ \
+  F(PipelineBackendFallbackUnsupported, Warning, Pipeline, "Backend `{}` from profile `{}` cannot write `{}` for `{}`; falling back to `{}`") \
+  F(PipelineBackendFallbackNotBuilt, Warning, Pipeline, "Backend `{}` from profile `{}` is not available for `{}`; falling back to `{}`") \
   F(PipelineBackendNoOptimizer, Error, Pipeline, "The `{}` backend does not optimize; build with a profile that does not") \
   F(PipelineBackendNotBuilt, Error, Pipeline, "The `{}` backend is not part of this build of the compiler") \
   F(PipelineBackendUnsupported, Error, Pipeline, "The `{}` backend cannot write this output") \
@@ -619,7 +622,7 @@
   /* cli */ \
   F(CliAbout, Note, Pipeline, "The Alcy language toolchain") \
   F(CliCompletionAbout, Note, Pipeline, "Emit the completion script for a shell: bash, zsh, fish, or powershell. Source it in the shell's startup file") \
-  F(CliBackendHelp, Note, Pipeline, "Which backend writes the machine code: direct (Alcy's own emitter) or llvm.") \
+  F(CliBackendHelp, Note, Pipeline, "Which backend writes the machine code: direct (Alcy's own emitter) or llvm. Overrides the profile's backend.") \
   F(CliBuildAbout, Note, Pipeline, "Build a package or project directory") \
   F(CliBuildOutputHelp, Note, Pipeline, "Where the output goes. Empty picks the package's out/ directory.") \
   F(CliBuildTakesDirectory, Note, Pipeline, "The `build` command takes a package or project directory; use `compile` for a file") \

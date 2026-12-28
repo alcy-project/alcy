@@ -63,20 +63,15 @@ struct PipelineContext {
   // handed and the triple the backend writes cannot disagree, and so a
   // `--target` flag has one place to change.
   codegen::Target target = codegen::host_target();
-  // Which backend writes the machine code this run produces. `--backend`
-  // named it when `backend_named` stands; otherwise selection chose it,
-  // and `backend_fallback` says whether that choice stepped past the
-  // target's preferred backend. The refusal diagnostics read the pair
-  // to report the selection honestly: an explicit name is the user's,
-  // a default is the configuration's, a fallback is the table's.
+  // Which backend writes the machine code this run produces. An explicit
+  // `--backend` or a profile backend that served the request sets
+  // `backend_named`; a profile backend replaced by a usable alternative
+  // sets `backend_fallback`; automatic selection leaves both false. The
+  // refusal diagnostics use the pair to report the selection honestly: an
+  // explicit name is the user's, a default is the configuration's, a
+  // fallback is the table's.
   bool backend_named = false;
   bool backend_fallback = false;
-  // Which backend writes the machine code this run produces. `--backend`
-  // named it when `backend_named` stands; otherwise selection chose it,
-  // and `backend_fallback` says whether that choice stepped past the
-  // target's preferred backend. The refusal diagnostics read the pair
-  // to report the selection honestly: an explicit name is the user's,
-  // a default is the configuration's, a fallback is the table's.
   codegen::Backend backend = codegen::default_backend();
   // Standard library sources, populated by std_prelude and kept alive
   // for the command: the names borrow the generated tables and the bytes

@@ -1,0 +1,7 @@
+[cli]
+subcommand = "compile"
+args = ["--backend=direct", "--emit=llvm-ir", "-o", "out.ll"]
+
+[cli.expect]
+exit = "non-zero"
+contains = ["error[EI017]", "The direct backend cannot write this output"]

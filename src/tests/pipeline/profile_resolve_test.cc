@@ -303,6 +303,86 @@ TEST_CASE("Profile lets a flag override the checks") {
   CHECK(!f.bag.has_errors());
 }
 
+TEST_CASE("Profile backend defaults to auto for debug and llvm for release") {
+  Fixture f;
+  base::Result<BuildProfile, diag::Reported> debug = resolve_profile(
+      ProfileRequest{.opt_overrides = {}}, pkg::Profiles{}, f.bag);
+  CHECK(debug.is_ok());
+  if (debug.is_ok()) {
+    CHECK(std::move(debug).unwrap().backend == pkg::ProfileBackend::Auto);
+  }
+  base::Result<BuildProfile, diag::Reported> release =
+      resolve_profile(ProfileRequest{.name = "release", .opt_overrides = {}},
+                      pkg::Profiles{}, f.bag);
+  CHECK(release.is_ok());
+  if (release.is_ok()) {
+    CHECK(std::move(release).unwrap().backend == pkg::ProfileBackend::Llvm);
+  }
+  CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("Profile backend defaults to auto for a declared table") {
+  Fixture f;
+  const pkg::ProfileTable table{.name = "fast", .settings = {}};
+  const std::span<const pkg::ProfileTable> tables(&table, 1);
+  base::Result<BuildProfile, diag::Reported> result =
+      resolve_profile(ProfileRequest{.name = "fast", .opt_overrides = {}},
+                      pkg::Profiles{.tables = tables}, f.bag);
+  CHECK(result.is_ok());
+  if (result.is_ok()) {
+    CHECK(std::move(result).unwrap().backend == pkg::ProfileBackend::Auto);
+  }
+  CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("Profile lets a declared table override the backend") {
+  Fixture f;
+  const pkg::ProfileTable table{
+      .name = "release",
+      .settings = pkg::ProfileSettings{.backend = pkg::ProfileBackend::Direct,
+                                       .opt_overrides = {}}};
+  const std::span<const pkg::ProfileTable> tables(&table, 1);
+  base::Result<BuildProfile, diag::Reported> result =
+      resolve_profile(ProfileRequest{.name = "release", .opt_overrides = {}},
+                      pkg::Profiles{.tables = tables}, f.bag);
+  CHECK(result.is_ok());
+  if (result.is_ok()) {
+    CHECK(std::move(result).unwrap().backend == pkg::ProfileBackend::Direct);
+  }
+  CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("Profile lets a declared table reset the release backend to auto") {
+  Fixture f;
+  const pkg::ProfileTable table{
+      .name = "release",
+      .settings = pkg::ProfileSettings{.backend = pkg::ProfileBackend::Auto,
+                                       .opt_overrides = {}}};
+  const std::span<const pkg::ProfileTable> tables(&table, 1);
+  base::Result<BuildProfile, diag::Reported> result =
+      resolve_profile(ProfileRequest{.name = "release", .opt_overrides = {}},
+                      pkg::Profiles{.tables = tables}, f.bag);
+  CHECK(result.is_ok());
+  if (result.is_ok()) {
+    CHECK(std::move(result).unwrap().backend == pkg::ProfileBackend::Auto);
+  }
+  CHECK(!f.bag.has_errors());
+}
+
+TEST_CASE("Profile keeps the release backend when a table leaves it unset") {
+  Fixture f;
+  const pkg::ProfileTable table{.name = "release", .settings = {}};
+  const std::span<const pkg::ProfileTable> tables(&table, 1);
+  base::Result<BuildProfile, diag::Reported> result =
+      resolve_profile(ProfileRequest{.name = "release", .opt_overrides = {}},
+                      pkg::Profiles{.tables = tables}, f.bag);
+  CHECK(result.is_ok());
+  if (result.is_ok()) {
+    CHECK(std::move(result).unwrap().backend == pkg::ProfileBackend::Llvm);
+  }
+  CHECK(!f.bag.has_errors());
+}
+
 TEST_CASE("Profile lets a flag override optimize") {
   Fixture f;
   base::Result<BuildProfile, diag::Reported> result = resolve_profile(

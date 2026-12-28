@@ -673,6 +673,38 @@ TEST_CASE("Compile emits Alcy IR text") {
   }
 }
 
+TEST_CASE("Compile emits Alcy IR without a backend") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_compile_ir_none_");
+  const bool setup = write_all(dir, "main.al",
+                               "fn main() -> i32 {\n"
+                               "  ret 0\n"
+                               "}\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  const std::string target = dir.join("main.al");
+  const std::string out = dir.join("main.ir");
+  std::vector<std::string> storage{"alcy",      "compile", target, "-o",
+                                   out,         "--emit",  "ir",   "--json",
+                                   "--backend", "direct"};
+  std::vector<char*> argv;
+  argv.reserve(storage.size());
+  for (std::string& arg : storage) {
+    argv.push_back(arg.data());
+  }
+  CapturedStdout captured(dir.join("captured.txt"));
+  CHECK(captured.ok());
+  if (!captured.ok()) {
+    return;
+  }
+  CHECK(cli_main(static_cast<i32>(argv.size()), argv.data()) == 0);
+  const std::string document = captured.text();
+  CHECK(document.find("\"backend\":\"none\"") != std::string::npos);
+  CHECK(document.find("\"diagnostics\":[]") != std::string::npos);
+  CHECK(io::is_file(out));
+}
+
 TEST_CASE("Compile rejects an unknown emit mode") {
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_compile_emit_");
   const bool setup = write_all(dir, "main.al",
@@ -1303,6 +1335,54 @@ TEST_CASE("Build with --no-cache consults nothing") {
   CHECK(second.code == 0);
   // Off stays quiet the way an unmeasured peak does: no outcome to name.
   CHECK(second.out.find("cache") == std::string::npos);
+}
+
+TEST_CASE("A profile backend falls back with a warning") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_backend_fallback_");
+  const bool setup =
+      write_package(dir, "proj",
+                    "fn main() -> i32 {\n"
+                    "  ret 0\n"
+                    "}\n") &&
+      write_profile(dir, "proj", "[debug]\nbackend = \"direct\"\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+#if ALCY_BACKEND_LLVM
+  const std::string_view extra[] = {"--emit=llvm-ir", "--json"};
+  const BuiltWithOutput built = run_build_captured(dir, "proj", extra);
+  CHECK(built.code == 0);
+  CHECK(built.out.find("\"severity\":\"warning\"") != std::string::npos);
+  CHECK(built.out.find("falling back to") != std::string::npos);
+  CHECK(built.out.find("direct") != std::string::npos);
+  CHECK(built.out.find("llvm-ir") != std::string::npos);
+#else
+  (void)run_build_captured;
+#endif
+}
+
+TEST_CASE("A CLI backend request fails instead of falling back") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_backend_cli_strict_");
+  const bool setup = write_all(dir, "main.al",
+                               "fn main() -> i32 {\n"
+                               "  ret 0\n"
+                               "}\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  const std::string target = dir.join("main.al");
+  std::vector<std::string> storage{"alcy",    "compile",          target,
+                                   "-o",      dir.join("out.ll"), "--emit",
+                                   "llvm-ir", "--backend",        "direct"};
+  std::vector<char*> argv;
+  argv.reserve(storage.size());
+  for (std::string& arg : storage) {
+    argv.push_back(arg.data());
+  }
+  SilencedOutput silenced;
+  CHECK(cli_main(static_cast<i32>(argv.size()), argv.data()) != 0);
 }
 
 TEST_CASE("Build reports a broken profile file") {

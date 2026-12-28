@@ -205,7 +205,7 @@ state between stages beyond the data explicitly passed along.
 | `pkg`                     | Stands for `package`. Package manifests (`alcy.toml`) and the toolchain file: parsed bytes, never a file opened.                                      | Arena-backed views; no heap allocation in the model itself.                     |
 | `playground`              | The compiler as a host API: `alcy_check`, `alcy_compile`, and `alcy_release` over one source buffer, with the CLI's JSON diagnostics array.           | One pipeline context per call; the result owns malloc'd buffers.                |
 | `source`                  | Source file registry: memory-mapped file loading with stable file ids.                                                                                | Mapped files plus small owned tables.                                           |
-| `codegen`                 | The backend seam: `Backend`, `EmitRequest`, `Target`, and the dispatch. `capability.h/.cc` in this module hold the one table of availability, target and output-kind capability, default selection, fallback order, and suggestions; diagnostics stay in the pipeline. Implementations live beside it; the pipeline names only the seam. | N/A - pure queries and dispatch only.                     |
+| `codegen`                 | The backend seam: `Backend`, `EmitRequest`, `Target`, and the dispatch. `capability.h/.cc` in this module hold the one table of availability, target and output-kind capability, automatic selection order, and suggestions; diagnostics stay in the pipeline. Implementations live beside it; the pipeline names only the seam. | N/A - pure queries and dispatch only.                     |
 | `codegen/llvm`            | Emits LLVM IR from analyzed IR, and the module to an object, textual IR, or bitcode. `Target` says what it builds for.                                | Local API buffers only.                                                         |
 | `codegen/direct/wasm32`   | The compiler's own wasm emitter: verified IR in, a final WASI module out, no LLVM or linker behind it. Reached with `--backend=direct` on a wasm target.      | The module is built in memory, one pass.                                        |
 | `codegen/direct/x86_64`   | The compiler's own x86_64 emitter: verified IR in, an ELF64 object out, no LLVM behind it. The native debug default on Linux.                                | One object in memory, emitted in one pass.                                      |
@@ -690,8 +690,13 @@ filesystem or writing an output artifact.
   individual keys a flag may override. A setting that changes what the
   generated program means belongs to a profile, which is selected on
   the CLI; settings that only choose an artifact or a machine are not
-  profile keys. No dimension is configured in both places without a
-  documented precedence, and environment variables are never a
+  profile keys. The backend family is the one exception: a profile may
+  request it (`auto`, `llvm`, or `direct`) because capability depends on
+  the target and output kind, a `--backend` flag overrides it for one
+  invocation, and automatic selection resolves `auto` from the target,
+  output kind, and optimization setting. No dimension is configured in
+  both places without a documented precedence, and environment variables
+  are never a
   behavioral input channel, other than the host SDK discovery named as
   an exception under "No ambient inputs" above.
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -217,6 +218,42 @@ TEST_CASE("Profile parses an overflow-checks key") {
 TEST_CASE("Profile rejects a mistyped overflow-checks") {
   Fixture f;
   CHECK(parse(f, "[fast]\noverflow-checks = \"on\"\n").is_err());
+  CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Profile parses every backend spelling") {
+  for (const auto& [text, expected] :
+       {std::pair{"auto", ProfileBackend::Auto},
+        std::pair{"llvm", ProfileBackend::Llvm},
+        std::pair{"direct", ProfileBackend::Direct}}) {
+    Fixture f;
+    const std::string bytes =
+        std::string("[fast]\nbackend = \"") + text + "\"\n";
+    base::Result<Profiles, diag::Reported> result = parse(f, bytes);
+    CHECK(result.is_ok());
+    if (!result.is_ok()) {
+      continue;
+    }
+    const Profiles profiles = std::move(result).unwrap();
+    CHECK(profiles.tables.size() == 1);
+    if (profiles.tables.size() != 1) {
+      continue;
+    }
+    CHECK(profiles.tables[0].settings.backend == expected);
+    CHECK(profile_backend_name(expected) == text);
+    CHECK(!f.bag.has_errors());
+  }
+}
+
+TEST_CASE("Profile rejects an unknown backend") {
+  Fixture f;
+  CHECK(parse(f, "[fast]\nbackend = \"native\"\n").is_err());
+  CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Profile rejects a mistyped backend") {
+  Fixture f;
+  CHECK(parse(f, "[fast]\nbackend = true\n").is_err());
   CHECK(f.bag.has_errors());
 }
 

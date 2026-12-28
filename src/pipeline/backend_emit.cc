@@ -3,6 +3,7 @@
 
 #include "pipeline/backend_emit.h"
 
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -71,6 +72,32 @@ codegen::Backend select_backend(const codegen::Target& target,
                                 codegen::OutputKind kind,
                                 bool optimize) {
   return codegen::select_backend(target, kind, optimize);
+}
+
+std::optional<codegen::Backend> fallback_backend(codegen::Backend requested,
+                                                 const codegen::Target& target,
+                                                 codegen::OutputKind kind,
+                                                 bool optimize) {
+  if (requested == codegen::Backend::None ||
+      backend_supports(requested, kind, target)) {
+    return std::nullopt;
+  }
+  // The replacement follows automatic selection's order, skipping the
+  // requested backend: a profile that named a family it cannot use gets
+  // the same preference an auto profile would have received.
+  const codegen::Backend preferred =
+      codegen::select_backend(target, kind, optimize);
+  if (preferred != codegen::Backend::None && preferred != requested &&
+      backend_supports(preferred, kind, target)) {
+    return preferred;
+  }
+  for (const codegen::Backend candidate :
+       codegen::capable_backends(target, kind, optimize)) {
+    if (candidate != requested) {
+      return candidate;
+    }
+  }
+  return std::nullopt;
 }
 
 base::Result<std::vector<std::vector<u8>>, codegen::EmitError>

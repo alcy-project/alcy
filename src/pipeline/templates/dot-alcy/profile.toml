@@ -4,6 +4,7 @@ on-panic = "abort"
 overflow-checks = true
 debug-info = "off"
 asserts = true
+backend = "auto"
 
 [release]
 opt-level = "o2"
@@ -11,3 +12,4 @@ on-panic = "abort"
 overflow-checks = false
 debug-info = "off"
 asserts = false
+backend = "llvm"

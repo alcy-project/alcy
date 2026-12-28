@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "codegen/backend.h"
@@ -33,14 +34,24 @@ namespace pipeline {
     EmitMode mode,
     const codegen::Target& target);
 
-// The backend a command uses when it named none, for a request of this
-// kind: the target's own preference when it can answer, otherwise the
-// other implementation when it can. When neither can, the target's
-// default stands so the pipeline's diagnostic names that backend rather
-// than none.
+// The backend automatic selection uses for a request of this kind:
+// wasm prefers the direct emitter, other targets prefer direct when
+// unoptimized and LLVM when optimized, and only usable backends answer.
+// When none can, an available preference stands so the pipeline's
+// diagnostic names a concrete backend rather than none.
 [[nodiscard]] codegen::Backend select_backend(const codegen::Target& target,
                                               codegen::OutputKind kind,
                                               bool optimize);
+
+// The backend a profile's explicit request falls back to when the
+// requested backend cannot write this target and output kind in this
+// build. An empty answer means no other backend can serve the request,
+// so the build must fail rather than fall back.
+[[nodiscard]] std::optional<codegen::Backend> fallback_backend(
+    codegen::Backend requested,
+    const codegen::Target& target,
+    codegen::OutputKind kind,
+    bool optimize);
 
 // Runs the backend's emitter. The request is moved into the
 // implementation, so the storage travels with it.

@@ -40,6 +40,10 @@ struct BuildProfile {
   // Whether `debug_assert` expands to a check; `debug` and a profile
   // the file defines say on, `release` says off.
   bool asserts = true;
+  // What the profile asks of backend selection: `auto` chooses from the
+  // target and output kind; a named family is a request that may fall back
+  // with a warning when the request cannot be served.
+  pkg::ProfileBackend backend = pkg::ProfileBackend::Auto;
   // The resolved optimizer configuration; backends see this, not names.
   opt::OptimizationOptions optimizations{};
 

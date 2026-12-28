@@ -278,10 +278,11 @@ base::Result<void, diag::Reported> write_output(PipelineContext& ctx,
 }
 
 // The selection a refusal answers to, as the origin a reader resolves
-// against the report's configuration view: a default or a fallback is
-// the configuration's choice, so it names itself. A backend the command
-// line named is the user's own spelling, so the refusal carries no
-// configuration claim rather than dressing a flag up as a default.
+// against the report's configuration view: automatic selection or a
+// profile fallback is the configuration's choice, so it names itself. A
+// backend named explicitly by the command line or profile is the user's
+// own spelling, so the refusal carries no configuration claim rather than
+// dressing it up as a default.
 void attach_backend_origin(diag::DiagnosticBuilder& builder,
                            PipelineContext& ctx) {
   if (ctx.backend_named) {

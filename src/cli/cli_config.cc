@@ -9,8 +9,11 @@
 
 #include "codegen/backend.h"
 #include "codegen/capability.h"
+#include "i18n/messages.h"
 #include "opt/options.h"
 #include "pipeline/backend_emit.h"
+#include "pipeline/diag_code.h"
+#include "pipeline/emit_mode.h"
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
@@ -66,20 +69,59 @@ pipeline::LinkOptions resolve_link_options(const CliConfig& config,
 void resolve_backend_options(const CliConfig& config,
                              pipeline::PipelineContext& ctx,
                              const pipeline::BuildProfile& profile) {
-  ctx.backend_named = config.backend != codegen::Backend::None;
+  ctx.backend_named = false;
   ctx.backend_fallback = false;
-  // A named backend stands, even when the profile optimizes and that
-  // backend cannot: the emitter's own refusal names the contradiction
-  // better than a silent substitution would.
-  if (ctx.backend_named) {
+  // The Alcy IR modes are written by the pipeline itself; a backend flag
+  // or profile key has nothing to do and stays unreported.
+  if (config.emit == pipeline::EmitMode::Ir ||
+      config.emit == pipeline::EmitMode::IrBinary) {
+    ctx.backend = codegen::Backend::None;
+    return;
+  }
+  // An explicit --backend is a request that must fail when the backend
+  // cannot serve it, not one selection may replace.
+  if (config.backend != codegen::Backend::None) {
+    ctx.backend_named = true;
     ctx.backend = config.backend;
     return;
   }
   const codegen::OutputKind kind =
       pipeline::output_kind_for(config.emit, ctx.target);
-  ctx.backend = pipeline::select_backend(ctx.target, kind, profile.optimize());
-  ctx.backend_fallback =
-      codegen::selection_fell_back(ctx.target, kind, profile.optimize());
+  if (profile.backend == pkg::ProfileBackend::Auto) {
+    ctx.backend =
+        pipeline::select_backend(ctx.target, kind, profile.optimize());
+    return;
+  }
+  const codegen::Backend requested =
+      profile.backend == pkg::ProfileBackend::Llvm ? codegen::Backend::Llvm
+                                                   : codegen::Backend::Direct;
+  if (pipeline::backend_supports(requested, kind, ctx.target)) {
+    ctx.backend_named = true;
+    ctx.backend = requested;
+    return;
+  }
+  const std::optional<codegen::Backend> replacement =
+      pipeline::fallback_backend(requested, ctx.target, kind,
+                                 profile.optimize());
+  if (!replacement.has_value()) {
+    ctx.backend_named = true;
+    ctx.backend = requested;
+    return;
+  }
+  ctx.backend = *replacement;
+  ctx.backend_fallback = true;
+  const std::string_view requested_name = codegen::backend_name(requested);
+  const std::string_view replacement_name = codegen::backend_name(*replacement);
+  if (!codegen::is_available(requested, ctx.target)) {
+    (void)ctx.bag.emit<i18n::Key::PipelineBackendFallbackNotBuilt>(
+        pipeline::DiagCode::BackendFallback, requested_name, config.profile,
+        ctx.target.triple, replacement_name);
+    return;
+  }
+  (void)ctx.bag.emit<i18n::Key::PipelineBackendFallbackUnsupported>(
+      pipeline::DiagCode::BackendFallback, requested_name, config.profile,
+      pipeline::emit_mode_spelling(config.emit), ctx.target.triple,
+      replacement_name);
 }
 
 }  // namespace cli

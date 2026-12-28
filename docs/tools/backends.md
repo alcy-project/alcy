@@ -1,23 +1,41 @@
 # Backends and output formats
 
 The compiler carries two backend families. Which one writes a build is a
-property of the target and the profile, not of the source file, and the
-answer changes what an artifact looks like. This page collects the rules
-and the differences a script or a test has to account for.
+property of the target, profile, and output kind, not of the source file,
+and the answer changes what an artifact looks like. This page collects the
+rules and the differences a script or a test has to account for.
 
 ## Choosing a backend
 
 `--backend` names a family: `llvm` or `direct`. `--target` names the
 machine, including its architecture and OS. The direct family has one
-emitter per architecture and picks it from the target.
+emitter per architecture and picks it from the target. A profile may name
+`backend = "auto"`, `"llvm"`, or `"direct"`.
 
-| Target and profile | Backend |
+The backend comes from the first of these that names one:
+
+1. `--backend`, which is a strict request: a request this backend cannot
+   serve fails with a diagnostic listing the usable backends.
+2. The selected profile's `backend`. Built-in `debug` is `auto` and
+   built-in `release` is `llvm`; a custom profile defaults to `auto`. A
+   named backend that cannot write the target and output kind falls back
+   to the first usable backend in automatic order and prints a warning;
+   the build still succeeds.
+3. Automatic selection.
+
+Automatic selection (`auto`) picks the first usable backend in this
+order: a wasm target prefers `direct`; other targets prefer `direct` for
+unoptimized requests and `llvm` for optimized ones. Only a backend this
+binary carries and that can write the output kind is usable; none is an
+error.
+
+| Target, profile, and output | `auto` backend |
 | --- | --- |
-| Native x86_64 Linux, unoptimized (the default debug build) | `direct` |
-| Native riscv64 Linux, unoptimized (the default debug build) | `direct` |
-| Native aarch64 Linux, unoptimized (the default debug build) | `direct` |
-| A wasm target | `direct` |
-| Any other native target, and optimized builds | `llvm` |
+| Native x86_64/riscv64/aarch64 Linux, unoptimized | `direct` |
+| Native x86_64/riscv64/aarch64 Linux, optimized | `llvm` |
+| A wasm target, `executable` | `direct` |
+| A wasm target, `llvm-ir`/`llvm-bc`/`object` | `llvm` |
+| Any other native target | `llvm` |
 
 The wasm targets answer per ABI: `wasm32-wasip1` produces a WASI
 preview1 core module, and `wasm32-wasip2` produces a component — the
@@ -26,16 +44,11 @@ module's own memory, and the component exports `wasi:cli/run`. A host
 that serves the 0.2 series (wasmtime, and anything serving the crates
 Rust pins) runs the artifact directly.
 
-`--backend` overrides this table; a request whose backend cannot write
-the target and output kind fails with a diagnostic that lists the
-backends this binary can use instead. When neither flag is named, the
-compiler tries usable backends in the order above. An explicit
-`--backend` is never silently replaced.
-
-`--emit=ir` and `--emit=ir-bc` need no backend at all and ignore the
-flag. The direct emitters write ELF64 objects, so they answer only for
-Linux targets; Windows, macOS and other architectures use LLVM. The
-direct wasm emitter writes the final module instead.
+`--emit=ir` and `--emit=ir-bc` need no backend at all: they ignore
+`--backend` and a profile's `backend` and report the backend as `none`.
+The direct emitters write ELF64 objects, so they answer only for Linux
+targets; Windows, macOS and other architectures use LLVM. The direct
+wasm emitter writes the final module instead.
 
 ## What each backend writes
 

@@ -79,12 +79,11 @@ TEST_CASE("Capability lists carry availability and the optimizer question") {
   CHECK(modules.empty());
 }
 
-TEST_CASE("Selection falls back through the same table") {
+TEST_CASE("Selection follows automatic order through the capability table") {
   const Target windows{"x86_64-pc-windows-msvc", ir::PointerWidth::W64};
   const Backend chosen = select_backend(windows, OutputKind::Object, false);
-  // No direct emitter writes a Windows object. LLVM wins when present;
-  // without it the target's default is still named so the refusal has a
-  // concrete backend to report.
+  // No direct emitter writes a Windows object, so automatic order reaches
+  // LLVM. Without LLVM the refusal still names an available preference.
 #if ALCY_BACKEND_LLVM
   CHECK(chosen == Backend::Llvm);
 #else

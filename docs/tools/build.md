@@ -105,7 +105,7 @@ several targets or several roots.
 | `-o`, `--output` | path | (per table above) | Literal output path |
 | `--emit` | `executable`, `object`, `asm`, `llvm-ir`, `llvm-bc`, `ir`, `ir-bc` | `executable` | What to write. An unnamed file replaces the suffix: `foo.al` -> `foo.o`, `foo.s`, `foo.ir`, `foo.bc`, `foo.ll`, `foo.irb`; the executable keeps its platform's suffix (none on POSIX, `.exe` on Windows; `.wasm` for a wasm target) |
 | `--x86-asm-syntax` | `att`, `intel` | `att` | The spelling an x86 `--emit=asm` output writes. Every other target prints its own assembly and ignores it |
-| `--backend` | `llvm`, `direct` | native x86_64/riscv64/aarch64 Linux debug and wasm targets: `direct`; otherwise `llvm` | Which backend writes the code. `--emit=ir`/`--emit=ir-bc` need no backend at all and ignore the flag. See [Backends and output formats](backends.md) |
+| `--backend` | `llvm`, `direct` | the profile's `backend` (`auto` for debug, `llvm` for release) | Which backend writes the code. A request this backend cannot serve fails; the profile's backend falls back with a warning instead. `--emit=ir`/`--emit=ir-bc` need no backend at all and ignore the flag. See [Backends and output formats](backends.md) |
 | `--target` | `<triple>` | `host` | The machine to build for (`wasm32-unknown-emscripten` is a real target). Repeatable; see [Targets](#targets) above |
 | `--manifest` | `<file>` | (root's alcy.toml) | Read the goal package's manifest from this file. The root does not move: module paths, dependency paths, and project member paths in it resolve against the root, and `.alcy/` is still looked up beside it |
 | `--no-cache` | flag | off | Neither read nor write the build cache for this invocation |
@@ -195,11 +195,16 @@ overflow-checks = false
 
 Known keys are `on-panic` (`abort` or `backtrace`), `opt-level`
 (`o0`, `o1`, `o2`, `o3`, `os`, or `oz`), `debug-info` (`off`, `line`,
-or `full`), `overflow-checks`, `asserts`, and `opt`, and the value
-grammar for booleans is the
-TOML-native `true`/`false`. A `[<profile>.opt]` table overrides individual
-optimizer features, named as `--opt` spells them; an unknown key anywhere in the
-file is an error. A declared `[fast]` is what `alcy build --profile fast`
+or `full`), `overflow-checks`, `asserts`, `backend` (`auto`, `llvm`, or
+`direct`: `auto` picks the backend for the target, output kind, and
+optimization setting without warning; a named backend is a request, and
+when it cannot serve the build the compiler falls back to another backend
+and prints a warning; `--backend` overrides the profile's backend and
+fails rather than falling back), and `opt`, and the value grammar for
+booleans is the TOML-native `true`/`false`. A `[<profile>.opt]` table
+overrides individual optimizer features, named as `--opt` spells them; an
+unknown key anywhere in the file is an error. A declared `[fast]` is what
+`alcy build --profile fast`
 selects. A package may override the built-in keys in the built-in tables; a
 table of its own may use them with their own values, or derive ones it names
 from defaults.

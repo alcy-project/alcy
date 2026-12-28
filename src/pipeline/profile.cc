@@ -41,12 +41,14 @@ pkg::ProfileSettings builtin_base(std::string_view name) {
                                 .overflow_checks = false,
                                 .debug_info = pkg::DebugInfoLevel::Off,
                                 .asserts = false,
+                                .backend = pkg::ProfileBackend::Llvm,
                                 .opt_overrides = {}};
   }
   return pkg::ProfileSettings{.opt_level = opt::OptLevel::O0,
                               .overflow_checks = true,
                               .debug_info = pkg::DebugInfoLevel::Off,
                               .asserts = true,
+                              .backend = pkg::ProfileBackend::Auto,
                               .opt_overrides = {}};
 }
 
@@ -148,6 +150,9 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
     if (table->settings.asserts.has_value()) {
       settings.asserts = table->settings.asserts;
     }
+    if (table->settings.backend.has_value()) {
+      settings.backend = table->settings.backend;
+    }
   }
   if (request.on_panic.has_value()) {
     settings.on_panic = request.on_panic;
@@ -192,6 +197,7 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
       .on_panic = settings.on_panic.value_or(pkg::OnPanic::Abort),
       .overflow_checks = settings.overflow_checks.value_or(true),
       .asserts = settings.asserts.value_or(true),
+      .backend = settings.backend.value_or(pkg::ProfileBackend::Auto),
       .optimizations = optimizations});
 }
 

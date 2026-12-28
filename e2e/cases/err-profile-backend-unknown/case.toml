@@ -1,0 +1,6 @@
+[cli]
+subcommand = "build"
+
+[cli.expect]
+exit = "non-zero"
+contains = ["backend must be auto, llvm, or direct"]

@@ -216,6 +216,32 @@ TEST_CASE("The native debug backend follows the target and output kind") {
 #endif
 }
 
+TEST_CASE("A profile backend falls back to a usable alternative") {
+  const codegen::Target x86{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
+  const codegen::Target wasm{"wasm32-unknown-emscripten",
+                             ir::PointerWidth::W32};
+#if ALCY_CODEGEN_HAS_DIRECT_X86_64 && ALCY_BACKEND_LLVM
+  // A capable request needs no fallback.
+  CHECK(!pipeline::fallback_backend(codegen::Backend::Direct, x86,
+                                    codegen::OutputKind::Object, false)
+             .has_value());
+  // The direct emitter cannot write LLVM's textual IR; LLVM can.
+  CHECK(pipeline::fallback_backend(codegen::Backend::Direct, x86,
+                                   codegen::OutputKind::Text,
+                                   false) == codegen::Backend::Llvm);
+#endif
+#if ALCY_CODEGEN_HAS_DIRECT_WASM32 && ALCY_BACKEND_LLVM
+  // LLVM cannot write a final wasm module; the direct emitter can.
+  CHECK(pipeline::fallback_backend(codegen::Backend::Llvm, wasm,
+                                   codegen::OutputKind::Module,
+                                   false) == codegen::Backend::Direct);
+#endif
+  // No backend writes assembly for wasm, so there is nothing to fall back to.
+  CHECK(!pipeline::fallback_backend(codegen::Backend::Direct, wasm,
+                                    codegen::OutputKind::Assembly, false)
+             .has_value());
+}
+
 #if ALCY_BACKEND_LLVM
 TEST_CASE("A wasm llvm-ir request reaches LLVM") {
   // The direct backend is a wasm target's default, but it writes only a

@@ -157,6 +157,17 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
         return base::make_err(diag::Reported{});
       }
       settings.asserts = *flag;
+    } else if (name == "backend") {
+      const auto text = node.value<std::string_view>();
+      const std::optional<ProfileBackend> value =
+          text.has_value() ? profile_backend_from_name(*text) : std::nullopt;
+      if (!value.has_value()) {
+        const u32 index = emit_profile<i18n::Key::PkgProfileBackendUnknown>(
+            bag, bytes, file, node, DiagCode::ProfileSemanticError, filename);
+        (void)index;
+        return base::make_err(diag::Reported{});
+      }
+      settings.backend = *value;
     } else if (name == "opt") {
       if (!node.is_table()) {
         (void)emit_profile<i18n::Key::PkgProfileOptNotTable>(
@@ -191,8 +202,8 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
       }
     } else {
       constexpr std::string_view PROFILE_KEYS[] = {
-          "opt-level",  "on-panic", "overflow-checks",
-          "debug-info", "asserts",  "opt"};
+          "opt-level", "on-panic", "overflow-checks", "debug-info", "asserts",
+          "backend",   "opt"};
       (void)emit_profile_key_suggestion<i18n::Key::PkgProfileUnknownKey>(
           bag, bytes, file, key, node, text::best_match(name, PROFILE_KEYS),
           DiagCode::ProfileSemanticError, filename, name);
@@ -251,6 +262,28 @@ std::string_view debug_info_name(DebugInfoLevel level) {
     case DebugInfoLevel::Full: return "full";
   }
   return "off";
+}
+
+std::optional<ProfileBackend> profile_backend_from_name(std::string_view name) {
+  if (name == "auto") {
+    return ProfileBackend::Auto;
+  }
+  if (name == "llvm") {
+    return ProfileBackend::Llvm;
+  }
+  if (name == "direct") {
+    return ProfileBackend::Direct;
+  }
+  return std::nullopt;
+}
+
+std::string_view profile_backend_name(ProfileBackend backend) {
+  switch (backend) {
+    case ProfileBackend::Auto: return "auto";
+    case ProfileBackend::Llvm: return "llvm";
+    case ProfileBackend::Direct: return "direct";
+  }
+  return "auto";
 }
 
 std::optional<OnOff> on_off_from_name(std::string_view name) {

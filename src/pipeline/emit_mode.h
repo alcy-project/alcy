@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <string_view>
+
 #include "fpag/base/numeric.h"
 
 namespace pipeline {
@@ -36,5 +38,9 @@ enum class EmitMode : u8 {
   // defines: what a reader rebuilds verified IR from.
   IrBinary,
 };
+
+// The spelling a command line uses for an emit mode: `llvm-ir`, `llvm-bc`,
+// and so on.
+[[nodiscard]] std::string_view emit_mode_spelling(EmitMode mode);
 
 }  // namespace pipeline

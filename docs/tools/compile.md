@@ -54,7 +54,7 @@ tools, so a build with no LLVM still answers either.
 | `-o`, `--output` | path | (per table) | Literal output path. With `--stdin`, required |
 | `--emit` | `executable`, `object`, `asm`, `llvm-ir`, `llvm-bc`, `ir`, `ir-bc` | `executable` | Artifact kind to write; replaces, never appends an extension |
 | `--x86-asm-syntax` | `att`, `intel` | `att` | The spelling an x86 `--emit=asm` output writes. Every other target prints its own assembly and ignores it |
-| `--backend` | `llvm`, `direct` | native x86_64/riscv64/aarch64 Linux debug and wasm targets: `direct`; otherwise `llvm` | Which backend writes the code. See [Backends and output formats](backends.md) |
+| `--backend` | `llvm`, `direct` | the profile's `backend` (`auto` for debug, `llvm` for release) | Which backend writes the code; fails when that backend cannot serve the target and output kind. See [Backends and output formats](backends.md) |
 | `--target` | `<triple>` | `host` | The machine to build for |
 | `--linker` | driver | system default | System linker driver for executable builds |
 | `--link-args` | argument | (empty) | Argument for the linker. Repeatable |
