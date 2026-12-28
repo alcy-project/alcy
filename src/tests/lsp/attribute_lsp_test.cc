@@ -72,15 +72,18 @@ TEST_CASE("Completion after target. offers the descriptor's keys") {
 TEST_CASE("Completion inside a comparison offers the key's values") {
   const std::string_view source =
       "#[when(target.os == \"\")]\nfn main() -> i32 {\n  ret 0\n}\n";
-  CHECK(offers(source, 0, 21, "linux"));
+  // The cursor on either quote of the value: the comparison's key is
+  // what the position completes against.
+  CHECK(offers(source, 0, 20, "linux"));
   CHECK(offers(source, 0, 21, "wasi"));
-  CHECK(offers(source, 0, 21, "x86_64") == false);
+  CHECK(offers(source, 0, 13, "linux") == false);
 }
 
 TEST_CASE("Completion inside target.has offers the feature names") {
   const std::string_view source =
       "#[when(target.has(\"\"))]\nfn main() -> i32 {\n  ret 0\n}\n";
-  CHECK(offers(source, 0, 20, "sse2"));
+  CHECK(offers(source, 0, 19, "sse2"));
+  CHECK(offers(source, 0, 18, "avx2"));
 }
 
 TEST_CASE("Completion inside allow offers the lint rule ids") {

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <optional>
 #include <span>
 #include <string>
@@ -194,9 +195,18 @@ struct AttributeContext {
 // The key a gate comparison compares against: the dotted name before
 // the last `==` or `!=` in the gate, when there is one.
 tok gate_key_before(tok gate) {
+  // One npos must not swallow the other through a max: a gate with a
+  // single comparison has one npos by construction.
   const usize equals = gate.rfind("==");
   const usize not_equals = gate.rfind("!=");
-  const usize split = std::max(equals, not_equals);
+  usize split = tok::npos;
+  if (equals == tok::npos) {
+    split = not_equals;
+  } else if (not_equals == tok::npos) {
+    split = equals;
+  } else {
+    split = std::max(equals, not_equals);
+  }
   if (split == tok::npos) {
     return {};
   }
@@ -207,17 +217,6 @@ tok gate_key_before(tok gate) {
   }
   const usize head = left.find_last_of(". \t(!");
   return head == tok::npos ? left : left.substr(head + 1);
-}
-
-// Whether a gate position can start or continue an expression: the
-// gate's start, or right after an operator or an open paren.
-bool at_expression_position(tok argument) {
-  const tok trimmed = trim_spaces(argument);
-  if (trimmed.empty()) {
-    return true;
-  }
-  const char last = trimmed.back();
-  return last == '&' || last == '|' || last == '!' || last == '(';
 }
 
 // Reads the context the cursor sits in. The scan is textual on
@@ -261,57 +260,65 @@ AttributeContext attribute_context(tok text, usize offset) {
   }
   cursor.argument = true;
   // The argument starts after its paren: `paren` is relative to the
-  // region the attribute's `#[` opened.
+  // region the attribute's `#[` opened. The detection reads the
+  // character the cursor sits on too - a dot or an opening quote under
+  // the cursor is the position's whole answer - while the prefix the
+  // completion replaces stops before it.
   cursor.argument_open = *open + 2 + paren + 1;
-  const tok argument =
-      text.substr(cursor.argument_open, offset - cursor.argument_open);
-  const tok argument_trim = trim_spaces(argument);
+  const tok argument_seen =
+      text.substr(cursor.argument_open,
+                  std::min(text.size(), offset + 1) - cursor.argument_open);
   if (cursor.name == "when") {
     // A string the cursor sits inside completes its own surface. The
     // opening quote is the last one the argument spelled.
-    const usize quote = argument.rfind('"');
-    if (quote != tok::npos && argument.find(')', quote) == tok::npos) {
-      const tok before_quote = trim_spaces(argument.substr(0, quote));
+    const usize quote = argument_seen.rfind('"');
+    if (quote != tok::npos && argument_seen.find(')', quote) == tok::npos) {
+      tok before_quote = trim_spaces(argument_seen.substr(0, quote));
+      // A quote the cursor sits on rides in the slice; the text that
+      // decides what the string completes is what precedes it.
+      while (before_quote.ends_with('"')) {
+        before_quote.remove_suffix(1);
+        before_quote = trim_spaces(before_quote);
+      }
       if (before_quote.starts_with("has(") || before_quote.ends_with("has(")) {
         cursor.feature = true;
       } else {
         cursor.gate_value = true;
         cursor.gate_value_key = gate_key_before(before_quote);
       }
-      cursor.prefix = argument.substr(quote + 1);
+      cursor.prefix = argument_seen.substr(quote + 1);
+      return cursor;
+    }
+    // Below `target.`: the descriptor's keys, however much of one the
+    // buffer spells. The dot the cursor sits on included, the slice
+    // ends with one; mid-key, the prefix is what the last dot
+    // separated.
+    if (argument_seen.starts_with("target.") &&
+        argument_seen.find_first_of(" 	=&!()") == tok::npos) {
+      cursor.gate_key = true;
+      const usize dot = argument_seen.find_last_of('.');
+      cursor.prefix = argument_seen.substr(dot + 1);
       return cursor;
     }
     // Right after a comparison: the values the compared key accepts.
-    const tok key = gate_key_before(argument_trim);
-    if (!key.empty() && !argument_trim.ends_with('.') &&
-        gate_key(key) != nullptr) {
+    const tok key = gate_key_before(argument_seen);
+    if (!key.empty() && gate_key(key) != nullptr) {
       cursor.gate_value = true;
       cursor.gate_value_key = key;
       cursor.prefix = prefix_before(text, offset);
       return cursor;
     }
-    // After `target.`: the descriptor's keys. The prefix the editor
-    // replaces is what the dot already separated.
-    if (argument_trim.ends_with('.')) {
-      const tok dotted = prefix_before(text, offset);
-      if (dotted.starts_with("target")) {
-        cursor.gate_key = true;
-        cursor.prefix = dotted.substr(dotted.find_last_of('.') + 1);
-        return cursor;
-      }
-    }
-    // An expression position names the descriptor or the mode.
-    if (at_expression_position(argument_trim)) {
-      cursor.gate_expression = true;
-      cursor.prefix = prefix_before(text, offset);
-      return cursor;
-    }
+    // An expression position names the descriptor or the mode,
+    // whatever the buffer has spelled of it.
+    cursor.gate_expression = true;
+    cursor.prefix = prefix_before(text, offset);
     return cursor;
   }
   if (cursor.name == "allow") {
     cursor.rule_id = true;
-    const usize quote = argument.rfind('"');
-    cursor.prefix = quote == tok::npos ? tok() : argument.substr(quote + 1);
+    const usize quote = argument_seen.rfind('"');
+    cursor.prefix =
+        quote == tok::npos ? tok() : argument_seen.substr(quote + 1);
     return cursor;
   }
   return cursor;
@@ -455,12 +462,23 @@ std::optional<std::string> attribute_hover(
   }
   // A `when` gate answers with the verdict this build reaches: the
   // facts are the analysis's own, so what hover says is what the
-  // compiler did with the item. A gate the buffer has not closed yet
-  // has no whole expression to evaluate, and answers with the
-  // attribute's sentence instead.
-  if (cursor.name == "when" && cursor.argument) {
-    const std::optional<tok> expression =
-        call_argument(text, cursor.argument_open);
+  // compiler did with the item. The gate the cursor is on is found in
+  // the whole attribute - the name the cursor sits on included - and a
+  // gate the buffer has not closed yet has no whole expression to
+  // evaluate, answering with the attribute's sentence instead.
+  tok header_name = cursor.name;
+  if (cursor.name == "when" ||
+      (cursor.in_name && starts_with("when", cursor.name))) {
+    const std::optional<usize> open = attribute_open(text, offset);
+    std::optional<tok> expression;
+    if (open.has_value()) {
+      const usize paren = text.find('(', *open + 2);
+      const usize close_bracket = text.find(']', *open + 2);
+      if (paren != tok::npos &&
+          (close_bracket == tok::npos || paren < close_bracket)) {
+        expression = call_argument(text, paren);
+      }
+    }
     if (expression.has_value() && !trim_spaces(*expression).empty()) {
       std::vector<std::string_view> features;
       features.reserve(context.features.size());
@@ -502,11 +520,16 @@ std::optional<std::string> attribute_hover(
       }
     }
     doc = match == nullptr ? tok{} : match->doc;
+    if (match != nullptr) {
+      // The header names the attribute the cursor meant, not the
+      // fragment it typed.
+      header_name = match->name;
+    }
   }
   if (doc.empty()) {
     return std::nullopt;
   }
-  return "### `#" + std::string(cursor.name) + "`\n\n" + std::string(doc);
+  return "### `#" + std::string(header_name) + "`\n\n" + std::string(doc);
 }
 
 }  // namespace lsp
