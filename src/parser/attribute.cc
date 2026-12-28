@@ -27,6 +27,7 @@ namespace parser {
 namespace {
 
 constexpr std::string_view TARGET = "target";
+constexpr std::string_view PROFILE = "profile";
 constexpr std::string_view TESTING = "testing";
 constexpr std::string_view FREESTANDING = "freestanding";
 constexpr std::string_view FREESTANDING_KEY = "target.freestanding";
@@ -38,6 +39,12 @@ constexpr std::string_view KNOWN_ENV_VALUES[] = {
     "gnu",        "musl", "msvc", "gnullvm", "android", "gnueabihf",
     "musleabihf", "p1",   "p2",   "sim",     "none",    "unknown"};
 constexpr std::string_view KNOWN_WIDTH_VALUES[] = {"32", "64"};
+// The profile keys' known values, mirroring the spellings the
+// profile file and the flags take.
+constexpr std::string_view KNOWN_OPT_LEVEL_VALUES[] = {"o0", "o1", "o2",
+                                                       "o3", "os", "oz"};
+constexpr std::string_view KNOWN_DEBUG_INFO_VALUES[] = {"off", "line", "full"};
+constexpr std::string_view KNOWN_ON_PANIC_VALUES[] = {"abort", "backtrace"};
 
 constexpr std::span<const std::string_view> known_values(std::string_view key) {
   if (key == "os") {
@@ -46,7 +53,32 @@ constexpr std::span<const std::string_view> known_values(std::string_view key) {
   if (key == "arch") {
     return KNOWN_ARCH_VALUES;
   }
+  if (key == "profile.opt_level") {
+    return KNOWN_OPT_LEVEL_VALUES;
+  }
+  if (key == "profile.debug_info") {
+    return KNOWN_DEBUG_INFO_VALUES;
+  }
+  if (key == "profile.on_panic") {
+    return KNOWN_ON_PANIC_VALUES;
+  }
   return KNOWN_ENV_VALUES;
+}
+
+constexpr bool is_profile_string_key(std::string_view key) {
+  return key == "profile.opt_level" || key == "profile.debug_info" ||
+         key == "profile.on_panic";
+}
+
+constexpr bool is_bool_key(std::string_view key) {
+  return key == FREESTANDING || key == TESTING ||
+         key == "profile.overflow_checks" || key == "profile.asserts";
+}
+
+// The spelling a kind-mismatch diagnostic names for a boolean key:
+// the dotted gate name, except `target.freestanding`'s long form.
+constexpr std::string_view bool_key_display(std::string_view key) {
+  return key == FREESTANDING ? FREESTANDING_KEY : key;
 }
 
 // The `known values are {}` clause the diagnostic prints, from the
@@ -66,12 +98,14 @@ BuildFacts facts_for(std::string_view triple,
                      u32 width_bits,
                      bool freestanding,
                      bool testing,
-                     std::span<const std::string_view> features) {
+                     std::span<const std::string_view> features,
+                     ProfileFacts profile) {
   BuildFacts facts;
   facts.width_bits = width_bits;
   facts.freestanding = freestanding;
   facts.testing = testing;
   facts.features = features;
+  facts.profile = profile;
   if (const target::Descriptor* d = target::find(triple)) {
     facts.os = d->os;
     facts.arch = d->arch;
@@ -169,17 +203,45 @@ std::string spelling_of(const lexer::Token& token, std::string_view bytes) {
   return std::string(raw);
 }
 
+template <i18n::Key KIND>
+void emit_unknown_key(diag::DiagBag& bag,
+                      const lexer::Token& token,
+                      std::string_view bytes,
+                      std::span<const std::string_view> known) {
+  const std::string spelling = spelling_of(token, bytes);
+  const u32 index = diag::emit_did_you_mean<KIND, i18n::Key::ParserDidYouMean>(
+      bag, DiagCode::WhenUnknownTarget, token.span,
+      text::best_match(spelling, known), token.span, spelling);
+  (void)index;
+}
+
 void emit_unknown_target(diag::DiagBag& bag,
                          const lexer::Token& token,
                          std::string_view bytes) {
   constexpr std::string_view KNOWN_TARGET_KEYS[] = {
-      "target", "os", "arch", "env", "width", "freestanding", "has"};
-  const std::string spelling = spelling_of(token, bytes);
-  const u32 index = diag::emit_did_you_mean<i18n::Key::ParserWhenUnknownTarget,
-                                            i18n::Key::ParserDidYouMean>(
-      bag, DiagCode::WhenUnknownTarget, token.span,
-      text::best_match(spelling, KNOWN_TARGET_KEYS), token.span, spelling);
-  (void)index;
+      "target", "profile",      "os",  "arch",   "env",
+      "width",  "freestanding", "has", "testing"};
+  emit_unknown_key<i18n::Key::ParserWhenUnknownTarget>(bag, token, bytes,
+                                                       KNOWN_TARGET_KEYS);
+}
+
+void emit_unknown_profile_key(diag::DiagBag& bag,
+                              const lexer::Token& token,
+                              std::string_view bytes) {
+  constexpr std::string_view KNOWN_PROFILE_KEYS[] = {
+      "profile",    "opt_level", "overflow_checks",
+      "debug_info", "on_panic",  "asserts"};
+  emit_unknown_key<i18n::Key::ParserWhenUnknownProfileKey>(bag, token, bytes,
+                                                           KNOWN_PROFILE_KEYS);
+}
+
+// The dotted spelling a diagnostic names for a key: profile keys are
+// tagged with theirs already; every other key sits under `target.`.
+std::string string_key_display(std::string_view key) {
+  if (key.find('.') != std::string_view::npos) {
+    return std::string(key);
+  }
+  return "target." + std::string(key);
 }
 
 void emit_unknown_value(diag::DiagBag& bag,
@@ -197,7 +259,7 @@ void emit_unknown_value(diag::DiagBag& bag,
   const u32 index = diag::emit_did_you_mean<i18n::Key::ParserWhenUnknownValue,
                                             i18n::Key::ParserDidYouMean>(
       bag, DiagCode::WhenUnknownValue, span, text::best_match(literal, known),
-      inner, literal, key, values);
+      inner, literal, string_key_display(key), values);
   (void)index;
 }
 
@@ -213,7 +275,7 @@ void emit_target_is_string(diag::DiagBag& bag,
                            diag::Span span,
                            std::string_view key) {
   const u32 index = bag.emit<i18n::Key::ParserWhenTargetIsString>(
-      DiagCode::WhenTargetIsString, span, key);
+      DiagCode::WhenTargetIsString, span, string_key_display(key));
   (void)index;
 }
 
@@ -324,20 +386,16 @@ struct Evaluator {
       // side and which shape.
       const std::string_view left_key = left->target_key;
       const std::string_view right_key = right->target_key;
-      if ((left_key == FREESTANDING || left_key == TESTING) &&
-          right_key.empty()) {
-        emit_target_is_boolean(
-            bag, right->span, left_key == TESTING ? TESTING : FREESTANDING_KEY);
-      } else if ((right_key == FREESTANDING || right_key == TESTING) &&
-                 left_key.empty()) {
-        emit_target_is_boolean(
-            bag, left->span, right_key == TESTING ? TESTING : FREESTANDING_KEY);
-      } else if ((left_key == "os" || left_key == "arch" ||
-                  left_key == "env") &&
+      if (is_bool_key(left_key) && right_key.empty()) {
+        emit_target_is_boolean(bag, right->span, bool_key_display(left_key));
+      } else if (is_bool_key(right_key) && left_key.empty()) {
+        emit_target_is_boolean(bag, left->span, bool_key_display(right_key));
+      } else if ((left_key == "os" || left_key == "arch" || left_key == "env" ||
+                  is_profile_string_key(left_key)) &&
                  right_key.empty()) {
         emit_target_is_string(bag, right->span, left_key);
       } else if ((right_key == "os" || right_key == "arch" ||
-                  right_key == "env") &&
+                  right_key == "env" || is_profile_string_key(right_key)) &&
                  left_key.empty()) {
         emit_target_is_string(bag, left->span, right_key);
       } else if (left_key == "width" && right_key.empty()) {
@@ -373,7 +431,8 @@ struct Evaluator {
       return;
     }
     if (target_side.target_key != "os" && target_side.target_key != "arch" &&
-        target_side.target_key != "env") {
+        target_side.target_key != "env" &&
+        !is_profile_string_key(target_side.target_key)) {
       return;
     }
     if (literal_side.kind != Value::Kind::String) {
@@ -450,25 +509,61 @@ struct Evaluator {
           advance(cursor);
           return Value::make_boolean(facts.testing, TESTING, token.span);
         }
-        if (spelling != TARGET) {
+        const bool is_profile = spelling == PROFILE;
+        if (spelling != TARGET && !is_profile) {
           emit_unknown_target(bag, token, bytes);
           broken = true;
           return std::nullopt;
         }
         advance(cursor);
         if (!expect(cursor, lexer::TokenKind::Dot)) {
-          emit_unknown_target(bag, token, bytes);
+          if (is_profile) {
+            emit_unknown_profile_key(bag, token, bytes);
+          } else {
+            emit_unknown_target(bag, token, bytes);
+          }
           broken = true;
           return std::nullopt;
         }
         const lexer::Token key = peek(cursor);
         if (key.kind != lexer::TokenKind::Ident) {
-          emit_unknown_target(bag, key, bytes);
+          if (is_profile) {
+            emit_unknown_profile_key(bag, key, bytes);
+          } else {
+            emit_unknown_target(bag, key, bytes);
+          }
           broken = true;
           return std::nullopt;
         }
         advance(cursor);
         const std::string name = spelling_of(key, bytes);
+        if (is_profile) {
+          // The resolved profile's keys, spelled as in the profile
+          // file with underscores: `profile.opt_level` and kin.
+          if (name == "opt_level") {
+            return Value::make_string(std::string(facts.profile.opt_level),
+                                      "profile.opt_level", key.span);
+          }
+          if (name == "debug_info") {
+            return Value::make_string(std::string(facts.profile.debug_info),
+                                      "profile.debug_info", key.span);
+          }
+          if (name == "on_panic") {
+            return Value::make_string(std::string(facts.profile.on_panic),
+                                      "profile.on_panic", key.span);
+          }
+          if (name == "overflow_checks") {
+            return Value::make_boolean(facts.profile.overflow_checks,
+                                       "profile.overflow_checks", key.span);
+          }
+          if (name == "asserts") {
+            return Value::make_boolean(facts.profile.asserts, "profile.asserts",
+                                       key.span);
+          }
+          emit_unknown_profile_key(bag, key, bytes);
+          broken = true;
+          return std::nullopt;
+        }
         if (name == "os") {
           return Value::make_string(std::string(facts.os), "os", key.span);
         }
@@ -545,7 +640,8 @@ BuildFacts build_facts(std::string_view triple,
                        u32 width_bits,
                        bool freestanding,
                        bool testing) {
-  return facts_for(triple, width_bits, freestanding, testing, {});
+  return facts_for(triple, width_bits, freestanding, testing, {},
+                   ProfileFacts{});
 }
 
 BuildFacts build_facts(std::string_view triple,
@@ -553,7 +649,18 @@ BuildFacts build_facts(std::string_view triple,
                        bool freestanding,
                        bool testing,
                        std::span<const std::string_view> features) {
-  return facts_for(triple, width_bits, freestanding, testing, features);
+  return facts_for(triple, width_bits, freestanding, testing, features,
+                   ProfileFacts{});
+}
+
+BuildFacts build_facts(std::string_view triple,
+                       u32 width_bits,
+                       bool freestanding,
+                       bool testing,
+                       std::span<const std::string_view> features,
+                       ProfileFacts profile) {
+  return facts_for(triple, width_bits, freestanding, testing, features,
+                   profile);
 }
 
 GateOutcome evaluate_when(std::span<const lexer::Token> inside,

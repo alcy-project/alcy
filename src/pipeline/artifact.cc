@@ -680,6 +680,11 @@ base::Result<PackageSources, diag::Reported> collect_package_sources(
         .testing = ctx.testing,
         .freestanding = ctx.freestanding,
         .features = feature_views,
+        .opt_level = ctx.profile_facts.opt_level,
+        .debug_info = ctx.profile_facts.debug_info,
+        .on_panic = ctx.profile_facts.on_panic,
+        .overflow_checks = ctx.profile_facts.overflow_checks,
+        .asserts = ctx.profile_facts.asserts,
         .summary_digests = ctx.summary_digests,
     });
     // The entry lives in the shared `out/.cache`: the directory the

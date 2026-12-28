@@ -190,6 +190,7 @@ i32 run_run(const CliConfig& config,
     }
     const pipeline::BuildProfile selected = std::move(profile).unwrap();
     resolve_backend_options(config, ctx, selected);
+    apply_profile_facts(ctx, selected);
     const Announcement announcement{announce_options, err, ctx, prefixes[i],
                                     config.quiet};
     const pipeline::BuildPlan plan{.profile = selected, .link = link};

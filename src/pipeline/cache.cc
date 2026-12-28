@@ -81,6 +81,10 @@ base::Digest128 cache_key(const CacheInputs& inputs) {
   for (const std::string_view feature : inputs.features) {
     canonical.bytes(feature).u8(0);
   }
+  canonical.bytes(inputs.opt_level).u8(0);
+  canonical.bytes(inputs.debug_info).u8(0);
+  canonical.bytes(inputs.on_panic).u8(0);
+  canonical.u8(inputs.overflow_checks ? 1 : 0).u8(inputs.asserts ? 1 : 0);
   for (const std::array<u8, 16>& digest : summaries) {
     canonical.bytes(std::string_view(
         reinterpret_cast<const char*>(digest.data()), digest.size()));

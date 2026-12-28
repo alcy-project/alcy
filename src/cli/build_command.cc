@@ -121,6 +121,7 @@ ConfigReport run_config_build(
     }
     const pipeline::BuildProfile selected = std::move(profile).unwrap();
     resolve_backend_options(config, *build_ctx, selected);
+    apply_profile_facts(*build_ctx, selected);
     const pipeline::BuildPlan plan{
         .profile = selected,
         .link = link,
@@ -230,6 +231,7 @@ ResultCode run_build(const CliConfig& config,
     }
     const pipeline::BuildProfile profile = std::move(resolved).unwrap();
     resolve_backend_options(config, ctx, profile);
+    apply_profile_facts(ctx, profile);
     const pipeline::BuildPlan plan{
         .profile = profile,
         .link = link,
@@ -331,6 +333,7 @@ ResultCode run_build(const CliConfig& config,
     }
     const pipeline::BuildProfile selected = std::move(profile).unwrap();
     resolve_backend_options(config, ctx, selected);
+    apply_profile_facts(ctx, selected);
     const pipeline::BuildPlan plan{
         .profile = selected,
         .link = link,

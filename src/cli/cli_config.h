@@ -326,6 +326,11 @@ pipeline::LinkOptions resolve_link_options(const CliConfig& config,
                                            const pkg::Toolchain& tool,
                                            std::string_view target = "");
 
+// Records the resolved profile on the context in the `when` gate's
+// spellings, before anything parses under it.
+void apply_profile_facts(pipeline::PipelineContext& ctx,
+                         const pipeline::BuildProfile& profile);
+
 // Sets the backend this invocation uses: the one it named, or the first
 // that serves the mode's output kind and the resolved profile's
 // optimization. The profile is what decides whether a backend with no

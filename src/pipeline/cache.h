@@ -44,9 +44,11 @@ constexpr CacheOutcome combine_cache_outcome(CacheOutcome first,
 
 // Everything the lowered form is a function of. A field that steers
 // lowering belongs here; a field that does not must stay out, because
-// the key decides whether the frontend runs at all. The profile and the
-// emit mode do not steer it: the cached form is unoptimized, and every
-// mode answers from one entry.
+// the key decides whether the frontend runs at all. The emit mode does
+// not steer it: the cached form is unoptimized, and every mode answers
+// from one entry. The resolved profile's gate-facing facts do steer
+// it, because a `#[when(profile.*)]` gate drops a different tree of
+// items under them.
 struct CacheInputs {
   // The loaded sources, with their content digests.
   ir::FileTable files;
@@ -71,6 +73,14 @@ struct CacheInputs {
   // The CPU features the build declares: a feature gate drops different
   // items under different sets, so the tree itself rides on this.
   std::span<const std::string_view> features;
+  // The resolved profile's gate-facing facts, in the gate's
+  // spellings: a profile gate drops a different tree under them, so
+  // they ride beside the features.
+  std::string_view opt_level = "o0";
+  std::string_view debug_info = "off";
+  std::string_view on_panic = "abort";
+  bool overflow_checks = true;
+  bool asserts = true;
   // The dependency summaries the run resolved against, one digest per
   // sidecar read. A summary steers lowering the way a source does.
   std::span<const base::Digest128> summary_digests;

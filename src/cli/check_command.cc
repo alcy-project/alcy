@@ -32,7 +32,9 @@
 #include "pipeline/artifact.h"
 #include "pipeline/check.h"
 #include "pipeline/pipeline_context.h"
+#include "pipeline/profile.h"
 #include "pkg/manifest.h"
+#include "pkg/profile.h"
 #include "source/source.h"
 
 namespace cli {
@@ -52,6 +54,29 @@ ResultCode finish(const pipeline::CheckOutcome& result,
   envelope.module_count = result.module_count;
   envelope.function_count = result.function_count;
   return ResultCode::Success;
+}
+
+// A check parses under the profile it names (`debug`: the verb takes
+// no profile flag), so a `#[when(profile.*)]` gate answers here as it
+// would in the build that follows. The profile file beside the
+// manifest (or an enclosing directory's) is the one consulted.
+bool apply_check_profile_facts(pipeline::PipelineContext& ctx,
+                               const CliConfig& config,
+                               const path::Path& root) {
+  base::Result<pkg::Profiles, diag::Reported> profiles =
+      pipeline::load_profiles(ctx, root);
+  if (profiles.is_err()) {
+    return false;
+  }
+  base::Result<pipeline::BuildProfile, diag::Reported> profile =
+      pipeline::resolve_profile(
+          pipeline::ProfileRequest{.name = config.profile, .opt_overrides = {}},
+          std::move(profiles).unwrap(), ctx.bag);
+  if (profile.is_err()) {
+    return false;
+  }
+  apply_profile_facts(ctx, std::move(profile).unwrap());
+  return true;
 }
 
 // Run the frontend over one configuration of one root with a fresh
@@ -95,6 +120,9 @@ ConfigReport run_config(
     }
     pipeline::ManifestProbe found = std::move(probe).unwrap();
     manifest_root = std::string(found.root.as_view());
+    if (!apply_check_profile_facts(*ctx, config, found.root)) {
+      return base::make_err(diag::Reported{});
+    }
     const std::optional<std::string_view> manifest_bytes =
         ctx->sources.bytes(found.manifest);
     const bool project =
@@ -255,6 +283,9 @@ ResultCode run_check(const CliConfig& config,
       return failed;
     }
     pipeline::ManifestProbe found = std::move(probe).unwrap();
+    if (!apply_check_profile_facts(ctx, config, found.root)) {
+      return failed;
+    }
     const std::optional<ManifestSubject> subject =
         manifest_subject(ctx, found, config.language);
     announce_check(subject.has_value() ? std::string_view(subject->display)

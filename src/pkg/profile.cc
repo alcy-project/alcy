@@ -213,6 +213,14 @@ base::Result<ProfileSettings, diag::Reported> parse_settings(
 
 }  // namespace
 
+std::string_view on_panic_name(OnPanic behavior) {
+  switch (behavior) {
+    case OnPanic::Abort: return "abort";
+    case OnPanic::Backtrace: return "backtrace";
+  }
+  return "abort";
+}
+
 std::optional<OnPanic> on_panic_from_name(std::string_view name) {
   if (name == "abort") {
     return OnPanic::Abort;

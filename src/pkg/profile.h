@@ -27,6 +27,7 @@ enum class OnPanic : u8 { Abort, Backtrace };
 
 // The two spellings the `on-panic` key accepts; nothing for another.
 std::optional<OnPanic> on_panic_from_name(std::string_view name);
+std::string_view on_panic_name(OnPanic behavior);
 
 // The two spellings a boolean profile key takes on the command line.
 enum class OnOff : u8 { On, Off };

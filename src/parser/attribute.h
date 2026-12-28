@@ -12,6 +12,19 @@
 
 namespace parser {
 
+// The resolved build profile the `when` gate reads: the settings one
+// build runs with, spelled as plain values so the parser stays free
+// of the profile layer's types. The defaults are the `debug`
+// built-in's values, which is what a run that resolves no profile (a
+// check of one file, an editor buffer) answers.
+struct ProfileFacts {
+  std::string_view opt_level = "o0";
+  bool overflow_checks = true;
+  std::string_view debug_info = "off";
+  std::string_view on_panic = "abort";
+  bool asserts = true;
+};
+
 // The build context the `when` gate reads: the target the run builds for
 // plus the invocation mode. Built once per run from the target the pipeline
 // was told and the command that was asked for.
@@ -34,6 +47,8 @@ struct BuildFacts {
   // reads this set.
   // NOLINTNEXTLINE(readability-redundant-member-init)
   std::span<const std::string_view> features = {};
+  // The resolved profile's settings; `profile.*` gates read these.
+  ProfileFacts profile{};
 };
 
 // Maps a target triple to the gate's view of it. A triple the table does
@@ -51,6 +66,14 @@ BuildFacts build_facts(std::string_view triple,
                        bool freestanding,
                        bool testing,
                        std::span<const std::string_view> features);
+
+// The same, with the resolved profile the build runs under.
+BuildFacts build_facts(std::string_view triple,
+                       u32 width_bits,
+                       bool freestanding,
+                       bool testing,
+                       std::span<const std::string_view> features,
+                       ProfileFacts profile);
 
 // What the `when(EXPR)` on an item evaluates to on this target.
 enum class GateOutcome : u8 {

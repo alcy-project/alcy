@@ -187,6 +187,7 @@ i32 run_test(const CliConfig& config,
     }
     const pipeline::BuildProfile selected = std::move(profile).unwrap();
     resolve_backend_options(config, ctx, selected);
+    apply_profile_facts(ctx, selected);
     const pipeline::BuildPlan plan{.profile = selected, .link = link};
 
     base::Result<pipeline::TestPackage, diag::Reported> package =

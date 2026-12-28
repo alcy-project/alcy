@@ -128,6 +128,7 @@ ResultCode run_compile(const CliConfig& config,
   }
   const pipeline::BuildProfile profile = std::move(resolved).unwrap();
   resolve_backend_options(config, ctx, profile);
+  apply_profile_facts(ctx, profile);
   const pipeline::BuildPlan plan{
       .profile = profile,
       .link = link,

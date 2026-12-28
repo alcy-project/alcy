@@ -790,3 +790,84 @@ TEST_CASE("A has gate requires a string argument") {
                              LINUX_X86_64, g);
   CHECK(!s.ok);
 }
+
+TEST_CASE("A profile gate selects on the opt level") {
+  constexpr parser::BuildFacts RELEASE{.os = "linux",
+                                       .arch = "x86_64",
+                                       .freestanding = false,
+                                       .profile = {.opt_level = "o2",
+                                                   .overflow_checks = false,
+                                                   .debug_info = "off",
+                                                   .on_panic = "backtrace",
+                                                   .asserts = false}};
+  Fixture f;
+  ParseResult r = parse_with(
+      "#[when(profile.opt_level == \"o2\")]\nfn x() -> i32 { ret 1 }\n",
+      RELEASE, f);
+  CHECK(r.ok);
+  CHECK(r.items.size() == 1);
+  Fixture g;
+  ParseResult s = parse_with(
+      "#[when(profile.opt_level == \"o3\")]\nfn x() -> i32 { ret 1 }\n",
+      RELEASE, g);
+  CHECK(s.items.size() == 0);
+}
+
+TEST_CASE("A profile gate reads the switch and enum keys") {
+  constexpr parser::BuildFacts RELEASE{.os = "linux",
+                                       .arch = "x86_64",
+                                       .freestanding = false,
+                                       .profile = {.opt_level = "o2",
+                                                   .overflow_checks = false,
+                                                   .debug_info = "off",
+                                                   .on_panic = "backtrace",
+                                                   .asserts = false}};
+  Fixture f;
+  ParseResult r = parse_with(
+      "#[when(!profile.overflow_checks && !profile.asserts && "
+      "profile.on_panic == \"backtrace\" && profile.debug_info == \"off\")]\n"
+      "fn x() -> i32 { ret 1 }\n",
+      RELEASE, f);
+  CHECK(r.ok);
+  CHECK(r.items.size() == 1);
+  Fixture g;
+  ParseResult s = parse_with(
+      "#[when(profile.asserts)]\nfn x() -> i32 { ret 1 }\n", LINUX_X86_64, g);
+  CHECK(s.items.size() == 1);
+}
+
+TEST_CASE("A profile gate rejects an unknown key") {
+  Fixture f;
+  ParseResult r = parse_with(
+      "#[when(profile.opt_levl == \"o2\")]\nfn x() -> i32 { ret 1 }\n",
+      LINUX_X86_64, f);
+  CHECK(!r.ok);
+  CHECK(tests::has_message(
+      f.bag,
+      "Unknown `profile` argument `opt_levl`; the known arguments are "
+      "`opt_level`, `overflow_checks`, `debug_info`, `on_panic`, and "
+      "`asserts`"));
+}
+
+TEST_CASE("A profile gate rejects an unknown opt level") {
+  Fixture f;
+  ParseResult r = parse_with(
+      "#[when(profile.opt_level == \"o9\")]\nfn x() -> i32 { ret 1 }\n",
+      LINUX_X86_64, f);
+  CHECK(!r.ok);
+  CHECK(tests::has_message(
+      f.bag,
+      "Unknown value `o9` for `profile.opt_level`; the known values "
+      "are o0, o1, o2, o3, os, oz"));
+}
+
+TEST_CASE("A profile switch compared to a string names its kind") {
+  Fixture f;
+  ParseResult r = parse_with(
+      "#[when(profile.asserts == \"on\")]\nfn x() -> i32 { ret 1 }\n",
+      LINUX_X86_64, f);
+  CHECK(!r.ok);
+  CHECK(tests::has_message(
+      f.bag,
+      "`profile.asserts` is a boolean; compare it to `true` or `false`"));
+}

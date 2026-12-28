@@ -116,7 +116,7 @@ bool parse_one(PipelineContext& ctx,
   }
   const parser::BuildFacts facts =
       parser::build_facts(ctx.target.triple, width_bits, ctx.freestanding,
-                          ctx.testing, feature_views);
+                          ctx.testing, feature_views, ctx.profile_facts);
   parser::Parser parser(
       std::span<const lexer::Token>(tokens.data(), tokens.size()), bytes,
       file.id, ctx.ast, bag, facts);

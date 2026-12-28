@@ -98,7 +98,8 @@
   F(ParserReservedName, Error, Parser, "Name `{}` is reserved for future use") \
   F(ParserUnknownAttribute, Error, Parser, "Unknown attribute `{}`; the known attributes are `when`, `repr`, `layout`, `inline`, `test`, and `allow`") \
   F(ParserWhenUnknownTarget, Error, Parser, "Unknown `target` argument `{}`; the known arguments are `os`, `arch`, `env`, `width`, and `freestanding`") \
-  F(ParserWhenUnknownValue, Error, Parser, "Unknown value `{}` for `target.{}`; the known values are {}") \
+  F(ParserWhenUnknownProfileKey, Error, Parser, "Unknown `profile` argument `{}`; the known arguments are `opt_level`, `overflow_checks`, `debug_info`, `on_panic`, and `asserts`") \
+  F(ParserWhenUnknownValue, Error, Parser, "Unknown value `{}` for `{}`; the known values are {}") \
   F(ParserWhenNotBoolean, Error, Parser, "`when` expects a boolean expression") \
   F(ParserWhenUnexpectedToken, Error, Parser, "Unexpected `{}` in `when(...)`") \
   F(ParserWhenMalformed, Error, Parser, "Malformed attribute; `#` introduces `#[when(...)]`") \
@@ -122,7 +123,7 @@
   F(ParserLayoutMinAboveMax, Error, Parser, "`min_align` cannot exceed `max_align`") \
   F(ParserLayoutRepeatedKey, Error, Parser, "Layout setting `{}` is given twice") \
   F(ParserWhenTargetIsBoolean, Error, Parser, "`{}` is a boolean; compare it to `true` or `false`") \
-  F(ParserWhenTargetIsString, Error, Parser, "`target.{}` is a string; compare it to one of the known values") \
+  F(ParserWhenTargetIsString, Error, Parser, "`{}` is a string; compare it to one of the known values") \
   F(ParserWhenTargetIsInteger, Error, Parser, "`target.{}` is an integer; compare it to one of the known values") \
   F(ParserReturnSpelling, Error, Parser, "`ret` returns; write `ret ...`") \
   F(ParserSpecItemSpelling, Error, Parser, "`spec` declares a capability; `impl Spec for Type` opts a type in") \

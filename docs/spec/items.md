@@ -176,10 +176,10 @@ changes no semantics: the program behaves the same with or without it.
   selects items.
 
 - `EXPR` is a boolean expression over the build descriptor — `target.os`,
-  `target.arch`, `target.env`, `target.width`, `target.freestanding`, and
-  `testing` — with `==`, `!=`, `&&`, `||`, `!`, and parentheses. The
-  descriptor's values are the ones the invocation knows, and it knows all of
-  them:
+  `target.arch`, `target.env`, `target.width`, `target.freestanding`, `testing`,
+  and the resolved profile's `profile.*` keys — with `==`, `!=`, `&&`, `||`,
+  `!`, and parentheses. The descriptor's values are the ones the invocation
+  knows, and it knows all of them:
 
   | key | values |
   | --- | --- |
@@ -189,6 +189,16 @@ changes no semantics: the program behaves the same with or without it.
   | `target.width` | `32`, `64`; the target's address width |
   | `target.freestanding` | boolean |
   | `testing` | boolean; true only for `alcy test` |
+  | `profile.opt_level` | `o0`, `o1`, `o2`, `o3`, `os`, `oz`; the resolved `opt-level` (see `debug.md`) |
+  | `profile.overflow_checks` | boolean; the resolved `overflow-checks` |
+  | `profile.debug_info` | `off`, `line`, `full`; the resolved `debug-info` |
+  | `profile.on_panic` | `abort`, `backtrace`; the resolved `on-panic` |
+  | `profile.asserts` | boolean; the resolved `asserts` |
+
+  The `profile.*` keys spell the profile keys of `debug.md` with underscores,
+  and answer with the values the invocation resolved for its build: a `check`
+  run resolves the `debug` profile and its table, so the same source answers the
+  same way in the check and the build that follows it under that profile.
 
   `target.env` is the ABI environment the triple names: `gnu` and `musl` on
   Linux, `msvc` and `gnullvm` on Windows, `android` on Android, `p1` and `p2`

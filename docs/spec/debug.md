@@ -56,3 +56,15 @@ expands to a check (see `deferred.md` until it lands).
 An explicit flag overrides the selected profile's key of the same
 name. `--optimize on` is `--opt-level o2` and `--optimize off` is
 `opt-level o0`; naming both `--optimize` and `--opt-level` is an error.
+
+## Reading the profile in a gate
+
+A `#[when]` gate reads the resolved profile directly, as
+`profile.opt_level`, `profile.overflow_checks`, `profile.debug_info`,
+`profile.on_panic`, and `profile.asserts` (see `items.md`, "The `when`
+gate"). The answers are the values the invocation resolved — built-in
+keys, the selected table, and explicit flags combined — so an item
+gated on `profile.debug_info == "full"` exists in exactly the builds
+that carry full debug information. The optimizer's individual feature
+overrides are not gate keys: they tune a build, they do not select
+items.

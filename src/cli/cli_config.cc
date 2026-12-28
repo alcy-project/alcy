@@ -14,9 +14,20 @@
 #include "pipeline/link_options.h"
 #include "pipeline/pipeline_context.h"
 #include "pipeline/profile.h"
+#include "pkg/profile.h"
 #include "pkg/toolchain.h"
 
 namespace cli {
+
+void apply_profile_facts(pipeline::PipelineContext& ctx,
+                         const pipeline::BuildProfile& profile) {
+  ctx.profile_facts = parser::ProfileFacts{
+      .opt_level = opt::opt_level_name(profile.opt_level),
+      .overflow_checks = profile.overflow_checks,
+      .debug_info = pkg::debug_info_name(profile.debug_info),
+      .on_panic = pkg::on_panic_name(profile.on_panic),
+      .asserts = profile.asserts};
+}
 
 std::optional<opt::OptLevel> effective_opt_level(const CliConfig& config) {
   if (config.opt_level.has_value()) {

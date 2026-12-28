@@ -21,6 +21,7 @@
 #include "fpag/mem/arena.h"
 #include "i18n/language.h"
 #include "ir/symbol_table.h"
+#include "parser/attribute.h"
 #include "pipeline/cache.h"
 #include "pipeline/parsed_file.h"
 #include "source/source.h"
@@ -129,6 +130,11 @@ struct PipelineContext {
   // a `#[when(testing)]` gate keeps its items and every other command
   // drops them. Invocation mode, not a property of the target.
   bool testing = false;
+  // The resolved profile this run parses under, in the gate's
+  // spellings: a `#[when(profile.*)]` gate reads these, so the
+  // command sets them from the profile it resolved before parsing.
+  // The defaults are the debug built-in's values.
+  parser::ProfileFacts profile_facts;
   // Skip the build cache for this invocation (`--no-cache`): no lookup
   // and no store, so the pipeline can be measured and debugged without
   // it.
