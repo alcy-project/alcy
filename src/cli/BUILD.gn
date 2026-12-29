@@ -58,6 +58,7 @@ source_set("cli") {
     "logger.h",
     "lsp_command.cc",
     "lsp_command.h",
+    "mod_scope.h",
     "new_command.cc",
     "new_command.h",
     "output.cc",

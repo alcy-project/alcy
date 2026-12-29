@@ -93,7 +93,6 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   c.provenance.output = origin_for(matches, "output");
   c.provenance.emit = origin_for(matches, "emit");
   c.provenance.deps = origin_for(matches, "deps");
-  c.provenance.file = origin_for(matches, "file");
   c.provenance.all_targets = origin_for(matches, "all-targets");
   c.provenance.fmt_stdin = origin_for(matches, "stdin");
   // A count the parser cannot read is a rejected command line rather than a
@@ -240,7 +239,11 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
       }
     }
   }
-  c.file = matches.get<std::string_view>("file").unwrap_or(c.file);
+  for (const arg::MatchedValue& entry : matches.find_all("mod")) {
+    if (!entry.value.empty()) {
+      c.mods.emplace_back(entry.value);
+    }
+  }
   c.emit = matches.get<pipeline::EmitMode>("emit").unwrap_or(
       pipeline::EmitMode::Executable);
   // A command that names no backend keeps None, and the pipeline resolves
@@ -331,19 +334,13 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
     return base::make_ok(c);
   }
   if (c.subcommand == Subcommand::Fmt) {
-    // `--file` names the (possibly single) file to format; positionals
-    // are the package directory.
-    if (auto files = matches.get_all<std::string_view>("file"); files.is_ok()) {
-      for (std::string_view name : std::move(files).unwrap()) {
-        if (!name.empty()) {
-          c.fmt_files.push_back(name);
-        }
+    // Positionals are what the plan formats: a path the filesystem holds
+    // as a file joins directly, a directory joins the files its package
+    // declares. The query itself runs where the context lives.
+    for (std::string_view name : positionals) {
+      if (!name.empty()) {
+        c.fmt_files.push_back(name);
       }
-      c.file = {};
-    }
-    if (!positionals.empty()) {
-      c.input = positionals[0];
-      c.program_args.assign(positionals.begin() + 1, positionals.end());
     }
   } else if (!positionals.empty()) {
     c.input = positionals[0];
@@ -682,10 +679,6 @@ arg::Parser build_parser(i18n::Language language) {
         .add_arg(arg::ArgBuilder("manifest")
                      .help(usage.text(i18n::Key::CliManifestHelp))
                      .value_name("FILE")
-                     .build())
-        .add_arg(arg::ArgBuilder("file")
-                     .help(usage.text(i18n::Key::CliBuildFileHelp))
-                     .default_value("")
                      .build());
     add_quiet_arg(build_cmd, usage);
     builder.add_subcommand(std::move(build_cmd).build());
@@ -813,9 +806,9 @@ arg::Parser build_parser(i18n::Language language) {
                      .help(usage.text(i18n::Key::CliManifestHelp))
                      .value_name("FILE")
                      .build())
-        .add_arg(arg::ArgBuilder("file")
-                     .help(usage.text(i18n::Key::CliCheckFileHelp))
-                     .default_value("")
+        .add_arg(arg::ArgBuilder("mod")
+                     .help(usage.text(i18n::Key::CliCheckModHelp))
+                     .value_name("MODULE")
                      .build())
         .add_arg(arg::ArgBuilder("target")
                      .help(usage.text(i18n::Key::CliCheckTargetHelp))
@@ -860,6 +853,10 @@ arg::Parser build_parser(i18n::Language language) {
                 .help(usage.text(i18n::Key::CliAllowUnsupportedTargetsHelp))
                 .is_flag(true)
                 .build())
+        .add_arg(arg::ArgBuilder("mod")
+                     .help(usage.text(i18n::Key::CliTestModHelp))
+                     .value_name("MODULE")
+                     .build())
         .add_arg(arg::ArgBuilder("filter")
                      .help(usage.text(i18n::Key::CliTestFilterHelp))
                      .value_name("TEXT")
@@ -888,10 +885,6 @@ arg::Parser build_parser(i18n::Language language) {
         .add_arg(arg::ArgBuilder("manifest")
                      .help(usage.text(i18n::Key::CliManifestHelp))
                      .value_name("FILE")
-                     .build())
-        .add_arg(arg::ArgBuilder("file")
-                     .help(usage.text(i18n::Key::CliFmtFileHelp))
-                     .default_value("")
                      .build())
         .add_arg(arg::ArgBuilder("stdin")
                      .help(usage.text(i18n::Key::CliFmtStdinHelp))
@@ -924,9 +917,9 @@ arg::Parser build_parser(i18n::Language language) {
                      .help(usage.text(i18n::Key::CliManifestHelp))
                      .value_name("FILE")
                      .build())
-        .add_arg(arg::ArgBuilder("file")
-                     .help(usage.text(i18n::Key::CliLintFileHelp))
-                     .default_value("")
+        .add_arg(arg::ArgBuilder("mod")
+                     .help(usage.text(i18n::Key::CliLintModHelp))
+                     .value_name("MODULE")
                      .build())
         .add_arg(arg::ArgBuilder("fix")
                      .help(usage.text(i18n::Key::CliLintFixHelp))

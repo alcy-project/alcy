@@ -65,7 +65,6 @@ struct ConfigProvenance {
   std::vector<ConfigOrigin> deps_all;
   std::vector<diag::Origin> deps_origins;
   std::optional<diag::Origin> profile_origin = std::nullopt;
-  ConfigOrigin file;
   ConfigOrigin all_targets;
   ConfigOrigin fmt_stdin;
 
@@ -161,7 +160,6 @@ struct CliConfig {
   // A single source named with `--file` (build/check/fmt/lint), so the
   // positional stays a package directory. Borrows argv storage like
   // input.
-  std::string_view file;
   // The file the goal package's manifest is read from, named with
   // `--manifest`. Borrows argv storage like input.
   std::string_view manifest;
@@ -177,6 +175,9 @@ struct CliConfig {
   codegen::Backend backend = codegen::Backend::None;
   // The spelling of an assembly output. Only --emit=asm reads it.
   codegen::AsmSyntax asm_syntax = codegen::AsmSyntax::Att;
+  // Modules a run is scoped to, from repeatable --mod; empty means the
+  // whole package. The names follow [modules]' spelling.
+  std::vector<std::string> mods;
   // The shell `alcy completion` writes its script for.
   std::string completion_shell;
   // The machine to build for, from --target; the host when unnamed.

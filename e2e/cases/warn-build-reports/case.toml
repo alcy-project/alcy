@@ -3,5 +3,5 @@ subcommand = "build"
 
 [cli.expect]
 exit = 0
-contains = ["WC021", "Unused non-() value", "Compiled"]
+contains = ["WC021", "Unused non-() value", "Built"]
 not_contains = ["error[E"]

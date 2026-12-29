@@ -1,6 +1,8 @@
 [cli]
+cwd = "probe"
 subcommand = "compile"
 args = [
+  "main.al",
   "--target=riscv64-unknown-linux-gnu",
   "--backend=direct",
   "--freestanding",

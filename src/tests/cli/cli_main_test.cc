@@ -181,9 +181,51 @@ bool write_all(io::TempDir& dir, std::string_view rel, std::string_view text) {
   return dir.write_file(rel, bytes);
 }
 
+// Checks the temp dir as a package whose [modules] name the file the
+// case wrote: the standalone-file check retired with --file, and the
+// module filter is what checking one source's spelling looks like now.
+// The module is the file stem, so `rel` is the file the manifest names.
+// Writes the one-module package manifest a check of `rel` needs now
+// that the standalone-file check retired with --file: the module is the
+// file stem, and the manifest names it the way [modules] spells it.
+bool write_probe_manifest(io::TempDir& dir, std::string_view rel) {
+  const std::string stem(rel.substr(0, rel.size() - 3));
+  std::string manifest = "[package]\n";
+  manifest += "name = \"probe\"\n";
+  manifest += "version = \"0.1.0\"\n";
+  manifest += "license = \"\"\n\n";
+  manifest += "[modules]\n";
+  manifest += "include = [\"";
+  manifest += stem;
+  manifest += "\"]\n\n";
+  manifest += "[[bin]]\n";
+  manifest += "name = \"probe\"\n";
+  manifest += "path = \"";
+  manifest += rel;
+  manifest += "\"\n";
+  return dir.write_file("alcy.toml", manifest);
+}
+
 i32 run_check_on(io::TempDir& dir, std::string_view rel) {
-  const std::string target = dir.join(rel);
-  std::vector<std::string> storage{"alcy", "check", "--file", target};
+  const std::string stem(rel.substr(0, rel.size() - 3));
+  std::string manifest = "[package]\n";
+  manifest += "name = \"probe\"\n";
+  manifest += "version = \"0.1.0\"\n";
+  manifest += "license = \"\"\n\n";
+  manifest += "[modules]\n";
+  manifest += "include = [\"";
+  manifest += stem;
+  manifest += "\"]\n\n";
+  manifest += "[[bin]]\n";
+  manifest += "name = \"probe\"\n";
+  manifest += "path = \"";
+  manifest += rel;
+  manifest += "\"\n";
+  if (!dir.write_file("alcy.toml", manifest)) {
+    return -1;
+  }
+  const std::string target(dir.path());
+  std::vector<std::string> storage{"alcy", "check", target};
   std::vector<char*> argv;
   argv.reserve(storage.size());
   for (std::string& arg : storage) {
@@ -1360,8 +1402,9 @@ TEST_CASE("Timings render the phases as a tree") {
   if (!setup) {
     return;
   }
-  std::vector<std::string> storage{"alcy", "-t", "check", "--file",
-                                   dir.join("main.al")};
+  CHECK(write_probe_manifest(dir, "main.al"));
+  const std::string dir_arg(dir.path());
+  std::vector<std::string> storage{"alcy", "-t", "check", dir_arg};
   std::vector<char*> argv;
   argv.reserve(storage.size());
   for (std::string& arg : storage) {
@@ -1397,8 +1440,10 @@ TEST_CASE("Time trace alone writes the file and keeps stdout to the result") {
   }
   const std::string target = dir.join("main.al");
   const std::string trace_path = dir.join("trace.json");
-  std::vector<std::string> storage{"alcy", "check",        "--file",
-                                   target, "--time-trace", trace_path};
+  CHECK(write_probe_manifest(dir, "main.al"));
+  const std::string dir_arg(dir.path());
+  std::vector<std::string> storage{"alcy", "check", dir_arg, "--time-trace",
+                                   trace_path};
   std::vector<char*> argv;
   argv.reserve(storage.size());
   for (std::string& arg : storage) {
@@ -1428,7 +1473,9 @@ TEST_CASE("Time trace reports a file it cannot write") {
   }
   const std::string target = dir.join("main.al");
   const std::string trace_path = dir.join("missing") + '/' + "trace.json";
-  std::vector<std::string> storage{"alcy",         "check",    "--file", target,
+  CHECK(write_probe_manifest(dir, "main.al"));
+  const std::string dir_arg(dir.path());
+  std::vector<std::string> storage{"alcy",         "check",    dir_arg,
                                    "--time-trace", trace_path, "--json"};
   std::vector<char*> argv;
   argv.reserve(storage.size());
@@ -1455,8 +1502,9 @@ TEST_CASE("Json result carries diagnostics as data") {
   if (!setup) {
     return;
   }
-  std::vector<std::string> storage{"alcy", "check", "--file",
-                                   dir.join("bad.al"), "--json"};
+  CHECK(write_probe_manifest(dir, "bad.al"));
+  const std::string dir_arg(dir.path());
+  std::vector<std::string> storage{"alcy", "check", dir_arg, "--json"};
   std::vector<char*> argv;
   argv.reserve(storage.size());
   for (std::string& arg : storage) {
@@ -1491,8 +1539,9 @@ TEST_CASE("Text result reports the statistics it measured") {
   // --color=never because the sentence below is matched as plain text,
   // and whether a terminal is present is the host's to decide: under
   // Emscripten it is, and the verb arrives wrapped in escape codes.
-  std::vector<std::string> storage{"alcy", "check", "--file",
-                                   dir.join("main.al"), "--color=never"};
+  CHECK(write_probe_manifest(dir, "main.al"));
+  const std::string dir_arg(dir.path());
+  std::vector<std::string> storage{"alcy", "check", dir_arg, "--color=never"};
   std::vector<char*> argv;
   argv.reserve(storage.size());
   for (std::string& arg : storage) {
@@ -1857,7 +1906,7 @@ TEST_CASE("fmt --stdout carries the formatted text and nothing else") {
     return;
   }
   const std::string file = dir.join("one.al");
-  const std::vector<std::string_view> args{"--stdout", "--file", file};
+  const std::vector<std::string_view> args{"--stdout", file};
   CHECK(run_fmt_args(std::span<const std::string_view>(args)) == 0);
   CHECK(captured.text() == ALIGNED_PROGRAM);
   // --stdout answers a stream, so the file keeps its layout.
@@ -1879,7 +1928,7 @@ TEST_CASE("fmt reports a file it cannot read instead of its layout") {
   CHECK(::chmod(path.c_str(), 0) == 0);
   {
     SilencedOutput silenced;
-    const std::vector<std::string_view> args{"--check", "--file", path};
+    const std::vector<std::string_view> args{"--check", path};
     CHECK(run_fmt_args(std::span<const std::string_view>(args)) ==
           static_cast<i32>(ResultCode::FmtFailed));
   }
@@ -1902,8 +1951,7 @@ TEST_CASE("fmt --stdout refuses a target that names more than one file") {
     SilencedOutput silenced;
     const std::string one = dir.join("one.al");
     const std::string two = dir.join("two.al");
-    const std::vector<std::string_view> args{"--stdout", "--file", one,
-                                             "--file", two};
+    const std::vector<std::string_view> args{"--stdout", one, two};
     CHECK(run_fmt_args(std::span<const std::string_view>(args)) ==
           static_cast<i32>(ResultCode::ArgParseError));
   }
@@ -2042,7 +2090,7 @@ TEST_CASE("fmt --diff on a file shows its diff and writes nothing") {
     return;
   }
   const std::string file = dir.join("one.al");
-  const std::vector<std::string_view> args{"--diff", "--file", file};
+  const std::vector<std::string_view> args{"--diff", file};
   CHECK(run_fmt_args(std::span<const std::string_view>(args)) ==
         static_cast<i32>(ResultCode::FmtNotClean));
   const std::string shown = captured.text();
@@ -2106,7 +2154,7 @@ TEST_CASE("fmt reports a named file that does not exist") {
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_fmt_missing_");
   SilencedOutput silenced;
   const std::string missing = dir.join("missing.al");
-  const std::vector<std::string_view> args{"--file", missing};
+  const std::vector<std::string_view> args{missing};
   CHECK(run_fmt_args(std::span<const std::string_view>(args)) ==
         static_cast<i32>(ResultCode::FmtFailed));
 }

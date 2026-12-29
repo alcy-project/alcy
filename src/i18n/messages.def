@@ -618,7 +618,6 @@
   F(CliCompletionAbout, Note, Pipeline, "Emit the completion script for a shell: bash, zsh, fish, or powershell. Source it in the shell's startup file") \
   F(CliBackendHelp, Note, Pipeline, "Which backend writes the machine code: direct (Alcy's own emitter) or llvm.") \
   F(CliBuildAbout, Note, Pipeline, "Build a package or project directory") \
-  F(CliBuildFileHelp, Note, Pipeline, "Build one source file instead of a package or project directory.") \
   F(CliBuildOutputHelp, Note, Pipeline, "Where the output goes. Empty picks the package's out/ directory.") \
   F(CliBuildTakesDirectory, Note, Pipeline, "The `build` command takes a package or project directory; use `compile` for a file") \
   F(CliBuildTargetHelp, Note, Pipeline, "Target to build for; repeatable. With --all-targets, the named targets are built in addition to the set it selects") \
@@ -626,7 +625,6 @@
   F(CliAliasHelp, Note, Pipeline, "Namespace head a dependency binds under, overriding its `as`: `--alias alcy/std/*=stdlib`. Repeatable; the specifier matches the dependency as written") \
   F(PipelineUnknownFeature, Error, Pipeline, "Feature `{}` is not a CPU feature the toolchain knows; the known features are: {}") \
   F(PipelineFeatureWrongArch, Error, Pipeline, "Feature `{}` belongs to `{}`; this build targets `{}`") \
-  F(CliBuildFileSingleTarget, Note, Pipeline, "`--file` builds one source for one target; name targets only without `--file`") \
   F(CliBuildOutputWithTargets, Note, Pipeline, "`--output` names one artifact and cannot serve several targets") \
   F(CliCacheHit, Note, Pipeline, "cache hit") \
   F(CliCacheMiss, Note, Pipeline, "cache miss") \
@@ -642,14 +640,13 @@
   F(CliCleanDirectories, Note, Pipeline, "directories") \
   F(CliCleanCacheWithTarget, Note, Pipeline, "`--cache` cleans the whole cache; it cannot be narrowed to one `--target`") \
   F(CliDryRunWord, Note, Pipeline, "dry run") \
-  F(CliCheckFileHelp, Note, Pipeline, "Check one source file instead of a package or project directory.") \
+  F(CliCheckModHelp, Note, Pipeline, "Scope the reported diagnostics to one module, spelled as [modules] spells it. Repeatable; without it the whole package reports") \
   F(CliAllTargetsHelp, Note, Pipeline, "Every target the package declares, or the toolchain default set. With --target, the named targets are selected in addition.") \
   F(CliAllowUnsupportedTargetsHelp, Note, Pipeline, "Warn instead of failing when the package or a dependency does not declare the target") \
   F(CliVerbChecking, Note, Pipeline, "Checking") \
   F(CliCheckPlural, Note, Pipeline, "checks") \
   F(CliCheckSingular, Note, Pipeline, "check") \
-  F(CliCheckFileOrInput, Note, Pipeline, "The `check` command takes a directory or `--file`, not both") \
-  F(CliCheckAllTargetsNeedPackage, Note, Pipeline, "`--all-targets` cannot be used with `--file`; check the file once per target with `--target`") \
+  F(CliModsWithInput, Note, Pipeline, "`--mod` scopes one project; pass a single directory when naming modules") \
   F(CliColorHelp, Note, Pipeline, "Color mode for logging and diagnostics") \
   F(CliCompileAbout, Note, Pipeline, "Compile a single source file") \
   F(CliCompileLinkArgsHelp, Note, Pipeline, "Argument for the link driver, after the objects. Repeatable, one argument each.") \
@@ -670,7 +667,6 @@
   F(CliGitignoreAppended, Note, Pipeline, "appended /out/ to .gitignore") \
   F(CliGitignoreIgnored, Note, Pipeline, ".gitignore already ignores /out/") \
   F(CliFmtAbout, Note, Pipeline, "Format source files") \
-  F(CliFmtFileHelp, Note, Pipeline, "Format one source file instead of a package or project directory.") \
   F(CliFmtCheckHelp, Note, Pipeline, "Report the files whose layout would change, without writing them.") \
   F(CliFmtDiffHelp, Note, Pipeline, "Show a unified diff instead of writing. A change set too scattered to line up is shown as a wholesale replacement.") \
   F(CliFmtExcludeHelp, Note, Pipeline, "Skip files whose path ends with this suffix.") \
@@ -739,6 +735,7 @@
   F(CliTestExecutionHelp, Note, Pipeline, "How a run executes the tests: one process per test, or all in one process where a failure stops it.") \
   F(CliTestFailed, Note, Pipeline, "{} {} failed") \
   F(CliTestFilterHelp, Note, Pipeline, "Keep only the tests whose report name contains this text, so `vector` keeps `my_vector` too.") \
+  F(CliTestModHelp, Note, Pipeline, "Keep only the tests declared in this module, spelled as [modules] spells it. Repeatable.") \
   F(CliTestListHelp, Note, Pipeline, "Print the selected tests, one name per line, and run none.") \
   F(CliTestNoRunHelp, Note, Pipeline, "Build the program the tests became and stop before executing it.") \
   F(CliTestPlural, Note, Pipeline, "tests") \
@@ -785,7 +782,7 @@
   F(CliLspTransportHelp, Note, Pipeline, "Read and write protocol frames over standard input and output, or a TCP connection") \
   F(CliLspHostHelp, Note, Pipeline, "Address to bind in TCP mode; only loopback addresses are accepted") \
   F(CliLspPortHelp, Note, Pipeline, "Port to bind in TCP mode; required when --transport=tcp") \
-  F(CliLintFileHelp, Note, Pipeline, "Lint a single source file instead of a package or project directory.") \
+  F(CliLintModHelp, Note, Pipeline, "Scope the findings to one module, spelled as [modules] spells it. Repeatable; without it the whole project reports") \
   F(CliLintFixHelp, Note, Pipeline, "Apply the repairs a rule is sure of, then report what remains.") \
   F(CliLintAllowHelp, Note, Pipeline, "Silence a rule (a rule id, or all). Repeatable.") \
   F(CliLintWarnHelp, Note, Pipeline, "Make a rule a warning (a rule id, or all). Repeatable.") \

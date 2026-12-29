@@ -35,8 +35,6 @@ enum class ConfigError : u8 {
   CompileInputWithStdin,
   // `--stdin` names no file, so the output needs a name.
   CompileStdinNeedsOutput,
-  // `check` takes a directory or `--file`, not both.
-  CheckFileWithInput,
   // `--no-std` and `--deps` select the prelude of a single file, so
   // they only mean anything for `compile`.
   DepsWithoutCompile,
@@ -50,10 +48,11 @@ enum class ConfigError : u8 {
   FmtStdinWithFiles,
   // `--all-targets` needs a package's `targets` to read; a bare file
   // has neither a manifest nor a target list.
-  CheckAllTargetsNeedPackage,
   // `build --file` compiles one source for one target; the per-target
   // loop reads a package's manifest, which a bare file has not.
-  BuildFileSingleTarget,
+  // A module scope names modules of one manifest, so it needs one
+  // root: --mod beside a second directory is the contradiction.
+  ModsWithInput,
   // `--output` names one artifact, so it cannot serve a run that
   // selects several targets.
   BuildOutputWithTargets,

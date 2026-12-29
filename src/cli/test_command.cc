@@ -205,7 +205,7 @@ i32 run_test(const CliConfig& config,
       }
     }
     const std::vector<usize> chosen =
-        pipeline::filtered_tests(built.tests, config.test_filter);
+        pipeline::filtered_tests(built.tests, config.test_filter, config.mods);
     if (config.test_list) {
       for (const usize index : chosen) {
         envelope.test_labels.emplace_back(built.tests[index].label);

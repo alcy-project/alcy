@@ -56,25 +56,16 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config) {
       return base::make_err(ConfigError::CompileNeedsInput);
     }
   }
-  if ((config.subcommand == Subcommand::Check ||
-       config.subcommand == Subcommand::Lint) &&
-      !config.file.empty() && !config.input.empty()) {
-    return base::make_err(ConfigError::CheckFileWithInput);
+  // A module scope names modules of one manifest, so it needs one root.
+  if (!config.mods.empty() && !config.input.empty()) {
+    return base::make_err(ConfigError::ModsWithInput);
   }
-  if (config.subcommand == Subcommand::Check && config.all_targets &&
-      !config.file.empty()) {
-    return base::make_err(ConfigError::CheckAllTargetsNeedPackage);
-  }
-  // `build --file` is one source for one target, and `--output` names one
-  // artifact: a run that selects several targets can carry neither.
+  // `--output` names one artifact, so a run that selects several
+  // targets can carry neither it nor a module scope.
   if (config.subcommand == Subcommand::Build &&
-      (config.all_targets || config.target_list.size() > 1)) {
-    if (!config.file.empty()) {
-      return base::make_err(ConfigError::BuildFileSingleTarget);
-    }
-    if (!config.output.empty()) {
-      return base::make_err(ConfigError::BuildOutputWithTargets);
-    }
+      (config.all_targets || config.target_list.size() > 1) &&
+      !config.output.empty()) {
+    return base::make_err(ConfigError::BuildOutputWithTargets);
   }
   if (config.subcommand != Subcommand::Compile &&
       (config.no_std || !config.deps.empty())) {
@@ -145,18 +136,10 @@ void append_config_error_diagnostic_impl(
     case ConfigError::DepsWithoutCompile:
       origin = &config.provenance.deps;
       break;
-    case ConfigError::CheckFileWithInput:
-      origin = &config.provenance.file;
-      break;
-    case ConfigError::CheckAllTargetsNeedPackage:
-      origin = &config.provenance.all_targets;
-      break;
-    case ConfigError::BuildFileSingleTarget:
-      origin = &config.provenance.file;
-      break;
     case ConfigError::BuildOutputWithTargets:
       origin = &config.provenance.output;
       break;
+    case ConfigError::ModsWithInput:
     case ConfigError::ReleaseWithProfile:
     case ConfigError::CleanCacheWithTarget: break;
     case ConfigError::MissingSubcommand:
@@ -203,8 +186,6 @@ std::string describe_config_error(ConfigError error, i18n::Language language) {
       return i18n::format<Key::CliStdinTakesNoInput>(language);
     case ConfigError::CompileStdinNeedsOutput:
       return i18n::format<Key::CliStdinNeedsOutput>(language);
-    case ConfigError::CheckFileWithInput:
-      return i18n::format<Key::CliCheckFileOrInput>(language);
     case ConfigError::DepsWithoutCompile:
       return i18n::format<Key::CliDepsOnlyForCompile>(language);
     case ConfigError::JsonWithoutResult:
@@ -213,10 +194,8 @@ std::string describe_config_error(ConfigError error, i18n::Language language) {
       return i18n::format<Key::CliReleaseWithProfile>(language);
     case ConfigError::FmtStdinWithFiles:
       return i18n::format<Key::CliFmtStdinTakesNoFiles>(language);
-    case ConfigError::CheckAllTargetsNeedPackage:
-      return i18n::format<Key::CliCheckAllTargetsNeedPackage>(language);
-    case ConfigError::BuildFileSingleTarget:
-      return i18n::format<Key::CliBuildFileSingleTarget>(language);
+    case ConfigError::ModsWithInput:
+      return i18n::format<Key::CliModsWithInput>(language);
     case ConfigError::BuildOutputWithTargets:
       return i18n::format<Key::CliBuildOutputWithTargets>(language);
     case ConfigError::CleanCacheWithTarget:

@@ -95,7 +95,7 @@ TEST_CASE("Config validation splits files from packages") {
   CliConfig check{};
   check.subcommand = Subcommand::Check;
   check.input = "pkg";
-  check.file = "main.al";
+  check.mods = {"main"};
   CHECK(validate_cli_config(check).is_err());
 }
 

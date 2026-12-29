@@ -65,9 +65,10 @@ TEST_CASE("Parse build subcommand") {
                             .input = "mydir",
                             .directory = "",
                             .config_dir = "",
-                            .file = "",
+
                             .manifest = "",
                             .output = "",
+                            .mods = {},
                             .completion_shell = "",
                             .linker = "",
                             .link_args = {},
@@ -218,11 +219,9 @@ TEST_CASE("Parse new project flag") {
 }
 
 TEST_CASE("Parse build output flag") {
-  const std::string_view args[] = {"alcy",    "build", "--file",
-                                   "main.al", "-o",    "main.o"};
+  const std::string_view args[] = {"alcy", "build", "-o", "main.o"};
   const CliConfig config = parse_ok(args);
   CHECK(config.subcommand == Subcommand::Build);
-  CHECK(config.file == "main.al");
   CHECK(config.output == "main.o");
 }
 
@@ -368,12 +367,14 @@ TEST_CASE("Parse compile flags") {
   CHECK(config.stdin_source);
 }
 
-TEST_CASE("Parse check file flag") {
-  const std::string_view args[] = {"alcy", "check", "--file", "main.al"};
+TEST_CASE("Parse check mod filter") {
+  const std::string_view args[] = {"alcy", "check", ".",       "--mod",
+                                   "main", "--mod", "utils/io"};
   const CliConfig config = parse_ok(args);
   CHECK(config.subcommand == Subcommand::Check);
-  CHECK(config.file == "main.al");
-  CHECK(config.input.empty());
+  CHECK(config.mods.size() == 2);
+  CHECK(config.mods[0] == "main");
+  CHECK(config.mods[1] == "utils/io");
 }
 
 TEST_CASE("Parse run forwards trailing positionals") {

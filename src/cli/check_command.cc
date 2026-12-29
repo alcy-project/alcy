@@ -14,6 +14,7 @@
 
 #include "cli/cli_config.h"
 #include "cli/logger.h"
+#include "cli/mod_scope.h"
 #include "cli/output.h"
 #include "cli/result_code.h"
 #include "cli/targets.h"
@@ -79,9 +80,6 @@ ConfigReport run_config(
 
   const auto started = std::chrono::steady_clock::now();
   auto result = [&]() -> base::Result<pipeline::CheckOutcome, diag::Reported> {
-    if (!config.file.empty()) {
-      return pipeline::check_single_file(*ctx, config.file);
-    }
     base::Result<path::Path, diag::Reported> acted =
         pipeline::manifest_directory(*ctx, config.input);
     if (acted.is_err()) {
@@ -223,20 +221,6 @@ ResultCode run_check(const CliConfig& config,
       envelope.freestanding = config.freestanding;
       envelope.failed_units = {triple};
     };
-    if (!config.file.empty()) {
-      announce_check(config.file, std::max<usize>(configs.size(), 1));
-      const auto started = std::chrono::steady_clock::now();
-      base::Result<pipeline::CheckOutcome, diag::Reported> result =
-          pipeline::check_single_file(ctx, config.file);
-      const u64 duration_ns = elapsed_ns_since(started);
-      envelope.trace = trace.take_events();
-      stream_config(triple, duration_ns, result.is_err(), ctx.bag, ctx.sources);
-      if (result.is_err()) {
-        fail_receipt(true);
-        return failed;
-      }
-      return finish(std::move(result).unwrap(), envelope, config);
-    }
     base::Result<path::Path, diag::Reported> acted =
         pipeline::manifest_directory(ctx, config.input);
     if (acted.is_err()) {
@@ -268,6 +252,10 @@ ResultCode run_check(const CliConfig& config,
                                           found.manifest_name);
     const u64 duration_ns = elapsed_ns_since(started);
     envelope.trace = trace.take_events();
+    // The module scope narrows the report to what the named modules
+    // said; the analysis itself was the whole package's, which is what
+    // resolution needed.
+    filter_bag_to_modules(ctx.bag, ctx.sources, config.mods);
     stream_config(triple, duration_ns, result.is_err(), ctx.bag, ctx.sources);
     if (result.is_err()) {
       fail_receipt(unit_ran);
@@ -277,9 +265,7 @@ ResultCode run_check(const CliConfig& config,
   }
 
   std::string subject;
-  if (!config.file.empty()) {
-    subject = std::string(config.file);
-  } else {
+  {
     subject = std::string(config.input.empty() ? "." : config.input);
     base::Result<path::Path, diag::Reported> acted =
         pipeline::manifest_directory(ctx, config.input);

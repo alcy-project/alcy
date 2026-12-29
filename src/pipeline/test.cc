@@ -149,9 +149,28 @@ base::Result<void, diag::Reported> execute_in_one_process(
 }  // namespace
 
 std::vector<usize> filtered_tests(std::span<const testgen::TestCase> tests,
-                                  std::string_view filter) {
+                                  std::string_view filter,
+                                  std::span<const std::string> mods) {
+  // A module scope narrows the run to the tests the named modules
+  // declare: the fast-iteration half of `--mod`, beside `--filter`'s
+  // name narrowing. A scope keeps the module and everything nested
+  // under it, the way [modules] spells a tree.
+  const bool scoped = !mods.empty();
+  const auto mod_keeps = [&](const testgen::TestCase& test) {
+    for (const std::string& mod : mods) {
+      if (test.module == mod ||
+          (test.module.size() > mod.size() && test.module.starts_with(mod) &&
+           test.module[mod.size()] == '/')) {
+        return true;
+      }
+    }
+    return false;
+  };
   std::vector<usize> chosen;
   for (usize i = 0; i < tests.size(); ++i) {
+    if (scoped && !mod_keeps(tests[i])) {
+      continue;
+    }
     if (keeps(filter, tests[i].label)) {
       chosen.push_back(i);
     }

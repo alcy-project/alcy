@@ -413,79 +413,109 @@ ResultCode run_fmt(const CliConfig& config,
     return ResultCode::Success;
   }
 
-  // Build target list
+  // Build target list. Every positional is queried against the
+  // filesystem: a file joins the plan as itself, a directory joins the
+  // files its project declares, and a path that names neither is the
+  // refusal a reader can act on.
+  bool failed = false;
+  std::vector<std::string> failed_names;
+  std::vector<std::string> dirs;
   std::vector<std::string> files;
-  if (!config.fmt_files.empty()) {
-    for (std::string_view named : config.fmt_files) {
-      std::string path(named);
+  for (std::string_view named : config.fmt_files) {
+    std::string path(named);
+    if (io::is_file(path)) {
       if (excluded(path, config.fmt_exclude)) {
         continue;
       }
-      files.push_back(std::move(path));
+      files.emplace_back(path);
+      continue;
     }
-  } else {
-    // package/project discovery
-    base::Result<path::Path, diag::Reported> acted =
-        pipeline::manifest_directory(ctx, config.input);
-    if (acted.is_err()) {
-      return ResultCode::FmtFailed;
+    if (io::is_dir(path)) {
+      dirs.push_back(std::move(path));
+      continue;
     }
-    const std::string raw_input(std::move(acted).unwrap().as_view());
-    base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(ctx, raw_input, true);
-    if (probe.is_err()) {
-      return ResultCode::FmtFailed;
+    const std::string message =
+        i18n::format<i18n::Key::PipelineNoSuchFile>(config.language, path);
+    ctx.bag.emit_message(diag::Severity::Error, message);
+    failed = true;
+    failed_names.push_back(std::move(path));
+  }
+  if (failed) {
+    // A positional that named nothing is the run's refusal: reporting it
+    // and continuing would turn the typo into a quiet success.
+    return ResultCode::FmtFailed;
+  }
+  {
+    std::vector<std::string> discovered_dirs = dirs;
+    if (config.fmt_files.empty()) {
+      // No positionals: the working directory's project is what the run
+      // formats.
+      discovered_dirs.emplace_back(config.input.empty() ? "." : config.input);
     }
-    pipeline::ManifestProbe found = std::move(probe).unwrap();
-    const std::optional<std::string_view> manifest_bytes =
-        ctx.sources.bytes(found.manifest);
-    const bool project =
-        manifest_bytes.has_value() &&
-        pkg::probe_manifest_kind(*manifest_bytes) == pkg::ManifestKind::Project;
-    if (project) {
-      base::Result<pkg::ProjectManifest, diag::Reported> parsed =
-          pkg::parse_project_manifest(*manifest_bytes, found.manifest_name,
-                                      found.manifest, ctx.bag, ctx.arena);
-      if (parsed.is_err()) {
+    for (const std::string& dir : discovered_dirs) {
+      base::Result<path::Path, diag::Reported> acted =
+          pipeline::manifest_directory(ctx, dir);
+      if (acted.is_err()) {
         return ResultCode::FmtFailed;
       }
-      pkg::ProjectManifest project_manifest = std::move(parsed).unwrap();
-      base::Result<void, pkg::ProjectError> verified =
-          pkg::verify_project_manifest(project_manifest);
-      if (verified.is_err()) {
-        pkg::report_project_error(std::move(verified).unwrap_err(),
-                                  found.manifest_name, ctx.bag);
+      const std::string raw_input(std::move(acted).unwrap().as_view());
+      base::Result<pipeline::ManifestProbe, diag::Reported> probe =
+          pipeline::require_package_manifest(ctx, raw_input, true);
+      if (probe.is_err()) {
         return ResultCode::FmtFailed;
       }
-      if (project_manifest.package_count == 0) {
-        return ResultCode::Success;
-      }
-      for (u32 i = 0; i < project_manifest.package_count; ++i) {
-        base::Result<pipeline::ManifestProbe, diag::Reported> member_probe =
-            pipeline::require_package_manifest(
-                ctx, found.root.join(project_manifest.packages[i]).as_view(),
-                false);
-        if (member_probe.is_err()) {
+      pipeline::ManifestProbe found = std::move(probe).unwrap();
+      const std::optional<std::string_view> manifest_bytes =
+          ctx.sources.bytes(found.manifest);
+      const bool project = manifest_bytes.has_value() &&
+                           pkg::probe_manifest_kind(*manifest_bytes) ==
+                               pkg::ManifestKind::Project;
+      if (project) {
+        base::Result<pkg::ProjectManifest, diag::Reported> parsed =
+            pkg::parse_project_manifest(*manifest_bytes, found.manifest_name,
+                                        found.manifest, ctx.bag, ctx.arena);
+        if (parsed.is_err()) {
           return ResultCode::FmtFailed;
         }
-        pipeline::ManifestProbe member = std::move(member_probe).unwrap();
+        pkg::ProjectManifest project_manifest = std::move(parsed).unwrap();
+        base::Result<void, pkg::ProjectError> verified =
+            pkg::verify_project_manifest(project_manifest);
+        if (verified.is_err()) {
+          pkg::report_project_error(std::move(verified).unwrap_err(),
+                                    found.manifest_name, ctx.bag);
+          return ResultCode::FmtFailed;
+        }
+        if (project_manifest.package_count == 0) {
+          return ResultCode::Success;
+        }
+        for (u32 i = 0; i < project_manifest.package_count; ++i) {
+          base::Result<pipeline::ManifestProbe, diag::Reported> member_probe =
+              pipeline::require_package_manifest(
+                  ctx, found.root.join(project_manifest.packages[i]).as_view(),
+                  false);
+          if (member_probe.is_err()) {
+            return ResultCode::FmtFailed;
+          }
+          pipeline::ManifestProbe member = std::move(member_probe).unwrap();
+          base::Result<std::vector<std::string>, diag::Reported> collected =
+              collect_package_files(ctx, member.root.as_view(),
+                                    config.fmt_exclude);
+          if (collected.is_err()) {
+            return ResultCode::FmtFailed;
+          }
+          for (const std::string& f : std::move(collected).unwrap()) {
+            files.push_back(f);
+          }
+        }
+      } else {
         base::Result<std::vector<std::string>, diag::Reported> collected =
-            collect_package_files(ctx, member.root.as_view(),
+            collect_package_files(ctx, found.root.as_view(),
                                   config.fmt_exclude);
         if (collected.is_err()) {
           return ResultCode::FmtFailed;
         }
-        for (const std::string& f : std::move(collected).unwrap()) {
-          files.push_back(f);
-        }
+        files = std::move(collected).unwrap();
       }
-    } else {
-      base::Result<std::vector<std::string>, diag::Reported> collected =
-          collect_package_files(ctx, found.root.as_view(), config.fmt_exclude);
-      if (collected.is_err()) {
-        return ResultCode::FmtFailed;
-      }
-      files = std::move(collected).unwrap();
     }
   }
 
@@ -519,10 +549,8 @@ ResultCode run_fmt(const CliConfig& config,
     return ResultCode::ArgParseError;
   }
 
-  bool failed = false;
   bool piped = false;
   usize unclean = 0;
-  std::vector<std::string> failed_names;
   for (const std::string& named : files) {
     if (!io::is_file(named)) {
       // An absent file is a different refusal from one that cannot be

@@ -100,7 +100,8 @@ struct TestSummary {
 // that lists a run and one that performs it choose their tests here, so the
 // two cannot disagree about what a filter names.
 std::vector<usize> filtered_tests(std::span<const testgen::TestCase> tests,
-                                  std::string_view filter);
+                                  std::string_view filter,
+                                  std::span<const std::string> mods);
 
 // Builds `package` as `build` says, with the driver on top of it, and
 // executes the tests at `chosen`, which are positions in `package.tests`.

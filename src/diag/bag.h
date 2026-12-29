@@ -339,6 +339,35 @@ class DiagBag {
   // handed out before are renumbered by the compaction.
   void dedup();
 
+  // Drops every diagnostic the predicate rejects, keeping order and the
+  // complete payload of what stays. Error and warning counts follow what
+  // remains. Call once the phase is done: indices handed out before are
+  // renumbered by the compaction. This is how a run scoped to a module
+  // narrows a whole-package analysis to what the reader asked about.
+  template <typename F>
+  void retain(F&& keeps) {
+    u32 kept = 0;
+    u32 errors = 0;
+    u32 warnings = 0;
+    for (u32 i = 0; i < size_; ++i) {
+      if (!keeps(entries_[i])) {
+        continue;
+      }
+      if (i != kept) {
+        entries_[kept] = entries_[i];
+      }
+      if (entries_[kept].severity == Severity::Error) {
+        ++errors;
+      } else if (entries_[kept].severity == Severity::Warning) {
+        ++warnings;
+      }
+      ++kept;
+    }
+    size_ = kept;
+    error_count_ = errors;
+    warning_count_ = warnings;
+  }
+
   // Drops every diagnostic at or after `size`. What a phase reported
   // before it was abandoned described a structure that was never
   // finished, so a caller that refuses the input wholesale removes them

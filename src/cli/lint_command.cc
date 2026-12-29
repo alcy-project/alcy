@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "cli/cli_config.h"
+#include "cli/mod_scope.h"
 #include "cli/output.h"
 #include "cli/result_code.h"
 #include "cli/trace.h"
@@ -44,14 +45,13 @@ namespace {
 // that never ends.
 constexpr u32 MAX_FIX_PASSES = 4;
 
-enum class TargetKind : u8 { File, Package, Project };
+enum class TargetKind : u8 { Package, Project };
 
 // The invocation's target, held apart from the context that reads it:
 // a fix pass builds a fresh context, so a file id cannot be carried
 // between passes, but the root path and the manifest's own name can.
 struct LintTarget {
   TargetKind kind = TargetKind::Package;
-  std::string file;
   // The canonical root spelling for a package or project. A path value is
   // rebuilt from it in each pass, so the target carries no path object
   // that a context would have to own.
@@ -66,24 +66,6 @@ base::Result<LintTarget, diag::Reported> resolve_target(
     pipeline::PipelineContext& ctx,
     const CliConfig& config,
     linter::LintConfig* lint_config) {
-  if (!config.file.empty()) {
-    base::Result<path::Path, path::PathError> cwd =
-        path::Path::from_native(".");
-    if (cwd.is_err()) {
-      return base::make_err(diag::Reported{});
-    }
-    base::Result<linter::LintConfig, diag::Reported> loaded =
-        linter::load_config(ctx, std::move(cwd).unwrap());
-    if (loaded.is_err()) {
-      return base::make_err(diag::Reported{});
-    }
-    *lint_config = std::move(loaded).unwrap();
-    LintTarget target;
-    target.kind = TargetKind::File;
-    target.file = std::string(config.file);
-    return base::make_ok(std::move(target));
-  }
-
   base::Result<path::Path, diag::Reported> acted =
       pipeline::manifest_directory(ctx, config.input);
   if (acted.is_err()) {
@@ -121,9 +103,6 @@ base::Result<linter::LintOutcome, diag::Reported> lint_target(
     pipeline::PipelineContext& ctx,
     const LintTarget& target,
     const linter::LintConfig& config) {
-  if (target.kind == TargetKind::File) {
-    return linter::lint_single_file(ctx, target.file, config);
-  }
   base::Result<pipeline::ManifestProbe, diag::Reported> probe =
       pipeline::require_package_manifest(ctx, target.root, true);
   if (probe.is_err()) {
@@ -363,6 +342,10 @@ ResultCode run_lint(const CliConfig& config,
   base::Result<linter::LintOutcome, diag::Reported> result =
       lint_target(ctx, resolved, lint_config);
   envelope.trace = trace.take_events();
+  // The module scope narrows the report to what the named modules'
+  // files carry; the lint itself was the whole project's, which is
+  // what a project's rules need.
+  filter_bag_to_modules(ctx.bag, ctx.sources, config.mods);
   // The repairs landed even if the final pass found a new error, so the
   // count is recorded before the failure is returned.
   envelope.fix_count = fixed;
