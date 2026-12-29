@@ -1133,11 +1133,13 @@ impl Mmap {
   }
 
   pub fn as_slice(self: &Self) -> &[u8] {
-    ret unsafe { slice_from_parts(&*(self as *Self as *u8), self.len) }
+    _ := self
+    panic("mmap is not implemented for this target yet")
   }
 
   pub fn len(self: &Self) -> usize {
-    ret self.len
+    _ := self
+    panic("mmap is not implemented for this target yet")
   }
 
   fn drop(self: Self) {}
@@ -1174,15 +1176,18 @@ impl MmapMut {
   }
 
   pub fn as_slice(self: &Self) -> &[u8] {
-    ret unsafe { slice_from_parts(&*(self as *Self as *u8), self.len) }
+    _ := self
+    panic("mmap is not implemented for this target yet")
   }
 
   pub fn as_mut_slice(self: &mut Self) -> &mut [u8] {
-    ret unsafe { slice_from_parts_mut(&mut *(self as *Self as *mut u8), self.len) }
+    _ := self
+    panic("mmap is not implemented for this target yet")
   }
 
   pub fn len(self: &Self) -> usize {
-    ret self.len
+    _ := self
+    panic("mmap is not implemented for this target yet")
   }
 
   pub fn flush(self: &Self) -> Result<(), OsError> {
