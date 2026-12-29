@@ -6,6 +6,3 @@ skip = "file io is refused on the target; the case records the gap"
 
 [program.sweep.darwin]
 skip = "the file io and the syncs the program reads are not carried for the target yet"
-
-[program.sweep.windows]
-skip = "the write the syncs follow is Linux-only in the standard library"

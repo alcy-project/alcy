@@ -6,9 +6,12 @@
 //
 // Linux on x86_64, riscv64 and aarch64 reads and writes through the `arch`
 // package's syscall wrappers, hosted or not, and reports the
-// kernel's negated errno through `OsError`. Every other target gets
-// the same API with bodies that report the gap and stop; the extern
-// "C" route for those is a separate piece of work.
+// kernel's negated errno through `OsError`. Windows reads and writes
+// through kernel32, declared as a foreign interface the link
+// resolves, and reports the code GetLastError answered through
+// `OsError`. Every other target gets the same API with bodies that
+// report the gap and stop; the extern "C" route for those is a
+// separate piece of work.
 
 use std::path::prelude::Path
 use std::sys::error::from_errno
@@ -336,12 +339,15 @@ use std::arch::syscall::syscall4
 
 #[
   when(
-    !(
-      target
-        .os ==
-        "linux" &&
-        (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
-    )
+    target
+      .os !=
+      "windows" &&
+      !(
+        target
+          .os ==
+          "linux" &&
+          (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+      )
   )
 ] {
   pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
@@ -384,6 +390,24 @@ use std::arch::syscall::syscall4
 
     fn FlushFileBuffers(file: *u8) -> i32
 
+    fn ReadFile(
+      file: *u8,
+      bytes: *u8,
+      count: u32,
+      read: *u32,
+      overlapped: *u8,
+    ) ->
+      i32
+
+    fn WriteFile(
+      file: *u8,
+      bytes: *u8,
+      count: u32,
+      written: *u32,
+      overlapped: *u8,
+    ) ->
+      i32
+
     fn CloseHandle(handle: *u8) -> i32
 
     fn MultiByteToWideChar(
@@ -397,17 +421,31 @@ use std::arch::syscall::syscall4
       i32
   }
 
+  const GENERIC_READ: u32 := 2147483648u32
+
   const GENERIC_WRITE: u32 := 1073741824u32
 
+  const CREATE_ALWAYS: u32 := 2u32
+
   const OPEN_EXISTING: u32 := 3u32
+
+  const FILE_SHARE_READ: u32 := 1u32
 
   const FILE_ATTRIBUTE_NORMAL: u32 := 128u32
 
   const CP_UTF8: u32 := 65001u32
 
+  const READ_CHUNK: usize := 4096
+
   // The file's name in the units the open call reads: the caller's
-  // UTF-8 bytes as UTF-16, zero-terminated.
+  // UTF-8 bytes as UTF-16, zero-terminated. A path that names nothing
+  // reports the refusal an open would have answered with.
   fn wide_name(bytes: &[u8]) -> Result<Vec<u16>, OsError> {
+    if bytes.len() == 0 {
+      ret Result::Err(
+        from_errno(3).or_panic("a failed call reports an error") // ERROR_PATH_NOT_FOUND
+      )
+    }
     count := unsafe {
       MultiByteToWideChar(
         CP_UTF8,
@@ -448,6 +486,183 @@ use std::arch::syscall::syscall4
     unsafe { out.set_len(count as usize) }
     out.push(0u16)
     ret Result::Ok(out)
+  }
+
+  // The handle a read needs, or why the open refused.
+  fn open_read(path: &Path) -> Result<*u8, OsError> {
+    match wide_name(path.encoded_bytes().as_slice()) {
+      Result::Ok(mut name) => {
+        file := unsafe {
+          CreateFileW(
+            unsafe { slice_at_mut(name.as_mut_slice(), 0) } as *u16,
+            GENERIC_READ,
+            FILE_SHARE_READ,
+            0 as *u8,
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            0 as *u8,
+          )
+        }
+        if file == 0 as *u8 {
+          ret Result::Err(
+            from_errno(last_error())
+              .or_panic(
+                "a failed call reports an error",
+              )
+          )
+        }
+        ret Result::Ok(file)
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // The handle a write needs, or why the open refused. An existing
+  // file is truncated where it stands.
+  fn open_write(path: &Path) -> Result<*u8, OsError> {
+    match wide_name(path.encoded_bytes().as_slice()) {
+      Result::Ok(mut name) => {
+        file := unsafe {
+          CreateFileW(
+            unsafe { slice_at_mut(name.as_mut_slice(), 0) } as *u16,
+            GENERIC_WRITE,
+            FILE_SHARE_READ,
+            0 as *u8,
+            CREATE_ALWAYS,
+            FILE_ATTRIBUTE_NORMAL,
+            0 as *u8,
+          )
+        }
+        if file == 0 as *u8 {
+          ret Result::Err(
+            from_errno(last_error())
+              .or_panic(
+                "a failed call reports an error",
+              )
+          )
+        }
+        ret Result::Ok(file)
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  fn read_all(file: *u8) -> Result<Vec<u8>, OsError> {
+    mut out := Vec::<u8>::new()
+    loop {
+      if out.capacity() == out.len() {
+        out.reserve(READ_CHUNK)
+      }
+      spare := unsafe { out.spare_capacity_mut() }
+      mut got := 0u32
+      ok := unsafe {
+        ReadFile(
+          file,
+          unsafe { slice_at_mut(spare, 0) } as *u8,
+          spare.len() as u32,
+          &mut got as *u32,
+          0 as *u8,
+        )
+      }
+      if ok == 0 {
+        ret Result::Err(
+          from_errno(last_error())
+            .or_panic(
+              "a failed call reports an error",
+            )
+        )
+      }
+      if got == 0 {
+        ret Result::Ok(out)
+      }
+      unsafe { out.set_len(out.len() + got as usize) }
+    }
+  }
+
+  fn write_all(file: *u8, bytes: &[u8]) -> Result<usize, OsError> {
+    total := bytes.len()
+    if total == 0 {
+      ret Result::Ok(0)
+    }
+    base := unsafe { slice_at(bytes, 0) } as *u8
+    mut written := 0usize
+    while written < total {
+      mut count := READ_CHUNK
+      if total - written < count {
+        count = total - written
+      }
+      mut put := 0u32
+      ok := unsafe {
+        WriteFile(
+          file,
+          unsafe { ptr_offset(base, written as isize) } as *u8,
+          count as u32,
+          &mut put as *u32,
+          0 as *u8,
+        )
+      }
+      if ok == 0 {
+        ret Result::Err(
+          from_errno(last_error())
+            .or_panic(
+              "a failed call reports an error",
+            )
+        )
+      }
+      if put == 0 {
+        // A zero-length accept of bytes the handle was given is a hang
+        // waiting to happen; report it instead.
+        ret Result::Err(
+          from_errno(5).or_panic("a failed call reports an error")
+        )
+      }
+      written = written + put as usize
+    }
+    ret Result::Ok(written)
+  }
+
+  fn close_file(file: *u8) {
+    // The kernel answers an error closing a handle, but the bytes
+    // were already counted; there is nothing left to report it to.
+    _ := unsafe { CloseHandle(file) }
+  }
+
+  // The whole file at `path` as bytes, or the error that kept it from
+  // being read.
+  pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
+    match open_read(path) {
+      Result::Ok(file) => {
+        result := read_all(file)
+        close_file(file)
+        ret result
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Writes `contents` to the file at `path`, answering the bytes
+  // written. An existing file is truncated.
+  pub fn write_file_str(path: &Path, contents: str) -> Result<usize, OsError> {
+    bytes := str_bytes(contents)
+    ret write_file_parts(path, bytes)
+  }
+
+  // Writes `data` to the file at `path`, answering the bytes written.
+  // An existing file is truncated, and the bytes need not be
+  // well-formed text.
+  pub fn write_file_bytes(path: &Path, data: &[u8]) -> Result<usize, OsError> {
+    ret write_file_parts(path, data)
+  }
+
+  fn write_file_parts(path: &Path, bytes: &[u8]) -> Result<usize, OsError> {
+    match open_write(path) {
+      Result::Ok(file) => {
+        result := write_all(file, bytes)
+        close_file(file)
+        ret result
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
   }
 
   fn flush_open(path: &Path) -> Result<(), OsError> {
