@@ -371,7 +371,7 @@ TEST_CASE("The DWARF builder writes a readable line program") {
       const u64 length = uleb_at(at);
       const usize end = at + length;
       const u8 sub = bytes[at++];
-      if (sub == 1) {
+      if (sub == 2) {
         address = 0;
         for (const codegen::object::Relocation& reloc : sections.relocations) {
           if (reloc.section == 1 && reloc.offset == at) {
@@ -379,7 +379,7 @@ TEST_CASE("The DWARF builder writes a readable line program") {
           }
         }
         at += 8;
-      } else if (sub == 2) {
+      } else if (sub == 1) {
         line = 1;
         file = 0;
       }
@@ -406,12 +406,14 @@ TEST_CASE("The DWARF builder writes a readable line program") {
   }
   CHECK(rows.size() >= 3);
   if (rows.size() >= 3) {
-    CHECK(rows[0].address == 16);
+    // The set-address relocation carries the function's symbol with
+    // a zero addend: its value already is the function's offset.
+    CHECK(rows[0].address == 0);
     CHECK(rows[0].line == 3);
     CHECK(rows[0].file == 0);
-    CHECK(rows[1].address == 20);
+    CHECK(rows[1].address == 4);
     CHECK(rows[1].line == 4);
-    CHECK(rows[2].address == 25);
+    CHECK(rows[2].address == 9);
     CHECK(rows[2].line == 7);
     CHECK(rows[2].file == 1);
   }

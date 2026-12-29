@@ -292,6 +292,10 @@ struct MInst {
   u64 extra_def = 0;
   static constexpr u32 NO_LABEL = 0xffffffff;
   u32 label = NO_LABEL;
+  // The IR instruction this machine instruction was selected from,
+  // or NO_SRC for allocator-made instructions.
+  static constexpr u32 NO_SRC = 0xffffffff;
+  u32 src = NO_SRC;
 
   const Operand& at(const u32 index) const { return ops[index]; }
 };

@@ -152,6 +152,25 @@ TEST_CASE("A full debug build's IR carries types and variables") {
   CHECK(ir.find("!DILocalVariable(name: \"x\"") == std::string::npos);
 }
 
+TEST_CASE("A direct debug-info build's object carries line tables") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_emit_direct_debug_test_");
+  const std::string source = dir.join("main.al");
+  CHECK(dir.write_file("main.al", PROGRAM));
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = codegen::Backend::Direct;
+  ctx.target =
+      codegen::Target{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
+  const std::string object_path = dir.join("out.o");
+  base::Result<std::string, diag::Reported> built = build_single_file(
+      ctx, source, object_path,
+      BuildPlan{.profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Line,
+                                        .debug_info_explicit = true},
+                .link = LinkOptions{}},
+      EmitMode::Object, pipeline::full_std_selection());
+  CHECK(built.is_ok());
+  CHECK(read_file(object_path).find(".debug_line") != std::string::npos);
+}
+
 TEST_CASE("An explicit debug level a backend cannot carry is refused") {
   io::TempDir dir = io::TempDir::create_unique("alcy_emit_debug_refused_test_");
   const std::string source = dir.join("main.al");
@@ -162,14 +181,14 @@ TEST_CASE("An explicit debug level a backend cannot carry is refused") {
       codegen::Target{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
   base::Result<std::string, diag::Reported> refused = build_single_file(
       ctx, source, dir.join("out.o"),
-      BuildPlan{.profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Line,
+      BuildPlan{.profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Full,
                                         .debug_info_explicit = true},
                 .link = LinkOptions{}},
       EmitMode::Object, pipeline::full_std_selection());
   CHECK(refused.is_err());
   CHECK(tests::has_message(
       ctx.bag,
-      "The `direct` backend cannot carry `line` debug information for "
+      "The `direct` backend cannot carry `full` debug information for "
       "this output"));
 }
 #endif  // !BUILD_FLAG(IS_OS_ASMJS

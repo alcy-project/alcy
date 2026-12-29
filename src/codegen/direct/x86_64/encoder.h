@@ -22,6 +22,9 @@ struct Encoded {
   std::vector<u8> bytes;
   // Byte offset of every label in `bytes`, indexed by label id.
   std::vector<u64> label_offsets;
+  // Byte offset of every instruction in `bytes`, parallel to the
+  // body's instructions.
+  std::vector<u64> inst_offsets;
   struct Patch {
     // Where in `bytes` the four bytes the patch fills start.
     u64 offset = 0;

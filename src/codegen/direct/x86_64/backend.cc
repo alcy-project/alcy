@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -26,6 +27,7 @@
 #include "codegen/direct/x86_64/runtime.h"
 #include "codegen/direct/x86_64/selector.h"
 #include "codegen/function_symbols.h"
+#include "codegen/object/dwarf.h"
 #include "codegen/object/elf64.h"
 #include "codegen/reachability.h"
 #include "codegen/target.h"
@@ -40,6 +42,7 @@
 #include "ir/storage.h"
 #include "ir/symbol_table.h"
 #include "ir/type.h"
+#include "pkg/profile.h"
 #include "symbol/mangle.h"
 
 namespace codegen::direct::x86_64 {
@@ -148,6 +151,9 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     u64 size;
   };
   const bool want_assembly = request.kind == codegen::OutputKind::Assembly;
+  const bool want_debug =
+      request.options.debug_info != pkg::DebugInfoLevel::Off;
+  std::vector<object::DebugFunction> debug_functions;
   std::vector<PrintedBody> printed;
   const auto emit_body = [&](Body& body, const std::string& symbol,
                              const object::SymbolBind bind,
@@ -221,7 +227,8 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
                       .rodata = rodata,
                       .overlay = request.overlay,
                       .instr_site_names = request.instr_site_names,
-                      .backtrace = request.options.backtrace});
+                      .backtrace = request.options.backtrace,
+                      .record_starts = want_debug});
     if (selected.is_err()) {
       return base::make_err(std::move(selected).unwrap_err());
     }
@@ -254,7 +261,7 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     const EmittedBody emitted = emit_body(
         body, symbol,
         exported ? object::SymbolBind::Global : object::SymbolBind::Local,
-        request.options.backtrace ? &encoded : nullptr);
+        (request.options.backtrace || want_debug) ? &encoded : nullptr);
     if (index == entry || exported) {
       // A call or a function value names a function by its IR index,
       // while an entry or an exported surface carries another spelling.
@@ -289,6 +296,51 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
               call.site});
         }
       }
+    }
+    if (want_debug) {
+      object::DebugFunction record;
+      record.symbol = symbol;
+      std::string shown = std::string(strings.get(function.meta.path));
+      if (!shown.empty()) {
+        shown += "::";
+      }
+      shown += strings.get(function.meta.name);
+      record.name = shown;
+      record.offset = emitted.offset;
+      record.size = emitted.size;
+      record.external = exported;
+      if (index.idx < request.func_locations.size()) {
+        const codegen::SourceLocation& at = request.func_locations[index.idx];
+        record.decl_file = at.file;
+        record.decl_line = at.line;
+      }
+      std::unordered_map<u32, u64> first_at;
+      for (usize at = 0; at < body.insts.size(); ++at) {
+        const u32 src = body.insts[at].src;
+        if (src == MInst::NO_SRC || at >= encoded.inst_offsets.size()) {
+          continue;
+        }
+        first_at.emplace(src, encoded.inst_offsets[at]);
+      }
+      for (const auto& [src, at] : first_at) {
+        if (src >= request.instr_locations.size()) {
+          continue;
+        }
+        const codegen::SourceLocation& place = request.instr_locations[src];
+        if (place.file == codegen::SourceLocation::NO_FILE || place.line == 0) {
+          continue;
+        }
+        record.rows.push_back(object::DebugLineRow{.offset = at,
+                                                   .file = place.file,
+                                                   .line = place.line,
+                                                   .column = place.column});
+      }
+      std::sort(record.rows.begin(), record.rows.end(),
+                [](const object::DebugLineRow& left,
+                   const object::DebugLineRow& right) {
+                  return left.offset < right.offset;
+                });
+      debug_functions.push_back(std::move(record));
     }
   }
 
@@ -635,6 +687,25 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
           .section = object::Symbol::UNDEFINED,
           .bind = object::SymbolBind::Global,
       });
+    }
+  }
+
+  if (want_debug) {
+    object::DebugInfo info;
+    info.abs_reloc_type = R_X86_64_64;
+    info.files.reserve(request.debug_files.size());
+    for (const str::StringPoolId id : request.debug_files) {
+      info.files.emplace_back(strings.get(id));
+    }
+    info.functions = std::move(debug_functions);
+    const u32 line_section = static_cast<u32>(object.sections.size());
+    object::DebugSections sections =
+        object::build_debug_sections(info, 0, line_section, line_section + 2);
+    object.sections.push_back(std::move(sections.line));
+    object.sections.push_back(std::move(sections.abbrev));
+    object.sections.push_back(std::move(sections.info));
+    for (object::Relocation& reloc : sections.relocations) {
+      object.relocations.push_back(std::move(reloc));
     }
   }
 

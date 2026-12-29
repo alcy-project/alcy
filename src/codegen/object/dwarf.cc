@@ -90,8 +90,8 @@ constexpr u16 DW_AT_NAME = 0x03;
 constexpr u16 DW_AT_LOW_PC = 0x11;
 constexpr u16 DW_AT_HIGH_PC = 0x12;
 constexpr u16 DW_AT_LANGUAGE = 0x13;
-constexpr u16 DW_AT_DECL_FILE = 0x38;
-constexpr u16 DW_AT_DECL_LINE = 0x39;
+constexpr u16 DW_AT_DECL_FILE = 0x3a;
+constexpr u16 DW_AT_DECL_LINE = 0x3b;
 constexpr u16 DW_AT_EXTERNAL = 0x3f;
 constexpr u16 DW_AT_STMT_LIST = 0x10;
 constexpr u16 DW_AT_COMP_DIR = 0x1b;
@@ -203,12 +203,15 @@ DebugSections build_debug_sections(const DebugInfo& info,
   for (const DebugFunction& function : info.functions) {
     line.push_back(0);
     putuleb(line, 9);
-    line.push_back(1);
-    put_addr(line, line_section, function.symbol,
-             static_cast<i64>(function.offset));
+    line.push_back(2);
+    // The symbol's value already carries the function's offset; the
+    // relocation only rebases it.
+    put_addr(line, line_section, function.symbol, 0);
     u64 current = 0;
     u32 current_line = 1;
-    u32 current_file = 0;
+    // No file yet: the first row always names its file explicitly,
+    // because readers disagree on the initial file register.
+    u32 current_file = ~0u;
     u32 current_column = 0;
     for (const DebugLineRow& row : function.rows) {
       if (row.file >= info.files.size() || row.line == 0) {
@@ -301,7 +304,7 @@ DebugSections build_debug_sections(const DebugInfo& info,
   put32(bytes, 0);
   if (!bare) {
     const DebugFunction& first = info.functions.front();
-    put_addr(bytes, info_section, first.symbol, static_cast<i64>(first.offset));
+    put_addr(bytes, info_section, first.symbol, 0);
     const DebugFunction& last = info.functions.back();
     put_addr(bytes, info_section, last.symbol,
              static_cast<i64>(last.offset + last.size));
@@ -313,8 +316,7 @@ DebugSections build_debug_sections(const DebugInfo& info,
     putstr(bytes, function.symbol);
     putuleb(bytes, function.decl_file);
     putuleb(bytes, function.decl_line);
-    put_addr(bytes, info_section, function.symbol,
-             static_cast<i64>(function.offset));
+    put_addr(bytes, info_section, function.symbol, 0);
     put64(bytes, function.size);
   }
   bytes.push_back(0);

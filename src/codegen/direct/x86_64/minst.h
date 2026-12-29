@@ -191,6 +191,12 @@ struct MInst {
   // first byte of the block.
   static constexpr u32 NO_LABEL = 0xffffffff;
   u32 label = NO_LABEL;
+  // The IR instruction this machine instruction was selected from,
+  // or NO_SRC for allocator-made instructions (prologue, spills).
+  // The allocator stamps its expansions from the instruction it is
+  // lowering, so line rows can name each IR instruction's first byte.
+  static constexpr u32 NO_SRC = 0xffffffff;
+  u32 src = NO_SRC;
 
   Operand& at(const u32 index) { return ops[index]; }
   const Operand& at(const u32 index) const { return ops[index]; }

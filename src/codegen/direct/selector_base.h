@@ -41,6 +41,10 @@ struct SelectContext {
   const overlay::Overlay* overlay = nullptr;
   std::span<const str::StringPoolId> instr_site_names;
   bool backtrace = false;
+  // Tag every selected instruction with the IR instruction it came
+  // from, so a debug line table can name its first byte after
+  // allocation.
+  bool record_starts = false;
 };
 
 // Whether a value of this type rides in memory rather than registers:
@@ -116,7 +120,8 @@ class SelectorBase {
         rodata_(context.rodata),
         overlay_(context.overlay),
         site_names_(context.instr_site_names),
-        backtrace_(context.backtrace) {}
+        backtrace_(context.backtrace),
+        record_starts_(context.record_starts) {}
 
   // The selector contract is checked here, not on the class: at the
   // derivation the derived selector is still being declared, so its
@@ -170,9 +175,15 @@ class SelectorBase {
       for (const ir::InstructionIdx instr_idx : block.instrs) {
         current_instr_idx_ = instr_idx;
         const ir::Instruction& instr = storage_.instrs()[instr_idx];
+        const usize first_inst = body_.insts.size();
         if (!derived().emit_inner(instr, span_of(instr_idx),
                                   check_of(instr_idx))) {
           return base::make_err(codegen::EmitError::Unsupported);
+        }
+        if (record_starts_) {
+          for (usize at = first_inst; at < body_.insts.size(); ++at) {
+            body_.insts[at].src = instr_idx.idx;
+          }
         }
       }
       if (!placed_) {
@@ -272,6 +283,7 @@ class SelectorBase {
   const overlay::Overlay* overlay_ = nullptr;
   std::span<const str::StringPoolId> site_names_;
   bool backtrace_ = false;
+  bool record_starts_ = false;
   bool failed_ = false;
   ir::InstructionIdx current_instr_idx_ = ir::InstructionIdx::invalid();
   Body body_;

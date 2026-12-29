@@ -929,10 +929,17 @@ void allocate(Body& body, const Frame& frame) {
   // opcode it serves, so a block's label belongs on that first byte, not
   // on the opcode that follows it.
   u32 pending_label = MInst::NO_LABEL;
+  // The IR instruction being lowered this round, stamped on the
+  // first machine instruction its expansion emits so a line table
+  // names that byte after allocation.
+  u32 current_src = MInst::NO_SRC;
   const auto push_labeled = [&](MInst inst) {
     if (pending_label != MInst::NO_LABEL) {
       inst.label = pending_label;
       pending_label = MInst::NO_LABEL;
+    }
+    if (inst.src == MInst::NO_SRC) {
+      inst.src = current_src;
     }
     out.push_back(inst);
   };
@@ -1048,6 +1055,7 @@ void allocate(Body& body, const Frame& frame) {
 
   for (MInst& inst : body.insts) {
     next_scratch = 0;
+    current_src = inst.src;
     pending_label = inst.label;
     inst.label = MInst::NO_LABEL;
     if (inst.op == MOp::Ret) {

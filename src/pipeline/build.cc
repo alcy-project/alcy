@@ -326,9 +326,13 @@ void attach_backend_suggestions(diag::DiagnosticBuilder& builder,
 // the direct backends and wasm carry theirs after that.
 pkg::DebugInfoLevel supported_debug_info(PipelineContext& ctx,
                                          codegen::OutputKind kind) {
-  (void)kind;
   if (ctx.backend == codegen::Backend::Llvm && !ctx.target.is_wasm()) {
     return pkg::DebugInfoLevel::Full;
+  }
+  if (ctx.backend == codegen::Backend::Direct &&
+      kind == codegen::OutputKind::Object &&
+      ctx.target.triple.rfind("x86_64", 0) == 0) {
+    return pkg::DebugInfoLevel::Line;
   }
   return pkg::DebugInfoLevel::Off;
 }

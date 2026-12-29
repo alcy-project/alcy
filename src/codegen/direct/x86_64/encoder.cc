@@ -302,6 +302,7 @@ Encoded encode(const Body& body) {
   std::vector<Branch> branches;
 
   for (const MInst& inst : body.insts) {
+    encoded.inst_offsets.push_back(out.size());
     if (inst.label != MInst::NO_LABEL) {
       DCHECK(inst.label < label_at.size());
       label_at[inst.label] = out.size();
