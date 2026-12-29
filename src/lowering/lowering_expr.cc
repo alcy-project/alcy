@@ -6706,8 +6706,16 @@ Val Lowerer::lower_expr(ast::ExprIdx expr, const ir::TypeIdx* expected) {
         internal(node.span, "cast without type");
         return Val{size_one, error_type(), false, false};
       }
+      // A cast of a reference reads the borrow instead of consuming it:
+      // the reference answers for its place after the cast as before,
+      // and the pointer the cast yields is outside the region system.
+      // A value of any other type - an owning one first - the cast
+      // consumes the way any use of it does.
+      const bool borrows = tag_of(inner.type) == ir::TypeTag::Ref ||
+                           tag_of(inner.type) == ir::TypeTag::MutRef;
       const ir::RegisterIdx dst =
-          emit(ir::Opcode::TypeCast, target, {use_value(inner)});
+          emit(ir::Opcode::TypeCast, target,
+               {borrows ? read_borrow(inner) : use_value(inner)});
       return Val{to_operand(dst, target), target, false, false};
     }
     case ast::ExprKind::Call: {

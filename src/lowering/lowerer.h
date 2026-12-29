@@ -509,6 +509,14 @@ class Lowerer {
     mark_move(v);
     return value;
   }
+  // A cast of a reference reads the borrow instead of consuming it:
+  // the reference answers for its place after the cast as before, and
+  // the pointer the cast yields is outside the region system. An
+  // owning value stays with whoever held it, so this is for reads of
+  // references alone.
+  [[gnu::always_inline]] ir::OperandIdx read_borrow(Val v) {
+    return materialize(v).op;
+  }
   // The walk over the short table is a handful of compares and runs at
   // nearly every place name a body reads, so it stays in the caller's
   // frame; the keyed walk over the long table is out of line.

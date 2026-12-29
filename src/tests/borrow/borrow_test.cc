@@ -263,6 +263,62 @@ TEST_CASE("Borrow rejects use after move") {
   CHECK(has_origin_label(f.bag, "moved here"));
 }
 
+TEST_CASE("Borrow reads a reference a cast borrows") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn read_twice(r: &mut u8) -> u8 {\n"
+                              "  p := r as *u8\n"
+                              "  address := r as usize\n"
+                              "  if address == 0usize {\n"
+                              "    ret 0u8\n"
+                              "  }\n"
+                              "  _ := p\n"
+                              "  ret *r\n"
+                              "}\n"
+                              "fn main() {\n"
+                              "  x := 7u8\n"
+                              "  _ := read_twice(&mut x)\n"
+                              "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  CHECK(check_case(dir, "main.al", {"main.al"}, f));
+}
+
+TEST_CASE("Borrow keeps a method's self after the self cast") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "struct H { len: usize, first: u8 }\n"
+                              "impl H {\n"
+                              "  fn peek(self: &mut Self) -> *u8 {\n"
+                              "    ret self as *Self as *u8\n"
+                              "  }\n"
+                              "  fn read_after(self: &mut Self) -> usize {\n"
+                              "    p := self as *Self as *u8\n"
+                              "    n := self.len\n"
+                              "    _ := p\n"
+                              "    ret n\n"
+                              "  }\n"
+                              "}\n"
+                              "fn main() {\n"
+                              "  mut h := H { len: 2usize, first: 5u8 }\n"
+                              "  _ := h.peek()\n"
+                              "  _ := h.read_after()\n"
+                              "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  CHECK(check_case(dir, "main.al", {"main.al"}, f));
+}
+
 TEST_CASE("Borrow move origin stays at the first move") {
   VirtualDir dir;
   const bool setup = tests::write_all(dir, {{"main.al",

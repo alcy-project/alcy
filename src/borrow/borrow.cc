@@ -1345,8 +1345,10 @@ class Checker {
         // from, and the wrapper is representation-transparent, so both
         // keep the source's place and its loans. A raw pointer
         // destination is the exception: raw pointers are outside the
-        // region system, so the address travels but the
-        // loan dies at the cast.
+        // region system, so the result carries no loan. The reference
+        // the cast read is not the result - a cast of one reads the
+        // borrow rather than ending it - and the source's own flow
+        // stays as it was.
         u32 src = NO_ROOT;
         if (!operand_reg(0, src) || !instr.dst.is_valid()) {
           break;

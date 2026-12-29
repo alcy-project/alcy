@@ -32,6 +32,12 @@
   borrows of the wrapper grant only what its methods offer.
 - A raw pointer carries no promise - it may alias - and building a
   reference from one inside `unsafe` accepts the reference's promise.
+- A cast of a reference reads the borrow instead of consuming it: the
+  reference answers for its place after the cast as before, with the
+  loans it carried still live, and the pointer it yields carries no
+  promise of its own. A cast of a value of any other type consumes it
+  the way any use of an owning value does - a pointer cast out of an
+  owner does not keep the owner's drop from running.
 - A call's exclusive receiver is a reservation: the borrow
   is taken before the arguments evaluate, reads of the place in that
   window are admitted, and the call itself activates it, where any
