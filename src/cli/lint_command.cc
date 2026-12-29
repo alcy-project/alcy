@@ -368,9 +368,16 @@ ResultCode run_lint(const CliConfig& config,
     base::Result<linter::LintOutcome, diag::Reported> result =
         lint_target(ctx, resolved, lint_config);
     envelope.trace = trace.take_events();
-    // The module scope narrows the report to what the named modules'
-    // files carry; the lint itself was the whole project's, which is
-    // what a project's rules need.
+    // A module scope must name modules the run actually read: an
+    // unknown name is refused rather than left to narrow the report
+    // into silence. The scope then keeps the named modules and
+    // everything nested under them; the lint itself was the whole
+    // project's, which is what a project's rules need.
+    if (!validate_mods(ctx.bag, package_modules(ctx.sources, resolved.root),
+                       config.mods)) {
+      envelope.fix_count = fixed;
+      return ResultCode::LintFailed;
+    }
     filter_bag_to_modules(ctx.bag, ctx.sources, config.mods);
     // The repairs landed even if the final pass found a new error, so
     // the count is recorded before the failure is returned.

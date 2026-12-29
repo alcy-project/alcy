@@ -647,6 +647,7 @@
   F(CliCheckPlural, Note, Pipeline, "checks") \
   F(CliCheckSingular, Note, Pipeline, "check") \
   F(CliModsWithInput, Note, Pipeline, "`--mod` scopes one project; pass a single directory when naming modules") \
+  F(CliModUnknownModule, Error, Pipeline, "`--mod` names no module of this package: `{}`") \
   F(CliColorHelp, Note, Pipeline, "Color mode for logging and diagnostics") \
   F(CliCompileAbout, Note, Pipeline, "Compile a single source file") \
   F(CliCompileLinkArgsHelp, Note, Pipeline, "Argument for the link driver, after the objects. Repeatable, one argument each.") \

@@ -1,0 +1,7 @@
+[cli]
+subcommand = "check"
+args = ["--mod", "utils"]
+
+[cli.expect]
+exit = "non-zero"
+contains = ["utils/io.al", "Type mismatch"]

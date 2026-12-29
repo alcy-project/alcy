@@ -1,0 +1,7 @@
+[cli]
+subcommand = "check"
+args = ["--mod", "maain"]
+
+[cli.expect]
+exit = "non-zero"
+contains = ["names no module of this package: maain", "did you mean main?"]

@@ -12,6 +12,7 @@
 #include "cli/build_progress.h"
 #include "cli/cli_config.h"
 #include "cli/logger.h"
+#include "cli/mod_scope.h"
 #include "cli/output.h"
 #include "cli/result_code.h"
 #include "cli/test_output.h"
@@ -194,6 +195,14 @@ i32 run_test(const CliConfig& config,
       return failed;
     }
     pipeline::TestPackage built = std::move(package).unwrap();
+    // A module scope must name modules the member actually read: an
+    // unknown name is refused rather than left to select no tests and
+    // read as a quiet pass.
+    if (!validate_mods(ctx.bag,
+                       package_modules(ctx.sources, member.root.as_view()),
+                       config.mods)) {
+      return failed;
+    }
     // A project's test names would collide across members, so the member's
     // declared path becomes part of every label. A package keeps its
     // short `<module>::<name>` labels.

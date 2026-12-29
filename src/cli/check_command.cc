@@ -80,6 +80,7 @@ ConfigReport run_config(
   report.target = triple;
 
   const auto started = std::chrono::steady_clock::now();
+  std::string manifest_root;
   auto result = [&]() -> base::Result<pipeline::CheckOutcome, diag::Reported> {
     base::Result<path::Path, diag::Reported> acted =
         pipeline::manifest_directory(*ctx, root);
@@ -93,6 +94,7 @@ ConfigReport run_config(
       return base::make_err(diag::Reported{});
     }
     pipeline::ManifestProbe found = std::move(probe).unwrap();
+    manifest_root = std::string(found.root.as_view());
     const std::optional<std::string_view> manifest_bytes =
         ctx->sources.bytes(found.manifest);
     const bool project =
@@ -114,6 +116,23 @@ ConfigReport run_config(
     trace->memory_samples.insert(trace->memory_samples.end(),
                                  capture.memory_samples.begin(),
                                  capture.memory_samples.end());
+  }
+  // A module scope must name modules the run actually read: an unknown
+  // name is refused rather than left to narrow the report into
+  // silence. The scope then keeps the named modules and everything
+  // nested under them; the analysis itself was the whole package's,
+  // which is what resolution needed.
+  if (!config.mods.empty() && result.is_ok()) {
+    if (!validate_mods(ctx->bag, package_modules(ctx->sources, manifest_root),
+                       config.mods)) {
+      report.status = Status::Error;
+      report.bag = &ctx->bag;
+      report.sources = &ctx->sources;
+      report.duration_ns = elapsed_ns_since(started);
+      owned.push_back(std::move(ctx));
+      return report;
+    }
+    filter_bag_to_modules(ctx->bag, ctx->sources, config.mods);
   }
   report.bag = &ctx->bag;
   report.sources = &ctx->sources;
@@ -255,9 +274,17 @@ ResultCode run_check(const CliConfig& config,
                                           found.manifest_name);
     const u64 duration_ns = elapsed_ns_since(started);
     envelope.trace = trace.take_events();
-    // The module scope narrows the report to what the named modules
-    // said; the analysis itself was the whole package's, which is what
-    // resolution needed.
+    // A module scope must name modules the run actually read: an
+    // unknown name is refused rather than left to narrow the report
+    // into silence. The scope then keeps the named modules and
+    // everything nested under them; the analysis itself was the whole
+    // package's, which is what resolution needed.
+    if (!validate_mods(ctx.bag,
+                       package_modules(ctx.sources, found.root.as_view()),
+                       config.mods)) {
+      fail_receipt(unit_ran);
+      return failed;
+    }
     filter_bag_to_modules(ctx.bag, ctx.sources, config.mods);
     stream_config(triple, duration_ns, result.is_err(), ctx.bag, ctx.sources);
     if (result.is_err()) {

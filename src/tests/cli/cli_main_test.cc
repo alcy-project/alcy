@@ -911,6 +911,35 @@ TEST_CASE("Lint lints every root it is named") {
   CHECK(untouched.find("ret 0") != std::string::npos);
 }
 
+TEST_CASE("Check refuses a module scope that names no module") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_mod_unknown_");
+  const bool setup =
+      write_all(dir, "main.al", "fn main() -> i32 {\n  ret 0\n}\n") &&
+      write_probe_manifest(dir, "main.al");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  const std::string dir_arg(dir.path());
+  std::vector<std::string> storage{"alcy",  "check", dir_arg,
+                                   "--mod", "maain", "--color=never"};
+  std::vector<char*> argv;
+  argv.reserve(storage.size());
+  for (std::string& arg : storage) {
+    argv.push_back(arg.data());
+  }
+  CapturedStderr errors(dir.join("stderr.txt"));
+  CHECK(errors.ok());
+  if (!errors.ok()) {
+    return;
+  }
+  CHECK(cli_main(static_cast<i32>(argv.size()), argv.data()) != 0);
+  const std::string reported = errors.text();
+  CHECK(reported.find("names no module of this package: maain") !=
+        std::string::npos);
+  CHECK(reported.find("did you mean main?") != std::string::npos);
+}
+
 TEST_CASE("Check takes several roots and counts them together") {
   io::TempDir dir = io::TempDir::create_unique("alcy_cli_multiroot_check_");
   const bool setup =
