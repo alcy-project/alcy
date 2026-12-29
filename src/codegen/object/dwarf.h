@@ -4,6 +4,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "codegen/object/elf64.h"
@@ -60,5 +61,36 @@ struct DebugSections {
                                                  u32 text_section,
                                                  u32 line_section,
                                                  u32 info_section);
+
+// One function's unwind record: where its frame stands once the
+// prologue has run, and where its returns sit, all as offsets from
+// the function's first byte.
+struct EhFunction {
+  std::string symbol;
+  u64 offset = 0;
+  u64 size = 0;
+  u64 prologue_end = 0;
+  std::vector<u64> ret_offsets;
+};
+
+// The register spellings one architecture's frame rules use.
+struct EhFrameShape {
+  u32 stack_pointer = 0;
+  u32 frame_pointer = 0;
+  u32 return_register = 0;
+  // The return address rides the stack at entry (x86_64's model);
+  // elsewhere the prologue saves it and the frame rules say so.
+  bool return_on_stack_at_entry = false;
+};
+
+// Builds the `.eh_frame` section: one common information entry
+// from the shape, and a frame description per function whose
+// initial location reaches the function through a relocation
+// against its symbol.
+[[nodiscard]] std::pair<Section, std::vector<Relocation>> build_eh_frame(
+    const std::vector<EhFunction>& functions,
+    const EhFrameShape& shape,
+    u32 abs_reloc_type,
+    u32 section_index);
 
 }  // namespace codegen::object

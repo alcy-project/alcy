@@ -657,6 +657,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
 
   if (want_debug) {
     std::vector<object::DebugFunction> debug_functions;
+    std::vector<object::EhFunction> eh_functions;
     for (u32 fi = 0; fi < functions.size(); ++fi) {
       if (functions[fi].is_runtime) {
         continue;
@@ -713,6 +714,25 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
                    const object::DebugLineRow& right) {
                   return left.offset < right.offset;
                 });
+      object::EhFunction eh;
+      eh.symbol = record.symbol;
+      eh.offset = record.offset;
+      eh.size = record.size;
+      eh.prologue_end = record.rows.empty() ? 0 : record.rows.front().offset;
+      for (u32 at = begin; at < begin + count && at < whole.insts.size();
+           ++at) {
+        const MInst& inst = whole.insts[at];
+        const bool is_return = inst.op == MOp::Jalr && inst.count == 3 &&
+                               std::holds_alternative<Reg>(inst.ops[0]) &&
+                               std::get<Reg>(inst.ops[0]) == Reg::X0 &&
+                               std::holds_alternative<Reg>(inst.ops[1]) &&
+                               std::get<Reg>(inst.ops[1]) == Reg::X1;
+        if (is_return && at < code.inst_offsets.size()) {
+          eh.ret_offsets.push_back(code.inst_offsets[at] -
+                                   static_cast<u64>(base_of[fi]));
+        }
+      }
+      eh_functions.push_back(std::move(eh));
       object.symbols.push_back(object::Symbol{
           .name = record.symbol,
           .section = 0,
@@ -737,6 +757,18 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
     object.sections.push_back(std::move(sections.abbrev));
     object.sections.push_back(std::move(sections.info));
     for (object::Relocation& reloc : sections.relocations) {
+      object.relocations.push_back(std::move(reloc));
+    }
+    const u32 eh_section = static_cast<u32>(object.sections.size());
+    auto [eh_frame, eh_relocs] = object::build_eh_frame(
+        eh_functions,
+        object::EhFrameShape{.stack_pointer = 2,
+                             .frame_pointer = 8,
+                             .return_register = 1,
+                             .return_on_stack_at_entry = false},
+        R_RISCV_64, eh_section);
+    object.sections.push_back(std::move(eh_frame));
+    for (object::Relocation& reloc : eh_relocs) {
       object.relocations.push_back(std::move(reloc));
     }
   }

@@ -154,6 +154,7 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   const bool want_debug =
       request.options.debug_info != pkg::DebugInfoLevel::Off;
   std::vector<object::DebugFunction> debug_functions;
+  std::vector<object::EhFunction> eh_functions;
   std::vector<PrintedBody> printed;
   const auto emit_body = [&](Body& body, const std::string& symbol,
                              const object::SymbolBind bind,
@@ -340,6 +341,17 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
                    const object::DebugLineRow& right) {
                   return left.offset < right.offset;
                 });
+      object::EhFunction eh;
+      eh.symbol = record.symbol;
+      eh.offset = record.offset;
+      eh.size = record.size;
+      eh.prologue_end = record.rows.empty() ? 0 : record.rows.front().offset;
+      for (usize at = 0; at < body.insts.size(); ++at) {
+        if (body.insts[at].op == MOp::Ret && at < encoded.inst_offsets.size()) {
+          eh.ret_offsets.push_back(encoded.inst_offsets[at]);
+        }
+      }
+      eh_functions.push_back(std::move(eh));
       debug_functions.push_back(std::move(record));
     }
   }
@@ -705,6 +717,18 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
     object.sections.push_back(std::move(sections.abbrev));
     object.sections.push_back(std::move(sections.info));
     for (object::Relocation& reloc : sections.relocations) {
+      object.relocations.push_back(std::move(reloc));
+    }
+    const u32 eh_section = static_cast<u32>(object.sections.size());
+    auto [eh_frame, eh_relocs] = object::build_eh_frame(
+        eh_functions,
+        object::EhFrameShape{.stack_pointer = 7,
+                             .frame_pointer = 6,
+                             .return_register = 16,
+                             .return_on_stack_at_entry = true},
+        R_X86_64_64, eh_section);
+    object.sections.push_back(std::move(eh_frame));
+    for (object::Relocation& reloc : eh_relocs) {
       object.relocations.push_back(std::move(reloc));
     }
   }

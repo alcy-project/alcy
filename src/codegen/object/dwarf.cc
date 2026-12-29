@@ -327,4 +327,114 @@ DebugSections build_debug_sections(const DebugInfo& info,
   return out;
 }
 
+std::pair<Section, std::vector<Relocation>> build_eh_frame(
+    const std::vector<EhFunction>& functions,
+    const EhFrameShape& shape,
+    u32 abs_reloc_type,
+    u32 section_index) {
+  Section out{.name = ".eh_frame", .bytes = {}, .align = 8};
+  std::vector<u8>& bytes = out.bytes;
+  std::vector<Relocation> relocations;
+
+  const auto pad8 = [&bytes]() {
+    while (bytes.size() % 8 != 0) {
+      bytes.push_back(0);
+    }
+  };
+  const auto def_cfa = [&bytes](u32 reg, u64 offset) {
+    bytes.push_back(0x0c);
+    putuleb(bytes, reg);
+    putuleb(bytes, offset);
+  };
+  const auto offset_rule = [&bytes](u32 reg, u64 units) {
+    bytes.push_back(static_cast<u8>(0x80 | reg));
+    putuleb(bytes, units);
+  };
+
+  // The common information entry: the frame as every function finds
+  // it, before its prologue runs.
+  put32(bytes, 0);
+  put32(bytes, 0);
+  bytes.push_back(1);
+  // The "zR" augmentation: a one-byte augmentation-data length in
+  // each FDE, here zero, and the FDE encoding it carries.
+  bytes.push_back('z');
+  bytes.push_back('R');
+  bytes.push_back(0);
+  putuleb(bytes, 1);
+  putsleb(bytes, -8);
+  putuleb(bytes, shape.return_register);
+  putuleb(bytes, 0);
+  def_cfa(shape.stack_pointer, 8);
+  if (shape.return_on_stack_at_entry) {
+    offset_rule(shape.frame_pointer, 1);
+    offset_rule(shape.return_register, 1);
+  }
+  pad8();
+  const u32 cie_length = static_cast<u32>(bytes.size() - 4);
+  for (usize at = 0; at < 4; ++at) {
+    bytes[at] = static_cast<u8>(cie_length >> (at * 8));
+  }
+
+  for (const EhFunction& function : functions) {
+    const u64 fde_start = bytes.size();
+    put32(bytes, 0);
+    // The CIE pointer is the distance back to the CIE from this
+    // field's own position.
+    put32(bytes, static_cast<u32>(fde_start + 4));
+    relocations.push_back(Relocation{
+        .section = section_index,
+        .offset = fde_start + 8,
+        .type = abs_reloc_type,
+        .symbol = function.symbol,
+        .addend = 0,
+    });
+    put64(bytes, 0);
+    put64(bytes, function.size);
+    putuleb(bytes, 0);
+
+    u64 current = 0;
+    const auto advance_to = [&](u64 target) {
+      const u64 delta = target - current;
+      current = target;
+      if (delta == 0) {
+        return;
+      }
+      if (delta < 64) {
+        bytes.push_back(static_cast<u8>(0x40 + delta));
+      } else if (delta <= 0xff) {
+        bytes.push_back(0x02);
+        bytes.push_back(static_cast<u8>(delta));
+      } else if (delta <= 0xffff) {
+        bytes.push_back(0x03);
+        put16(bytes, static_cast<u16>(delta));
+      } else {
+        bytes.push_back(0x04);
+        put32(bytes, static_cast<u32>(delta));
+      }
+    };
+    // Once the prologue has run the frame pointer stands, and the
+    // saved frame pointer and return address sit at fixed offsets
+    // from it for the rest of the body. A return restores the
+    // entry rule: the stack pointer again, eight bytes up.
+    advance_to(function.prologue_end);
+    def_cfa(shape.frame_pointer, 16);
+    offset_rule(shape.frame_pointer, 2);
+    offset_rule(shape.return_register, 1);
+    for (const u64 ret : function.ret_offsets) {
+      if (ret <= current) {
+        continue;
+      }
+      advance_to(ret);
+      def_cfa(shape.stack_pointer, 8);
+    }
+    pad8();
+    const u32 length = static_cast<u32>(bytes.size() - fde_start - 4);
+    for (usize at = 0; at < 4; ++at) {
+      bytes[fde_start + at] = static_cast<u8>(length >> (at * 8));
+    }
+  }
+  return {std::move(out), std::move(relocations)};
+}
+
 }  // namespace codegen::object
