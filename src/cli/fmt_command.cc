@@ -460,7 +460,7 @@ ResultCode run_fmt(const CliConfig& config,
       }
       const std::string raw_input(std::move(acted).unwrap().as_view());
       base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-          pipeline::require_package_manifest(ctx, raw_input, true);
+          pipeline::require_package_manifest(ctx, raw_input);
       if (probe.is_err()) {
         return ResultCode::FmtFailed;
       }
@@ -491,8 +491,7 @@ ResultCode run_fmt(const CliConfig& config,
         for (u32 i = 0; i < project_manifest.package_count; ++i) {
           base::Result<pipeline::ManifestProbe, diag::Reported> member_probe =
               pipeline::require_package_manifest(
-                  ctx, found.root.join(project_manifest.packages[i]).as_view(),
-                  false);
+                  ctx, found.root.join(project_manifest.packages[i]).as_view());
           if (member_probe.is_err()) {
             return ResultCode::FmtFailed;
           }

@@ -116,13 +116,10 @@ struct ManifestProbe {
 // Probes a raw cli input for a package manifest and loads it. An input
 // without one is reported here, because "build, check, and run all need
 // a manifest" is a pipeline fact and three commands writing that message
-// three ways is three chances to disagree. `file_hint` selects the
-// wording for a command that also accepts a single file with `--file`;
-// only `check` does.
+// three ways is three chances to disagree.
 base::Result<ManifestProbe, diag::Reported> require_package_manifest(
     PipelineContext& ctx,
-    std::string_view raw,
-    bool file_hint);
+    std::string_view raw);
 
 // The packages a command applies to: one when the path names a package,
 // every listed member when it names a project. Kept in one place so a
@@ -136,8 +133,7 @@ struct TargetSet {
 // Resolves `raw` into a target set. A project is parsed, verified, and
 // checked for members here, so commands only have to loop over `members`.
 base::Result<TargetSet, diag::Reported> resolve_targets(PipelineContext& ctx,
-                                                        std::string_view raw,
-                                                        bool file_hint);
+                                                        std::string_view raw);
 
 // Which declared artifacts resolution returns. A run wants the binary
 // alone: a library it will not execute is not its business, so one

@@ -1525,8 +1525,7 @@ base::Result<BuildResult, diag::Reported> build_project(
   bool project_cached = true;
   for (u32 i = 0; i < project.package_count; ++i) {
     base::Result<ManifestProbe, diag::Reported> probe =
-        require_package_manifest(ctx, root.join(project.packages[i]).as_view(),
-                                 false);
+        require_package_manifest(ctx, root.join(project.packages[i]).as_view());
     if (probe.is_err()) {
       return base::make_err(diag::Reported{});
     }

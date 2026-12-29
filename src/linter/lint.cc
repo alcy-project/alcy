@@ -246,7 +246,7 @@ base::Result<LintOutcome, diag::Reported> lint_project(
   for (u32 i = 0; i < project.package_count; ++i) {
     base::Result<pipeline::ManifestProbe, diag::Reported> probe =
         pipeline::require_package_manifest(
-            ctx, root.join(project.packages[i]).as_view(), false);
+            ctx, root.join(project.packages[i]).as_view());
     if (probe.is_err()) {
       return fail();
     }

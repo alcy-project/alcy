@@ -87,7 +87,7 @@ ConfigReport run_config(
     }
     const path::Path raw_input = std::move(acted).unwrap();
     base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(*ctx, raw_input.as_view(), true);
+        pipeline::require_package_manifest(*ctx, raw_input.as_view());
     if (probe.is_err()) {
       return base::make_err(diag::Reported{});
     }
@@ -228,7 +228,7 @@ ResultCode run_check(const CliConfig& config,
     }
     const path::Path raw_input = std::move(acted).unwrap();
     base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(ctx, raw_input.as_view(), true);
+        pipeline::require_package_manifest(ctx, raw_input.as_view());
     if (probe.is_err()) {
       return failed;
     }
@@ -272,7 +272,7 @@ ResultCode run_check(const CliConfig& config,
     if (acted.is_ok()) {
       const path::Path raw_input = std::move(acted).unwrap();
       base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-          pipeline::require_package_manifest(ctx, raw_input.as_view(), true);
+          pipeline::require_package_manifest(ctx, raw_input.as_view());
       if (probe.is_ok()) {
         pipeline::ManifestProbe found = std::move(probe).unwrap();
         if (const std::optional<ManifestSubject> named =

@@ -208,7 +208,7 @@ void analyze_package(PackageAnalysis& out,
   }
 
   base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-      pipeline::require_package_manifest(out.context, root.as_view(), false);
+      pipeline::require_package_manifest(out.context, root.as_view());
   if (probe.is_err()) {
     return;
   }

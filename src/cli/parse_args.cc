@@ -399,18 +399,17 @@ ParseOutcome to_outcome(arg::Parser& parser,
       }
       CliConfig config = std::move(extracted).unwrap();
       materialize_origins(config, args);
-      // Package-target commands take a directory positionally; a single
-      // file must be named with `--file` (compile alone keeps its file
-      // positional, being the language's machine-facing entry point).
+      // Package-target commands take a directory positionally (compile
+      // alone keeps its file positional, being the language's
+      // machine-facing entry point).
       if (config.subcommand == Subcommand::Build ||
           config.subcommand == Subcommand::Check ||
           config.subcommand == Subcommand::Fmt ||
           config.subcommand == Subcommand::Lint) {
         if (path::has_source_extension(config.input)) {
           ParseFailure failure;
-          arg::ParseError error(
-              arg::ErrorCode::InvalidValue, "positional",
-              "must be a package or project directory; use --file");
+          arg::ParseError error(arg::ErrorCode::InvalidValue, "positional",
+                                "must be a package or project directory");
           failure.errors.push_back(std::move(error));
           return failure;
         }

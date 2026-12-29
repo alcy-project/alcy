@@ -95,7 +95,7 @@ i32 run_test(const CliConfig& config,
   const path::Path raw_dir = std::move(acted).unwrap();
 
   base::Result<pipeline::TargetSet, diag::Reported> targets =
-      pipeline::resolve_targets(ctx, raw_dir.as_view(), false);
+      pipeline::resolve_targets(ctx, raw_dir.as_view());
   if (targets.is_err()) {
     return failed;
   }

@@ -237,7 +237,7 @@ i32 cli_main(i32 argc, char** argv) {
       std::vector<std::string> names;
       pipeline::PipelineContext ctx(language);
       base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-          pipeline::require_package_manifest(ctx, ".", false);
+          pipeline::require_package_manifest(ctx, ".");
       if (probe.is_ok()) {
         base::Result<pkg::Profiles, diag::Reported> loaded =
             pipeline::load_profiles(ctx, std::move(probe).unwrap().root);

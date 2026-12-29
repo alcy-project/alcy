@@ -83,8 +83,7 @@ ConfigReport run_config_build(
     }
     const path::Path raw_dir = std::move(acted).unwrap();
     base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(*build_ctx, raw_dir.as_view(),
-                                           false);
+        pipeline::require_package_manifest(*build_ctx, raw_dir.as_view());
     if (probe.is_err()) {
       return base::make_err(diag::Reported{});
     }
@@ -211,7 +210,7 @@ ResultCode run_build(const CliConfig& config,
     }
     const path::Path raw_dir = std::move(acted).unwrap();
     base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(ctx, raw_dir.as_view(), false);
+        pipeline::require_package_manifest(ctx, raw_dir.as_view());
     if (probe.is_err()) {
       return failed;
     }
@@ -337,7 +336,7 @@ ResultCode run_build(const CliConfig& config,
   if (acted.is_ok()) {
     const path::Path raw_dir = std::move(acted).unwrap();
     base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(ctx, raw_dir.as_view(), false);
+        pipeline::require_package_manifest(ctx, raw_dir.as_view());
     if (probe.is_ok()) {
       if (const std::optional<ManifestSubject> named = manifest_subject(
               ctx, std::move(probe).unwrap(), config.language)) {

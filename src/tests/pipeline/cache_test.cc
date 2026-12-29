@@ -71,7 +71,7 @@ Built build_in(io::TempDir& dir, std::string_view rel, bool no_cache) {
   PipelineContext ctx{i18n::Language::EnUs};
   ctx.no_cache = no_cache;
   base::Result<ManifestProbe, diag::Reported> probe =
-      require_package_manifest(ctx, dir.join(rel), false);
+      require_package_manifest(ctx, dir.join(rel));
   if (probe.is_err()) {
     return built;
   }
@@ -99,7 +99,7 @@ Built build_configured(io::TempDir& dir, std::string_view rel) {
   Built built;
   PipelineContext ctx{i18n::Language::EnUs};
   base::Result<ManifestProbe, diag::Reported> probe =
-      require_package_manifest(ctx, dir.join(rel), false);
+      require_package_manifest(ctx, dir.join(rel));
   if (probe.is_err()) {
     return built;
   }
@@ -149,7 +149,7 @@ TEST_CASE("A run's lowering takes the entry a build stored") {
   CHECK(write_package(dir, PROGRAM));
   PipelineContext ctx{i18n::Language::EnUs};
   base::Result<ManifestProbe, diag::Reported> probe =
-      require_package_manifest(ctx, dir.join("proj"), false);
+      require_package_manifest(ctx, dir.join("proj"));
   CHECK(probe.is_ok());
   if (probe.is_err()) {
     return;
@@ -233,7 +233,7 @@ TEST_CASE("A project member's entry answers from the project's cache") {
   {
     PipelineContext ctx{i18n::Language::EnUs};
     base::Result<ManifestProbe, diag::Reported> probe =
-        require_package_manifest(ctx, dir.join("project"), false);
+        require_package_manifest(ctx, dir.join("project"));
     CHECK(probe.is_ok());
     if (probe.is_err()) {
       return;
@@ -251,7 +251,7 @@ TEST_CASE("A project member's entry answers from the project's cache") {
   {
     PipelineContext ctx{i18n::Language::EnUs};
     base::Result<ManifestProbe, diag::Reported> probe =
-        require_package_manifest(ctx, dir.join("project"), false);
+        require_package_manifest(ctx, dir.join("project"));
     CHECK(probe.is_ok());
     if (probe.is_err()) {
       return;
@@ -287,7 +287,7 @@ TEST_CASE("One member's warning does not keep another member's entry") {
   // One context, the way one project build has one bag.
   PipelineContext ctx{i18n::Language::EnUs};
   base::Result<ManifestProbe, diag::Reported> noisy_probe =
-      require_package_manifest(ctx, dir.join("noisy"), false);
+      require_package_manifest(ctx, dir.join("noisy"));
   CHECK(noisy_probe.is_ok());
   if (noisy_probe.is_err()) {
     return;
@@ -299,7 +299,7 @@ TEST_CASE("One member's warning does not keep another member's entry") {
   CHECK(ctx.bag.size() != 0);
 
   base::Result<ManifestProbe, diag::Reported> clean_probe =
-      require_package_manifest(ctx, dir.join("clean"), false);
+      require_package_manifest(ctx, dir.join("clean"));
   CHECK(clean_probe.is_ok());
   if (clean_probe.is_err()) {
     return;
@@ -315,7 +315,7 @@ TEST_CASE("One member's warning does not keep another member's entry") {
   // an empty bag.
   ctx.cache_outcome = CacheOutcome::Off;
   base::Result<ManifestProbe, diag::Reported> again =
-      require_package_manifest(ctx, dir.join("clean"), false);
+      require_package_manifest(ctx, dir.join("clean"));
   CHECK(again.is_ok());
   if (again.is_err()) {
     return;

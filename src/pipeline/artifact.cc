@@ -142,8 +142,7 @@ bool check_entry_point(PipelineContext& ctx, const Artifact& target) {
 
 base::Result<ManifestProbe, diag::Reported> require_package_manifest(
     PipelineContext& ctx,
-    std::string_view raw,
-    bool file_hint) {
+    std::string_view raw) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "manifest",
                                            "frontend");
   base::Result<path::Path, path::PathError> dir = path::Path::from_native(raw);
@@ -192,20 +191,7 @@ base::Result<ManifestProbe, diag::Reported> require_package_manifest(
     }
     // Naming the artifact is the useful part; when there is none, saying
     // "current directory" reads better than saying ".".
-    const bool current = root == ".";
-    if (file_hint) {
-      if (current) {
-        const u32 index = ctx.bag.emit<
-            i18n::Key::PipelineNoManifestWithFileHintInCurrentDirectory>(
-            DiagCode::NoManifest);
-        (void)index;
-      } else {
-        const u32 index =
-            ctx.bag.emit<i18n::Key::PipelineNoManifestWithFileHint>(
-                DiagCode::NoManifest, raw);
-        (void)index;
-      }
-    } else if (current) {
+    if (root == ".") {
       const u32 index =
           ctx.bag.emit<i18n::Key::PipelineNoManifestInCurrentDirectory>(
               DiagCode::NoManifest);
@@ -223,10 +209,9 @@ base::Result<ManifestProbe, diag::Reported> require_package_manifest(
 }
 
 base::Result<TargetSet, diag::Reported> resolve_targets(PipelineContext& ctx,
-                                                        std::string_view raw,
-                                                        bool file_hint) {
+                                                        std::string_view raw) {
   base::Result<ManifestProbe, diag::Reported> probe =
-      require_package_manifest(ctx, raw, file_hint);
+      require_package_manifest(ctx, raw);
   if (probe.is_err()) {
     return base::make_err(std::move(probe).unwrap_err());
   }
@@ -266,7 +251,7 @@ base::Result<TargetSet, diag::Reported> resolve_targets(PipelineContext& ctx,
   for (u32 i = 0; i < targets.project.package_count; ++i) {
     base::Result<ManifestProbe, diag::Reported> member =
         require_package_manifest(
-            ctx, found.root.join(targets.project.packages[i]).as_view(), false);
+            ctx, found.root.join(targets.project.packages[i]).as_view());
     if (member.is_err()) {
       return base::make_err(std::move(member).unwrap_err());
     }

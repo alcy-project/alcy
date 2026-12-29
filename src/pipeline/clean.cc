@@ -107,7 +107,7 @@ base::Result<CleanResult, diag::Reported> clean_output(
     std::span<const std::string> targets,
     bool dry_run) {
   base::Result<ManifestProbe, diag::Reported> probe =
-      require_package_manifest(ctx, dir, false);
+      require_package_manifest(ctx, dir);
   if (probe.is_err()) {
     return base::make_err(diag::Reported{});
   }

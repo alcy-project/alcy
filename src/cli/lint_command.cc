@@ -73,7 +73,7 @@ base::Result<LintTarget, diag::Reported> resolve_target(
   }
   const path::Path raw_input = std::move(acted).unwrap();
   base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-      pipeline::require_package_manifest(ctx, raw_input.as_view(), true);
+      pipeline::require_package_manifest(ctx, raw_input.as_view());
   if (probe.is_err()) {
     return base::make_err(diag::Reported{});
   }
@@ -104,7 +104,7 @@ base::Result<linter::LintOutcome, diag::Reported> lint_target(
     const LintTarget& target,
     const linter::LintConfig& config) {
   base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-      pipeline::require_package_manifest(ctx, target.root, true);
+      pipeline::require_package_manifest(ctx, target.root);
   if (probe.is_err()) {
     return base::make_err(diag::Reported{});
   }
