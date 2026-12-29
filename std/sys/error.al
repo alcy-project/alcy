@@ -123,7 +123,7 @@ fn kind_code(code: i32) -> i32 {
   ret 0
 }
 
-#[when(target.env == "p1")]
+#[when(target.env == "p1" || (target.arch == "wasm32" && target.env != "p2"))]
 fn kind_code(code: i32) -> i32 {
   // WASI preview1 errno values.
   if code == 27 {
@@ -173,7 +173,10 @@ fn kind_code(code: i32) -> i32 {
       "p1" &&
       target
       .env !=
-      "p2"
+      "p2" &&
+      target
+      .arch !=
+      "wasm32"
   )
 ]
 fn kind_code(code: i32) -> i32 {

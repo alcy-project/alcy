@@ -24,6 +24,15 @@ use std::sys::error::last_error
 #[when(target.os == "darwin")]
 use std::sys::error::errno
 
+#[when(target.arch == "wasm32" && target.env != "p2")]
+use std::sys::fd::Fd
+
+#[when(target.arch == "wasm32" && target.env != "p2")]
+use std::sys::raw::read as wasi_read
+
+#[when(target.arch == "wasm32" && target.env != "p2")]
+use std::sys::raw::write as wasi_write
+
 #[
   when(
     target
@@ -350,6 +359,9 @@ use std::arch::syscall::syscall4
       target
       .os !=
       "darwin" &&
+      !(
+        target.arch == "wasm32" && target.env != "p2"
+      ) &&
       !(
         target
           .os ==
@@ -899,6 +911,313 @@ use std::arch::syscall::syscall4
   }
 }
 
+// ---------------------------------------------------------------------------
+// WASI: the same surface through the preview1 calls the runtime
+// carries. A path opens through the preopened directory whose name
+// prefixes it — the filesystem the host mounted — and the errno is
+// the call's own answer. The buffers the calls fill hold 32- and
+// 64-bit fields, so each is heap space a u64 names: the shadow
+// stack's locals pack tighter than the host writes.
+// ---------------------------------------------------------------------------
+
+#[when(target.arch == "wasm32" && target.env != "p2")] {
+  extern "C" {
+    fn path_open(
+      fd: i32,
+      dirflags: u32,
+      path: *u8,
+      path_len: usize,
+      oflags: u32,
+      fs_rights_base: u64,
+      fs_rights_inheriting: u64,
+      fdflags: u32,
+      opened_fd: *mut i32,
+    ) ->
+      i32
+
+    fn fd_close(fd: i32) -> i32
+
+    fn fd_sync(fd: i32) -> i32
+
+    fn fd_datasync(fd: i32) -> i32
+
+    fn fd_prestat_get(fd: i32, prestat: *mut u8) -> i32
+
+    fn fd_prestat_dir_name(fd: i32, path: *mut u8, path_len: usize) -> i32
+  }
+
+  const WASI_O_CREAT: u32 := 1u32
+
+  const WASI_O_TRUNC: u32 := 8u32
+
+  const WASI_RIGHT_READ: u64 := 2u64
+
+  const WASI_RIGHT_WRITE: u64 := 64u64
+
+  const WASI_RIGHT_SYNC: u64 := 16u64
+
+  const WASI_RIGHT_DATASYNC: u64 := 1u64
+
+  const WASI_ENOENT: u32 := 44u32
+
+  const WASI_READ_CHUNK: usize := 4096
+
+  // The error the call reported.
+  fn wasi_refused(code: i32) -> OsError {
+    ret from_errno(code as u32).or_panic("a reported errno is never zero")
+  }
+
+  // The descriptor the path opens through: the preopened directory
+  // whose name prefixes the path, the longest one, and the bytes of
+  // the path past its separator. The preopens hold consecutive
+  // descriptors from three, and the first call that refuses one has
+  // walked past them all.
+  fn wasi_resolve(path: &[u8]) -> Result<(i32, usize), OsError> {
+    mut best_fd := -1i32
+    mut best_len := 0usize
+    mut probe := 3i32
+    loop {
+      mut prestat := Vec::<u64>::with_capacity(1usize)
+      r := unsafe {
+        fd_prestat_get(
+          probe,
+          slice_at_mut(prestat.spare_capacity_mut(), 0) as *mut u8,
+        )
+      }
+      if r != 0i32 {
+        break
+      }
+      unsafe { prestat.set_len(1usize) }
+      // The name's length sits in the prestat's upper half.
+      name_len := (prestat[0] >> 32) as usize
+      mut name := Vec::<u8>::with_capacity(name_len)
+      _ := unsafe {
+        fd_prestat_dir_name(
+          probe,
+          slice_at_mut(name.spare_capacity_mut(), 0) as *mut u8,
+          name_len,
+        )
+      }
+      unsafe { name.set_len(name_len) }
+      // An absolute path names the preopen whose directory prefixes
+      // it, the match ending at a separator and the longer name
+      // winning. A path without a root is relative to the work
+      // directory the runner mounts, which spells its name with a
+      // single dot.
+      mut matched := false
+      mut strip := 0usize
+      if path[0] == 47u8 {
+        matched = path.len() > name.len()
+        mut at := 0usize
+        while matched && at < name.len() {
+          if path[at] != name[at] {
+            matched = false
+          }
+          at = at + 1
+        }
+        if matched && path[name.len()] != 47u8 {
+          matched = false
+        }
+        if matched {
+          strip = name.len() + 1usize
+        }
+      } else if name[0] == 46u8 && name.len() == 1usize {
+        matched = true
+      }
+      // The score is the prefix's own length plus the separator: a
+      // longer prefix wins, and the work directory's empty strip still
+      // outscoring nothing is what seeds the first match.
+      if matched && strip + 1usize > best_len {
+        best_fd = probe
+        best_len = strip
+      }
+      probe = probe + 1i32
+    }
+    if best_fd < 0i32 {
+      ret Result::Err(
+        from_errno(WASI_ENOENT).or_panic("a reported errno is never zero")
+      )
+    }
+    ret Result::Ok((best_fd, best_len))
+  }
+
+  // The descriptor the file surface reads and writes through, or the
+  // error that kept it closed.
+  fn wasi_open(path: &[u8], oflags: u32, rights: u64) -> Result<i32, OsError> {
+    match wasi_resolve(path) {
+      Result::Ok(spot) => {
+        base := unsafe { slice_at(path, 0) } as *u8
+        rel := unsafe { ptr_offset(base, spot.1 as isize) } as *u8
+        mut out := -1i32
+        r := unsafe {
+          path_open(
+            spot.0,
+            1u32,
+            rel,
+            path.len() - spot.1,
+            oflags,
+            rights,
+            0u64,
+            0u32,
+            &mut out as *mut i32,
+          )
+        }
+        if r != 0i32 {
+          ret Result::Err(wasi_refused(r))
+        }
+        ret Result::Ok(out)
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  fn wasi_close(fd: i32) {
+    // The runtime answers an error closing a descriptor, but the bytes
+    // were already counted; there is nothing left to report it to.
+    _ := unsafe { fd_close(fd) }
+  }
+
+  fn wasi_read_all(fd: i32) -> Result<Vec<u8>, OsError> {
+    mut out := Vec::<u8>::new()
+    descriptor := unsafe { Fd::from_raw(fd) }
+    loop {
+      if out.capacity() == out.len() {
+        out.reserve(WASI_READ_CHUNK)
+      }
+      spare := unsafe { out.spare_capacity_mut() }
+      // The spare bytes as the slice the read fills: the capacity is
+      // the room, and the length answers only once the call did.
+      room := unsafe {
+        slice_from_parts_mut(
+          &mut *(slice_at_mut(spare, 0) as *mut u8),
+          spare.len(),
+        )
+      }
+      n := wasi_read(descriptor, room)
+      match n {
+        Result::Ok(count) => {
+          if count == 0usize {
+            ret Result::Ok(out)
+          }
+          unsafe { out.set_len(out.len() + count) }
+        }
+        Result::Err(e) => ret Result::Err(e),
+      }
+    }
+  }
+
+  fn wasi_write_all(fd: i32, bytes: &[u8]) -> Result<usize, OsError> {
+    total := bytes.len()
+    if total == 0 {
+      ret Result::Ok(0)
+    }
+    descriptor := unsafe { Fd::from_raw(fd) }
+    base := unsafe { slice_at(bytes, 0) } as *u8
+    mut written := 0usize
+    while written < total {
+      // The bytes still to write, from the pointer the offset names.
+      rest := unsafe {
+        slice_from_parts(
+          &*(unsafe { ptr_offset(base, written as isize) } as *u8),
+          total - written,
+        )
+      }
+      n := wasi_write(descriptor, rest)
+      match n {
+        Result::Ok(count) => {
+          if count == 0usize {
+            // A zero-length accept of bytes the descriptor was given is
+            // a hang waiting to happen; report it instead.
+            ret Result::Err(
+              from_errno(29u32).or_panic("a reported errno is never zero")
+            )
+          }
+          written = written + count
+        }
+        Result::Err(e) => ret Result::Err(e),
+      }
+    }
+    ret Result::Ok(written)
+  }
+
+  // The whole file at `path` as bytes, or the error that kept it from
+  // being read.
+  pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
+    match wasi_open(
+      path.encoded_bytes().as_slice(),
+      0u32,
+      WASI_RIGHT_READ,
+    ) {
+      Result::Ok(fd) => {
+        result := wasi_read_all(fd)
+        wasi_close(fd)
+        ret result
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Writes `contents` to the file at `path`, answering the bytes
+  // written. An existing file is truncated.
+  pub fn write_file_str(path: &Path, contents: str) -> Result<usize, OsError> {
+    bytes := str_bytes(contents)
+    ret write_file_parts(path, bytes)
+  }
+
+  // Writes `data` to the file at `path`, answering the bytes written.
+  // An existing file is truncated, and the bytes need not be
+  // well-formed text.
+  pub fn write_file_bytes(path: &Path, data: &[u8]) -> Result<usize, OsError> {
+    ret write_file_parts(path, data)
+  }
+
+  fn write_file_parts(path: &Path, bytes: &[u8]) -> Result<usize, OsError> {
+    match wasi_open(
+      path.encoded_bytes().as_slice(),
+      WASI_O_CREAT + WASI_O_TRUNC,
+      WASI_RIGHT_WRITE + WASI_RIGHT_SYNC + WASI_RIGHT_DATASYNC,
+    ) {
+      Result::Ok(fd) => {
+        result := wasi_write_all(fd, bytes)
+        wasi_close(fd)
+        ret result
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // The pages the file holds dirty go to the device before this call
+  // answers: the write survives the power going away. The file opens
+  // for writing — making bytes durable is a writer's claim.
+  pub fn sync_file(path: &Path) -> Result<(), OsError> {
+    ret wasi_sync(path, false)
+  }
+
+  // The same, answering when the data is on the device and letting the
+  // metadata the data does not need wait.
+  pub fn sync_file_data(path: &Path) -> Result<(), OsError> {
+    ret wasi_sync(path, true)
+  }
+
+  fn wasi_sync(path: &Path, data_only: bool) -> Result<(), OsError> {
+    match wasi_open(path.encoded_bytes().as_slice(), 0u32, WASI_RIGHT_WRITE) {
+      Result::Ok(fd) => {
+        n := if data_only {
+          unsafe { fd_datasync(fd) }
+        } else {
+          unsafe { fd_sync(fd) }
+        }
+        wasi_close(fd)
+        if n != 0i32 {
+          ret Result::Err(wasi_refused(n))
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+}
+
 #[
   when(
     target
@@ -907,6 +1226,9 @@ use std::arch::syscall::syscall4
       target
       .os !=
       "darwin" &&
+      !(
+        target.arch == "wasm32" && target.env != "p2"
+      ) &&
       !(
         target
           .os ==

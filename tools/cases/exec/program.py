@@ -510,7 +510,17 @@ def run(
             )
         try:
             proc = subprocess.run(
-                [WASM_RUNTIME, "run", str(module)],
+                [
+                    WASM_RUNTIME,
+                    "run",
+                    # The filesystems the cases read and write: the
+                    # temporary directory the absolute paths name, and
+                    # the case's own directory the relative paths land
+                    # in.
+                    "--dir=/tmp",
+                    "--dir=.",
+                    str(module),
+                ],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",

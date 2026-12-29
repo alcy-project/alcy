@@ -61,6 +61,10 @@ there. Windows answers them through kernel32, declared as a foreign
 interface the link resolves: the reads and writes through `ReadFile`
 and `WriteFile`, the syncs through `FlushFileBuffers`, which carries
 the data and the metadata alike so `sync_file_data` draws no weaker
-line there. Every other target reports the gap with the panic the
-unimplemented surfaces raise, and a mapping names no concept at all
-where no mapping call exists (`alcy/std/mmap`).
+line there. WASI answers them through the preview1 calls the runtime
+imports — a path opens through the preopened directory whose name
+prefixes it, the one the runner mounted — and there the two syncs are
+their own calls, `fd_sync` and `fd_datasync`, the line drawn in full.
+Every other target reports the gap with the panic the unimplemented
+surfaces raise, and a mapping names no concept at all where no
+mapping call exists (`alcy/std/mmap`).

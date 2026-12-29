@@ -7,6 +7,3 @@ not_contains = ["error"]
 
 [program.expect]
 exit = 0
-
-[program.sweep.wasm]
-skip = "file io has no WASI path here"
