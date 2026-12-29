@@ -104,16 +104,26 @@ TEST_CASE("Completion inside layout and inline offers their settings") {
 }
 
 TEST_CASE("Hover on a closed gate answers with this build's verdict") {
-  const Document document(
+  // Gates that are true and false on every target, so the expected
+  // verdict does not depend on the host the test runs on.
+  const Document keeps(
       "file:///main.al", "alcy", 1,
-      "#[when(target.os == \"linux\")]\nfn main() -> i32 {\n  ret 0\n}\n");
+      "#[when(target.os == target.os)]\nfn main() -> i32 {\n  ret 0\n}\n");
+  const Document drops(
+      "file:///main.al", "alcy", 1,
+      "#[when(target.os != target.os)]\nfn main() -> i32 {\n  ret 0\n}\n");
   pipeline::PipelineContext context{i18n::Language::EnUs};
-  const std::optional<std::string> markdown =
-      attribute_hover(document, context, Position{0, 6});
-  CHECK(markdown.has_value());
-  if (markdown.has_value()) {
-    // The analysis builds for this host, whose gate the source names.
-    CHECK(markdown->find("keeps the gated item") != std::string::npos);
+  const std::optional<std::string> kept =
+      attribute_hover(keeps, context, Position{0, 6});
+  CHECK(kept.has_value());
+  if (kept.has_value()) {
+    CHECK(kept->find("keeps the gated item") != std::string::npos);
+  }
+  const std::optional<std::string> dropped =
+      attribute_hover(drops, context, Position{0, 6});
+  CHECK(dropped.has_value());
+  if (dropped.has_value()) {
+    CHECK(dropped->find("drops the gated item") != std::string::npos);
   }
 }
 
