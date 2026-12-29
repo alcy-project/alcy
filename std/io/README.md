@@ -54,11 +54,13 @@ call retries inside the print machinery.
 ## What each target carries
 
 Linux on x86_64, riscv64, and aarch64 answers the file calls and the
-syncs through the `arch` package's syscall wrappers. Windows answers
-them through kernel32, declared as a foreign interface the link
-resolves: the reads and writes through `ReadFile` and `WriteFile`, the
-syncs through `FlushFileBuffers`, which carries the data and the
-metadata alike so `sync_file_data` draws no weaker line there. Every
-other target reports the gap with the panic the unimplemented surfaces
-raise, and a mapping names no concept at all where no mapping call
-exists (`alcy/std/mmap`).
+syncs through the `arch` package's syscall wrappers. Darwin answers
+them through the C library, the only surface the system sanctions;
+it draws no line a fdatasync would read, so both syncs are `fsync`
+there. Windows answers them through kernel32, declared as a foreign
+interface the link resolves: the reads and writes through `ReadFile`
+and `WriteFile`, the syncs through `FlushFileBuffers`, which carries
+the data and the metadata alike so `sync_file_data` draws no weaker
+line there. Every other target reports the gap with the panic the
+unimplemented surfaces raise, and a mapping names no concept at all
+where no mapping call exists (`alcy/std/mmap`).

@@ -721,6 +721,279 @@ unsafe fn open_wr(bytes: &[u8]) -> i64 {
 }
 
 // ---------------------------------------------------------------------------
+// Darwin: the same handful of calls through the C library, which is
+// the only surface the system sanctions. The descriptor goes away once
+// the pages are mapped, the way the Linux mapping's does, and the
+// errno is the thread's own, read right after the call that failed.
+// ---------------------------------------------------------------------------
+
+#[when(target.os == "darwin")]
+extern "C" {
+  fn open(path: *u8, flags: i32, mode: i32) -> i32
+
+  fn close(fd: i32) -> i32
+
+  fn lseek(fd: i32, offset: i64, whence: i32) -> i64
+
+  fn mmap(addr: *u8, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> i64
+
+  fn munmap(addr: *u8, len: usize) -> i32
+
+  fn msync(addr: *u8, len: usize, flags: i32) -> i32
+}
+
+#[when(target.os == "darwin")]
+use std::sys::error::errno
+
+// The flags the C library spells, in the numbers the system keeps.
+#[when(target.os == "darwin")]
+const DARWIN_O_RDONLY: i32 := 0
+
+#[when(target.os == "darwin")]
+const DARWIN_O_RDWR: i32 := 1
+
+#[when(target.os == "darwin")]
+const DARWIN_SEEK_END: i32 := 2
+
+#[when(target.os == "darwin")]
+const DARWIN_PROT_READ: i32 := 1
+
+#[when(target.os == "darwin")]
+const DARWIN_PROT_WRITE: i32 := 2
+
+#[when(target.os == "darwin")]
+const DARWIN_MAP_PRIVATE: i32 := 2
+
+#[when(target.os == "darwin")]
+const DARWIN_MAP_SHARED: i32 := 1
+
+// The flush that waits for the drive, not the kernel's cache: the
+// number here is the system's own, not the Linux one.
+#[when(target.os == "darwin")]
+const DARWIN_MS_SYNC: i32 := 16
+
+// The error the call just reported, read before anything else can
+// replace it.
+#[when(target.os == "darwin")]
+fn darwin_reported() -> OsError {
+  ret from_errno(unsafe { errno() } as u32).or_panic("a reported errno is never zero")
+}
+
+#[when(target.os == "darwin")]
+unsafe fn darwin_open(bytes: &[u8], flags: i32) -> i32 {
+  mut cpath := c_name(bytes)
+  name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *u8
+  ret unsafe { open(name, flags, 0) }
+}
+
+#[when(target.os == "darwin")]
+pub struct Mmap {
+  ptr: *u8,
+  len: usize,
+  // Where the mapping starts and how many bytes it holds, for the
+  // unmap: the caller's range sits inside it at a known offset.
+  base: usize,
+  mapped: usize,
+}
+
+#[when(target.os == "darwin")]
+pub struct MmapMut {
+  ptr: *mut u8,
+  len: usize,
+  base: usize,
+  mapped: usize,
+}
+
+#[when(target.os == "darwin")]
+impl Mmap {
+  // The whole file, or the error that kept it from being mapped.
+  pub fn map(path: &Path) -> Result<Mmap, OsError> {
+    ret Mmap::map_range(path, 0u64, u64::MAX)
+  }
+
+  // The `len` bytes of the file that start at `offset`, clamped to
+  // what the file holds past it. An offset at or past the end maps
+  // nothing and answers an empty view.
+  pub fn map_range(
+    path: &Path,
+    offset: u64,
+    len: u64,
+  ) -> Result<Mmap, OsError> {
+    bytes := path.encoded_bytes()
+    fd := unsafe { darwin_open(bytes.as_slice(), DARWIN_O_RDONLY) }
+    if fd < 0 {
+      ret Result::Err(darwin_reported())
+    }
+    size := unsafe { lseek(fd, 0i64, DARWIN_SEEK_END) }
+    if size < 0 {
+      _ := unsafe { close(fd) }
+      ret Result::Err(darwin_reported())
+    }
+    // The bytes the file holds past the offset, and the caller's range
+    // clamped to them. The arithmetic runs in the file's own unsigned
+    // units: an offset of two to the sixty-third names an empty view,
+    // not a negative count that wraps into one.
+    size_u := size as u64
+    mut avail := 0u64
+    if offset < size_u {
+      avail = size_u - offset
+    }
+    mut want := len
+    if avail < want {
+      want = avail
+    }
+    if want == 0u64 {
+      _ := unsafe { close(fd) }
+      ret Result::Ok(
+        Mmap {
+          ptr: 0 as *u8,
+          len: 0usize,
+          base: 0usize,
+          mapped: 0usize,
+        }
+      )
+    }
+    // The 64 KiB line the range's offset lands in, and the mapping
+    // that covers the caller's bytes from there. The line covers every
+    // page the system maps on, 16 KiB included.
+    skip := offset % MAP_ALIGN
+    base := (offset - skip) as i64
+    mapped := (want + skip) as i64
+    addr := unsafe {
+      mmap(0 as *u8, mapped as usize, DARWIN_PROT_READ, DARWIN_MAP_PRIVATE, fd, base)
+    }
+    _ := unsafe { close(fd) }
+    if addr < 0 {
+      ret Result::Err(darwin_reported())
+    }
+    ret Result::Ok(
+      Mmap {
+        ptr: (addr + skip as i64) as *u8,
+        len: want as usize,
+        base: addr as usize,
+        mapped: mapped as usize,
+      }
+    )
+  }
+
+  pub fn as_slice(self: &Self) -> &[u8] {
+    ret unsafe { slice_from_parts(&*(self.ptr), self.len) }
+  }
+
+  pub fn len(self: &Self) -> usize {
+    ret self.len
+  }
+
+  fn drop(self: Self) {
+    if self.mapped != 0usize {
+      _ := unsafe { munmap(self.base as *u8, self.mapped) }
+    }
+  }
+}
+
+#[when(target.os == "darwin")]
+impl MmapMut {
+  // The whole file, writable. The file has to exist: a mapping updates
+  // bytes, and making a file is what the write calls are for.
+  pub fn map(path: &Path) -> Result<MmapMut, OsError> {
+    ret MmapMut::map_range(path, 0u64, u64::MAX)
+  }
+
+  pub fn map_range(
+    path: &Path,
+    offset: u64,
+    len: u64,
+  ) -> Result<MmapMut, OsError> {
+    bytes := path.encoded_bytes()
+    fd := unsafe { darwin_open(bytes.as_slice(), DARWIN_O_RDWR) }
+    if fd < 0 {
+      ret Result::Err(darwin_reported())
+    }
+    size := unsafe { lseek(fd, 0i64, DARWIN_SEEK_END) }
+    if size < 0 {
+      _ := unsafe { close(fd) }
+      ret Result::Err(darwin_reported())
+    }
+    mut avail := size - offset as i64
+    if avail < 0 {
+      avail = 0
+    }
+    mut want := len
+    if avail as u64 < want {
+      want = avail as u64
+    }
+    if want == 0u64 {
+      _ := unsafe { close(fd) }
+      ret Result::Ok(
+        MmapMut {
+          ptr: 0 as *mut u8,
+          len: 0usize,
+          base: 0usize,
+          mapped: 0usize,
+        }
+      )
+    }
+    skip := offset % MAP_ALIGN
+    base := (offset - skip) as i64
+    mapped := (want + skip) as i64
+    addr := unsafe {
+      mmap(
+        0 as *u8,
+        mapped as usize,
+        DARWIN_PROT_READ + DARWIN_PROT_WRITE,
+        DARWIN_MAP_SHARED,
+        fd,
+        base,
+      )
+    }
+    _ := unsafe { close(fd) }
+    if addr < 0 {
+      ret Result::Err(darwin_reported())
+    }
+    ret Result::Ok(
+      MmapMut {
+        ptr: (addr + skip as i64) as *mut u8,
+        len: want as usize,
+        base: addr as usize,
+        mapped: mapped as usize,
+      }
+    )
+  }
+
+  pub fn as_slice(self: &Self) -> &[u8] {
+    ret unsafe { slice_from_parts(&*(self.ptr as *u8), self.len) }
+  }
+
+  pub fn as_mut_slice(self: &mut Self) -> &mut [u8] {
+    ret unsafe { slice_from_parts_mut(&mut *(self.ptr), self.len) }
+  }
+
+  pub fn len(self: &Self) -> usize {
+    ret self.len
+  }
+
+  // The file owns the bytes the mapping changed, now: the kernel is
+  // asked to write the mapped pages back before this call answers.
+  pub fn flush(self: &Self) -> Result<(), OsError> {
+    if self.mapped != 0usize {
+      n := unsafe {
+        msync(self.base as *u8, self.mapped, DARWIN_MS_SYNC)
+      }
+      if n != 0 {
+        ret Result::Err(darwin_reported())
+      }
+    }
+    ret Result::Ok(())
+  }
+
+  fn drop(self: Self) {
+    if self.mapped != 0usize {
+      _ := unsafe { munmap(self.base as *u8, self.mapped) }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Windows: a file maps through an object the kernel keeps for it. The
 // calls are kernel32's own, declared the way a foreign interface is;
 // the linker resolves them against the import library every Windows
@@ -1074,6 +1347,9 @@ impl MmapMut {
     target
       .os !=
       "windows" &&
+      target
+        .os !=
+      "darwin" &&
       !(
         target
           .os ==
@@ -1091,6 +1367,9 @@ pub struct Mmap {
     target
       .os !=
       "windows" &&
+      target
+        .os !=
+      "darwin" &&
       !(
         target
           .os ==
@@ -1108,6 +1387,9 @@ pub struct MmapMut {
     target
       .os !=
       "windows" &&
+      target
+        .os !=
+      "darwin" &&
       !(
         target
           .os ==
@@ -1151,6 +1433,9 @@ impl Mmap {
     target
       .os !=
       "windows" &&
+      target
+        .os !=
+      "darwin" &&
       !(
         target
           .os ==

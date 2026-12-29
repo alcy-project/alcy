@@ -3,6 +3,3 @@ exit = 0
 
 [program.sweep.wasm]
 skip = "file reads, which the backend declines"
-
-[program.sweep.darwin]
-skip = "the file io the program reads is Linux-only in the standard library"

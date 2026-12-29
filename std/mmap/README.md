@@ -26,6 +26,10 @@ promise the way it owns any pointer that outlives what it points at.
 
 - Linux maps through the calls `arch::syscall` carries; the file's
   own descriptor is closed once the pages are mapped.
+- Darwin maps through the C library, the only surface the system
+  sanctions (`mmap`, `munmap`, `msync`); the descriptor is closed once
+  the pages are mapped, the way the Linux mapping's is, and the flush
+  waits with the system's own `MS_SYNC`.
 - Windows maps through the calls kernel32 exports (`CreateFileW`,
   `CreateFileMappingW`, `MapViewOfFile`), declared as a foreign
   interface and resolved by the link.

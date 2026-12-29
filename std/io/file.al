@@ -6,9 +6,11 @@
 //
 // Linux on x86_64, riscv64 and aarch64 reads and writes through the `arch`
 // package's syscall wrappers, hosted or not, and reports the
-// kernel's negated errno through `OsError`. Windows reads and writes
-// through kernel32, declared as a foreign interface the link
-// resolves, and reports the code GetLastError answered through
+// kernel's negated errno through `OsError`. Darwin reads and writes
+// through the C library, the only surface the system sanctions, and
+// reports the errno the thread kept through `OsError`. Windows reads
+// and writes through kernel32, declared as a foreign interface the
+// link resolves, and reports the code GetLastError answered through
 // `OsError`. Every other target gets the same API with bodies that
 // report the gap and stop; the extern "C" route for those is a
 // separate piece of work.
@@ -18,6 +20,9 @@ use std::sys::error::from_errno
 
 #[when(target.os == "windows")]
 use std::sys::error::last_error
+
+#[when(target.os == "darwin")]
+use std::sys::error::errno
 
 #[
   when(
@@ -342,6 +347,9 @@ use std::arch::syscall::syscall4
     target
       .os !=
       "windows" &&
+      target
+        .os !=
+      "darwin" &&
       !(
         target
           .os ==
@@ -712,11 +720,195 @@ use std::arch::syscall::syscall4
   }
 }
 
+// ---------------------------------------------------------------------------
+// Darwin: the same handful of calls through the C library, which is
+// the only surface the system sanctions. The errno is the thread's
+// own, read right after the call that failed.
+// ---------------------------------------------------------------------------
+
+#[when(target.os == "darwin")] {
+  extern "C" {
+    fn open(path: *u8, flags: i32, mode: i32) -> i32
+
+    fn read(fd: i32, bytes: *u8, count: usize) -> i64
+
+    fn write(fd: i32, bytes: *u8, count: usize) -> i64
+
+    fn close(fd: i32) -> i32
+
+    fn fsync(fd: i32) -> i32
+  }
+
+  const O_RDONLY: i32 := 0
+
+  const O_WRONLY: i32 := 1
+
+  const O_CREAT: i32 := 512
+
+  const O_TRUNC: i32 := 1024
+
+  const EINTR: i32 := 4
+
+  const READ_CHUNK: usize := 4096
+
+  // A path the C library reads as bytes: the caller's own, with the
+  // zero the call expects at the end.
+  fn c_path(bytes: &[u8]) -> Vec<u8> {
+    mut out := Vec::<u8>::with_capacity(bytes.len() + 1)
+    mut at := 0usize
+    while at < bytes.len() {
+      out.push(bytes[at])
+      at = at + 1
+    }
+    out.push(0u8)
+    ret out
+  }
+
+  // The error the call just reported, read before anything else can
+  // replace it.
+  fn just_reported() -> OsError {
+    ret from_errno(unsafe { errno() } as u32).or_panic("a reported errno is never zero")
+  }
+
+  unsafe fn open_at(path: &[u8], flags: i32) -> i32 {
+    mut cpath := c_path(path)
+    name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *u8
+    ret unsafe { open(name, flags, 0) }
+  }
+
+  fn close_fd(fd: i32) {
+    // The kernel answers an error closing a descriptor, but there is
+    // nothing left to report it to at this point; the bytes were
+    // already counted.
+    _ := unsafe { close(fd) }
+  }
+
+  fn read_all(fd: i32) -> Result<Vec<u8>, OsError> {
+    mut out := Vec::<u8>::new()
+    loop {
+      if out.capacity() == out.len() {
+        out.reserve(READ_CHUNK)
+      }
+      spare := unsafe { out.spare_capacity_mut() }
+      n := unsafe {
+        read(fd, unsafe { slice_at_mut(spare, 0) } as *u8, spare.len())
+      }
+      if n < 0 {
+        if unsafe { errno() } == EINTR {
+          continue
+        }
+        ret Result::Err(just_reported())
+      }
+      if n == 0 {
+        ret Result::Ok(out)
+      }
+      unsafe { out.set_len(out.len() + n as usize) }
+    }
+  }
+
+  fn write_all(fd: i32, bytes: &[u8]) -> Result<usize, OsError> {
+    total := bytes.len()
+    if total == 0 {
+      ret Result::Ok(0)
+    }
+    base := unsafe { slice_at(bytes, 0) } as *u8
+    mut written := 0usize
+    while written < total {
+      mut count := READ_CHUNK
+      if total - written < count {
+        count = total - written
+      }
+      at := unsafe { ptr_offset(base, written as isize) } as *u8
+      n := unsafe { write(fd, at, count) }
+      if n < 0 {
+        if unsafe { errno() } == EINTR {
+          continue
+        }
+        ret Result::Err(just_reported())
+      }
+      if n == 0 {
+        // A zero-length accept of bytes the descriptor was given is a
+        // hang waiting to happen; report it instead.
+        ret Result::Err(from_errno(5).or_panic("a reported errno is never zero"))
+      }
+      written = written + n as usize
+    }
+    ret Result::Ok(written)
+  }
+
+  // The whole file at `path` as bytes, or the error that kept it from
+  // being read.
+  pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
+    fd := unsafe { open_at(path.encoded_bytes().as_slice(), O_RDONLY) }
+    if fd < 0 {
+      ret Result::Err(just_reported())
+    }
+    result := read_all(fd)
+    close_fd(fd)
+    ret result
+  }
+
+  // Writes `contents` to the file at `path`, answering the bytes
+  // written. An existing file is truncated.
+  pub fn write_file_str(path: &Path, contents: str) -> Result<usize, OsError> {
+    bytes := str_bytes(contents)
+    ret write_file_parts(path, bytes)
+  }
+
+  // Writes `data` to the file at `path`, answering the bytes written.
+  // An existing file is truncated, and the bytes need not be
+  // well-formed text.
+  pub fn write_file_bytes(path: &Path, data: &[u8]) -> Result<usize, OsError> {
+    ret write_file_parts(path, data)
+  }
+
+  fn write_file_parts(path: &Path, bytes: &[u8]) -> Result<usize, OsError> {
+    fd := unsafe {
+      open_at(path.encoded_bytes().as_slice(), O_WRONLY + O_CREAT + O_TRUNC)
+    }
+    if fd < 0 {
+      ret Result::Err(just_reported())
+    }
+    result := write_all(fd, bytes)
+    close_fd(fd)
+    ret result
+  }
+
+  // The pages the file holds dirty go to the device before this call
+  // answers: the write survives the power going away. The file opens
+  // for writing — making bytes durable is a writer's claim.
+  pub fn sync_file(path: &Path) -> Result<(), OsError> {
+    ret sync_path(path)
+  }
+
+  // Darwin draws no line a fdatasync would read: the flush is fsync,
+  // which carries the data and the metadata alike.
+  pub fn sync_file_data(path: &Path) -> Result<(), OsError> {
+    ret sync_path(path)
+  }
+
+  fn sync_path(path: &Path) -> Result<(), OsError> {
+    fd := unsafe { open_at(path.encoded_bytes().as_slice(), O_WRONLY) }
+    if fd < 0 {
+      ret Result::Err(just_reported())
+    }
+    n := unsafe { fsync(fd) }
+    close_fd(fd)
+    if n != 0 {
+      ret Result::Err(just_reported())
+    }
+    ret Result::Ok(())
+  }
+}
+
 #[
   when(
     target
       .os !=
       "windows" &&
+      target
+        .os !=
+      "darwin" &&
       !(
         target
           .os ==
