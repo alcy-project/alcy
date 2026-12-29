@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/object/elf64.h"
 #include "codegen/target.h"
 #include "diag/bag.h"
 #include "doctest/doctest.h"
@@ -242,6 +243,55 @@ TEST_CASE("An external call resolves to the external's own name") {
   }
   const std::vector<std::string> undefined = undefined_symbol_names(*bytes);
   CHECK(undefined == std::vector<std::string>{"puts"});
+}
+
+TEST_CASE("The ELF writer gives each relocated section its own table") {
+  codegen::object::Object object;
+  object.sections.push_back(
+      codegen::object::Section{.name = ".text",
+                               .bytes = {0x90, 0x90, 0xc3},
+                               .align = 16,
+                               .exec = true,
+                               .alloc = true});
+  object.sections.push_back(codegen::object::Section{
+      .name = ".debug_line", .bytes = {0x01, 0x02}, .align = 1});
+  object.symbols.push_back(
+      codegen::object::Symbol{.name = "target_func",
+                              .section = 0,
+                              .offset = 0,
+                              .size = 3,
+                              .type = codegen::object::SymbolType::Func});
+  object.relocations.push_back(
+      codegen::object::Relocation{.section = 0,
+                                  .offset = 0,
+                                  .type = R_X86_64_PLT32,
+                                  .symbol = "target_func"});
+  object.relocations.push_back(codegen::object::Relocation{
+      .section = 1, .offset = 0, .type = 1, .symbol = "target_func"});
+  const std::vector<u8> bytes = codegen::object::write_elf64_x86_64(object);
+  const std::string view(bytes.begin(), bytes.end());
+  const u64 shoff = read64(view, 0x28);
+  const u16 shnum = read16(view, 0x3c);
+  u32 rela_tables = 0;
+  bool text_table = false;
+  bool debug_table = false;
+  for (u16 at = 0; at < shnum; ++at) {
+    const u64 header = shoff + static_cast<u64>(at) * 64;
+    if (read32(view, header + 4) != SHT_RELA) {
+      continue;
+    }
+    ++rela_tables;
+    // sh_info is the header index of the section the table relocates:
+    // `.text` is header 1, `.debug_line` header 2.
+    const u32 target = read32(view, header + 44);
+    const u64 size = read64(view, header + 32);
+    CHECK(size == 24);
+    text_table = text_table || target == 1;
+    debug_table = debug_table || target == 2;
+  }
+  CHECK(rela_tables == 2);
+  CHECK(text_table);
+  CHECK(debug_table);
 }
 
 }  // namespace pipeline

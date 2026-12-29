@@ -209,7 +209,11 @@ std::vector<u8> write_elf64(const Object& object, const Machine machine) {
     return true;
   }();
 
-  // Sections the writer owns, after the caller's.
+  // Sections the writer owns, after the caller's. Each relocated
+  // section carries its own relocation table, in caller order; a
+  // section no relocation touches gets none, and an object with no
+  // relocations at all still carries the one empty table the layout
+  // has always written, aimed at the code section.
   const u32 text_section = [&] {
     for (u32 at = 0; at < section_count; ++at) {
       if (object.sections[at].exec) {
@@ -221,15 +225,34 @@ std::vector<u8> write_elf64(const Object& object, const Machine machine) {
     }
     return u32{1};
   }();
+  std::vector<u32> rela_sections;
+  for (u32 at = 0; at < section_count; ++at) {
+    if (relocated[at]) {
+      rela_sections.push_back(at);
+    }
+  }
+  if (rela_sections.empty() && section_count > 0) {
+    rela_sections.push_back(text_section - 1);
+  }
+  const u32 rela_count = static_cast<u32>(rela_sections.size());
+  std::vector<u32> rela_count_of(section_count, 0);
+  for (const Relocation& reloc : object.relocations) {
+    ++rela_count_of[reloc.section];
+  }
   const u32 rela_index = section_count + 1;
-  const u32 symtab_index = rela_index + 1;
+  const u32 symtab_index = rela_index + rela_count;
   const u32 strtab_index = symtab_index + 1;
   const u32 shstrtab_index = strtab_index + 1;
   const u32 header_count = shstrtab_index + 1 + (needs_note ? 1 : 0);
 
-  u64 rela_offset = align_up(note_offset, 8);
-  const u64 rela_size = object.relocations.size() * RELA_SIZE;
-  const u64 symtab_offset = align_up(rela_offset + rela_size, 8);
+  std::vector<u64> rela_offset_of(section_count, 0);
+  u64 rela_cursor = align_up(note_offset, 8);
+  for (const u32 at : rela_sections) {
+    rela_offset_of[at] = rela_cursor;
+    rela_cursor += rela_count_of[at] * RELA_SIZE;
+    rela_cursor = align_up(rela_cursor, 8);
+  }
+  const u64 symtab_offset = align_up(rela_cursor, 8);
   const u64 symtab_size = table.bytes.size();
   u64 strtab_offset = align_up(symtab_offset + symtab_size, 1);
   const u64 strtab_size = table.names.bytes.size();
@@ -242,11 +265,10 @@ std::vector<u8> write_elf64(const Object& object, const Machine machine) {
   for (u32 at = 0; at < section_count; ++at) {
     shstrtab_name_of[at] = shstrtab.add(object.sections[at].name);
   }
-  const std::string rela_section =
-      object.relocations.empty()
-          ? ".rela.text"
-          : ".rela" + object.sections[object.relocations.front().section].name;
-  const u32 rela_name = shstrtab.add(rela_section);
+  std::vector<u32> rela_name_of(section_count, 0);
+  for (const u32 at : rela_sections) {
+    rela_name_of[at] = shstrtab.add(".rela" + object.sections[at].name);
+  }
   const u32 symtab_name = shstrtab.add(".symtab");
   const u32 strtab_name = shstrtab.add(".strtab");
   const u32 shstrtab_name = shstrtab.add(".shstrtab");
@@ -295,11 +317,15 @@ std::vector<u8> write_elf64(const Object& object, const Machine machine) {
     }
   }
 
-  // Relocation table for the code section.
-  if (!object.relocations.empty()) {
-    pad_to(rela_offset, 8);
-    DCHECK(out.size() == rela_offset);
+  // One relocation table per relocated section, each holding that
+  // section's entries in the order they were added.
+  for (const u32 at : rela_sections) {
+    pad_to(rela_offset_of[at], 8);
+    DCHECK(out.size() == rela_offset_of[at]);
     for (const Relocation& reloc : object.relocations) {
+      if (reloc.section != at) {
+        continue;
+      }
       put64(out, reloc.offset);
       const u64 info =
           static_cast<u64>(resolve(reloc.symbol)) << 32 | reloc.type;
@@ -346,12 +372,9 @@ std::vector<u8> write_elf64(const Object& object, const Machine machine) {
            flags_of(section), 0, section_offset[at], section.bytes.size(), 0, 0,
            section.align == 0 ? 1 : section.align, 0);
   }
-  if (!object.relocations.empty()) {
-    header(rela_name, SHT_RELA, 0, 0, rela_offset, rela_size, symtab_index,
-           text_section, 8, RELA_SIZE);
-  } else {
-    header(rela_name, SHT_RELA, 0, 0, 0, 0, symtab_index, text_section, 8,
-           RELA_SIZE);
+  for (const u32 at : rela_sections) {
+    header(rela_name_of[at], SHT_RELA, 0, 0, rela_offset_of[at],
+           rela_count_of[at] * RELA_SIZE, symtab_index, at + 1, 8, RELA_SIZE);
   }
   header(symtab_name, SHT_SYMTAB, 0, 0, symtab_offset, symtab_size,
          strtab_index, table.first_global, 8, SYM_SIZE);
