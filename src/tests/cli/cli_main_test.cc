@@ -1057,8 +1057,11 @@ TEST_CASE("Build builds every root it is named") {
   CHECK(run_verb_on_roots("build", dir, {"--color=never"}) == 0);
   // Each root writes beside its own manifest, and the receipt counts
   // the pair as the targets they built.
-  CHECK(io::file_size(dir.join("a/out/x86_64-unknown-linux-gnu/app")) > 0);
-  CHECK(io::file_size(dir.join("b/out/x86_64-unknown-linux-gnu/app")) > 0);
+  const codegen::Target host = codegen::host_target();
+  const std::string exe = host.is_windows() ? "app.exe" : "app";
+  const std::string suffix = host.triple + "/" + exe;
+  CHECK(io::file_size(dir.join("a/out/" + suffix)) > 0);
+  CHECK(io::file_size(dir.join("b/out/" + suffix)) > 0);
   const std::string result = captured.text();
   CHECK(result.find("Built     2 targets") != std::string::npos);
 }
