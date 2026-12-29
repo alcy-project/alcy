@@ -13,6 +13,9 @@
 use std::path::prelude::Path
 use std::sys::error::from_errno
 
+#[when(target.os == "windows")]
+use std::sys::error::last_error
+
 #[
   when(
     target
@@ -383,8 +386,6 @@ use std::arch::syscall::syscall4
 
     fn CloseHandle(handle: *u8) -> i32
 
-    fn GetLastError() -> u32
-
     fn MultiByteToWideChar(
       code_page: u32,
       flags: u32,
@@ -419,7 +420,7 @@ use std::arch::syscall::syscall4
     }
     if count <= 0 {
       ret Result::Err(
-        from_errno(unsafe { GetLastError() })
+        from_errno(last_error())
           .or_panic(
             "a failed call reports an error",
           )
@@ -438,7 +439,7 @@ use std::arch::syscall::syscall4
     }
     if written != count {
       ret Result::Err(
-        from_errno(unsafe { GetLastError() })
+        from_errno(last_error())
           .or_panic(
             "a failed call reports an error",
           )
@@ -465,7 +466,7 @@ use std::arch::syscall::syscall4
         }
         if file == 0 as *u8 {
           ret Result::Err(
-            from_errno(unsafe { GetLastError() })
+            from_errno(last_error())
               .or_panic(
                 "a failed call reports an error",
               )
@@ -475,7 +476,7 @@ use std::arch::syscall::syscall4
         _ := unsafe { CloseHandle(file) }
         if flushed == 0 {
           ret Result::Err(
-            from_errno(unsafe { GetLastError() })
+            from_errno(last_error())
               .or_panic(
                 "a failed call reports an error",
               )

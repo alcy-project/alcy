@@ -19,6 +19,9 @@ use std::path::prelude::Path
 use std::sys::error::OsError
 use std::sys::error::from_errno
 
+#[when(target.os == "windows")]
+use std::sys::error::last_error
+
 // The boundary every supported kernel maps on, in bytes: the common
 // multiple of the page sizes the targets run with and of the
 // granularity Windows requires a mapped offset to sit on.
@@ -765,8 +768,6 @@ extern "C" {
   fn UnmapViewOfFile(addr: *u8) -> i32
 
   fn CloseHandle(handle: *u8) -> i32
-
-  fn GetLastError() -> u32
 }
 
 #[when(target.os == "windows")]
@@ -800,8 +801,8 @@ const FILE_MAP_READ: u32 := 4u32
 const FILE_MAP_WRITE: u32 := 2u32
 
 #[when(target.os == "windows")]
-fn last_error() -> OsError {
-  ret from_errno(unsafe { GetLastError() })
+fn reported_error() -> OsError {
+  ret from_errno(last_error())
     .or_panic(
       "a failed call reports an error",
     )
@@ -829,7 +830,7 @@ fn open_file(path: &Path, write: bool) -> Result<*u8, OsError> {
     )
   }
   if file == 0 as *u8 {
-    ret Result::Err(last_error())
+    ret Result::Err(reported_error())
   }
   ret Result::Ok(file)
 }
@@ -851,7 +852,7 @@ impl Mmap {
           mut size := 0i64
           if GetFileSizeEx(file, &mut size as *mut i64) == 0 {
             _ := CloseHandle(file)
-            ret Result::Err(last_error())
+            ret Result::Err(reported_error())
           }
           size_u := size as u64
           mut avail := 0u64
@@ -888,7 +889,7 @@ impl Mmap {
             )
           if mapping == 0 as *u8 {
             _ := CloseHandle(file)
-            ret Result::Err(last_error())
+            ret Result::Err(reported_error())
           }
           view :=
             MapViewOfFile(
@@ -901,7 +902,7 @@ impl Mmap {
           if view == 0 as *u8 {
             _ := CloseHandle(mapping)
             _ := CloseHandle(file)
-            ret Result::Err(last_error())
+            ret Result::Err(reported_error())
           }
           // The file lives in the object the view came from; the handle
           // that opened it has said its piece.
@@ -956,7 +957,7 @@ impl MmapMut {
           mut size := 0i64
           if GetFileSizeEx(file, &mut size as *mut i64) == 0 {
             _ := CloseHandle(file)
-            ret Result::Err(last_error())
+            ret Result::Err(reported_error())
           }
           size_u := size as u64
           mut avail := 0u64
@@ -992,7 +993,7 @@ impl MmapMut {
             )
           if mapping == 0 as *u8 {
             _ := CloseHandle(file)
-            ret Result::Err(last_error())
+            ret Result::Err(reported_error())
           }
           view :=
             MapViewOfFile(
@@ -1005,7 +1006,7 @@ impl MmapMut {
           if view == 0 as *u8 {
             _ := CloseHandle(mapping)
             _ := CloseHandle(file)
-            ret Result::Err(last_error())
+            ret Result::Err(reported_error())
           }
           ret Result::Ok(
             MmapMut {
@@ -1039,10 +1040,10 @@ impl MmapMut {
     unsafe {
       if self.view != 0 as *mut u8 {
         if FlushViewOfFile(self.view, 0usize) == 0 {
-          ret Result::Err(last_error())
+          ret Result::Err(reported_error())
         }
         if FlushFileBuffers(self.file) == 0 {
-          ret Result::Err(last_error())
+          ret Result::Err(reported_error())
         }
       }
       ret Result::Ok(())

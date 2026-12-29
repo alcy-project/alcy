@@ -244,6 +244,19 @@ pub fn errno() -> i32 {
   ret unsafe { *__error() }
 }
 
+#[when(target.os == "windows")]
+extern "C" {
+  fn GetLastError() -> u32
+}
+
+// The error number of the last failed call on this thread. Windows
+// keeps it per thread, and reading it right after a failed call is
+// how a caller learns which failure the kernel reported.
+#[when(target.os == "windows")]
+pub fn last_error() -> u32 {
+  ret unsafe { GetLastError() }
+}
+
 #[when(testing)] {
   #[test]
   fn from_errno_keeps_reported_number() {
