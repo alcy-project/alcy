@@ -976,9 +976,7 @@ impl MmapMut {
   // asked to write the mapped pages back before this call answers.
   pub fn flush(self: &Self) -> Result<(), OsError> {
     if self.mapped != 0usize {
-      n := unsafe {
-        msync(self.base as *u8, self.mapped, DARWIN_MS_SYNC)
-      }
+      n := unsafe { msync(self.base as *u8, self.mapped, DARWIN_MS_SYNC) }
       if n != 0 {
         ret Result::Err(darwin_reported())
       }
@@ -1348,7 +1346,7 @@ impl MmapMut {
       .os !=
       "windows" &&
       target
-        .os !=
+      .os !=
       "darwin" &&
       !(
         target
@@ -1368,7 +1366,7 @@ pub struct Mmap {
       .os !=
       "windows" &&
       target
-        .os !=
+      .os !=
       "darwin" &&
       !(
         target
@@ -1388,7 +1386,7 @@ pub struct MmapMut {
       .os !=
       "windows" &&
       target
-        .os !=
+      .os !=
       "darwin" &&
       !(
         target
@@ -1434,7 +1432,7 @@ impl Mmap {
       .os !=
       "windows" &&
       target
-        .os !=
+      .os !=
       "darwin" &&
       !(
         target

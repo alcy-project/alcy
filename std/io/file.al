@@ -348,7 +348,7 @@ use std::arch::syscall::syscall4
       .os !=
       "windows" &&
       target
-        .os !=
+      .os !=
       "darwin" &&
       !(
         target
@@ -451,7 +451,9 @@ use std::arch::syscall::syscall4
   fn wide_name(bytes: &[u8]) -> Result<Vec<u16>, OsError> {
     if bytes.len() == 0 {
       ret Result::Err(
-        from_errno(3).or_panic("a failed call reports an error") // ERROR_PATH_NOT_FOUND
+        from_errno(3)
+          .or_panic("a failed call reports an error") // ERROR_PATH_NOT_FOUND
+
       )
     }
     count := unsafe {
@@ -790,9 +792,7 @@ use std::arch::syscall::syscall4
         out.reserve(READ_CHUNK)
       }
       spare := unsafe { out.spare_capacity_mut() }
-      n := unsafe {
-        read(fd, unsafe { slice_at_mut(spare, 0) } as *u8, spare.len())
-      }
+      n := unsafe { read(fd, unsafe { slice_at_mut(spare, 0) } as *u8, spare.len()) }
       if n < 0 {
         if unsafe { errno() } == EINTR {
           continue
@@ -863,9 +863,7 @@ use std::arch::syscall::syscall4
   }
 
   fn write_file_parts(path: &Path, bytes: &[u8]) -> Result<usize, OsError> {
-    fd := unsafe {
-      open_at(path.encoded_bytes().as_slice(), O_WRONLY + O_CREAT + O_TRUNC)
-    }
+    fd := unsafe { open_at(path.encoded_bytes().as_slice(), O_WRONLY + O_CREAT + O_TRUNC) }
     if fd < 0 {
       ret Result::Err(just_reported())
     }
@@ -907,7 +905,7 @@ use std::arch::syscall::syscall4
       .os !=
       "windows" &&
       target
-        .os !=
+      .os !=
       "darwin" &&
       !(
         target
