@@ -3,3 +3,9 @@ exit = 0
 
 [program.sweep.wasm]
 skip = "a mapping names no concept the target has; io panics there too"
+
+[program.sweep.darwin]
+skip = "the file io and the mapping the program reads are not carried for the target yet"
+
+[program.sweep.windows]
+skip = "the write the mapping follows is Linux-only in the standard library"
