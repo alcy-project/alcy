@@ -57,7 +57,7 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config) {
     }
   }
   // A module scope names modules of one manifest, so it needs one root.
-  if (!config.mods.empty() && !config.input.empty()) {
+  if (!config.mods.empty() && config.roots().size() > 1) {
     return base::make_err(ConfigError::ModsWithInput);
   }
   // `--output` names one artifact, so a run that selects several
@@ -66,6 +66,17 @@ base::Result<void, ConfigError> validate_cli_config(const CliConfig& config) {
       (config.all_targets || config.target_list.size() > 1) &&
       !config.output.empty()) {
     return base::make_err(ConfigError::BuildOutputWithTargets);
+  }
+  // Several roots write nowhere shared: each would name its own
+  // artifact, and `--output` names one.
+  if (config.subcommand == Subcommand::Build && config.roots().size() > 1 &&
+      !config.output.empty()) {
+    return base::make_err(ConfigError::OutputWithMultipleRoots);
+  }
+  // `--manifest` reads the goal package's manifest, and several roots
+  // have several of those.
+  if (config.roots().size() > 1 && !config.manifest.empty()) {
+    return base::make_err(ConfigError::ManifestWithMultipleRoots);
   }
   if (config.subcommand != Subcommand::Compile &&
       (config.no_std || !config.deps.empty())) {
@@ -137,8 +148,10 @@ void append_config_error_diagnostic_impl(
       origin = &config.provenance.deps;
       break;
     case ConfigError::BuildOutputWithTargets:
+    case ConfigError::OutputWithMultipleRoots:
       origin = &config.provenance.output;
       break;
+    case ConfigError::ManifestWithMultipleRoots:
     case ConfigError::ModsWithInput:
     case ConfigError::ReleaseWithProfile:
     case ConfigError::CleanCacheWithTarget: break;
@@ -198,6 +211,10 @@ std::string describe_config_error(ConfigError error, i18n::Language language) {
       return i18n::format<Key::CliModsWithInput>(language);
     case ConfigError::BuildOutputWithTargets:
       return i18n::format<Key::CliBuildOutputWithTargets>(language);
+    case ConfigError::OutputWithMultipleRoots:
+      return i18n::format<Key::CliOutputWithMultipleRoots>(language);
+    case ConfigError::ManifestWithMultipleRoots:
+      return i18n::format<Key::CliManifestWithMultipleRoots>(language);
     case ConfigError::CleanCacheWithTarget:
       return i18n::format<Key::CliCleanCacheWithTarget>(language);
   }

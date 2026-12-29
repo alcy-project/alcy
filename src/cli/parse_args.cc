@@ -344,7 +344,15 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
     }
   } else if (!positionals.empty()) {
     c.input = positionals[0];
-    c.program_args.assign(positionals.begin() + 1, positionals.end());
+    if (c.subcommand == Subcommand::Build ||
+        c.subcommand == Subcommand::Check || c.subcommand == Subcommand::Lint) {
+      // These verbs act on every directory they are named: the first
+      // positional is the config's input, the rest are more of the
+      // same, each a root of its own.
+      c.extra_roots.assign(positionals.begin() + 1, positionals.end());
+    } else {
+      c.program_args.assign(positionals.begin() + 1, positionals.end());
+    }
   }
 
   return base::make_ok(c);
@@ -406,7 +414,10 @@ ParseOutcome to_outcome(arg::Parser& parser,
           config.subcommand == Subcommand::Check ||
           config.subcommand == Subcommand::Fmt ||
           config.subcommand == Subcommand::Lint) {
-        if (path::has_source_extension(config.input)) {
+        for (const std::string_view root : config.roots()) {
+          if (!path::has_source_extension(root)) {
+            continue;
+          }
           ParseFailure failure;
           arg::ParseError error(arg::ErrorCode::InvalidValue, "positional",
                                 "must be a package or project directory");

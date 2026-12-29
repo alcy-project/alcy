@@ -1,0 +1,8 @@
+[cli]
+subcommand = "check"
+cwd = "."
+args = ["a", "b"]
+
+[cli.expect]
+exit = "non-zero"
+contains = ["1 of 2 checks"]

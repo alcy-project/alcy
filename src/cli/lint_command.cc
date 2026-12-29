@@ -64,10 +64,10 @@ struct LintTarget {
 // beside the package or project manifest otherwise.
 base::Result<LintTarget, diag::Reported> resolve_target(
     pipeline::PipelineContext& ctx,
-    const CliConfig& config,
+    std::string_view root,
     linter::LintConfig* lint_config) {
   base::Result<path::Path, diag::Reported> acted =
-      pipeline::manifest_directory(ctx, config.input);
+      pipeline::manifest_directory(ctx, root);
   if (acted.is_err()) {
     return base::make_err(diag::Reported{});
   }
@@ -252,6 +252,29 @@ ResultCode lint_result_code(const pipeline::PipelineContext& ctx) {
   return ResultCode::Success;
 }
 
+// Names every file an error diagnostic sits in, in the order the bag
+// reports them. An error with no span names no file and stays a
+// diagnostic only.
+void note_failed_files(const pipeline::PipelineContext& ctx,
+                       Envelope& envelope) {
+  ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
+    const std::optional<diag::Span> primary = diagnostic.primary_text_span();
+    if (diagnostic.severity != diag::Severity::Error || !primary.has_value()) {
+      return;
+    }
+    const std::optional<std::string_view> name =
+        ctx.sources.name(primary->file);
+    if (!name.has_value()) {
+      return;
+    }
+    const std::string file(*name);
+    if (std::find(envelope.failed_units.begin(), envelope.failed_units.end(),
+                  file) == envelope.failed_units.end()) {
+      envelope.failed_units.push_back(file);
+    }
+  });
+}
+
 // The rule table as text, one rule per line: the id, its default level,
 // and the summary. The id column is padded so a reader can scan the
 // levels down a terminal.
@@ -317,64 +340,91 @@ ResultCode run_lint(const CliConfig& config,
     return ResultCode::Success;
   }
 
-  linter::LintConfig lint_config{};
-  base::Result<LintTarget, diag::Reported> target =
-      resolve_target(ctx, config, &lint_config);
-  if (target.is_err()) {
-    return ResultCode::LintFailed;
-  }
-  const LintTarget resolved = std::move(target).unwrap();
-  if (!apply_overrides(config, lint_config, ctx.bag)) {
-    return ResultCode::LintFailed;
-  }
-  // The run-mode flags are additive: the file can turn either on and the
-  // command line adds to it.
-  lint_config.deny_warnings =
-      lint_config.deny_warnings || config.lint_deny_warnings;
-  lint_config.borrow_checks =
-      lint_config.borrow_checks && !config.lint_no_borrow_checks;
+  const std::vector<std::string_view> roots = config.roots();
 
-  u32 fixed = 0;
-  if (config.lint_fix) {
-    fixed = run_fix_passes(ctx, resolved, lint_config, ctx.bag);
+  if (roots.size() == 1) {
+    linter::LintConfig lint_config{};
+    base::Result<LintTarget, diag::Reported> target =
+        resolve_target(ctx, roots.front(), &lint_config);
+    if (target.is_err()) {
+      return ResultCode::LintFailed;
+    }
+    const LintTarget resolved = std::move(target).unwrap();
+    if (!apply_overrides(config, lint_config, ctx.bag)) {
+      return ResultCode::LintFailed;
+    }
+    // The run-mode flags are additive: the file can turn either on and
+    // the command line adds to it.
+    lint_config.deny_warnings =
+        lint_config.deny_warnings || config.lint_deny_warnings;
+    lint_config.borrow_checks =
+        lint_config.borrow_checks && !config.lint_no_borrow_checks;
+
+    u32 fixed = 0;
+    if (config.lint_fix) {
+      fixed = run_fix_passes(ctx, resolved, lint_config, ctx.bag);
+    }
+
+    base::Result<linter::LintOutcome, diag::Reported> result =
+        lint_target(ctx, resolved, lint_config);
+    envelope.trace = trace.take_events();
+    // The module scope narrows the report to what the named modules'
+    // files carry; the lint itself was the whole project's, which is
+    // what a project's rules need.
+    filter_bag_to_modules(ctx.bag, ctx.sources, config.mods);
+    // The repairs landed even if the final pass found a new error, so
+    // the count is recorded before the failure is returned.
+    envelope.fix_count = fixed;
+    if (result.is_err()) {
+      return ResultCode::LintFailed;
+    }
+    finish(std::move(result).unwrap(), envelope);
+    if (ctx.bag.has_errors()) {
+      note_failed_files(ctx, envelope);
+    }
+    return lint_result_code(ctx);
   }
 
-  base::Result<linter::LintOutcome, diag::Reported> result =
-      lint_target(ctx, resolved, lint_config);
+  // Several roots: each resolves its own settings, lints in the shared
+  // context, and adds its counts to the run's. A root that cannot be
+  // resolved or linted stops the run there, with the earlier roots'
+  // findings already in the bag. A module scope never reaches here:
+  // validation refuses it beside a second directory.
   envelope.trace = trace.take_events();
-  // The module scope narrows the report to what the named modules'
-  // files carry; the lint itself was the whole project's, which is
-  // what a project's rules need.
-  filter_bag_to_modules(ctx.bag, ctx.sources, config.mods);
-  // The repairs landed even if the final pass found a new error, so the
-  // count is recorded before the failure is returned.
-  envelope.fix_count = fixed;
-  if (result.is_err()) {
-    return ResultCode::LintFailed;
+  envelope.status = Status::Ok;
+  envelope.outcome = Outcome::Linted;
+  envelope.receipt_kind = ReceiptKind::Lint;
+  for (const std::string_view root : roots) {
+    linter::LintConfig lint_config{};
+    base::Result<LintTarget, diag::Reported> target =
+        resolve_target(ctx, root, &lint_config);
+    if (target.is_err()) {
+      return ResultCode::LintFailed;
+    }
+    const LintTarget resolved = std::move(target).unwrap();
+    if (!apply_overrides(config, lint_config, ctx.bag)) {
+      return ResultCode::LintFailed;
+    }
+    lint_config.deny_warnings =
+        lint_config.deny_warnings || config.lint_deny_warnings;
+    lint_config.borrow_checks =
+        lint_config.borrow_checks && !config.lint_no_borrow_checks;
+    if (config.lint_fix) {
+      envelope.fix_count += run_fix_passes(ctx, resolved, lint_config, ctx.bag);
+    }
+    base::Result<linter::LintOutcome, diag::Reported> result =
+        lint_target(ctx, resolved, lint_config);
+    if (result.is_err()) {
+      return ResultCode::LintFailed;
+    }
+    const linter::LintOutcome outcome = std::move(result).unwrap();
+    envelope.units_run += outcome.file_count;
+    envelope.file_count += outcome.file_count;
+    envelope.module_count += outcome.module_count;
+    envelope.lint_count += outcome.warning_count + outcome.error_count;
   }
-  finish(std::move(result).unwrap(), envelope);
   if (ctx.bag.has_errors()) {
-    // A denied finding fails its file: the receipt names every file
-    // an error diagnostic sits in, in the order the bag reports
-    // them. An error with no span names no file and stays a
-    // diagnostic only.
-    ctx.bag.for_each([&](const diag::Diagnostic& diagnostic) {
-      const std::optional<diag::Span> primary = diagnostic.primary_text_span();
-      if (diagnostic.severity != diag::Severity::Error ||
-          !primary.has_value()) {
-        return;
-      }
-      const std::optional<std::string_view> name =
-          ctx.sources.name(primary->file);
-      if (!name.has_value()) {
-        return;
-      }
-      const std::string file(*name);
-      if (std::find(envelope.failed_units.begin(), envelope.failed_units.end(),
-                    file) == envelope.failed_units.end()) {
-        envelope.failed_units.push_back(file);
-      }
-    });
+    note_failed_files(ctx, envelope);
   }
   return lint_result_code(ctx);
 }

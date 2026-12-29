@@ -63,6 +63,7 @@ TEST_CASE("Parse build subcommand") {
                             .opt_overrides = {},
                             .opt_list = false,
                             .input = "mydir",
+                            .extra_roots = {},
                             .directory = "",
                             .config_dir = "",
 
@@ -385,6 +386,28 @@ TEST_CASE("Parse run forwards trailing positionals") {
   CHECK(config.program_args.size() == 2);
   CHECK(config.program_args[0] == "hello");
   CHECK(config.program_args[1] == "world");
+}
+
+TEST_CASE("Parse build, check, and lint take directory roots") {
+  const std::string_view check[] = {"alcy", "check", "pkg-a", "pkg-b", "pkg-c"};
+  const CliConfig checked = parse_ok(check);
+  CHECK(checked.input == "pkg-a");
+  CHECK(checked.extra_roots.size() == 2);
+  CHECK(checked.extra_roots[0] == "pkg-b");
+  CHECK(checked.extra_roots[1] == "pkg-c");
+  CHECK(checked.program_args.empty());
+
+  const std::string_view build[] = {"alcy", "build", "pkg-a", "pkg-b"};
+  const CliConfig built = parse_ok(build);
+  CHECK(built.roots().size() == 2);
+
+  const std::string_view lint[] = {"alcy", "lint", "pkg-a"};
+  const CliConfig linted = parse_ok(lint);
+  CHECK(linted.extra_roots.empty());
+
+  // A source file is not a root for any of them.
+  const std::string_view file[] = {"alcy", "check", "pkg-a", "main.al"};
+  CHECK(!parse(file).is<CliConfig>());
 }
 
 TEST_CASE("Parse global flags around subcommands") {

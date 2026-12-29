@@ -624,6 +624,8 @@
   F(PipelineUnknownFeature, Error, Pipeline, "Feature `{}` is not a CPU feature the toolchain knows; the known features are: {}") \
   F(PipelineFeatureWrongArch, Error, Pipeline, "Feature `{}` belongs to `{}`; this build targets `{}`") \
   F(CliBuildOutputWithTargets, Note, Pipeline, "`--output` names one artifact and cannot serve several targets") \
+  F(CliOutputWithMultipleRoots, Note, Pipeline, "`--output` names one artifact and cannot serve several roots") \
+  F(CliManifestWithMultipleRoots, Note, Pipeline, "`--manifest` names one manifest and cannot serve several roots") \
   F(CliCacheHit, Note, Pipeline, "cache hit") \
   F(CliCacheMiss, Note, Pipeline, "cache miss") \
   F(CliBytePlural, Note, Pipeline, "bytes") \

@@ -56,6 +56,12 @@ enum class ConfigError : u8 {
   // `--output` names one artifact, so it cannot serve a run that
   // selects several targets.
   BuildOutputWithTargets,
+  // `--output` names one artifact, and each root of a multi-root run
+  // writes its own beside its manifest.
+  OutputWithMultipleRoots,
+  // `--manifest` reads the goal package's manifest; a multi-root run
+  // has one per root.
+  ManifestWithMultipleRoots,
   // `--cache` removes the whole cache, which no triple narrows.
   CleanCacheWithTarget,
 };

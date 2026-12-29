@@ -1,0 +1,9 @@
+[cli]
+subcommand = "build"
+cwd = "."
+args = ["a", "b", "-o", "out/demo"]
+
+[cli.expect]
+exit = "non-zero"
+contains = ["--output names one artifact and cannot serve several roots"]
+not_contains = ["Built"]

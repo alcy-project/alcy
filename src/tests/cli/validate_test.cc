@@ -92,11 +92,25 @@ TEST_CASE("Config validation splits files from packages") {
   named.output = "main";
   CHECK(validate_cli_config(named).is_ok());
 
+  // A module scope names modules of one manifest, so one root is what
+  // it gets: a second directory is the contradiction the message
+  // names, and one directory beside `--mod` is allowed.
   CliConfig check{};
   check.subcommand = Subcommand::Check;
   check.input = "pkg";
   check.mods = {"main"};
-  CHECK(validate_cli_config(check).is_err());
+  CHECK(validate_cli_config(check).is_ok());
+
+  CliConfig scoped{};
+  scoped.subcommand = Subcommand::Check;
+  scoped.input = "pkg-a";
+  scoped.extra_roots = {"pkg-b"};
+  scoped.mods = {"main"};
+  CHECK(validate_cli_config(scoped).is_err());
+  CHECK(
+      describe_config_error(ConfigError::ModsWithInput, i18n::Language::EnUs) ==
+      "`--mod` scopes one project; pass a single directory when "
+      "naming modules");
 }
 
 TEST_CASE("Config validation refuses fmt --stdin beside a named file") {
@@ -127,11 +141,39 @@ TEST_CASE("Config validation refuses fmt --stdin beside a named file") {
 }
 
 TEST_CASE("Every configuration error renders a message") {
-  for (u8 i = 0; i <= static_cast<u8>(ConfigError::FmtStdinWithFiles); ++i) {
+  for (u8 i = 0; i <= static_cast<u8>(ConfigError::CleanCacheWithTarget); ++i) {
     CHECK(!describe_config_error(static_cast<ConfigError>(i),
                                  i18n::Language::EnUs)
                .empty());
   }
+}
+
+TEST_CASE("Config validation keeps the multi-root flags single-rooted") {
+  CliConfig output{};
+  output.subcommand = Subcommand::Build;
+  output.input = "pkg-a";
+  output.extra_roots = {"pkg-b"};
+  output.output = "out/demo";
+  CHECK(validate_cli_config(output).is_err());
+  CHECK(describe_config_error(ConfigError::OutputWithMultipleRoots,
+                              i18n::Language::EnUs) ==
+        "`--output` names one artifact and cannot serve several roots");
+
+  CliConfig built{};
+  built.subcommand = Subcommand::Build;
+  built.input = "pkg-a";
+  built.extra_roots = {"pkg-b"};
+  CHECK(validate_cli_config(built).is_ok());
+
+  CliConfig manifest{};
+  manifest.subcommand = Subcommand::Check;
+  manifest.input = "pkg-a";
+  manifest.extra_roots = {"pkg-b"};
+  manifest.manifest = "other/alcy.toml";
+  CHECK(validate_cli_config(manifest).is_err());
+  CHECK(describe_config_error(ConfigError::ManifestWithMultipleRoots,
+                              i18n::Language::EnUs) ==
+        "`--manifest` names one manifest and cannot serve several roots");
 }
 
 TEST_CASE("Config error links conflicting profile flags") {

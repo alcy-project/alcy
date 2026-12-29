@@ -150,6 +150,22 @@ struct CliConfig {
   // absent; the cli substitutes "."). Borrows argv storage, so a config
   // must not outlive the argument vector it was parsed from.
   std::string_view input;
+  // The positional directories after the first that `build`, `check`,
+  // and `lint` act on, in the order given. Every other verb leaves it
+  // empty (`run` reads those slots as its program arguments). Views
+  // borrow argv storage like input.
+  std::vector<std::string_view> extra_roots;
+  // Every directory root this run names: the first positional, then the
+  // repeatable ones, in command-line order. The first element may be
+  // empty, which is the working directory spelled the way the pipeline
+  // reads it.
+  [[nodiscard]] std::vector<std::string_view> roots() const {
+    std::vector<std::string_view> all;
+    all.reserve(1 + extra_roots.size());
+    all.push_back(input);
+    all.insert(all.end(), extra_roots.begin(), extra_roots.end());
+    return all;
+  }
   // The directory the run acts from, named with `-C`. Borrows argv
   // storage like input.
   std::string_view directory;

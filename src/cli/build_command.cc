@@ -54,6 +54,7 @@ namespace {
 // configuration ran.
 ConfigReport run_config_build(
     const CliConfig& config,
+    std::string_view root,
     const TargetSpec& spec,
     std::vector<std::unique_ptr<pipeline::PipelineContext>>& owned,
     TraceCapture* trace) {
@@ -77,7 +78,7 @@ ConfigReport run_config_build(
   base::Result<pipeline::BuildResult, diag::Reported> result =
       [&]() -> base::Result<pipeline::BuildResult, diag::Reported> {
     base::Result<path::Path, diag::Reported> acted =
-        pipeline::manifest_directory(*build_ctx, config.input);
+        pipeline::manifest_directory(*build_ctx, root);
     if (acted.is_err()) {
       return base::make_err(diag::Reported{});
     }
@@ -196,15 +197,17 @@ ResultCode run_build(const CliConfig& config,
   // dropped.
   const std::vector<TargetSpec> configs =
       resolve_invocation_targets(config, ctx);
-  if (configs.size() == 1) {
-    // The single-configuration path adds only the resolved triple to
-    // what `build` has always done: same context, same report.
+  const std::vector<std::string_view> roots = config.roots();
+  if (roots.size() == 1 && configs.size() == 1) {
+    // The single-root, single-configuration path adds only the
+    // resolved triple to what `build` has always done: same context,
+    // same report.
     const TargetSpec& only = configs.front();
     ctx.target =
         codegen::Target{only.triple, only.width == 32 ? ir::PointerWidth::W32
                                                       : ir::PointerWidth::W64};
     base::Result<path::Path, diag::Reported> acted =
-        pipeline::manifest_directory(ctx, config.input);
+        pipeline::manifest_directory(ctx, roots.front());
     if (acted.is_err()) {
       return failed;
     }
@@ -326,24 +329,11 @@ ResultCode run_build(const CliConfig& config,
     return ResultCode::Success;
   }
 
-  // Multiple configurations: each builds in a fresh context and streams
-  // its unit line and diagnostics before the next one starts, while
-  // every one still runs. The trace capture is the concatenation of what
-  // each configuration recorded, in the order the run happened.
-  std::string subject(config.input.empty() ? "." : std::string(config.input));
-  base::Result<path::Path, diag::Reported> acted =
-      pipeline::manifest_directory(ctx, config.input);
-  if (acted.is_ok()) {
-    const path::Path raw_dir = std::move(acted).unwrap();
-    base::Result<pipeline::ManifestProbe, diag::Reported> probe =
-        pipeline::require_package_manifest(ctx, raw_dir.as_view());
-    if (probe.is_ok()) {
-      if (const std::optional<ManifestSubject> named = manifest_subject(
-              ctx, std::move(probe).unwrap(), config.language)) {
-        subject = named->display;
-      }
-    }
-  }
+  // Every root announces itself, then builds its configurations: each
+  // pair builds in a fresh context and streams its unit line and
+  // diagnostics before the next one starts, while every one still
+  // runs. The trace capture is the concatenation of what each pair
+  // recorded, in the order the run happened.
   const term::ColorStyle style =
       term::console_color_style(term::Stream::Stderr, config.color_mode);
   const diag::RenderOptions announce_options{
@@ -353,14 +343,6 @@ ResultCode run_build(const CliConfig& config,
   FdSink err_sink{io::STDERR_FD};
   const Logger err{&FdSink::write, &err_sink};
   const bool streaming_chatter = !config.json && !config.quiet;
-  if (streaming_chatter) {
-    const std::string headed =
-        subject + " (" + std::to_string(configs.size()) + " " +
-        std::string(i18n::text<i18n::Key::CliTargetPlural>(config.language)) +
-        ")";
-    announce(err, i18n::text<i18n::Key::CliVerbBuilding>(config.language),
-             headed, announce_options);
-  }
   const auto stream_config = [&](const ConfigReport& report) {
     if (config.json) {
       return;
@@ -379,25 +361,49 @@ ResultCode run_build(const CliConfig& config,
 
   TraceCapture merged;
   std::vector<ConfigReport> reports;
-  reports.reserve(configs.size());
+  reports.reserve(roots.size() * configs.size());
   bool any_failed = false;
   envelope.cache = pipeline::CacheOutcome::Off;
-  for (const TargetSpec& spec : configs) {
-    ConfigReport report =
-        run_config_build(config, spec, envelope.owned_contexts, &merged);
-    if (report.status != Status::Ok) {
-      any_failed = true;
+  for (const std::string_view root : roots) {
+    std::string subject(root.empty() ? "." : std::string(root));
+    base::Result<path::Path, diag::Reported> acted =
+        pipeline::manifest_directory(ctx, root);
+    if (acted.is_ok()) {
+      const path::Path raw_dir = std::move(acted).unwrap();
+      base::Result<pipeline::ManifestProbe, diag::Reported> probe =
+          pipeline::require_package_manifest(ctx, raw_dir.as_view());
+      if (probe.is_ok()) {
+        if (const std::optional<ManifestSubject> named = manifest_subject(
+                ctx, std::move(probe).unwrap(), config.language)) {
+          subject = named->display;
+        }
+      }
     }
-    envelope.cache =
-        pipeline::combine_cache_outcome(envelope.cache, report.cache);
-    stream_config(report);
-    reports.push_back(std::move(report));
+    if (streaming_chatter) {
+      const std::string headed =
+          subject + " (" + std::to_string(configs.size()) + " " +
+          std::string(i18n::text<i18n::Key::CliTargetPlural>(config.language)) +
+          ")";
+      announce(err, i18n::text<i18n::Key::CliVerbBuilding>(config.language),
+               headed, announce_options);
+    }
+    for (const TargetSpec& spec : configs) {
+      ConfigReport report = run_config_build(config, root, spec,
+                                             envelope.owned_contexts, &merged);
+      if (report.status != Status::Ok) {
+        any_failed = true;
+      }
+      envelope.cache =
+          pipeline::combine_cache_outcome(envelope.cache, report.cache);
+      stream_config(report);
+      reports.push_back(std::move(report));
+    }
   }
   envelope.trace = std::move(merged);
   envelope.status = any_failed ? Status::Error : Status::Ok;
   envelope.outcome = Outcome::Built;
   envelope.receipt_kind = ReceiptKind::Build;
-  envelope.units_run = configs.size();
+  envelope.units_run = reports.size();
   envelope.configs = std::move(reports);
   envelope.profile_name = std::string(config.profile);
   envelope.freestanding = config.freestanding;

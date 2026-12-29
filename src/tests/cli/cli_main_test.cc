@@ -876,6 +876,77 @@ TEST_CASE("Lint without --fix leaves the source alone") {
   CHECK(unchanged.find("loop") == std::string::npos);
 }
 
+// Two packages under one temp dir, named for the roots the cases give.
+bool write_two_packages(io::TempDir& dir) {
+  return write_package(dir, "a", "fn main() -> i32 {\n  ret 0\n}\n") &&
+         write_package(dir, "b", "fn main() -> i32 {\n  ret 0\n}\n");
+}
+
+i32 run_verb_on_roots(std::string_view verb,
+                      io::TempDir& dir,
+                      const std::vector<std::string>& extra) {
+  std::vector<std::string> storage{"alcy", std::string(verb), dir.join("a"),
+                                   dir.join("b")};
+  storage.insert(storage.end(), extra.begin(), extra.end());
+  std::vector<char*> argv;
+  argv.reserve(storage.size());
+  for (std::string& arg : storage) {
+    argv.push_back(arg.data());
+  }
+  return cli_main(static_cast<i32>(argv.size()), argv.data());
+}
+
+TEST_CASE("Lint lints every root it is named") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_multiroot_lint_");
+  const bool setup = write_two_packages(dir);
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  {
+    SilencedOutput silenced;
+    CHECK(run_verb_on_roots("lint", dir, {"--color=never"}) == 0);
+  }
+  const std::string untouched = io::read_file(dir.join("a/main.al"));
+  CHECK(untouched.find("ret 0") != std::string::npos);
+}
+
+TEST_CASE("Check takes several roots and counts them together") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_multiroot_check_");
+  const bool setup =
+      write_package(dir, "a", "fn main() -> i32 {\n  ret 0\n}\n") &&
+      write_package(dir, "b", "fn main() -> i32 {\n  ret \"x\"\n}\n");
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  CapturedStdout captured(dir.join("stdout.txt"));
+  CHECK(captured.ok());
+  if (!captured.ok()) {
+    return;
+  }
+  CapturedStderr errors(dir.join("stderr.txt"));
+  CHECK(errors.ok());
+  if (!errors.ok()) {
+    return;
+  }
+  CHECK(run_verb_on_roots("check", dir, {"--color=never"}) != 0);
+  // Each root announces itself before its configurations run; the two
+  // packages share a manifest name, so the announce repeats.
+  const std::string announced = errors.text();
+  usize announce_count = 0;
+  for (usize at = announced.find("Checking  package app");
+       at != std::string::npos;
+       at = announced.find("Checking  package app", at + 1)) {
+    ++announce_count;
+  }
+  CHECK(announce_count == 2);
+  CHECK(announced.find("ret \"x\"") != std::string::npos);
+  // The receipt counts every root's configuration: one failed of two.
+  const std::string result = captured.text();
+  CHECK(result.find("1 of 2 checks") != std::string::npos);
+}
+
 #if ALCY_TEST_LINKS
 TEST_CASE("Build finds the manifest above the working directory") {
 #if !ALCY_BACKEND_LLVM
@@ -934,6 +1005,37 @@ TEST_CASE("Build -C acts from the directory it names") {
   SilencedOutput silenced;
   CHECK(run_build_with(dir, "proj", extra) == 0);
   CHECK(io::file_size(dir.join("proj/out/app")) > 0);
+}
+
+TEST_CASE("Build builds every root it is named") {
+#if !ALCY_BACKEND_LLVM
+  // The direct backend writes a module, not the executable this case
+  // builds.
+  return;
+#endif
+  io::TempDir dir = io::TempDir::create_unique("alcy_cli_multiroot_build_");
+  const bool setup = write_two_packages(dir);
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  CapturedStdout captured(dir.join("stdout.txt"));
+  CHECK(captured.ok());
+  if (!captured.ok()) {
+    return;
+  }
+  CapturedStderr errors(dir.join("stderr.txt"));
+  CHECK(errors.ok());
+  if (!errors.ok()) {
+    return;
+  }
+  CHECK(run_verb_on_roots("build", dir, {"--color=never"}) == 0);
+  // Each root writes beside its own manifest, and the receipt counts
+  // the pair as the targets they built.
+  CHECK(io::file_size(dir.join("a/out/x86_64-unknown-linux-gnu/app")) > 0);
+  CHECK(io::file_size(dir.join("b/out/x86_64-unknown-linux-gnu/app")) > 0);
+  const std::string result = captured.text();
+  CHECK(result.find("Built     2 targets") != std::string::npos);
 }
 
 TEST_CASE("Build reads the config directory --config-dir names first") {

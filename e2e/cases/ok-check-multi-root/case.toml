@@ -1,0 +1,9 @@
+[cli]
+subcommand = "check"
+cwd = "."
+args = ["a", "b"]
+
+[cli.expect]
+exit = 0
+contains = ["Checked   2 checks"]
+not_contains = ["error"]

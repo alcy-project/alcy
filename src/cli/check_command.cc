@@ -54,12 +54,13 @@ ResultCode finish(const pipeline::CheckOutcome& result,
   return ResultCode::Success;
 }
 
-// Run the frontend over one configuration with a fresh context. The
-// context moves into `owned` so the report's bag and sources stay valid
-// for the envelope; the timestamps each config traced append to
-// `trace`, which is the invocation's one capture.
+// Run the frontend over one configuration of one root with a fresh
+// context. The context moves into `owned` so the report's bag and
+// sources stay valid for the envelope; the timestamps each config
+// traced append to `trace`, which is the invocation's one capture.
 ConfigReport run_config(
     const CliConfig& config,
+    std::string_view root,
     const std::string& triple,
     u32 width,
     std::vector<std::unique_ptr<pipeline::PipelineContext>>& owned,
@@ -81,7 +82,7 @@ ConfigReport run_config(
   const auto started = std::chrono::steady_clock::now();
   auto result = [&]() -> base::Result<pipeline::CheckOutcome, diag::Reported> {
     base::Result<path::Path, diag::Reported> acted =
-        pipeline::manifest_directory(*ctx, config.input);
+        pipeline::manifest_directory(*ctx, root);
     if (acted.is_err()) {
       return base::make_err(diag::Reported{});
     }
@@ -140,6 +141,7 @@ ResultCode run_check(const CliConfig& config,
 
   const std::vector<TargetSpec> configs =
       resolve_invocation_targets(config, ctx);
+  const std::vector<std::string_view> roots = config.roots();
   // The announce and the per-configuration unit lines are narration:
   // quiet drops them. Diagnostics still stream to standard error while
   // they are produced; a JSON invocation carries them inside its
@@ -192,10 +194,11 @@ ResultCode run_check(const CliConfig& config,
     envelope.diagnostics_streamed = true;
   };
 
-  if (configs.size() <= 1) {
-    // The single-configuration path adds only the announce, the unit
-    // line and the receipt to what `check` has always done: same
-    // context on success, same diagnostics on failure.
+  if (roots.size() == 1 && configs.size() <= 1) {
+    // The single-root, single-configuration path adds only the
+    // announce, the unit line and the receipt to what `check` has
+    // always done: same context on success, same diagnostics on
+    // failure.
     std::string triple;
     if (!configs.empty()) {
       const TargetSpec& only = configs.front();
@@ -222,7 +225,7 @@ ResultCode run_check(const CliConfig& config,
       envelope.failed_units = {triple};
     };
     base::Result<path::Path, diag::Reported> acted =
-        pipeline::manifest_directory(ctx, config.input);
+        pipeline::manifest_directory(ctx, roots.front());
     if (acted.is_err()) {
       return failed;
     }
@@ -264,11 +267,19 @@ ResultCode run_check(const CliConfig& config,
     return finish(std::move(result).unwrap(), envelope, config);
   }
 
-  std::string subject;
-  {
-    subject = std::string(config.input.empty() ? "." : config.input);
+  // Every root announces itself, then runs its configurations: each
+  // pair gets a fresh context and streams its unit line and
+  // diagnostics before the next one starts, while every one still
+  // runs. The single trace capture is the concatenation of what each
+  // pair recorded, in the order the run happened.
+  TraceCapture merged;
+  std::vector<ConfigReport> reports;
+  reports.reserve(roots.size() * configs.size());
+  bool any_failed = false;
+  for (const std::string_view root : roots) {
+    std::string subject(root.empty() ? "." : std::string(root));
     base::Result<path::Path, diag::Reported> acted =
-        pipeline::manifest_directory(ctx, config.input);
+        pipeline::manifest_directory(ctx, root);
     if (acted.is_ok()) {
       const path::Path raw_input = std::move(acted).unwrap();
       base::Result<pipeline::ManifestProbe, diag::Reported> probe =
@@ -281,33 +292,24 @@ ResultCode run_check(const CliConfig& config,
         }
       }
     }
-  }
-  announce_check(subject, configs.size());
-
-  // Multiple configurations: each gets a fresh context and streams its
-  // unit line and diagnostics before the next one starts, while every
-  // one still runs. The single trace capture is the
-  // concatenation of what each configuration recorded, in the order
-  // the run happened.
-  TraceCapture merged;
-  std::vector<ConfigReport> reports;
-  reports.reserve(configs.size());
-  bool any_failed = false;
-  for (const TargetSpec& spec : configs) {
-    ConfigReport report = run_config(config, spec.triple, spec.width,
-                                     envelope.owned_contexts, &merged);
-    if (report.status == Status::Error) {
-      any_failed = true;
+    announce_check(subject, configs.size());
+    for (const TargetSpec& spec : configs) {
+      ConfigReport report = run_config(config, root, spec.triple, spec.width,
+                                       envelope.owned_contexts, &merged);
+      if (report.status == Status::Error) {
+        any_failed = true;
+      }
+      stream_config(report.target, report.duration_ns,
+                    report.status == Status::Error, *report.bag,
+                    *report.sources);
+      reports.push_back(std::move(report));
     }
-    stream_config(report.target, report.duration_ns,
-                  report.status == Status::Error, *report.bag, *report.sources);
-    reports.push_back(std::move(report));
   }
   envelope.trace = std::move(merged);
   envelope.status = any_failed ? Status::Error : Status::Ok;
   envelope.outcome = Outcome::Checked;
   envelope.receipt_kind = ReceiptKind::Check;
-  envelope.units_run = configs.size();
+  envelope.units_run = reports.size();
   envelope.profile_name = std::string(config.profile);
   envelope.freestanding = config.freestanding;
   envelope.diagnostics_streamed = streaming;

@@ -57,57 +57,65 @@ std::vector<TargetSpec> resolve_invocation_targets(
     push(triple);
   }
   if (config.all_targets) {
-    const std::string_view raw = config.input.empty()
-                                     ? std::string_view{"."}
-                                     : std::string_view{config.input};
-    base::Result<path::Path, path::PathError> root_result =
-        path::Path::from_native(raw);
-    if (root_result.is_ok()) {
+    // Every root's manifest answers in turn; the union is the run's
+    // set, and a triple two roots both name runs once.
+    bool declared = false;
+    for (const std::string_view raw : config.roots()) {
+      base::Result<path::Path, path::PathError> root_result =
+          path::Path::from_native(raw.empty() ? std::string_view{"."} : raw);
+      if (root_result.is_err()) {
+        continue;
+      }
       const path::Path manifest_path =
           std::move(root_result).unwrap().join(pkg::MANIFEST_FILE_NAME);
       base::Result<source::FileId, source::SourceError> loaded =
           context.sources.load(manifest_path.as_view());
-      if (loaded.is_ok()) {
-        const source::FileId file = std::move(loaded).unwrap();
-        const std::optional<std::string_view> bytes =
-            context.sources.bytes(file);
-        if (bytes.has_value()) {
-          if (pkg::probe_manifest_kind(*bytes) == pkg::ManifestKind::Project) {
-            // A project declares nothing; the default set is what it gets.
-            for (const std::string_view triple :
-                 target::DEFAULT_CHECK_TARGETS) {
-              push(triple);
-            }
-            return out;
-          }
-          mem::Arena arena;
-          arena.reserve(1u << 20);
-          diag::DiagBag throwaway(arena, context.bag.language());
-          base::Result<pkg::PackageManifest, diag::Reported> parsed =
-              pkg::parse_manifest(*bytes, pkg::MANIFEST_FILE_NAME, file,
-                                  throwaway, arena);
-          if (parsed.is_ok()) {
-            const pkg::PackageManifest manifest = std::move(parsed).unwrap();
-            if (manifest.target_count == 0) {
-              // The manifest named nothing; the toolchain default set is
-              // what `--all-targets` means in that case.
-              for (const std::string_view triple :
-                   target::DEFAULT_CHECK_TARGETS) {
-                push(triple);
-              }
-            } else {
-              for (u32 i = 0; i < manifest.target_count; ++i) {
-                push(manifest.targets[i]);
-              }
-            }
-            return out;
-          }
+      if (loaded.is_err()) {
+        continue;
+      }
+      const source::FileId file = std::move(loaded).unwrap();
+      const std::optional<std::string_view> bytes = context.sources.bytes(file);
+      if (!bytes.has_value()) {
+        continue;
+      }
+      if (pkg::probe_manifest_kind(*bytes) == pkg::ManifestKind::Project) {
+        // A project declares nothing; the default set is what it gets.
+        for (const std::string_view triple : target::DEFAULT_CHECK_TARGETS) {
+          push(triple);
+        }
+        declared = true;
+        continue;
+      }
+      mem::Arena arena;
+      arena.reserve(1u << 20);
+      diag::DiagBag throwaway(arena, context.bag.language());
+      base::Result<pkg::PackageManifest, diag::Reported> parsed =
+          pkg::parse_manifest(*bytes, pkg::MANIFEST_FILE_NAME, file, throwaway,
+                              arena);
+      if (parsed.is_err()) {
+        continue;
+      }
+      const pkg::PackageManifest manifest = std::move(parsed).unwrap();
+      if (manifest.target_count == 0) {
+        // The manifest named nothing; the toolchain default set is
+        // what `--all-targets` means in that case.
+        for (const std::string_view triple : target::DEFAULT_CHECK_TARGETS) {
+          push(triple);
+        }
+      } else {
+        for (u32 i = 0; i < manifest.target_count; ++i) {
+          push(manifest.targets[i]);
         }
       }
+      declared = true;
     }
-    // Broken or missing manifest: nothing to add. With no explicit
-    // `--target`, the fallback below yields the host alone, so the
-    // diagnostic the pipeline reports is not repeated once per target.
+    if (declared) {
+      return out;
+    }
+    // Every manifest was broken or missing: nothing to add. With no
+    // explicit `--target`, the fallback below yields the host alone,
+    // so the diagnostic the pipeline reports is not repeated once per
+    // target.
   }
   if (out.empty()) {
     out.push_back(host_spec());
