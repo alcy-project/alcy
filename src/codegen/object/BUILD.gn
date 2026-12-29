@@ -6,6 +6,8 @@
 # target is not inside one.
 source_set("object") {
   sources = [
+    "dwarf.cc",
+    "dwarf.h",
     "elf64.cc",
     "elf64.h",
   ]

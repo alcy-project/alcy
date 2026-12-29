@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "codegen/backend.h"
+#include "codegen/object/dwarf.h"
 #include "codegen/object/elf64.h"
 #include "codegen/target.h"
 #include "diag/bag.h"
@@ -292,6 +293,128 @@ TEST_CASE("The ELF writer gives each relocated section its own table") {
   CHECK(rela_tables == 2);
   CHECK(text_table);
   CHECK(debug_table);
+}
+
+TEST_CASE("The DWARF builder writes a readable line program") {
+  codegen::object::DebugInfo info;
+  info.files = {"src/main.al", "src/lib.al"};
+  info.abs_reloc_type = 1;
+  codegen::object::DebugFunction fn;
+  fn.symbol = "fn_sym";
+  fn.name = "main";
+  fn.offset = 16;
+  fn.size = 32;
+  fn.decl_file = 0;
+  fn.decl_line = 3;
+  fn.rows = {
+      codegen::object::DebugLineRow{
+          .offset = 0, .file = 0, .line = 3, .column = 1},
+      codegen::object::DebugLineRow{
+          .offset = 4, .file = 0, .line = 4, .column = 3},
+      codegen::object::DebugLineRow{
+          .offset = 9, .file = 1, .line = 7, .column = 2},
+  };
+  info.functions = {fn};
+  const codegen::object::DebugSections sections =
+      codegen::object::build_debug_sections(info, 0, 1, 3);
+  CHECK(sections.line.name == ".debug_line");
+  CHECK(sections.info.name == ".debug_info");
+  CHECK(sections.abbrev.name == ".debug_abbrev");
+  CHECK(std::string(sections.info.bytes.begin(), sections.info.bytes.end())
+            .find("main") != std::string::npos);
+
+  // Decode the line program the way a reader does, resolving the
+  // set-address operand through the relocation that fills it.
+  const std::vector<u8>& bytes = sections.line.bytes;
+  const auto uleb_at = [&bytes](usize& at) {
+    u64 value = 0;
+    u32 shift = 0;
+    for (;;) {
+      const u8 byte = bytes[at++];
+      value |= static_cast<u64>(byte & 0x7f) << shift;
+      if ((byte & 0x80) == 0) {
+        return value;
+      }
+      shift += 7;
+    }
+  };
+  const auto sleb_at = [&bytes](usize& at) {
+    i64 value = 0;
+    u32 shift = 0;
+    for (;;) {
+      const u8 byte = bytes[at++];
+      value |= static_cast<i64>(byte & 0x7f) << shift;
+      shift += 7;
+      if ((byte & 0x80) == 0) {
+        if ((byte & 0x40) != 0) {
+          value |= -1LL << shift;
+        }
+        return value;
+      }
+    }
+  };
+  CHECK(read16(std::string(bytes.begin(), bytes.end()), 4) == 5);
+  const u32 header_length = read32(std::string(bytes.begin(), bytes.end()), 8);
+  usize at = 12 + header_length;
+  u64 address = 0;
+  u32 line = 1;
+  u32 file = 0;
+  struct Row {
+    u64 address;
+    u32 line;
+    u32 file;
+  };
+  std::vector<Row> rows;
+  while (at < bytes.size()) {
+    const u8 opcode = bytes[at++];
+    if (opcode == 0) {
+      const u64 length = uleb_at(at);
+      const usize end = at + length;
+      const u8 sub = bytes[at++];
+      if (sub == 1) {
+        address = 0;
+        for (const codegen::object::Relocation& reloc : sections.relocations) {
+          if (reloc.section == 1 && reloc.offset == at) {
+            address = static_cast<u64>(reloc.addend);
+          }
+        }
+        at += 8;
+      } else if (sub == 2) {
+        line = 1;
+        file = 0;
+      }
+      at = end;
+      continue;
+    }
+    if (opcode >= 13) {
+      const u32 advance = opcode - 13;
+      address += advance / 14;
+      line += advance % 14;
+      rows.push_back(Row{address, line, file});
+      continue;
+    }
+    switch (opcode) {
+      case 1: rows.push_back(Row{address, line, file}); break;
+      case 2: address += uleb_at(at); break;
+      case 3:
+        line = static_cast<u32>(static_cast<i64>(line) + sleb_at(at));
+        break;
+      case 4: file = static_cast<u32>(uleb_at(at)); break;
+      case 5: (void)uleb_at(at); break;
+      default: break;
+    }
+  }
+  CHECK(rows.size() >= 3);
+  if (rows.size() >= 3) {
+    CHECK(rows[0].address == 16);
+    CHECK(rows[0].line == 3);
+    CHECK(rows[0].file == 0);
+    CHECK(rows[1].address == 20);
+    CHECK(rows[1].line == 4);
+    CHECK(rows[2].address == 25);
+    CHECK(rows[2].line == 7);
+    CHECK(rows[2].file == 1);
+  }
 }
 
 }  // namespace pipeline

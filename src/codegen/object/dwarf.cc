@@ -1,0 +1,328 @@
+// Copyright 2026 The Alcy Project Authors
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+#include "codegen/object/dwarf.h"
+
+#include <algorithm>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "codegen/object/elf64.h"
+
+namespace codegen::object {
+
+namespace {
+
+void put16(std::vector<u8>& out, const u16 value) {
+  out.push_back(static_cast<u8>(value));
+  out.push_back(static_cast<u8>(value >> 8));
+}
+
+void put32(std::vector<u8>& out, const u32 value) {
+  out.push_back(static_cast<u8>(value));
+  out.push_back(static_cast<u8>(value >> 8));
+  out.push_back(static_cast<u8>(value >> 16));
+  out.push_back(static_cast<u8>(value >> 24));
+}
+
+void put64(std::vector<u8>& out, const u64 value) {
+  for (u32 at = 0; at < 8; ++at) {
+    out.push_back(static_cast<u8>(value >> (at * 8)));
+  }
+}
+
+void putuleb(std::vector<u8>& out, u64 value) {
+  do {
+    u8 byte = static_cast<u8>(value & 0x7f);
+    value >>= 7;
+    if (value != 0) {
+      byte = static_cast<u8>(byte | 0x80);
+    }
+    out.push_back(byte);
+  } while (value != 0);
+}
+
+void putsleb(std::vector<u8>& out, i64 value) {
+  bool more = true;
+  while (more) {
+    u8 byte = static_cast<u8>(value & 0x7f);
+    value >>= 7;
+    const bool sign_bit_set = (byte & 0x40) != 0;
+    if ((value == 0 && !sign_bit_set) || (value == -1 && sign_bit_set)) {
+      more = false;
+    } else {
+      byte = static_cast<u8>(byte | 0x80);
+    }
+    out.push_back(byte);
+  }
+}
+
+void putstr(std::vector<u8>& out, std::string_view text) {
+  out.insert(out.end(), text.begin(), text.end());
+  out.push_back(0);
+}
+
+// Splits a written path into its directory and base name. A path
+// with no separator sits in the implicit `.` directory.
+std::pair<std::string_view, std::string_view> split_path(
+    std::string_view path) {
+  const usize slash = path.rfind('/');
+  if (slash == std::string_view::npos) {
+    return {".", path};
+  }
+  return {path.substr(0, slash == 0 ? 1 : slash), path.substr(slash + 1)};
+}
+
+constexpr u8 DW_FORM_ADDR = 0x01;
+constexpr u8 DW_FORM_DATA2 = 0x05;
+constexpr u8 DW_FORM_DATA8 = 0x07;
+constexpr u8 DW_FORM_STRING = 0x08;
+constexpr u8 DW_FORM_UDATA = 0x0f;
+constexpr u8 DW_FORM_SEC_OFFSET = 0x17;
+constexpr u8 DW_FORM_FLAG_PRESENT = 0x19;
+
+constexpr u16 DW_TAG_COMPILE_UNIT = 0x11;
+constexpr u16 DW_TAG_SUBPROGRAM = 0x2e;
+
+constexpr u16 DW_AT_NAME = 0x03;
+constexpr u16 DW_AT_LOW_PC = 0x11;
+constexpr u16 DW_AT_HIGH_PC = 0x12;
+constexpr u16 DW_AT_LANGUAGE = 0x13;
+constexpr u16 DW_AT_DECL_FILE = 0x38;
+constexpr u16 DW_AT_DECL_LINE = 0x39;
+constexpr u16 DW_AT_EXTERNAL = 0x3f;
+constexpr u16 DW_AT_STMT_LIST = 0x10;
+constexpr u16 DW_AT_COMP_DIR = 0x1b;
+constexpr u16 DW_AT_PRODUCER = 0x25;
+constexpr u16 DW_AT_LINKAGE_NAME = 0x6e;
+
+constexpr u8 CODE_CU = 1;
+constexpr u8 CODE_SUBPROGRAM = 2;
+constexpr u8 CODE_CU_BARE = 3;
+constexpr u8 CODE_SUBPROGRAM_EXTERNAL = 4;
+
+void abbrev_entry(std::vector<u8>& out,
+                  u8 code,
+                  u16 tag,
+                  bool children,
+                  const std::vector<std::pair<u16, u8>>& attrs) {
+  putuleb(out, code);
+  putuleb(out, tag);
+  out.push_back(children ? 1 : 0);
+  for (const auto& [attr, form] : attrs) {
+    putuleb(out, attr);
+    putuleb(out, form);
+  }
+  putuleb(out, 0);
+  putuleb(out, 0);
+}
+
+}  // namespace
+
+DebugSections build_debug_sections(const DebugInfo& info,
+                                   u32 text_section,
+                                   u32 line_section,
+                                   u32 info_section) {
+  (void)text_section;
+  DebugSections out;
+  out.line = Section{.name = ".debug_line", .bytes = {}, .align = 1};
+  out.abbrev = Section{.name = ".debug_abbrev", .bytes = {}, .align = 1};
+  out.info = Section{.name = ".debug_info", .bytes = {}, .align = 8};
+
+  // Directories: entry 0 is the implicit `.`, then each file's own
+  // directory in first-use order.
+  std::vector<std::string> directories{"."};
+  std::vector<u32> file_dir(info.files.size(), 0);
+  std::vector<std::string_view> file_base(info.files.size());
+  for (usize i = 0; i < info.files.size(); ++i) {
+    const auto [dir, base] = split_path(info.files[i]);
+    file_base[i] = base;
+    const auto found = std::find(directories.begin(), directories.end(), dir);
+    if (found == directories.end()) {
+      file_dir[i] = static_cast<u32>(directories.size());
+      directories.emplace_back(dir);
+    } else {
+      file_dir[i] = static_cast<u32>(found - directories.begin());
+    }
+  }
+
+  std::vector<u8>& line = out.line.bytes;
+  const usize length_at = line.size();
+  put32(line, 0);
+  put16(line, 5);
+  line.push_back(8);
+  line.push_back(0);
+  const usize header_length_at = line.size();
+  put32(line, 0);
+  line.push_back(1);
+  line.push_back(1);
+  line.push_back(1);
+  line.push_back(static_cast<u8>(-5));
+  line.push_back(14);
+  line.push_back(13);
+  for (const u8 length : {0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1}) {
+    line.push_back(length);
+  }
+  line.push_back(1);
+  putuleb(line, 1);
+  putuleb(line, DW_FORM_STRING);
+  putuleb(line, directories.size());
+  for (const std::string& dir : directories) {
+    putstr(line, dir);
+  }
+  line.push_back(2);
+  putuleb(line, 1);
+  putuleb(line, DW_FORM_STRING);
+  putuleb(line, 2);
+  putuleb(line, DW_FORM_UDATA);
+  putuleb(line, info.files.size());
+  for (usize i = 0; i < info.files.size(); ++i) {
+    putstr(line, file_base[i]);
+    putuleb(line, file_dir[i]);
+  }
+  const u32 header_length =
+      static_cast<u32>(line.size() - (header_length_at + 4));
+  for (usize at = 0; at < 4; ++at) {
+    line[header_length_at + at] = static_cast<u8>(header_length >> (at * 8));
+  }
+
+  const auto put_addr = [&](std::vector<u8>& into, u32 into_section,
+                            const std::string& symbol, i64 addend) {
+    out.relocations.push_back(Relocation{
+        .section = into_section,
+        .offset = static_cast<u64>(into.size()),
+        .type = info.abs_reloc_type,
+        .symbol = symbol,
+        .addend = addend,
+    });
+    put64(into, 0);
+  };
+
+  for (const DebugFunction& function : info.functions) {
+    line.push_back(0);
+    putuleb(line, 9);
+    line.push_back(1);
+    put_addr(line, line_section, function.symbol,
+             static_cast<i64>(function.offset));
+    u64 current = 0;
+    u32 current_line = 1;
+    u32 current_file = 0;
+    u32 current_column = 0;
+    for (const DebugLineRow& row : function.rows) {
+      if (row.file >= info.files.size() || row.line == 0) {
+        continue;
+      }
+      if (row.file != current_file) {
+        line.push_back(4);
+        putuleb(line, row.file);
+        current_file = row.file;
+      }
+      if (row.line != current_line) {
+        line.push_back(3);
+        putsleb(line,
+                static_cast<i64>(row.line) - static_cast<i64>(current_line));
+        current_line = row.line;
+      }
+      if (row.column != current_column) {
+        line.push_back(5);
+        putuleb(line, row.column);
+        current_column = row.column;
+      }
+      if (row.offset > current) {
+        line.push_back(2);
+        putuleb(line, row.offset - current);
+        current = row.offset;
+      }
+      line.push_back(1);
+    }
+    if (function.size > current) {
+      line.push_back(2);
+      putuleb(line, function.size - current);
+    }
+    line.push_back(0);
+    putuleb(line, 1);
+    line.push_back(1);
+  }
+  const u32 total_length = static_cast<u32>(line.size() - length_at - 4);
+  for (usize at = 0; at < 4; ++at) {
+    line[length_at + at] = static_cast<u8>(total_length >> (at * 8));
+  }
+
+  std::vector<u8>& abbrev = out.abbrev.bytes;
+  const bool bare = info.functions.empty();
+  if (bare) {
+    abbrev_entry(abbrev, CODE_CU_BARE, DW_TAG_COMPILE_UNIT, true,
+                 {{DW_AT_PRODUCER, DW_FORM_STRING},
+                  {DW_AT_LANGUAGE, DW_FORM_DATA2},
+                  {DW_AT_NAME, DW_FORM_STRING},
+                  {DW_AT_COMP_DIR, DW_FORM_STRING},
+                  {DW_AT_STMT_LIST, DW_FORM_SEC_OFFSET}});
+  } else {
+    abbrev_entry(abbrev, CODE_CU, DW_TAG_COMPILE_UNIT, true,
+                 {{DW_AT_PRODUCER, DW_FORM_STRING},
+                  {DW_AT_LANGUAGE, DW_FORM_DATA2},
+                  {DW_AT_NAME, DW_FORM_STRING},
+                  {DW_AT_COMP_DIR, DW_FORM_STRING},
+                  {DW_AT_STMT_LIST, DW_FORM_SEC_OFFSET},
+                  {DW_AT_LOW_PC, DW_FORM_ADDR},
+                  {DW_AT_HIGH_PC, DW_FORM_ADDR}});
+  }
+  abbrev_entry(abbrev, CODE_SUBPROGRAM, DW_TAG_SUBPROGRAM, false,
+               {{DW_AT_NAME, DW_FORM_STRING},
+                {DW_AT_LINKAGE_NAME, DW_FORM_STRING},
+                {DW_AT_DECL_FILE, DW_FORM_UDATA},
+                {DW_AT_DECL_LINE, DW_FORM_UDATA},
+                {DW_AT_LOW_PC, DW_FORM_ADDR},
+                {DW_AT_HIGH_PC, DW_FORM_DATA8}});
+  abbrev_entry(abbrev, CODE_SUBPROGRAM_EXTERNAL, DW_TAG_SUBPROGRAM, false,
+               {{DW_AT_NAME, DW_FORM_STRING},
+                {DW_AT_LINKAGE_NAME, DW_FORM_STRING},
+                {DW_AT_DECL_FILE, DW_FORM_UDATA},
+                {DW_AT_DECL_LINE, DW_FORM_UDATA},
+                {DW_AT_LOW_PC, DW_FORM_ADDR},
+                {DW_AT_HIGH_PC, DW_FORM_DATA8},
+                {DW_AT_EXTERNAL, DW_FORM_FLAG_PRESENT}});
+  abbrev.push_back(0);
+
+  std::vector<u8>& bytes = out.info.bytes;
+  const usize unit_length_at = bytes.size();
+  put32(bytes, 0);
+  put16(bytes, 5);
+  bytes.push_back(1);
+  bytes.push_back(8);
+  put32(bytes, 0);
+  putuleb(bytes, bare ? CODE_CU_BARE : CODE_CU);
+  putstr(bytes, "alcy");
+  put16(bytes, 12);
+  putstr(bytes, info.files.empty() ? std::string_view{} : info.files.front());
+  putstr(bytes, ".");
+  put32(bytes, 0);
+  if (!bare) {
+    const DebugFunction& first = info.functions.front();
+    put_addr(bytes, info_section, first.symbol, static_cast<i64>(first.offset));
+    const DebugFunction& last = info.functions.back();
+    put_addr(bytes, info_section, last.symbol,
+             static_cast<i64>(last.offset + last.size));
+  }
+  for (const DebugFunction& function : info.functions) {
+    putuleb(bytes,
+            function.external ? CODE_SUBPROGRAM_EXTERNAL : CODE_SUBPROGRAM);
+    putstr(bytes, function.name);
+    putstr(bytes, function.symbol);
+    putuleb(bytes, function.decl_file);
+    putuleb(bytes, function.decl_line);
+    put_addr(bytes, info_section, function.symbol,
+             static_cast<i64>(function.offset));
+    put64(bytes, function.size);
+  }
+  bytes.push_back(0);
+  const u32 unit_length = static_cast<u32>(bytes.size() - unit_length_at - 4);
+  for (usize at = 0; at < 4; ++at) {
+    bytes[unit_length_at + at] = static_cast<u8>(unit_length >> (at * 8));
+  }
+  return out;
+}
+
+}  // namespace codegen::object
