@@ -29,6 +29,7 @@
 #include "codegen/direct/riscv64/runtime.h"
 #include "codegen/direct/riscv64/selector.h"
 #include "codegen/function_symbols.h"
+#include "codegen/object/dwarf.h"
 #include "codegen/object/elf64.h"
 #include "codegen/reachability.h"
 #include "codegen/target.h"
@@ -37,6 +38,7 @@
 #include "ir/common.h"
 #include "ir/function.h"
 #include "ir/storage.h"
+#include "pkg/profile.h"
 #include "symbol/mangle.h"
 
 namespace codegen::direct::riscv64 {
@@ -172,6 +174,8 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
     codegen::EmitRequest request) {
   ir::Storage storage = std::move(request.storage).unwrap();
   const bool want_assembly = request.kind == codegen::OutputKind::Assembly;
+  const bool want_debug =
+      request.options.debug_info != pkg::DebugInfoLevel::Off;
   std::vector<bool> parametric(storage.functions().size(), false);
   for (const ir::FunctionIdx index : storage.parametric_functions()) {
     parametric[index.idx] = true;
@@ -267,7 +271,8 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
                       .rodata = rodata,
                       .overlay = request.overlay,
                       .instr_site_names = request.instr_site_names,
-                      .backtrace = request.options.backtrace});
+                      .backtrace = request.options.backtrace,
+                      .record_starts = want_debug});
     if (selected.is_err()) {
       return base::make_err(std::move(selected).unwrap_err());
     }
@@ -280,9 +285,12 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
       if (inst.op == MOp::LoadAddr) {
         MInst hi = make_inst(MOp::Auipc, 8, inst.ops[0], inst.ops[1]);
         hi.label = inst.label;
+        hi.src = inst.src;
         expanded.push_back(hi);
-        expanded.push_back(
-            make_inst(MOp::Addi, 8, inst.ops[0], inst.ops[0], inst.ops[1]));
+        MInst lo =
+            make_inst(MOp::Addi, 8, inst.ops[0], inst.ops[0], inst.ops[1]);
+        lo.src = inst.src;
+        expanded.push_back(lo);
       } else {
         expanded.push_back(inst);
       }
@@ -472,10 +480,12 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
   }
   std::vector<PrintedBody> printed;
   Body whole;
+  std::vector<u32> whole_start(functions.size(), 0);
   u32 label_base = 0;
   for (u32 fi = 0; fi < functions.size(); ++fi) {
     Selected& selected = functions[fi];
     function_label_base[fi] = label_base;
+    whole_start[fi] = static_cast<u32>(whole.insts.size());
     for (MInst& inst : selected.body.insts) {
       if (inst.label != MInst::NO_LABEL) {
         inst.label += label_base;
@@ -644,6 +654,93 @@ base::Result<std::vector<u8>, codegen::EmitError> Riscv64::emit(
     }
   }
   object.sections.push_back(std::move(text));
+
+  if (want_debug) {
+    std::vector<object::DebugFunction> debug_functions;
+    for (u32 fi = 0; fi < functions.size(); ++fi) {
+      if (functions[fi].is_runtime) {
+        continue;
+      }
+      const ir::FunctionIdx index{functions[fi].index};
+      const ir::Function& function = storage.functions()[index];
+      object::DebugFunction record;
+      record.symbol = ".Lfn." + std::to_string(index.idx);
+      std::string shown = std::string(request.strings->get(function.meta.path));
+      if (!shown.empty()) {
+        shown += "::";
+      }
+      shown += request.strings->get(function.meta.name);
+      record.name = shown;
+      record.offset = static_cast<u64>(base_of[fi]);
+      record.size = static_cast<u64>(functions[fi].body.insts.size()) * 4;
+      record.external = function.meta.c_export || function.meta.never_mangled ||
+                        (request.exported_functions.has_value() &&
+                         std::find(request.exported_functions->begin(),
+                                   request.exported_functions->end(),
+                                   index) != request.exported_functions->end());
+      if (index.idx < request.func_locations.size()) {
+        const codegen::SourceLocation& at = request.func_locations[index.idx];
+        record.decl_file = at.file;
+        record.decl_line = at.line;
+      }
+      std::unordered_map<u32, u64> first_at;
+      const u32 begin = whole_start[fi];
+      const u32 count = static_cast<u32>(functions[fi].body.insts.size());
+      for (u32 at = begin; at < begin + count && at < whole.insts.size();
+           ++at) {
+        const u32 src = whole.insts[at].src;
+        if (src == MInst::NO_SRC || at >= code.inst_offsets.size()) {
+          continue;
+        }
+        first_at.emplace(src,
+                         code.inst_offsets[at] - static_cast<u64>(base_of[fi]));
+      }
+      for (const auto& [src, offset] : first_at) {
+        if (src >= request.instr_locations.size()) {
+          continue;
+        }
+        const codegen::SourceLocation& place = request.instr_locations[src];
+        if (place.file == codegen::SourceLocation::NO_FILE || place.line == 0) {
+          continue;
+        }
+        record.rows.push_back(object::DebugLineRow{.offset = offset,
+                                                   .file = place.file,
+                                                   .line = place.line,
+                                                   .column = place.column});
+      }
+      std::sort(record.rows.begin(), record.rows.end(),
+                [](const object::DebugLineRow& left,
+                   const object::DebugLineRow& right) {
+                  return left.offset < right.offset;
+                });
+      object.symbols.push_back(object::Symbol{
+          .name = record.symbol,
+          .section = 0,
+          .offset = record.offset,
+          .size = record.size,
+          .bind = object::SymbolBind::Local,
+          .type = object::SymbolType::Func,
+      });
+      debug_functions.push_back(std::move(record));
+    }
+    object::DebugInfo info;
+    info.abs_reloc_type = R_RISCV_64;
+    info.files.reserve(request.debug_files.size());
+    for (const str::StringPoolId id : request.debug_files) {
+      info.files.emplace_back(request.strings->get(id));
+    }
+    info.functions = std::move(debug_functions);
+    const u32 line_section = static_cast<u32>(object.sections.size());
+    object::DebugSections sections =
+        object::build_debug_sections(info, 0, line_section, line_section + 2);
+    object.sections.push_back(std::move(sections.line));
+    object.sections.push_back(std::move(sections.abbrev));
+    object.sections.push_back(std::move(sections.info));
+    for (object::Relocation& reloc : sections.relocations) {
+      object.relocations.push_back(std::move(reloc));
+    }
+  }
+
   if (want_assembly) {
     const std::string asm_text = print_assembly(object, printed);
     return base::make_ok(std::vector<u8>(asm_text.begin(), asm_text.end()));

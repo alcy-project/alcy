@@ -213,6 +213,7 @@ Encoded encode(const Body& body) {
   encoded.label_offsets.assign(labels, 0);
   const MInst* previous = nullptr;
   for (const MInst& inst : body.insts) {
+    encoded.inst_offsets.push_back(encoded.bytes.size());
     if (inst.label != MInst::NO_LABEL) {
       encoded.label_offsets[inst.label] =
           static_cast<u64>(encoded.bytes.size());

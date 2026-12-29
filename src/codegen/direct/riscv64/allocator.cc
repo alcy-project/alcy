@@ -37,7 +37,13 @@ bool needs_register_operands(const MOp op) {
 void allocate(Body& body, const Frame& frame) {
   std::vector<MInst> out;
   out.reserve(body.insts.size() + 8);
-  const auto push = [&](MInst inst) { out.push_back(inst); };
+  u32 current_src = MInst::NO_SRC;
+  const auto push = [&](MInst inst) {
+    if (inst.src == MInst::NO_SRC) {
+      inst.src = current_src;
+    }
+    out.push_back(inst);
+  };
   // A label names the start of an MInst. When an instruction expands to
   // several words, attach it to the first one so a jump cannot skip the
   // address-materialization prefix.
@@ -123,6 +129,7 @@ void allocate(Body& body, const Frame& frame) {
   }
 
   for (MInst inst : body.insts) {
+    current_src = inst.src;
     pending_label = inst.label;
     inst.label = MInst::NO_LABEL;
     const bool floats = is_float_op(inst.op);

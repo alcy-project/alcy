@@ -169,6 +169,7 @@ Encoded encode(const Body& body) {
                                              .form = form});
   };
   for (const MInst& inst : body.insts) {
+    encoded.inst_offsets.push_back(encoded.bytes.size());
     if (inst.label != MInst::NO_LABEL) {
       encoded.label_offsets[inst.label] =
           static_cast<u64>(encoded.bytes.size());

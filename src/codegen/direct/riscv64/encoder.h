@@ -23,6 +23,8 @@ constexpr u32 R_RISCV_CALL_PLT = 19;
 struct Encoded {
   std::vector<u8> bytes;
   std::vector<u64> label_offsets;
+  // Byte offset of every instruction, parallel to the body's.
+  std::vector<u64> inst_offsets;
   struct Patch {
     u64 offset = 0;
     // Label patches are resolved locally; symbol patches survive as ELF

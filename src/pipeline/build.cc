@@ -331,7 +331,9 @@ pkg::DebugInfoLevel supported_debug_info(PipelineContext& ctx,
   }
   if (ctx.backend == codegen::Backend::Direct &&
       kind == codegen::OutputKind::Object &&
-      ctx.target.triple.rfind("x86_64", 0) == 0) {
+      (ctx.target.triple.rfind("x86_64", 0) == 0 ||
+       ctx.target.triple.rfind("aarch64", 0) == 0 ||
+       ctx.target.triple.rfind("riscv64", 0) == 0)) {
     return pkg::DebugInfoLevel::Line;
   }
   return pkg::DebugInfoLevel::Off;

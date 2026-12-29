@@ -15,6 +15,7 @@ namespace codegen::direct::aarch64 {
 // numbering for the machine. An address takes the Adrp/Add pair; a
 // call and a tail jump take their branch26 forms. The numbers are the
 // AAELF64 assignments: JUMP26 is 282, CALL26 is 283.
+constexpr u32 R_AARCH64_ABS64 = 257;
 constexpr u32 R_AARCH64_ADR_PREL_PG_HI21 = 275;
 constexpr u32 R_AARCH64_ADD_ABS_LO12_NC = 277;
 constexpr u32 R_AARCH64_JUMP26 = 282;
@@ -30,6 +31,8 @@ enum class PatchForm : u8 { Branch26, Cond19, Cb19, Adr, Adrp };
 struct Encoded {
   std::vector<u8> bytes;
   std::vector<u64> label_offsets;
+  // Byte offset of every instruction, parallel to the body's.
+  std::vector<u64> inst_offsets;
   struct Patch {
     u64 offset = 0;
     // Label patches are resolved locally; symbol patches survive as ELF
