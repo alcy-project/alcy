@@ -26,6 +26,7 @@ against a re-run. Compare two files with `tools/bench_compare.py`.
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -395,11 +396,22 @@ def run_smoke(build_subdir: str, verbose: bool = False, no_build: bool = False) 
                     f"{case['id']}: exit {code}, want {case['expected_exit']}"
                 )
 
+        probe = work / "probe"
+        probe.mkdir()
+        shutil.copyfile(source_path, probe / "main.al")
+        (probe / "alcy.toml").write_text(
+            '[package]\nname = "probe"\nversion = "0.1.0"\nlicense = ""\n\n'
+            '[modules]\ninclude = ["main"]\n\n'
+            '[dependencies]\n"alcy/std/*" = {}\n\n'
+            '[[bin]]\nname = "probe"\npath = "main.al"\n',
+            encoding="utf-8",
+        )
         accepted = subprocess.run(
-            [str(binary), "check", "--file", str(source_path), "--json"],
+            [str(binary), "check", ".", "--json"],
             capture_output=True,
             text=True,
             encoding="utf-8",
+            cwd=probe,
         )
         try:
             verdict = json.loads(accepted.stdout)
@@ -488,18 +500,28 @@ def run_reconcile(
             return -1
 
         trace_path = work / "trace.json"
+        probe2 = work / "probe-trace"
+        probe2.mkdir()
+        shutil.copyfile(source_path, probe2 / "main.al")
+        (probe2 / "alcy.toml").write_text(
+            '[package]\nname = "probe"\nversion = "0.1.0"\nlicense = ""\n\n'
+            '[modules]\ninclude = ["main"]\n\n'
+            '[dependencies]\n"alcy/std/*" = {}\n\n'
+            '[[bin]]\nname = "probe"\npath = "main.al"\n',
+            encoding="utf-8",
+        )
         check = subprocess.run(
             [
                 str(binary),
                 "check",
-                "--file",
-                str(source_path),
+                ".",
                 "--time-trace",
                 str(trace_path),
             ],
             capture_output=True,
             text=True,
             encoding="utf-8",
+            cwd=probe2,
         )
         if check.returncode != 0:
             detail = check.stderr.strip() or check.stdout.strip()

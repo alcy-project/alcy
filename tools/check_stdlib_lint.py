@@ -27,6 +27,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -95,23 +96,19 @@ def stage(case: Case, label: str) -> Path:
     return target
 
 
-def lint_argv(alcy: Path, work: Path) -> list[str] | None:
+def ensure_probe_manifest(work: Path, main: str) -> None:
     if (work / "alcy.toml").is_file():
-        return [str(alcy), "lint", "--deny-warnings", "--json", "."]
-    main = work / "main.al"
-    if main.is_file():
-        return [str(alcy), "lint", "--deny-warnings", "--json", "--file", "main.al"]
-    al_files = sorted(work.glob("*.al"))
-    if al_files:
-        return [
-            str(alcy),
-            "lint",
-            "--deny-warnings",
-            "--json",
-            "--file",
-            al_files[0].name,
-        ]
-    return None
+        return
+    (work / "alcy.toml").write_text(
+        "[package]\n"
+        'name = "probe"\n'
+        'version = "0.1.0"\n'
+        'license = ""\n\n'
+        f'[modules]\ninclude = ["{Path(main).stem}"]\n\n'
+        '[dependencies]\n"alcy/std/*" = {}\n\n'
+        f'[[bin]]\nname = "probe"\npath = "{main}"\n',
+        encoding="utf-8",
+    )
 
 
 def run_lint_json(
@@ -147,6 +144,20 @@ def format_diagnostics(doc: dict) -> str:
     return "\n".join(lines)
 
 
+def _lint_result(
+    name: str, rc: int, doc: dict | None, err: str
+) -> tuple[str, bool, str]:
+    if doc is None:
+        return name, False, f"lint did not emit JSON (rc={rc}):\n{err}"
+    diags = doc.get("diagnostics", [])
+    if rc == 0 and not diags and doc.get("status") == "ok":
+        return name, True, ""
+    detail = format_diagnostics(doc)
+    if not detail:
+        detail = f"rc={rc} status={doc.get('status')} outcome={doc.get('outcome')}"
+    return name, False, detail
+
+
 def lint_one_case(
     alcy: Path, case: Case, env: dict[str, str], label: str
 ) -> tuple[str, bool, str]:
@@ -159,22 +170,52 @@ def lint_one_case(
     # runs it.
     if case.cli is not None and case.cli.cwd:
         work = work / case.cli.cwd
-    argv = lint_argv(alcy, work)
-    if argv is None:
-        return case.name, False, "no alcy.toml or .al file to lint"
-    rc, doc, err = run_lint_json(alcy, argv, work, env)
-    if doc is None:
-        return case.name, False, f"lint did not emit JSON (rc={rc}):\n{err}"
-    diags = doc.get("diagnostics", [])
-    if rc == 0 and not diags and doc.get("status") == "ok":
+    if (work / "alcy.toml").is_file():
+        rc, doc, err = run_lint_json(
+            alcy, [str(alcy), "lint", "--deny-warnings", "--json", "."], work, env
+        )
+        name, ok, detail = _lint_result(case.name, rc, doc, err)
+    else:
+        main = work / "main.al"
+        if not main.is_file():
+            al_files = sorted(work.glob("*.al"))
+            main = al_files[0] if al_files else None
+        if main is not None:
+            # Single-file case: lint in an isolated probe so nested case
+            # dirs staged alongside do not leak into the module set.
+            with tempfile.TemporaryDirectory(prefix="alcy_lint_case_") as tmp:
+                probe = Path(tmp)
+                shutil.copyfile(main, probe / main.name)
+                ensure_probe_manifest(probe, main.name)
+                rc, doc, err = run_lint_json(
+                    alcy,
+                    [str(alcy), "lint", "--deny-warnings", "--json", "."],
+                    probe,
+                    env,
+                )
+            name, ok, detail = _lint_result(case.name, rc, doc, err)
+        else:
+            # No top-level source: lint package-shaped subdirectories (a
+            # multi-root case keeps its packages under named dirs).
+            dirs = sorted(p for p in work.iterdir() if (p / "alcy.toml").is_file())
+            if not dirs:
+                return case.name, False, "no alcy.toml or .al file to lint"
+            name, ok, detail = case.name, True, ""
+            for d in dirs:
+                rc, doc, err = run_lint_json(
+                    alcy,
+                    [str(alcy), "lint", "--deny-warnings", "--json", "."],
+                    d,
+                    env,
+                )
+                name, ok, detail = _lint_result(case.name, rc, doc, err)
+                if not ok:
+                    break
+    if ok:
         # A passing lint keeps no tree; a failing one keeps its staging
         # for reproduction.
         shutil.rmtree(work.parent, ignore_errors=True)
-        return case.name, True, ""
-    detail = format_diagnostics(doc)
-    if not detail:
-        detail = f"rc={rc} status={doc.get('status')} outcome={doc.get('outcome')}"
-    return case.name, False, detail
+    return name, ok, detail
 
 
 def lint_std(alcy: Path) -> tuple[bool, str]:
@@ -192,15 +233,23 @@ def lint_std(alcy: Path) -> tuple[bool, str]:
 
 def lint_sample(alcy: Path, sample_dir: Path, env: dict[str, str]) -> tuple[bool, str]:
     if (sample_dir / "alcy.toml").is_file():
-        argv = [str(alcy), "lint", "--deny-warnings", "--json", "."]
-        cwd = sample_dir
+        rc, doc, err = run_lint_json(
+            alcy, [str(alcy), "lint", "--deny-warnings", "--json", "."], sample_dir, env
+        )
     else:
         main = sample_dir / "main.al"
         if not main.is_file():
             return True, ""  # not a lint target (e.g. README-only)
-        argv = [str(alcy), "lint", "--deny-warnings", "--json", "--file", "main.al"]
-        cwd = sample_dir
-    rc, doc, err = run_lint_json(alcy, argv, cwd, env)
+        with tempfile.TemporaryDirectory(prefix="alcy_lint_sample_") as tmp:
+            work = Path(tmp)
+            shutil.copyfile(main, work / "main.al")
+            ensure_probe_manifest(work, "main.al")
+            rc, doc, err = run_lint_json(
+                alcy,
+                [str(alcy), "lint", "--deny-warnings", "--json", "."],
+                work,
+                env,
+            )
     if doc is None:
         return False, f"lint did not emit JSON (rc={rc}):\n{err}"
     diags = doc.get("diagnostics", [])

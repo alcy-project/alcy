@@ -46,10 +46,6 @@ enum class ConfigError : u8 {
   ReleaseWithProfile,
   // Reading the pipe and also naming files is a contradiction.
   FmtStdinWithFiles,
-  // `--all-targets` needs a package's `targets` to read; a bare file
-  // has neither a manifest nor a target list.
-  // `build --file` compiles one source for one target; the per-target
-  // loop reads a package's manifest, which a bare file has not.
   // A module scope names modules of one manifest, so it needs one
   // root: --mod beside a second directory is the contradiction.
   ModsWithInput,

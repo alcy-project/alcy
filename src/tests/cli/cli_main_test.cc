@@ -181,13 +181,9 @@ bool write_all(io::TempDir& dir, std::string_view rel, std::string_view text) {
   return dir.write_file(rel, bytes);
 }
 
-// Checks the temp dir as a package whose [modules] name the file the
-// case wrote: the standalone-file check retired with --file, and the
-// module filter is what checking one source's spelling looks like now.
-// The module is the file stem, so `rel` is the file the manifest names.
-// Writes the one-module package manifest a check of `rel` needs now
-// that the standalone-file check retired with --file: the module is the
-// file stem, and the manifest names it the way [modules] spells it.
+// Writes the one-module package manifest a check of `rel` needs:
+// a check reads a package, so the module is the file stem and the
+// manifest names it the way [modules] spells it.
 bool write_probe_manifest(io::TempDir& dir, std::string_view rel) {
   const std::string stem(rel.substr(0, rel.size() - 3));
   std::string manifest = "[package]\n";

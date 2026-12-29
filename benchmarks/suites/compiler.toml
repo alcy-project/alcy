@@ -13,7 +13,7 @@ schema_version = 1
 [[case]]
 id = "compiler/check-small-file"
 fixture = "check-small"
-argv = ["check", "--file", "main.al"]
+argv = ["check", "."]
 expected_exit = 0
 repetitions = 20
 warmup = 3
@@ -84,7 +84,7 @@ output_kind = "scratch"
 [[case]]
 id = "compiler/check-fmt-heavy"
 fixture = "fmt-heavy"
-argv = ["check", "--file", "main.al"]
+argv = ["check", "."]
 expected_exit = 0
 repetitions = 15
 warmup = 3
@@ -115,7 +115,7 @@ output_kind = "scratch"
 [[case]]
 id = "compiler/fmt-file-check-heavy"
 fixture = "fmt-heavy"
-argv = ["fmt", "--check", "--file", "main.al"]
+argv = ["fmt", "--check", "main.al"]
 expected_exit = 0
 repetitions = 15
 warmup = 3
@@ -123,7 +123,7 @@ warmup = 3
 [[case]]
 id = "compiler/fmt-file-check-primitives"
 fixture = "fmt-primitives"
-argv = ["fmt", "--check", "--file", "main.al"]
+argv = ["fmt", "--check", "main.al"]
 expected_exit = 0
 repetitions = 15
 warmup = 3

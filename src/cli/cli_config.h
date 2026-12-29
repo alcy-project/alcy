@@ -173,9 +173,6 @@ struct CliConfig {
   // the package's own and any enclosing directory's. Borrows argv
   // storage like input.
   std::string_view config_dir;
-  // A single source named with `--file` (build/check/fmt/lint), so the
-  // positional stays a package directory. Borrows argv storage like
-  // input.
   // The file the goal package's manifest is read from, named with
   // `--manifest`. Borrows argv storage like input.
   std::string_view manifest;

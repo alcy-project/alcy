@@ -10,12 +10,14 @@ linker.
 ## Usage
 
 ```console
-alcy check [--file FILE] [DIR]
+alcy check [--target TRIPLE]... [--all-targets] [--manifest FILE]
+           [--mod MODULE]... [DIR]...
 ```
 
-`DIR` defaults to the current directory; it names a package or a
-project. `.al`-suffixed
-positionals are rejected - use `--file` for a single source.
+Each `DIR` names a package or a project (default: the current
+directory). Several directories may be named; each is checked in turn.
+A `.al`-suffixed positional is rejected - `check` reads a package, not
+a single file.
 
 ## Targets
 
@@ -23,12 +25,13 @@ positionals are rejected - use `--file` for a single source.
 | --- | --- |
 | `alcy check` | The package or project in the current directory |
 | `alcy check path/to/pkg` | The package or project at the given path |
-| `alcy check --file main.al` | That one source file - the package is not consulted |
+| `alcy check pkg-a pkg-b` | Each named package or project, in order |
 
-`--file FILE` names one source directly; the directory is
-ignored. A positional and `--file` together are rejected, because a
-run that analyzed two roots with two outcomes could only report the
-wrong one.
+`--mod MODULE` narrows the report to the named modules (repeatable,
+`[modules]` spelling). The analysis itself still covers the whole
+package, which is what resolution needs; the scope keeps the named
+modules and everything nested under them. `--mod` applies to one
+root.
 
 ## Configurations
 

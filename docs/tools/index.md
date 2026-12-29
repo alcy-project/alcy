@@ -27,12 +27,12 @@ and is not repeated here.
 
 ## Invocation basics
 
-`alcy` reads the directory it is run in unless the first positional
-argument says otherwise. A positional naming an existing directory is
-the package directory verbatim; an absent positional means the current
-directory. A command that takes a package or project never takes a bare
-`.al` file as its positional - use `--file` when the verb documents
-it, and `compile` for a single file.
+`alcy` reads the directory it is run in unless a positional argument
+says otherwise. A positional naming an existing directory is the
+package directory verbatim; an absent positional means the current
+directory. `build`, `check`, and `lint` take several directories.
+A command that takes a package or project never takes a bare `.al`
+file as its positional - use `compile` for a single file.
 
 A verb that needs the argument order it was given sees it as a single
 string; nothing downstream re-parses it.

@@ -76,4 +76,4 @@ jobs:
         run: |
           alcy --version
           printf 'fn main() -> i32 {\n  ret 0\n}\n' > smoke.al
-          alcy check --file smoke.al
+          alcy compile --emit=ir smoke.al -o smoke.ir

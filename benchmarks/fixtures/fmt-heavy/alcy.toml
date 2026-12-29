@@ -1,0 +1,14 @@
+[package]
+name = "fmt-heavy"
+version = "0.1.0"
+license = ""
+
+[modules]
+include = ["main"]
+
+[dependencies]
+"alcy/std/*" = {}
+
+[[bin]]
+name = "fmt-heavy"
+path = "main.al"

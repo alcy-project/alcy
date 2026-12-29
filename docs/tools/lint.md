@@ -9,17 +9,22 @@ maintainability reads. The compiler decides whether code is correct;
 ## Usage
 
 ```console
-$ alcy lint [--manifest FILE] [--file FILE] [--fix] [--list-rules]
+$ alcy lint [--manifest FILE] [--fix] [--list-rules]
            [--deny-warnings] [--allow RULE]... [--warn RULE]...
-           [--deny RULE]... [--no-borrow-checks] [DIR]
+           [--deny RULE]... [--no-borrow-checks] [--mod MODULE]...
+           [DIR]...
 ```
 
-`DIR` defaults to the current directory; it names a package or a
-project, and a project is linted member by member. `.al`-suffixed
-positionals are rejected - use `--file` for a single source.
+Each `DIR` names a package or a project (default: the current
+directory), and a project is linted member by member. Several
+directories may be named; each is linted in turn. A `.al`-suffixed
+positional is rejected - `lint` reads a package, not a single file.
 `--manifest <file>` reads the goal package's manifest from that file;
-the root stays where the run found it, and paths in it resolve
-against the root (see [build](build.md)).
+the root stays where the run found it, and paths in it resolve against
+the root (see [build](build.md)). `--mod MODULE` narrows the report to
+the named modules (repeatable, `[modules]` spelling); the lint itself
+still covers the whole project, and the scope keeps the named modules
+and everything nested under them. `--mod` applies to one root.
 
 ## Configuration
 

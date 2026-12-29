@@ -33,17 +33,22 @@ def run(alcy: Path, case: Case, work: Path, env: dict[str, str]) -> tuple[bool, 
     elif (work / "alcy.toml").is_file():
         argv = [str(alcy), step.subcommand, *step.args, "."]
     elif (work / "main.al").is_file():
-        # A case with only main.al is a one-module package: the probe
-        # manifest names it the way [modules] spells it, so every verb
-        # reads real module spelling instead of a standalone file.
-        manifest = (
-            '[package]\nname = "case"\nversion = "0.1.0"\n'
-            'license = ""\n\n[modules]\ninclude = ["main"]\n\n'
-            '[dependencies]\n"alcy/std/*" = {}\n\n'
-            '[[bin]]\nname = "case"\npath = "main.al"\n'
-        )
-        (work / "alcy.toml").write_text(manifest, encoding="utf-8")
-        argv = [str(alcy), step.subcommand, *step.args, "."]
+        if step.subcommand == "compile":
+            # compile takes a source file positional; a package manifest
+            # would change the command's meaning.
+            argv = [str(alcy), step.subcommand, *step.args, "main.al"]
+        else:
+            # A case with only main.al is a one-module package: the probe
+            # manifest names it the way [modules] spells it, so every verb
+            # reads real module spelling instead of a standalone file.
+            manifest = (
+                '[package]\nname = "case"\nversion = "0.1.0"\n'
+                'license = ""\n\n[modules]\ninclude = ["main"]\n\n'
+                '[dependencies]\n"alcy/std/*" = {}\n\n'
+                '[[bin]]\nname = "case"\npath = "main.al"\n'
+            )
+            (work / "alcy.toml").write_text(manifest, encoding="utf-8")
+            argv = [str(alcy), step.subcommand, *step.args, "."]
     else:
         return False, "no alcy.toml or main.al found"
 

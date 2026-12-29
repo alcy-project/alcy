@@ -101,7 +101,7 @@ i32 main(i32 argc, char** argv) {
   const std::string generated = bench::generate_source(spec);
   const std::string digest = bench::source_digest(generated);
   if (!emit_source.empty()) {
-    // Written so that a `check --file` run can be pointed at the very
+    // Written so that a `compile` run can be pointed at the very
     // source these cases measured, which is what lets the engine's
     // figures be reconciled against a real run's phases.
     std::FILE* source = std::fopen(emit_source.c_str(), "wb");

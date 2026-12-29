@@ -7,17 +7,21 @@ environment variable, a config file, or a terminal's capabilities.
 ## Usage
 
 ```console
-alcy fmt [--file FILE] [--stdin] [--stdout] [--check] [--diff] [--exclude SUFFIX]... [DIR]
+alcy fmt [--manifest FILE] [--stdin] [--stdout] [--check] [--diff]
+         [--exclude SUFFIX]... [PATH]...
 ```
 
-`DIR` defaults to the current directory; it names a package or a project.
+Each `PATH` is a file or a directory (default: the current directory).
+A file is formatted directly; a directory formats the sources of the
+package or project it names.
 
-Three shapes the command takes:
+Shapes the command takes:
 
 | Invocation | What happens |
 | --- | --- |
 | `alcy fmt` | The package's or project's sources are reformatted in place |
-| `alcy fmt --file FILE` | That one file, in place |
+| `alcy fmt src/main.al` | That one file, in place |
+| `alcy fmt pkg-a pkg-b` | Each named path, in order |
 | `alcy fmt --stdin --stdout` | The one file from standard input is written to standard output |
 | `alcy fmt --check` | Every file is compared against the canonical layout; the report goes to standard error |
 | `alcy fmt --diff` | The same comparison, printed as a unified diff |
@@ -27,21 +31,21 @@ Three shapes the command takes:
 
 ## What it reads
 
-Every source file in the package or project the positional names,
-excluding dependencies and anything outside the module list. A project
-formats every listed member. With `--stdin` the
-input is standard input, and the name it is reported under is
-`<stdin>`.
+Every source file named by a positional. A directory names every source
+file in the package or project it holds, excluding dependencies and
+anything outside the module list; a project formats every listed
+member. With `--stdin` the input is standard input, and the name it is
+reported under is `<stdin>`.
 
-A file the compiler cannot read as source is reported, not skipped.
+A path that names neither a file nor a directory is reported, and the
+run fails.
 
 ## Options
 
 | Flag | Values | Meaning |
 | --- | --- | --- |
 | `--manifest <file>` | path | Read the goal package's manifest from this file; the root stays where the run found it, and paths in it resolve against the root (see [build](build.md)) |
-| `--file FILE` | path | Format (or compare) only that file |
-| `--stdin` | flag | Read the file from standard input. Incompatible with a positional directory |
+| `--stdin` | flag | Read the file from standard input. Incompatible with named paths |
 | `--stdout` | flag | Write one file's result to standard output instead of to the file |
 | `--check` | flag | Print the files whose layout would change; writes nothing |
 | `--diff` | flag | Show the unified diff instead of writing. A change set too scattered to line up is shown as a wholesale replacement |

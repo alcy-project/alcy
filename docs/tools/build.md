@@ -12,13 +12,12 @@ it beside the manifest, and tells you where it went.
 $ alcy build [--release | --profile <NAME>] [--emit MODE]
              [--x86-asm-syntax att|intel] [--backend NAME] [--target TRIPLE]...
              [--all-targets] [--output PATH] [--linker DRIVER]
-             [--link-args ARG]... [--file FILE] [--no-cache]
-             [--freestanding] [DIR]
+             [--link-args ARG]... [--no-cache] [--freestanding] [DIR]...
 ```
 
-`DIR` defaults to the current directory; it names a package or a
-project. A positional that
-ends in `.al` is rejected - use `--file` or `alcy compile`.
+Each `DIR` names a package or a project (default: the current
+directory). A positional that ends in `.al` is rejected - use
+`alcy compile` for a single file.
 
 ## What it reads
 
@@ -28,10 +27,9 @@ get built; `[dependencies]` are resolved closed to the package. A
 project (`alcy.toml` with a `[project]` table naming members) builds
 every listed member.
 
-For a package with several targets, everything is built; the positional
-names what to build next to it when that is useful. `--file` builds
-exactly that one source from command-line state alone - the package's
-manifest and its `.alcy/` directory are not consulted.
+For a package with several targets, everything is built. Several
+directories may be named; each is built in turn and the receipt counts
+every root and target the run produced.
 
 ## Output placement
 
@@ -78,10 +76,8 @@ manifest (or the command line) names them, even when one fails, and one
 one configuration the same lines print, without the target count on
 the first. Exit code is 3 if any configuration failed to build, else 0.
 
-`--file` builds one source for one target: repeated `--target` and
-`--all-targets` are both refused beside it, because a bare file has no
-manifest to read a target list from and no `out/` to sort its
-artifacts into.
+`--output` names one artifact, so it is refused when a run selects
+several targets or several roots.
 
 ## Flags
 

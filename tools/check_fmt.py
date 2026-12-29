@@ -80,7 +80,7 @@ def layout_chunk(alcy: Path, chunk: list[Path]) -> tuple[int, bytes, list[str]]:
         alcy,
         "fmt",
         "--check",
-        *[flag for path in chunk for flag in ("--file", str(path))],
+        *[str(path) for path in chunk],
     )
     lines = [
         line

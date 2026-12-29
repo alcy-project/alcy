@@ -1813,14 +1813,23 @@ def is_borrow_diagnostic(reason):
 
 def run_case(alcy, workdir, case):
     group, name, expect, known, source = case
-    path = workdir / f"{group}-{name}.al"
-    path.write_text(source + "\n", encoding="utf-8")
+    casedir = workdir / f"{group}-{name}"
+    casedir.mkdir()
+    (casedir / "main.al").write_text(source + "\n", encoding="utf-8")
+    (casedir / "alcy.toml").write_text(
+        '[package]\nname = "probe"\nversion = "0.1.0"\nlicense = ""\n\n'
+        '[dependencies]\n"alcy/std/*" = {}\n\n'
+        '[modules]\ninclude = ["main"]\n\n'
+        '[[bin]]\nname = "probe"\npath = "main.al"\n',
+        encoding="utf-8",
+    )
     proc = subprocess.run(
-        [str(alcy), "check", "--file", str(path)],
+        [str(alcy), "check", "."],
         capture_output=True,
         text=True,
         encoding="utf-8",
         env=run_environment(),
+        cwd=casedir,
     )
     got = "reject" if proc.returncode != 0 else "accept"
     out = proc.stdout + proc.stderr

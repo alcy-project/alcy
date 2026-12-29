@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -211,10 +212,21 @@ def compiler_verdicts(alcy: Path) -> dict[Path, bool]:
         if (case_dir / "alcy.toml").is_file():
             ok = run([str(alcy), "check", "."], cwd=case_dir).returncode == 0
             return [(member, ok) for member in case_dir.rglob("*.al")]
-        return [
-            (member, run([str(alcy), "check", "--file", str(member)]).returncode == 0)
-            for member in members
-        ]
+        results: list[tuple[Path, bool]] = []
+        for member in members:
+            with tempfile.TemporaryDirectory(prefix="alcy_ts_") as tmp:
+                probe = Path(tmp)
+                shutil.copyfile(member, probe / "main.al")
+                (probe / "alcy.toml").write_text(
+                    '[package]\nname = "probe"\nversion = "0.1.0"\nlicense = ""\n\n'
+                    '[modules]\ninclude = ["main"]\n\n'
+                    '[dependencies]\n"alcy/std/*" = {}\n\n'
+                    '[[bin]]\nname = "probe"\npath = "main.al"\n',
+                    encoding="utf-8",
+                )
+                ok = run([str(alcy), "check", "."], cwd=probe).returncode == 0
+                results.append((member, ok))
+        return results
 
     verdicts: dict[Path, bool] = {}
     jobs = min(os.cpu_count() or 2, 8)

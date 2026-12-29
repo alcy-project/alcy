@@ -1,0 +1,11 @@
+[package]
+name = "check-small"
+version = "0.1.0"
+license = ""
+
+[modules]
+include = ["main"]
+
+[[bin]]
+name = "check-small"
+path = "main.al"
