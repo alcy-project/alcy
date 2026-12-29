@@ -457,6 +457,79 @@ TEST_CASE("Borrow reads a moved value into the call that moved it") {
   CHECK(!f.bag.has_errors());
 }
 
+TEST_CASE("Borrow checks the staged member a run builds") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn main() {\n"
+                              "  h := H::make()\n"
+                              "  _ := h.len\n"
+                              "}\n"},
+                             {"member.al",
+                              "pub struct Own { r: &mut i32, pub len: usize }\n"
+                              "pub struct H { pub len: usize }\n"
+                              "impl H {\n"
+                              "  pub fn make() -> H {\n"
+                              "    ret H { len: 1usize }\n"
+                              "  }\n"
+                              "  pub fn broken(self: &mut Self) -> usize {\n"
+                              "    mut slot := 0i32\n"
+                              "    o := Own { r: &mut slot, len: 3usize }\n"
+                              "    w := o\n"
+                              "    _ := w\n"
+                              "    ret self.len + o.len\n"
+                              "  }\n"
+                              "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  // The staged member spells the run's own package: its bodies are the
+  // ones this run answers for, called or not, so the move the method
+  // holds is this run's to report.
+  CHECK(
+      !check_case(dir, "main.al", {"main.al"}, f, {{"testpkg", "member.al"}}));
+  CHECK(f.bag.has_errors());
+}
+
+TEST_CASE("Borrow leaves a read package's bodies to the caller's run") {
+  VirtualDir dir;
+  const bool setup =
+      tests::write_all(dir, {{"main.al",
+                              "fn main() {\n"
+                              "  h := H::make()\n"
+                              "  _ := h.len\n"
+                              "}\n"},
+                             {"member.al",
+                              "pub struct Own { r: &mut i32, pub len: usize }\n"
+                              "pub struct H { pub len: usize }\n"
+                              "impl H {\n"
+                              "  pub fn make() -> H {\n"
+                              "    ret H { len: 1usize }\n"
+                              "  }\n"
+                              "  pub fn broken(self: &mut Self) -> usize {\n"
+                              "    mut slot := 0i32\n"
+                              "    o := Own { r: &mut slot, len: 3usize }\n"
+                              "    w := o\n"
+                              "    _ := w\n"
+                              "    ret self.len + o.len\n"
+                              "  }\n"
+                              "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+
+  Fixture f;
+  // The staged member is one the run only reads: its bodies lower when
+  // a caller's call graph names them, so the uncalled method waits for
+  // the run that owns the member.
+  CHECK(check_case(dir, "main.al", {"main.al"}, f, {{"other", "member.al"}}));
+  CHECK(!f.bag.has_errors());
+}
+
 TEST_CASE("Borrow rejects a write through a reborrow") {
   VirtualDir dir;
   const bool setup = tests::write_all(dir, {{"main.al",

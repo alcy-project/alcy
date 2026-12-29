@@ -526,6 +526,22 @@ class Lowerer {
   [[gnu::always_inline]] ir::OperandIdx read_borrow(Val v) {
     return materialize(v).op;
   }
+  // Whether a module's bodies lower whole. A module outside the staged
+  // toolchain always does; a staged one does when its package is the
+  // run's own - the member this run checks or builds, whose files
+  // stage in place of the embedded copies, so the bodies this run
+  // answers for are exactly the ones the lazy rule would hide. The
+  // toolchain packages a program only reads stay lazy.
+  bool lowers_whole(u32 m) const {
+    if (!pkg.tree.modules[m]->is_staged) {
+      return true;
+    }
+    const std::string_view path = pkg.tree.modules[m]->path;
+    const usize sep = path.find("::");
+    const std::string_view member =
+        sep == std::string_view::npos ? path : path.substr(0, sep);
+    return member == pkg.tree.package_name;
+  }
   // The walk over the short table is a handful of compares and runs at
   // nearly every place name a body reads, so it stays in the caller's
   // frame; the keyed walk over the long table is out of line.

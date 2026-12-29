@@ -3136,8 +3136,13 @@ void Lowerer::run() {
     // which reserves the row and enqueues the body. The toolchain's
     // own bodies are the ones a small program would otherwise lower,
     // borrow, and encode without ever running; the package's own
-    // modules lower whole so their diagnostics stay complete.
-    const bool staged = pkg.tree.modules[m]->is_staged;
+    // modules lower whole so their diagnostics stay complete. A member
+    // of the toolchain the run itself checks or builds is the run's
+    // own subject - its files stage in place of the embedded copies,
+    // and the bodies this run answers for are the ones the staged skip
+    // would hide - so it lowers whole the way an unstaged package's
+    // modules do.
+    const bool staged = pkg.tree.modules[m]->is_staged && !lowers_whole(m);
     const analyzer::CheckedModule& checked = pkg.modules[m];
     for (const auto& method : checked.methods) {
       if (staged) {
