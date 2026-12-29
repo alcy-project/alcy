@@ -140,26 +140,4 @@ TEST_CASE("A cursor outside an attribute answers nothing") {
   CHECK(list.find("items")->as_array().empty());
 }
 
-TEST_CASE("DEBUG dotted completion") {
-  const Document document("file:///main.al", "alcy", 1,
-                          "#[when(target.)]\nfn main() -> i32 {\n  ret 0\n}\n");
-  const text::JsonValue list = attribute_completion(document, Position{0, 13});
-  const text::JsonValue* items = list.find("items");
-  std::string labels;
-  if (items != nullptr) {
-    for (const text::JsonValue& item : items->as_array()) {
-      labels += item.find("label")->as_string();
-      labels.push_back(',');
-    }
-  }
-  MESSAGE("labels=" << labels);
-  MESSAGE("in_attribute(13)=" << (in_attribute(document.text(), 13) ? "yes"
-                                                                    : "no"));
-  MESSAGE("in_attribute(14)=" << (in_attribute(document.text(), 14) ? "yes"
-                                                                    : "no"));
-  MESSAGE(
-      "in_attribute(3)=" << (in_attribute(document.text(), 3) ? "yes" : "no"));
-  CHECK(labels.find("os") != std::string::npos);
-}
-
 }  // namespace lsp
