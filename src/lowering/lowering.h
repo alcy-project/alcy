@@ -142,6 +142,10 @@ struct LoweredPackage {
   // declared. Functions no source place declared (clones, synthesized
   // bodies) carry an unknown-file span.
   std::vector<diag::Span> func_spans;
+  // Parallel to the storage's struct types: each struct's field names
+  // in declaration order, from the declaration every instantiation
+  // of it came from. Empty for a struct no declaration backs.
+  std::vector<std::vector<std::string_view>> struct_field_names;
 };
 
 // How many functions one package may reserve. A package that needs more

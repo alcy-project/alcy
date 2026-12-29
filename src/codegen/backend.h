@@ -172,6 +172,9 @@ struct EmitRequest {
   std::span<const SourceLocation> instr_locations;
   std::span<const SourceLocation> func_locations;
   std::span<const DebugVariable> debug_variables;
+  // Parallel to the storage's struct types: each struct's field
+  // names in declaration order, for the type records `full` builds.
+  std::span<const std::span<const str::StringPoolId>> struct_field_names;
 };
 
 // A backend implementation. `emit` owns the request: the storage moves

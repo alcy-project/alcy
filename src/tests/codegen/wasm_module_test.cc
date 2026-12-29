@@ -492,6 +492,7 @@ base::Result<std::vector<u8>, codegen::EmitError> emit_test_module(
       .instr_locations = {},
       .func_locations = {},
       .debug_variables = {},
+      .struct_field_names = {},
   };
   return emit_module(std::move(request));
 }

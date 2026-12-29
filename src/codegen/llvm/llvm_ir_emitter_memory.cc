@@ -94,6 +94,7 @@ void LlvmIrEmitter::emit_memory(const ir::Instruction& instr) {
       }
       values_.add_register(i.dst, alloca);
       values_.add_alloca_type(i.dst, elem_ty);
+      declare_debug_alloca(i.dst);
       break;
     }
     case Op::Load: {

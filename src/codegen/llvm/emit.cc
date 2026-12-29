@@ -98,7 +98,8 @@ struct EmittedModule {
         request.options.freestanding, request.overlay, request.options.profiler,
         request.options.backtrace, request.instr_spans,
         request.instr_site_names, request.facts, request.options.debug_info,
-        request.instr_locations, request.func_locations, request.debug_files);
+        request.instr_locations, request.func_locations, request.debug_files,
+        request.debug_variables, request.struct_field_names);
 
     EmittedBacktrace named = std::move(emitter).emit();
     // Before the optimizer, so the runtime is inlined and folded like

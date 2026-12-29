@@ -14,6 +14,7 @@
 #include "fpag/base/result.h"
 #include "fpag/debug/profiler/profile_scope.h"
 #include "i18n/messages.h"
+#include "opt/features.h"
 #include "opt/options.h"
 #include "path/path.h"
 #include "pipeline/config_lookup.h"
@@ -167,6 +168,13 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
   const opt::OptLevel level = settings.opt_level.value_or(opt::OptLevel::O0);
   const bool optimized = level != opt::OptLevel::O0;
   opt::OptimizationOptions optimizations = opt::default_options(optimized);
+  // Promotion rewrites a local's alloca away, and with it the place
+  // its debug record names. A full-debug build keeps the slot unless
+  // an override below asks for promotion back.
+  if (settings.debug_info.value_or(pkg::DebugInfoLevel::Off) ==
+      pkg::DebugInfoLevel::Full) {
+    optimizations.features[static_cast<u32>(opt::Feature::Mem2Reg)] = false;
+  }
 
   if (table != nullptr) {
     for (const opt::OptOverride& override : table->settings.opt_overrides) {

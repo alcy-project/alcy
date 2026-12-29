@@ -322,14 +322,13 @@ void attach_backend_suggestions(diag::DiagnosticBuilder& builder,
 }
 
 // The most debug information the chosen backend, target and output
-// kind can carry. The LLVM backend carries `line` on native targets
-// (and `full` once types and variables land); the direct backends
-// and wasm carry theirs after that.
+// kind can carry. The LLVM backend carries `full` on native targets;
+// the direct backends and wasm carry theirs after that.
 pkg::DebugInfoLevel supported_debug_info(PipelineContext& ctx,
                                          codegen::OutputKind kind) {
   (void)kind;
   if (ctx.backend == codegen::Backend::Llvm && !ctx.target.is_wasm()) {
-    return pkg::DebugInfoLevel::Line;
+    return pkg::DebugInfoLevel::Full;
   }
   return pkg::DebugInfoLevel::Off;
 }
@@ -534,6 +533,11 @@ struct Emission {
             debug_locations
                 ? std::span<const codegen::DebugVariable>(debug_locations->vars)
                 : std::span<const codegen::DebugVariable>{},
+        .struct_field_names =
+            debug_locations
+                ? std::span<const std::span<const str::StringPoolId>>(
+                      debug_locations->struct_field_spans)
+                : std::span<const std::span<const str::StringPoolId>>{},
     };
   }
 

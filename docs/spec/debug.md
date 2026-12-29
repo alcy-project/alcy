@@ -35,6 +35,9 @@ statement-level debugger steps with: a compilation unit per module,
 the file and line of every instruction, and the name and extent of
 every function. `full` adds the types and variables: a debugger reads
 the type of every value it can name and the location of every local.
+A local the optimizer promoted out of its slot may read as unavailable
+under `full` when the build asks for promotion back; by default a
+`full` build keeps promotion off so the slots stand.
 The built-in `debug` profile's `debug-info` value is `off` until every
 backend carries `full`; it then becomes `full`, and `release` stays
 `off`. A build that wants line tables under optimization names its own

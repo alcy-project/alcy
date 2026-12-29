@@ -276,6 +276,7 @@ std::optional<lowering::LoweredPackage> cache_load(
       // The stored form carries no debug records yet; a build that
       // asks for debug information bypasses the load instead.
       {},
+      {},
       {}};
 }
 

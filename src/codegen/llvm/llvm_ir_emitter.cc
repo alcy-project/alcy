@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -75,7 +76,9 @@ LlvmIrEmitter::LlvmIrEmitter(
     pkg::DebugInfoLevel debug_level,
     std::span<const codegen::SourceLocation> instr_locations,
     std::span<const codegen::SourceLocation> func_locations,
-    std::span<const str::StringPoolId> debug_files)
+    std::span<const str::StringPoolId> debug_files,
+    std::span<const codegen::DebugVariable> debug_variables,
+    std::span<const std::span<const str::StringPoolId>> struct_field_names)
     : module_(module),
       storage_(std::move(storage)),
       builder_(std::make_unique<IRBuilder>(module_->getContext())),
@@ -94,7 +97,9 @@ LlvmIrEmitter::LlvmIrEmitter(
       debug_level_(debug_level),
       instr_locations_(instr_locations),
       func_locations_(func_locations),
-      debug_file_names_(debug_files) {}
+      debug_file_names_(debug_files),
+      debug_variables_(debug_variables),
+      struct_field_names_(struct_field_names) {}
 
 LlvmIrEmitter::~LlvmIrEmitter() = default;
 
@@ -133,6 +138,22 @@ void LlvmIrEmitter::begin_debug() {
   // nothing from it; `full` builds the real signatures.
   subroutine_type_ = debug_builder_->createSubroutineType(
       debug_builder_->getOrCreateTypeArray({}));
+  if (debug_level_ == pkg::DebugInfoLevel::Full) {
+    debug_types_.assign(storage_->types().size(), nullptr);
+    debug_types_done_.assign(storage_->types().size(), 0);
+    debug_var_by_reg_.reserve(debug_variables_.size());
+    std::unordered_map<u32, u32> next_arg;
+    for (u32 i = 0; i < debug_variables_.size(); ++i) {
+      const codegen::DebugVariable& var = debug_variables_[i];
+      if (!var.reg.is_valid()) {
+        continue;
+      }
+      debug_var_by_reg_.emplace(var.reg.idx, i);
+      if (var.is_param) {
+        debug_param_args_.emplace(var.reg.idx, ++next_arg[var.function.idx]);
+      }
+    }
+  }
 }
 
 void LlvmIrEmitter::declare_debug_function(ir::FunctionIdx idx,
@@ -151,9 +172,19 @@ void LlvmIrEmitter::declare_debug_function(ir::FunctionIdx idx,
     file = debug_files_[at.file];
   }
   const u32 line = at.line != 0 ? at.line : 1;
+  ::llvm::DISubroutineType* signature = subroutine_type_;
+  if (debug_level_ == pkg::DebugInfoLevel::Full) {
+    std::vector<::llvm::Metadata*> params;
+    params.push_back(debug_type(meta.return_type));
+    for (const ir::TypeIdx param : meta.param_types) {
+      params.push_back(debug_type(param));
+    }
+    signature = debug_builder_->createSubroutineType(
+        debug_builder_->getOrCreateTypeArray(params));
+  }
   ::llvm::DISubprogram* subprogram = debug_builder_->createFunction(
       compile_unit_, display_name(meta), llvm_function->getName(), file, line,
-      subroutine_type_, line, ::llvm::DINode::FlagZero,
+      signature, line, ::llvm::DINode::FlagZero,
       ::llvm::DISubprogram::SPFlagDefinition);
   llvm_function->setSubprogram(subprogram);
   if (idx.idx < subprograms_.size()) {
@@ -176,6 +207,372 @@ void LlvmIrEmitter::set_instruction_debug_location(
   }
   builder_->SetCurrentDebugLocation(::llvm::DILocation::get(
       module_->getContext(), at.line, at.column, current_subprogram_));
+}
+
+::llvm::DIType* LlvmIrEmitter::unspecified_debug_type() {
+  if (unspecified_type_ == nullptr) {
+    unspecified_type_ = debug_builder_->createUnspecifiedType("");
+  }
+  return unspecified_type_;
+}
+
+std::pair<u64, u64> LlvmIrEmitter::debug_size_align(ir::TypeIdx idx) {
+  ::llvm::Type* llvm_type = type(idx);
+  if (!llvm_type->isSized()) {
+    return {0, 0};
+  }
+  const ::llvm::DataLayout& layout = module_->getDataLayout();
+  return {layout.getTypeStoreSize(llvm_type).getFixedValue() * 8,
+          layout.getABITypeAlign(llvm_type).value() * 8};
+}
+
+::llvm::DIType* LlvmIrEmitter::debug_type(ir::TypeIdx idx) {
+  if (debug_builder_ == nullptr) {
+    return nullptr;
+  }
+  if (!idx.is_valid() || idx.idx >= debug_types_.size()) {
+    return unspecified_debug_type();
+  }
+  if (debug_types_done_[idx.idx] != 0) {
+    return debug_types_[idx.idx];
+  }
+  const ir::TypeNode& node = storage_->types()[idx];
+  const ::llvm::DataLayout& layout = module_->getDataLayout();
+  const u64 ptr_bits = static_cast<u64>(layout.getPointerSize()) * 8;
+  ::llvm::DIFile* file = compile_unit_->getFile();
+
+  const auto basic = [this](std::string_view name, u64 bits, u32 encoding) {
+    return debug_builder_->createBasicType(name, bits, encoding);
+  };
+  const auto finish = [this, idx](::llvm::DICompositeType* temp,
+                                  ::llvm::DICompositeType* complete) {
+    if (temp != complete) {
+      debug_builder_->replaceTemporary(::llvm::TempDIType(temp), complete);
+    }
+    debug_types_[idx.idx] = complete;
+    debug_types_done_[idx.idx] = 1;
+    return static_cast<::llvm::DIType*>(complete);
+  };
+  const auto member = [this, file](std::string_view name, ir::TypeIdx field,
+                                   u64 offset_bits) {
+    const auto [size_bits, align_bits] = debug_size_align(field);
+    return debug_builder_->createMemberType(
+        compile_unit_, name, file, 0, size_bits, static_cast<u32>(align_bits),
+        offset_bits, ::llvm::DINode::FlagZero, debug_type(field));
+  };
+  const auto member_offset = [this, &layout, idx](u32 field) -> u64 {
+    ::llvm::Type* llvm_type = type(idx);
+    auto* struct_type = ::llvm::dyn_cast<::llvm::StructType>(llvm_type);
+    if (struct_type == nullptr) {
+      return 0;
+    }
+    return layout.getStructLayout(struct_type)->getElementOffset(field) * 8;
+  };
+
+  ::llvm::DIType* result = nullptr;
+  switch (node.tag) {
+    case ir::TypeTag::Void:
+    case ir::TypeTag::Never:
+    case ir::TypeTag::Error:
+    case ir::TypeTag::Param:
+    case ir::TypeTag::Const: result = unspecified_debug_type(); break;
+    case ir::TypeTag::I1:
+      result = basic("bool", 8, ::llvm::dwarf::DW_ATE_boolean);
+      break;
+    case ir::TypeTag::I8:
+      result = basic("i8", 8, ::llvm::dwarf::DW_ATE_signed);
+      break;
+    case ir::TypeTag::I16:
+      result = basic("i16", 16, ::llvm::dwarf::DW_ATE_signed);
+      break;
+    case ir::TypeTag::I32:
+      result = basic("i32", 32, ::llvm::dwarf::DW_ATE_signed);
+      break;
+    case ir::TypeTag::I64:
+      result = basic("i64", 64, ::llvm::dwarf::DW_ATE_signed);
+      break;
+    case ir::TypeTag::U8:
+      result = basic("u8", 8, ::llvm::dwarf::DW_ATE_unsigned);
+      break;
+    case ir::TypeTag::U16:
+      result = basic("u16", 16, ::llvm::dwarf::DW_ATE_unsigned);
+      break;
+    case ir::TypeTag::U32:
+      result = basic("u32", 32, ::llvm::dwarf::DW_ATE_unsigned);
+      break;
+    case ir::TypeTag::U64:
+      result = basic("u64", 64, ::llvm::dwarf::DW_ATE_unsigned);
+      break;
+    case ir::TypeTag::F32:
+      result = basic("f32", 32, ::llvm::dwarf::DW_ATE_float);
+      break;
+    case ir::TypeTag::F64:
+      result = basic("f64", 64, ::llvm::dwarf::DW_ATE_float);
+      break;
+    case ir::TypeTag::Char:
+      result = basic("char", 8, ::llvm::dwarf::DW_ATE_unsigned_char);
+      break;
+    case ir::TypeTag::Rune:
+      result = basic("rune", 32, ::llvm::dwarf::DW_ATE_unsigned);
+      break;
+    case ir::TypeTag::Isize:
+      result = basic("isize", ptr_bits, ::llvm::dwarf::DW_ATE_signed);
+      break;
+    case ir::TypeTag::Usize:
+      result = basic("usize", ptr_bits, ::llvm::dwarf::DW_ATE_unsigned);
+      break;
+    case ir::TypeTag::Ptr:
+      result =
+          debug_builder_->createPointerType(unspecified_debug_type(), ptr_bits);
+      break;
+    case ir::TypeTag::Ref:
+    case ir::TypeTag::MutRef:
+    case ir::TypeTag::RawPtr:
+    case ir::TypeTag::RawMutPtr: {
+      const ir::TypeIdx pointee = storage_->ref_types()[node.as_ref()].pointee;
+      result = debug_builder_->createPointerType(debug_type(pointee), ptr_bits);
+      break;
+    }
+    case ir::TypeTag::Str: {
+      const auto [size_bits, align_bits] = debug_size_align(idx);
+      auto* temp = debug_builder_->createReplaceableCompositeType(
+          ::llvm::dwarf::DW_TAG_structure_type, "str", compile_unit_, file, 0,
+          0, size_bits, static_cast<u32>(align_bits), ::llvm::DINode::FlagZero);
+      debug_types_[idx.idx] = temp;
+      ::llvm::DIType* bytes = debug_builder_->createPointerType(
+          basic("u8", 8, ::llvm::dwarf::DW_ATE_unsigned), ptr_bits);
+      ::llvm::DIType* len =
+          basic("usize", ptr_bits, ::llvm::dwarf::DW_ATE_unsigned);
+      std::vector<::llvm::Metadata*> elements;
+      elements.push_back(debug_builder_->createMemberType(
+          compile_unit_, "ptr", file, 0, ptr_bits, static_cast<u32>(ptr_bits),
+          0, ::llvm::DINode::FlagZero, bytes));
+      elements.push_back(debug_builder_->createMemberType(
+          compile_unit_, "len", file, 0, ptr_bits, static_cast<u32>(ptr_bits),
+          ptr_bits, ::llvm::DINode::FlagZero, len));
+      auto* complete = debug_builder_->createStructType(
+          compile_unit_, "str", file, 0, size_bits,
+          static_cast<u32>(align_bits), ::llvm::DINode::FlagZero, nullptr,
+          debug_builder_->getOrCreateArray(elements));
+      result = finish(temp, complete);
+      break;
+    }
+    case ir::TypeTag::Slice: {
+      const ir::TypeIdx elem = storage_->slice_types()[node.as_slice()].element;
+      const auto [size_bits, align_bits] = debug_size_align(idx);
+      auto* temp = debug_builder_->createReplaceableCompositeType(
+          ::llvm::dwarf::DW_TAG_structure_type, "", compile_unit_, file, 0, 0,
+          size_bits, static_cast<u32>(align_bits), ::llvm::DINode::FlagZero);
+      debug_types_[idx.idx] = temp;
+      ::llvm::DIType* bytes =
+          debug_builder_->createPointerType(debug_type(elem), ptr_bits);
+      ::llvm::DIType* len =
+          basic("usize", ptr_bits, ::llvm::dwarf::DW_ATE_unsigned);
+      std::vector<::llvm::Metadata*> elements;
+      elements.push_back(debug_builder_->createMemberType(
+          compile_unit_, "ptr", file, 0, ptr_bits, static_cast<u32>(ptr_bits),
+          0, ::llvm::DINode::FlagZero, bytes));
+      elements.push_back(debug_builder_->createMemberType(
+          compile_unit_, "len", file, 0, ptr_bits, static_cast<u32>(ptr_bits),
+          ptr_bits, ::llvm::DINode::FlagZero, len));
+      auto* complete = debug_builder_->createStructType(
+          compile_unit_, "", file, 0, size_bits, static_cast<u32>(align_bits),
+          ::llvm::DINode::FlagZero, nullptr,
+          debug_builder_->getOrCreateArray(elements));
+      result = finish(temp, complete);
+      break;
+    }
+    case ir::TypeTag::Array: {
+      const ir::ArrayType& array = storage_->array_types()[node.as_array()];
+      const auto [size_bits, align_bits] = debug_size_align(idx);
+      std::vector<::llvm::Metadata*> subscripts;
+      subscripts.push_back(debug_builder_->getOrCreateSubrange(
+          0, static_cast<i64>(array.count)));
+      result = debug_builder_->createArrayType(
+          size_bits, static_cast<u32>(align_bits), debug_type(array.element),
+          debug_builder_->getOrCreateArray(subscripts));
+      break;
+    }
+    case ir::TypeTag::Struct: {
+      const ir::StructType& shape = storage_->struct_types()[node.as_struct()];
+      const std::string_view name = interner_->get(shape.name);
+      const auto [size_bits, align_bits] = debug_size_align(idx);
+      auto* temp = debug_builder_->createReplaceableCompositeType(
+          ::llvm::dwarf::DW_TAG_structure_type, name, compile_unit_, file, 0, 0,
+          size_bits, static_cast<u32>(align_bits), ::llvm::DINode::FlagZero);
+      debug_types_[idx.idx] = temp;
+      std::span<const str::StringPoolId> names;
+      if (node.as_struct().idx < struct_field_names_.size()) {
+        names = struct_field_names_[node.as_struct().idx];
+      }
+      std::vector<::llvm::Metadata*> elements;
+      u32 field = 0;
+      for (const ir::TypeIdx field_type : shape.fields) {
+        const std::string_view field_name = field < names.size()
+                                                ? interner_->get(names[field])
+                                                : std::string_view{};
+        elements.push_back(
+            member(field_name, field_type, member_offset(field)));
+        ++field;
+      }
+      auto* complete = debug_builder_->createStructType(
+          compile_unit_, name, file, 0, size_bits, static_cast<u32>(align_bits),
+          ::llvm::DINode::FlagZero, nullptr,
+          debug_builder_->getOrCreateArray(elements));
+      result = finish(temp, complete);
+      break;
+    }
+    case ir::TypeTag::Tuple: {
+      const ir::TupleType& tuple = storage_->tuple_types()[node.as_tuple()];
+      const auto [size_bits, align_bits] = debug_size_align(idx);
+      auto* temp = debug_builder_->createReplaceableCompositeType(
+          ::llvm::dwarf::DW_TAG_structure_type, "", compile_unit_, file, 0, 0,
+          size_bits, static_cast<u32>(align_bits), ::llvm::DINode::FlagZero);
+      debug_types_[idx.idx] = temp;
+      std::vector<::llvm::Metadata*> elements;
+      u32 field = 0;
+      for (const ir::TypeIdx elem : tuple.elements) {
+        elements.push_back(member("", elem, member_offset(field)));
+        ++field;
+      }
+      auto* complete = debug_builder_->createStructType(
+          compile_unit_, "", file, 0, size_bits, static_cast<u32>(align_bits),
+          ::llvm::DINode::FlagZero, nullptr,
+          debug_builder_->getOrCreateArray(elements));
+      result = finish(temp, complete);
+      break;
+    }
+    case ir::TypeTag::Enum: {
+      const ir::EnumType& shape = storage_->enum_types()[node.as_enum()];
+      const auto [size_bits, align_bits] = debug_size_align(idx);
+      std::vector<::llvm::Metadata*> elements;
+      u64 value = 0;
+      for (const ir::EnumVariantTypeIdx variant : shape.variants) {
+        elements.push_back(debug_builder_->createEnumerator(
+            interner_->get(storage_->enum_variant_types()[variant].name),
+            value));
+        ++value;
+      }
+      result = debug_builder_->createEnumerationType(
+          compile_unit_, interner_->get(shape.name), file, 0, size_bits,
+          static_cast<u32>(align_bits),
+          debug_builder_->getOrCreateArray(elements),
+          basic("i32", 32, ::llvm::dwarf::DW_ATE_signed));
+      break;
+    }
+    case ir::TypeTag::Function: {
+      std::vector<::llvm::Metadata*> params;
+      params.push_back(unspecified_debug_type());
+      result = debug_builder_->createSubroutineType(
+          debug_builder_->getOrCreateTypeArray(params));
+      break;
+    }
+    case ir::TypeTag::Func: {
+      const ir::FuncType& fn = storage_->func_types()[node.as_func()];
+      std::vector<::llvm::Metadata*> params;
+      params.push_back(debug_type(fn.ret));
+      for (const ir::TypeIdx param : fn.params) {
+        params.push_back(debug_type(param));
+      }
+      result = debug_builder_->createSubroutineType(
+          debug_builder_->getOrCreateTypeArray(params));
+      break;
+    }
+  }
+  if (result == nullptr) {
+    result = unspecified_debug_type();
+  }
+  if (debug_types_done_[idx.idx] == 0) {
+    debug_types_[idx.idx] = result;
+    debug_types_done_[idx.idx] = 1;
+  }
+  return result;
+}
+
+void LlvmIrEmitter::declare_debug_variable(const codegen::DebugVariable& var,
+                                           ::llvm::Value* value,
+                                           u32 arg_no) {
+  if (!declared_debug_regs_.emplace(var.reg.idx, 1).second) {
+    return;
+  }
+  const codegen::SourceLocation& at = var.decl;
+  ::llvm::DIFile* file = compile_unit_->getFile();
+  if (at.file != codegen::SourceLocation::NO_FILE &&
+      at.file < debug_files_.size()) {
+    file = debug_files_[at.file];
+  }
+  const u32 line = at.line != 0 ? at.line : 1;
+  ::llvm::DIType* declared_type = debug_type(var.type);
+  if (declared_type == nullptr) {
+    declared_type = unspecified_debug_type();
+  }
+  const std::string_view name = interner_->get(var.name);
+  ::llvm::DILocalVariable* variable =
+      var.is_param
+          ? debug_builder_->createParameterVariable(
+                current_subprogram_, name, arg_no, file, line, declared_type)
+          : debug_builder_->createAutoVariable(current_subprogram_, name, file,
+                                               line, declared_type);
+  ::llvm::DIExpression* expression = debug_builder_->createExpression();
+  ::llvm::DILocation* location = ::llvm::DILocation::get(
+      module_->getContext(), line, at.column, current_subprogram_);
+  const ::llvm::InsertPosition insert_at(builder_->saveIP().getPoint());
+  if (::llvm::isa<::llvm::AllocaInst>(value)) {
+    debug_builder_->insertDeclare(value, variable, expression, location,
+                                  insert_at);
+  } else {
+    debug_builder_->insertDbgValueIntrinsic(value, variable, expression,
+                                            location, insert_at);
+  }
+}
+
+void LlvmIrEmitter::declare_debug_variables() {
+  if (debug_level_ != pkg::DebugInfoLevel::Full || debug_builder_ == nullptr ||
+      current_subprogram_ == nullptr || !current_function_.is_valid()) {
+    return;
+  }
+  const ir::Function& function = storage_->functions()[current_function_];
+  if (function.blocks.empty()) {
+    return;
+  }
+  ::llvm::BasicBlock* entry = values_.block(function.blocks.head());
+  builder_->SetInsertPoint(entry, entry->getFirstInsertionPt());
+  u32 arg_no = 0;
+  for (const codegen::DebugVariable& var : debug_variables_) {
+    if (var.function != current_function_ || !var.is_param) {
+      continue;
+    }
+    ::llvm::Value* value = values_.register_value(var.reg);
+    if (value == nullptr) {
+      continue;
+    }
+    ++arg_no;
+    declare_debug_variable(var, value, arg_no);
+  }
+}
+
+void LlvmIrEmitter::declare_debug_alloca(ir::RegisterIdx reg) {
+  if (debug_level_ != pkg::DebugInfoLevel::Full || debug_builder_ == nullptr) {
+    return;
+  }
+  const auto found = debug_var_by_reg_.find(reg.idx);
+  if (found == debug_var_by_reg_.end()) {
+    return;
+  }
+  const codegen::DebugVariable& var = debug_variables_[found->second];
+  if (var.function != current_function_) {
+    return;
+  }
+  ::llvm::Value* value = values_.register_value(reg);
+  if (value == nullptr) {
+    return;
+  }
+  u32 arg_no = 0;
+  if (var.is_param) {
+    const auto arg = debug_param_args_.find(reg.idx);
+    arg_no = arg == debug_param_args_.end() ? 1 : arg->second;
+  }
+  declare_debug_variable(var, value, arg_no);
 }
 
 void LlvmIrEmitter::check_state() {
@@ -636,7 +1033,9 @@ EmittedBacktrace LlvmIrEmitter::emit() && noexcept {
       if (function_idx.idx < subprograms_.size()) {
         current_subprogram_ = subprograms_[function_idx.idx];
       }
+      current_function_ = function_idx;
       emit_function(values_.function(function_idx), function);
+      current_function_ = ir::FunctionIdx::invalid();
       current_subprogram_ = nullptr;
       if (debug_builder_ != nullptr) {
         builder_->SetCurrentDebugLocation({});
@@ -721,6 +1120,8 @@ void LlvmIrEmitter::emit_function(::llvm::Function* llvm_function,
       values_.add_register(param.reg, phi);
     }
   }
+
+  declare_debug_variables();
 
   // Emit in control-flow order from the entry, not index order: a
   // register's definition must be emitted before the block that reads

@@ -4000,6 +4000,29 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
   // whole storage so a dependent inherits an answer for every type a
   // carried body can name.
   lowerer.complete_traits();
+  // Each struct type's field names, from the declaration its origin
+  // type came from: an instantiation's types were substituted, its
+  // field names were not.
+  std::vector<std::vector<std::string_view>> struct_field_names;
+  {
+    const ir::StorageState& state = lowerer.builder.state();
+    struct_field_names.assign(state.struct_types.size(), {});
+    for (const ir::TypeIdx type : state.types.idx_range()) {
+      const ir::TypeNode& node = state.types[type];
+      if (node.tag != ir::TypeTag::Struct) {
+        continue;
+      }
+      u32 origin = type.idx;
+      if (type.idx < lowerer.type_origins_.size() &&
+          lowerer.type_origins_[type.idx] != base::INVALID_IDX) {
+        origin = lowerer.type_origins_[type.idx];
+      }
+      const auto found = lowerer.structs_.find(origin);
+      if (found != lowerer.structs_.end()) {
+        struct_field_names[node.as_struct().idx] = found->second->fields;
+      }
+    }
+  }
   std::vector<diag::Span> spans = std::move(lowerer.instr_spans_);
   std::vector<u32> traces = std::move(lowerer.instr_traces_);
   std::vector<std::vector<diag::Span>> specialization_traces =
@@ -4043,7 +4066,8 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
                          std::move(not_movable),
                          std::move(needs_drop),
                          std::move(debug_vars),
-                         std::move(func_spans)};
+                         std::move(func_spans),
+                         std::move(struct_field_names)};
   give_back();
   return base::make_ok(std::move(lowered));
 }

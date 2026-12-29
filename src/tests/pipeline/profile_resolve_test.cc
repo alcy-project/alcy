@@ -361,6 +361,36 @@ TEST_CASE("Profile lets a flag override the declared debug-info") {
   CHECK(!f.bag.has_errors());
 }
 
+TEST_CASE("Profile keeps slots for a full debug build") {
+  Fixture f;
+  base::Result<BuildProfile, diag::Reported> result =
+      resolve_profile(ProfileRequest{.name = "release",
+                                     .debug_info = pkg::DebugInfoLevel::Full,
+                                     .opt_overrides = {}},
+                      pkg::Profiles{}, f.bag);
+  CHECK(result.is_ok());
+  if (!result.is_ok()) {
+    return;
+  }
+  CHECK(!std::move(result)
+             .unwrap()
+             .optimizations.features[static_cast<u32>(opt::Feature::Mem2Reg)]);
+  constexpr opt::OptOverride OVERRIDES[] = {{opt::Feature::Mem2Reg, true}};
+  Fixture g;
+  base::Result<BuildProfile, diag::Reported> overridden =
+      resolve_profile(ProfileRequest{.name = "release",
+                                     .debug_info = pkg::DebugInfoLevel::Full,
+                                     .opt_overrides = OVERRIDES},
+                      pkg::Profiles{}, g.bag);
+  CHECK(overridden.is_ok());
+  if (!overridden.is_ok()) {
+    return;
+  }
+  CHECK(std::move(overridden)
+            .unwrap()
+            .optimizations.features[static_cast<u32>(opt::Feature::Mem2Reg)]);
+}
+
 TEST_CASE("Profile lets a flag override asserts") {
   Fixture f;
   base::Result<BuildProfile, diag::Reported> result = resolve_profile(

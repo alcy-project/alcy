@@ -33,6 +33,10 @@ struct DebugLocations {
   std::vector<codegen::SourceLocation> instr;
   std::vector<codegen::SourceLocation> funcs;
   std::vector<codegen::DebugVariable> vars;
+  // Parallel to the storage's struct types, and the spans over them
+  // the request carries.
+  std::vector<std::vector<str::StringPoolId>> struct_fields;
+  std::vector<std::span<const str::StringPoolId>> struct_field_spans;
 };
 
 DebugLocations render_debug_locations(PipelineContext& ctx,

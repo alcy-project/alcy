@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -37,6 +38,7 @@ class DICompileUnit;
 class DIFile;
 class DISubprogram;
 class DISubroutineType;
+class DIType;
 class Function;
 class Module;
 }  // namespace llvm
@@ -105,7 +107,10 @@ class LlvmIrEmitter {
                 pkg::DebugInfoLevel debug_level = pkg::DebugInfoLevel::Off,
                 std::span<const codegen::SourceLocation> instr_locations = {},
                 std::span<const codegen::SourceLocation> func_locations = {},
-                std::span<const str::StringPoolId> debug_files = {});
+                std::span<const str::StringPoolId> debug_files = {},
+                std::span<const codegen::DebugVariable> debug_variables = {},
+                std::span<const std::span<const str::StringPoolId>>
+                    struct_field_names = {});
   ~LlvmIrEmitter();
 
   LlvmIrEmitter(const LlvmIrEmitter&) = delete;
@@ -229,6 +234,24 @@ class LlvmIrEmitter {
                               ::llvm::Function* llvm_function,
                               const ir::FunctionMeta& meta);
   void set_instruction_debug_location(ir::InstructionIdx instr_idx);
+  // The debug type for an IR type, built once and shared. Only the
+  // `full` level builds them; anything without a type record reads
+  // as unspecified.
+  ::llvm::DIType* debug_type(ir::TypeIdx idx);
+  ::llvm::DIType* unspecified_debug_type();
+  // Size and alignment in bits as the emitted LLVM type lays the
+  // value out; both zero for a type with no storage.
+  std::pair<u64, u64> debug_size_align(ir::TypeIdx idx);
+  // One variable's record at the current insertion point: declared
+  // on its slot when it has one, valued otherwise.
+  void declare_debug_variable(const codegen::DebugVariable& var,
+                              ::llvm::Value* value,
+                              u32 arg_no);
+  // Declares the current function's parameter variables at the
+  // entry block, and one alloca-backed variable where its alloca
+  // is emitted.
+  void declare_debug_variables();
+  void declare_debug_alloca(ir::RegisterIdx reg);
 
   // True for a zero-parameter `main` whose return form maps to an
   // exit code: `()`, `i32`, or a two-variant enum whose first variant
@@ -299,6 +322,19 @@ class LlvmIrEmitter {
   std::vector<::llvm::DISubprogram*> subprograms_;
   ::llvm::DISubprogram* current_subprogram_ = nullptr;
   ::llvm::DISubroutineType* subroutine_type_ = nullptr;
+  std::span<const codegen::DebugVariable> debug_variables_;
+  // Register index -> position in `debug_variables_`, built when
+  // debug info opens so an alloca finds its variable in one lookup.
+  std::unordered_map<u32, u32> debug_var_by_reg_;
+  // Register index -> formal parameter number, for the parameters
+  // whose slot only appears mid-body.
+  std::unordered_map<u32, u32> debug_param_args_;
+  std::unordered_map<u32, char> declared_debug_regs_;
+  std::span<const std::span<const str::StringPoolId>> struct_field_names_;
+  std::vector<::llvm::DIType*> debug_types_;
+  std::vector<char> debug_types_done_;
+  ::llvm::DIType* unspecified_type_ = nullptr;
+  ir::FunctionIdx current_function_ = ir::FunctionIdx::invalid();
   // Calls this emission gave a block of their own, with the block that
   // continues after each. Successor PHIs are rewritten from the former
   // to the latter once the function is whole.

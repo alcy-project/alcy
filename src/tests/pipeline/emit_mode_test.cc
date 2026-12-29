@@ -122,6 +122,36 @@ TEST_CASE("A debug-info build's object carries line tables") {
   CHECK(read_file(plain_path).find(".debug_line") == std::string::npos);
 }
 
+TEST_CASE("A full debug build's IR carries types and variables") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_emit_debug_full_test_");
+  const std::string source = dir.join("main.al");
+  CHECK(dir.write_file("main.al",
+                       "struct Point { x: i32, y: i32 }\n"
+                       "fn main() -> i32 {\n"
+                       "  pt := Point { x: 3, y: 4 }\n"
+                       "  ret pt.x + pt.y\n"
+                       "}\n"));
+  const std::string ir_path = dir.join("out.ll");
+  {
+    PipelineContext ctx{i18n::Language::EnUs};
+    ctx.backend = LLVM_BACKEND;
+    base::Result<std::string, diag::Reported> built = build_single_file(
+        ctx, source, ir_path,
+        BuildPlan{
+            .profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Full,
+                                    .debug_info_explicit = true},
+            .link = LinkOptions{}},
+        EmitMode::LlvmIr, pipeline::full_std_selection());
+    CHECK(built.is_ok());
+  }
+  const std::string ir = read_file(ir_path);
+  CHECK(
+      ir.find("!DICompositeType(tag: DW_TAG_structure_type, name: \"Point\"") !=
+      std::string::npos);
+  CHECK(ir.find("!DILocalVariable(name: \"pt\"") != std::string::npos);
+  CHECK(ir.find("!DILocalVariable(name: \"x\"") == std::string::npos);
+}
+
 TEST_CASE("An explicit debug level a backend cannot carry is refused") {
   io::TempDir dir = io::TempDir::create_unique("alcy_emit_debug_refused_test_");
   const std::string source = dir.join("main.al");

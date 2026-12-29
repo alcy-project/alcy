@@ -189,6 +189,18 @@ DebugLocations render_debug_locations(PipelineContext& ctx,
     out.vars.push_back(codegen::DebugVariable{fn, var.addr, var.type, *id,
                                               var_decls[i], var.is_param});
   }
+  out.struct_fields.assign(package.struct_field_names.size(), {});
+  for (usize i = 0; i < package.struct_field_names.size(); ++i) {
+    out.struct_fields[i].reserve(package.struct_field_names[i].size());
+    for (const std::string_view name : package.struct_field_names[i]) {
+      out.struct_fields[i].push_back(
+          ctx.strings.intern_copied(name).value_or(str::EMPTY_STRING_ID));
+    }
+  }
+  out.struct_field_spans.reserve(out.struct_fields.size());
+  for (const std::vector<str::StringPoolId>& names : out.struct_fields) {
+    out.struct_field_spans.emplace_back(names);
+  }
   return out;
 }
 
