@@ -211,7 +211,7 @@ void LlvmIrEmitter::set_instruction_debug_location(
 
 ::llvm::DIType* LlvmIrEmitter::unspecified_debug_type() {
   if (unspecified_type_ == nullptr) {
-    unspecified_type_ = debug_builder_->createUnspecifiedType("");
+    unspecified_type_ = debug_builder_->createUnspecifiedType("unspecified");
   }
   return unspecified_type_;
 }
@@ -329,6 +329,11 @@ std::pair<u64, u64> LlvmIrEmitter::debug_size_align(ir::TypeIdx idx) {
     case ir::TypeTag::MutRef:
     case ir::TypeTag::RawPtr:
     case ir::TypeTag::RawMutPtr: {
+      if (node.as_ref().idx >= storage_->ref_types().size()) {
+        result = debug_builder_->createPointerType(unspecified_debug_type(),
+                                                   ptr_bits);
+        break;
+      }
       const ir::TypeIdx pointee = storage_->ref_types()[node.as_ref()].pointee;
       result = debug_builder_->createPointerType(debug_type(pointee), ptr_bits);
       break;

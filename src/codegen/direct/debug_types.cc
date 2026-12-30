@@ -126,6 +126,12 @@ struct Builder {
       case ir::TypeTag::MutRef:
       case ir::TypeTag::RawPtr:
       case ir::TypeTag::RawMutPtr: {
+        // The pre-interned pointer spellings carry no payload row;
+        // they read as pointers to nothing in particular.
+        if (node.as_ref().idx >= storage.ref_types().size()) {
+          pointer(idx, unspecified_type(), ptr_bits);
+          return;
+        }
         const u32 pointee = storage.ref_types()[node.as_ref()].pointee.idx;
         build(pointee);
         pointer(idx, pointee, ptr_bits);
