@@ -48,8 +48,9 @@ LoadedIr::LoadedIr(VerifiedStorage storage) : storage(std::move(storage)) {}
 namespace {
 
 constexpr u32 NONE = U32_MAX;
-// Kinds 1..Summary must fit this; a larger kind is unknown and skipped.
-constexpr usize MAX_SECTIONS = 35;
+// Kinds 1..StructFieldNames must fit this; a larger kind is unknown and
+// skipped.
+constexpr usize MAX_SECTIONS = 40;
 
 // A bounds-checked little-endian reader over the file bytes.
 class Cursor {
@@ -158,6 +159,9 @@ struct Parsed {
   std::vector<std::string> file_names;
   std::vector<base::Digest128> file_hashes;
   std::vector<LoadedIr::AddrNameEntry> addr_names;
+  std::vector<diag::Span> func_spans;
+  std::vector<LoadedIr::DebugVarEntry> debug_vars;
+  std::vector<std::vector<std::string>> struct_field_names;
   std::vector<SummaryEntry> summary;
   std::vector<SummaryField> summary_fields;
   std::vector<diag::Span> spans;
@@ -1173,6 +1177,111 @@ bool read_addr_names(Parsed& parsed, std::span<const u8> payload) {
   return true;
 }
 
+bool read_func_spans(Parsed& parsed, std::span<const u8> payload) {
+  const u32 count = record_count(payload.size(), 12);
+  if (count == NONE) {
+    return false;
+  }
+  if (count != 0 && count != parsed.state.functions.size()) {
+    return false;
+  }
+  Cursor cursor(payload);
+  u32 read = 0;
+  if (!cursor.read_u32(read) || read != count) {
+    return false;
+  }
+  for (u32 i = 0; i < count; ++i) {
+    u32 file = 0;
+    u32 offset = 0;
+    u32 length = 0;
+    if (!cursor.read_u32(file) || !cursor.read_u32(offset) ||
+        !cursor.read_u32(length)) {
+      return false;
+    }
+    if (file != NONE && file >= parsed.file_names.size()) {
+      return false;
+    }
+    parsed.func_spans.push_back(
+        diag::Span{.file = file, .offset = offset, .length = length});
+  }
+  return true;
+}
+
+bool read_debug_vars(Parsed& parsed, std::span<const u8> payload) {
+  const u32 count = record_count(payload.size(), 28);
+  if (count == NONE) {
+    return false;
+  }
+  Cursor cursor(payload);
+  u32 read = 0;
+  if (!cursor.read_u32(read) || read != count) {
+    return false;
+  }
+  for (u32 i = 0; i < count; ++i) {
+    u32 reg = 0;
+    u32 type = 0;
+    u32 name = 0;
+    u32 file = 0;
+    u32 offset = 0;
+    u32 length = 0;
+    u8 flags = 0;
+    u8 pad = 0;
+    if (!cursor.read_u32(reg) || !cursor.read_u32(type) ||
+        !cursor.read_u32(name) || !cursor.read_u32(file) ||
+        !cursor.read_u32(offset) || !cursor.read_u32(length) ||
+        !cursor.read_u8(flags) || !cursor.read_u8(pad) ||
+        !cursor.read_u8(pad) || !cursor.read_u8(pad)) {
+      return false;
+    }
+    if (reg >= parsed.state.registers.size() ||
+        type >= parsed.state.types.size() ||
+        (name != NONE && name >= parsed.string_ids.size()) ||
+        (file != NONE && file >= parsed.file_names.size())) {
+      return false;
+    }
+    parsed.debug_vars.push_back(LoadedIr::DebugVarEntry{
+        .reg = RegisterIdx(reg),
+        .type = TypeIdx(type),
+        .name = name == NONE
+                    ? std::string{}
+                    : std::string(parsed.strings->get(parsed.string_ids[name])),
+        .decl = diag::Span{.file = file, .offset = offset, .length = length},
+        .is_param = (flags & 0x01u) != 0,
+    });
+  }
+  return true;
+}
+
+bool read_struct_field_names(Parsed& parsed, std::span<const u8> payload) {
+  Cursor cursor(payload);
+  u32 count = 0;
+  if (!cursor.read_u32(count)) {
+    return false;
+  }
+  for (u32 i = 0; i < count; ++i) {
+    u32 names = 0;
+    if (!cursor.read_u32(names)) {
+      return false;
+    }
+    std::vector<std::string> fields;
+    fields.reserve(names);
+    for (u32 name_at = 0; name_at < names; ++name_at) {
+      u32 name = 0;
+      if (!cursor.read_u32(name)) {
+        return false;
+      }
+      if (name != NONE && name >= parsed.string_ids.size()) {
+        return false;
+      }
+      fields.push_back(name == NONE ? std::string{}
+                                    : std::string(parsed.strings->get(
+                                          parsed.string_ids[name])));
+    }
+    parsed.struct_field_names.push_back(std::move(fields));
+  }
+  return cursor.at() == payload.size();
+}
+
 bool read_type_traits(Parsed& parsed, std::span<const u8> payload) {
   Cursor cursor(payload);
   u32 needs_drop_size = 0;
@@ -1402,13 +1511,17 @@ bool read_section(Parsed& parsed, Section kind, std::span<const u8> payload) {
     case Section::SyntheticFunctions:
       return read_synthetic_functions(parsed, payload);
     case Section::TypeTraits: return read_type_traits(parsed, payload);
+    case Section::FuncSpans: return read_func_spans(parsed, payload);
+    case Section::DebugVars: return read_debug_vars(parsed, payload);
+    case Section::StructFieldNames:
+      return read_struct_field_names(parsed, payload);
   }
   return true;
 }
 
 bool known_kind(u32 kind) {
   return kind >= static_cast<u32>(Section::Strings) &&
-         kind <= static_cast<u32>(Section::InlineAsms);
+         kind <= static_cast<u32>(Section::StructFieldNames);
 }
 
 base::Result<LoadedIr, IrLoadError> load(std::span<const u8> bytes) {
@@ -1524,7 +1637,7 @@ base::Result<LoadedIr, IrLoadError> load(std::span<const u8> bytes) {
   }
 
   for (u32 kind = static_cast<u32>(Section::Strings);
-       kind <= static_cast<u32>(Section::InlineAsms); ++kind) {
+       kind <= static_cast<u32>(Section::StructFieldNames); ++kind) {
     if (!sections[kind].present) {
       continue;
     }
@@ -1552,6 +1665,9 @@ base::Result<LoadedIr, IrLoadError> load(std::span<const u8> bytes) {
   loaded.file_names = std::move(parsed.file_names);
   loaded.file_hashes = std::move(parsed.file_hashes);
   loaded.addr_names = std::move(parsed.addr_names);
+  loaded.func_spans = std::move(parsed.func_spans);
+  loaded.debug_vars = std::move(parsed.debug_vars);
+  loaded.struct_field_names = std::move(parsed.struct_field_names);
   loaded.prelude_functions = parsed.prelude_functions;
   loaded.identity = parsed.identity;
   loaded.summary = std::move(parsed.summary);

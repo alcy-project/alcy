@@ -663,6 +663,8 @@ base::Result<std::vector<std::string>, diag::Reported> emit_package_objects(
 struct IrWriteInput {
   SourceFiles files;
   std::vector<ir::AddrName> addr_names;
+  std::vector<ir::DebugVarRow> debug_vars;
+  std::vector<std::span<const std::string_view>> struct_field_spans;
   ir::WriteInput input;
 
   IrWriteInput(PipelineContext& ctx,
@@ -675,12 +677,25 @@ struct IrWriteInput {
       addr_names.push_back(ir::AddrName{entry.addr, entry.name, entry.is_param,
                                         entry.is_capture});
     }
+    debug_vars.reserve(package.debug_vars.size());
+    for (const lowering::LoweredPackage::DebugVar& var : package.debug_vars) {
+      debug_vars.emplace_back(var.addr, var.type, var.name, var.decl,
+                              var.is_param);
+    }
+    struct_field_spans.reserve(package.struct_field_names.size());
+    for (const std::vector<std::string_view>& names :
+         package.struct_field_names) {
+      struct_field_spans.emplace_back(names);
+    }
     input = ir::WriteInput{
         .storage = &*package.storage,
         .strings = &ctx.strings,
         .instr_spans = package.instr_spans,
         .files = ir::FileTable{.names = files.names, .hashes = files.hashes},
         .addr_names = addr_names,
+        .func_spans = package.func_spans,
+        .debug_vars = debug_vars,
+        .struct_field_names = struct_field_spans,
         .summary = summary,
         .needs_drop = package.needs_drop,
         .not_movable = package.not_movable,
@@ -1274,12 +1289,7 @@ base::Result<lowering::LoweredPackage, diag::Reported> lower_target(
   if (location.has_value()) {
     cache_dir = location->dir;
     entry = cache_entry_path(cache_dir, location->key);
-    // A build that asks for debug information lowers fresh: the
-    // stored form carries no debug records yet, and a hit would emit
-    // objects without the declarations and variables it asked for.
-    cached = ctx.profile_facts.debug_info == "off"
-                 ? cache_load(ctx, entry, location->identity)
-                 : std::nullopt;
+    cached = cache_load(ctx, entry, location->identity);
     if (cached_out != nullptr) {
       *cached_out = cached.has_value();
     }

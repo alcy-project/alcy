@@ -423,6 +423,19 @@ op_size u32, cl_head u32, cl_size u32 }`. `templ` is the template in
 `STRINGS`; the two ranges name the operand and clobber rows this site
 names. Absent means none.
 
+**FUNC_SPANS**: `count` × `{ file u32, offset u32, length u32 }`,
+parallel to the function table, naming where each function was
+declared. The section is absent when no function carries a span.
+
+**DEBUG_VARS**: `count` × `{ reg u32, type u32, name u32, file u32,
+offset u32, length u32, flags u8, pad u8[3] }`, one row per named
+local a debugger can show; `name` is a `STRINGS` index and `flags`
+bit 0 is `is_param`. Absent means none were recorded.
+
+**STRUCT_FIELD_NAMES**: `u32 struct_count`, then per struct a `u32`
+name count and that many `STRINGS` indexes: each struct type's field
+names in declaration order. Absent means no struct carries names.
+
 ### 3.5 Reading
 
 A reader MUST build a `StorageState`, re-intern `STRINGS`, remap every

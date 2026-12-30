@@ -30,7 +30,10 @@ inline constexpr u16 MAJOR = 10;
 // Minor 4 adds the inline asm sections. A reader that predates it
 // skips the sections and then rejects the InlineAsm opcode instead of
 // guessing at the descriptor.
-inline constexpr u16 MINOR = 4;
+// Minor 5 adds the debug sections (function declarations, named
+// locals, struct field names). A reader that predates it skips them
+// and emits no debug information for the package.
+inline constexpr u16 MINOR = 5;
 // Bit 0: the payload is little-endian. Always set; a reader rejects a
 // file that clears it.
 inline constexpr u32 FLAG_LITTLE_ENDIAN = 1;
@@ -122,6 +125,18 @@ enum class Section : u8 {
   // lives. Rows: a u32 count, then per row the template's string index,
   // the operand range, and the clobber range. Absent means none.
   InlineAsms = 34,
+  // Where each function was declared, parallel to the function
+  // table: rows of file, offset, and length like the Spans rows.
+  // Absent means no function carries a declaration span.
+  FuncSpans = 35,
+  // One named local a debugger can show: register, type, name
+  // string index, declaration span, and a flags byte (bit 0: a
+  // parameter). Rows are 28 bytes. Absent means none were recorded.
+  DebugVars = 36,
+  // Each struct type's field names in declaration order: a u32
+  // struct count, then per struct a u32 name count and that many
+  // string indexes. Absent means no struct carries names.
+  StructFieldNames = 37,
 };
 
 }  // namespace ir::binary

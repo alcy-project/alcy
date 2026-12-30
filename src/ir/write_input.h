@@ -42,6 +42,15 @@ struct AddrName {
   bool is_capture = false;
 };
 
+// One named local a debugger can show, as lowering recorded it.
+struct DebugVarRow {
+  RegisterIdx reg;
+  TypeIdx type;
+  std::string_view name;
+  diag::Span decl;
+  bool is_param = false;
+};
+
 // What both writers take: the storage and the side tables the pipeline
 // holds beside it. `storage` and `strings` are required; an empty span
 // means the package carries none of that piece.
@@ -52,6 +61,15 @@ struct WriteInput {
   std::span<const diag::Span> instr_spans;
   FileTable files;
   std::span<const AddrName> addr_names;
+  // Parallel to the function table; empty when none was recorded.
+  // NOLINTNEXTLINE(readability-redundant-member-init)
+  std::span<const diag::Span> func_spans = {};
+  // NOLINTNEXTLINE(readability-redundant-member-init)
+  std::span<const DebugVarRow> debug_vars = {};
+  // Parallel to the struct type table; each inner span holds one
+  // struct's field names in declaration order.
+  // NOLINTNEXTLINE(readability-redundant-member-init)
+  std::span<const std::span<const std::string_view>> struct_field_names = {};
   // The package's public surface, for the summary a library's artifact
   // carries. Empty when the caller has none.
   std::span<const SummaryEntry> summary;

@@ -242,6 +242,35 @@ std::optional<lowering::LoweredPackage> cache_load(
     addr_names.push_back(
         {name.reg, ctx.strings.get(*id), name.is_param, name.is_capture});
   }
+  std::vector<lowering::LoweredPackage::DebugVar> debug_vars;
+  debug_vars.reserve(entry.debug_vars.size());
+  for (const ir::LoadedIr::DebugVarEntry& var : entry.debug_vars) {
+    const std::optional<ir::SymbolTable::Id> id =
+        ctx.strings.intern_name_copied(var.name);
+    if (!id.has_value()) {
+      return std::nullopt;
+    }
+    debug_vars.push_back(lowering::LoweredPackage::DebugVar{
+        var.reg, var.type, ctx.strings.get(*id), var.decl, var.is_param});
+  }
+  std::vector<std::vector<std::string_view>> struct_field_names;
+  struct_field_names.reserve(entry.struct_field_names.size());
+  for (const std::vector<std::string>& names : entry.struct_field_names) {
+    std::vector<std::string_view> fields;
+    fields.reserve(names.size());
+    for (const std::string& name : names) {
+      const std::optional<ir::SymbolTable::Id> id =
+          ctx.strings.intern_name_copied(name);
+      if (!id.has_value()) {
+        return std::nullopt;
+      }
+      fields.push_back(ctx.strings.get(*id));
+    }
+    struct_field_names.push_back(std::move(fields));
+  }
+  while (struct_field_names.size() < entry.storage->struct_types().size()) {
+    struct_field_names.emplace_back();
+  }
   // One run per nominal row, exactly as the writer laid them out. The
   // run is moved in one at a time - braces would copy it through an
   // initializer list - so it keeps the buffer the rows point into.
@@ -273,11 +302,9 @@ std::optional<lowering::LoweredPackage> cache_load(
       {},
       std::move(entry.not_movable),
       std::move(entry.needs_drop),
-      // The stored form carries no debug records yet; a build that
-      // asks for debug information bypasses the load instead.
-      {},
-      {},
-      {}};
+      std::move(debug_vars),
+      std::move(entry.func_spans),
+      std::move(struct_field_names)};
 }
 
 bool cache_store(std::string_view dir,

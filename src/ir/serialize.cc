@@ -96,6 +96,9 @@ class Serializer {
         spans_(input.instr_spans),
         files_(input.files),
         addr_names_(input.addr_names),
+        func_spans_(input.func_spans),
+        debug_vars_(input.debug_vars),
+        struct_field_names_(input.struct_field_names),
         summary_(input.summary) {
     DCHECK(input.storage != nullptr);
     DCHECK(input.strings != nullptr);
@@ -191,6 +194,16 @@ class Serializer {
     if (!state_.inline_asms.empty()) {
       sections.push_back({Section::InlineAsms, inline_asms_section()});
     }
+    if (!func_spans_.empty()) {
+      sections.push_back({Section::FuncSpans, func_spans_section()});
+    }
+    if (!debug_vars_.empty()) {
+      sections.push_back({Section::DebugVars, debug_vars_section()});
+    }
+    if (!struct_field_names_.empty()) {
+      sections.push_back(
+          {Section::StructFieldNames, struct_field_names_section()});
+    }
 
     // The header and the table come first, so an offset depends on the
     // table's own size; compute them before writing anything.
@@ -241,6 +254,9 @@ class Serializer {
   std::span<const diag::Span> spans_;
   FileTable files_;
   std::span<const AddrName> addr_names_;
+  std::span<const diag::Span> func_spans_;
+  std::span<const DebugVarRow> debug_vars_;
+  std::span<const std::span<const std::string_view>> struct_field_names_;
   std::span<const SummaryEntry> summary_;
 
   // String bytes in table order, and the content -> index map that
@@ -340,6 +356,14 @@ class Serializer {
     }
     for (const AddrName& name : addr_names_) {
       (void)add_name(name.name);
+    }
+    for (const DebugVarRow& var : debug_vars_) {
+      (void)add_name(var.name);
+    }
+    for (const std::span<const std::string_view>& names : struct_field_names_) {
+      for (const std::string_view name : names) {
+        (void)add_name(name);
+      }
     }
     for (const std::string_view file : files_.names) {
       (void)add_name(file);
@@ -733,6 +757,51 @@ class Serializer {
       out.put_u32(span.file);
       out.put_u32(span.offset);
       out.put_u32(span.length);
+    }
+    return out;
+  }
+
+  ByteWriter func_spans_section() const {
+    // The rows stay parallel to the function table. Functions past
+    // the recorded run (carried bodies, clones) have no declaration
+    // in this package's file table and read as unknown spans.
+    ByteWriter out;
+    const usize count = state_.functions.size();
+    out.put_u32(static_cast<u32>(count));
+    for (usize i = 0; i < count; ++i) {
+      const diag::Span span =
+          i < func_spans_.size() ? func_spans_[i] : diag::Span{};
+      out.put_u32(span.file);
+      out.put_u32(span.offset);
+      out.put_u32(span.length);
+    }
+    return out;
+  }
+
+  ByteWriter debug_vars_section() const {
+    ByteWriter out;
+    out.put_u32(static_cast<u32>(debug_vars_.size()));
+    for (const DebugVarRow& var : debug_vars_) {
+      out.put_u32(var.reg.idx);
+      out.put_u32(var.type.idx);
+      out.put_u32(find_name(var.name));
+      out.put_u32(var.decl.file);
+      out.put_u32(var.decl.offset);
+      out.put_u32(var.decl.length);
+      out.put_u8(static_cast<u8>(var.is_param ? 1u : 0u));
+      out.zeros(3);
+    }
+    return out;
+  }
+
+  ByteWriter struct_field_names_section() const {
+    ByteWriter out;
+    out.put_u32(static_cast<u32>(struct_field_names_.size()));
+    for (const std::span<const std::string_view>& names : struct_field_names_) {
+      out.put_u32(static_cast<u32>(names.size()));
+      for (const std::string_view name : names) {
+        out.put_u32(find_name(name));
+      }
     }
     return out;
   }

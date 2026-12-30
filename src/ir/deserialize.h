@@ -72,6 +72,19 @@ struct LoadedIr {
   std::vector<std::string> file_names;
   std::vector<base::Digest128> file_hashes;
   std::vector<AddrNameEntry> addr_names;
+  struct DebugVarEntry {
+    RegisterIdx reg;
+    TypeIdx type;
+    std::string name;
+    diag::Span decl;
+    bool is_param = false;
+  };
+  // Parallel to the function table; empty when none was recorded.
+  std::vector<diag::Span> func_spans;
+  std::vector<DebugVarEntry> debug_vars;
+  // Parallel to the struct type table; each inner run holds one
+  // struct's field names in declaration order.
+  std::vector<std::vector<std::string>> struct_field_names;
   usize prelude_functions = 0;
   PointerWidth width = PointerWidth::W64;
   std::string compiler_version;
