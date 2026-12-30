@@ -93,6 +93,7 @@ several targets or several roots.
 | `--debug-info` | `off`, `line`, `full` | (profile) | How much debug information the output carries; overrides the profile's `debug-info` |
 | `--overflow-checks` | `on`, `off` | on | Abort on integer overflow; overrides the profile's `overflow-checks` |
 | `--asserts` | `on`, `off` | on | Whether `debug_assert` expands to a check; overrides the profile's `asserts` |
+| `--sanitize` | `address` | off | Instrument the program with the named sanitizer and link its runtime. The llvm backend and a compiler-style link driver carry it |
 | `--opt NAME=on\|off` | name | (profile) | Override one optimizer feature. Repeatable; a later occurrence wins. |
 | `--list-optimizations` | flag | off | List the optimizer feature names and their defaults, then exit. |
 

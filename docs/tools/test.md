@@ -15,6 +15,7 @@ $ alcy test [--release | --profile <NAME>] [DIR]
            [--freestanding]
            [--on-panic abort|backtrace] [--optimize on|off] [--opt-level LEVEL]
            [--debug-info off|line|full] [--overflow-checks on|off] [--asserts on|off]
+           [--sanitize address]
            [--opt NAME=on|off]... [--list-optimizations] [--backend llvm|direct]
            [--target TRIPLE]
 
