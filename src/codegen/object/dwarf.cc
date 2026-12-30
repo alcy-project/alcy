@@ -98,6 +98,20 @@ constexpr u16 DW_AT_COMP_DIR = 0x1b;
 constexpr u16 DW_AT_PRODUCER = 0x25;
 constexpr u16 DW_AT_LINKAGE_NAME = 0x6e;
 
+constexpr u8 DW_FORM_DATA1 = 0x0b;
+constexpr u8 DW_FORM_BLOCK1 = 0x0a;
+constexpr u8 DW_FORM_SDATA = 0x0d;
+constexpr u8 DW_FORM_REF4 = 0x13;
+constexpr u8 DW_FORM_EXPRLOC = 0x18;
+constexpr u16 DW_AT_BYTE_SIZE = 0x0b;
+constexpr u16 DW_AT_ENCODING = 0x3e;
+constexpr u16 DW_AT_TYPE = 0x49;
+constexpr u16 DW_AT_DATA_MEMBER_LOCATION = 0x38;
+constexpr u16 DW_AT_CONST_VALUE = 0x1c;
+constexpr u16 DW_AT_COUNT = 0x37;
+constexpr u16 DW_AT_LOWER_BOUND = 0x22;
+constexpr u16 DW_AT_FRAME_BASE = 0x40;
+constexpr u16 DW_AT_LOCATION = 0x02;
 constexpr u8 CODE_CU = 1;
 constexpr u8 CODE_SUBPROGRAM = 2;
 constexpr u8 CODE_CU_BARE = 3;
@@ -287,7 +301,203 @@ DebugSections build_debug_sections(const DebugInfo& info,
                 {DW_AT_LOW_PC, DW_FORM_ADDR},
                 {DW_AT_HIGH_PC, DW_FORM_DATA8},
                 {DW_AT_EXTERNAL, DW_FORM_FLAG_PRESENT}});
+
+  abbrev_entry(abbrev, 5, 0x24, false,
+               {{DW_AT_NAME, DW_FORM_STRING},
+                {DW_AT_BYTE_SIZE, DW_FORM_UDATA},
+                {DW_AT_ENCODING, DW_FORM_DATA1}});
+  abbrev_entry(abbrev, 6, 0x0f, false,
+               {{DW_AT_BYTE_SIZE, DW_FORM_UDATA}, {DW_AT_TYPE, DW_FORM_REF4}});
+  abbrev_entry(
+      abbrev, 7, 0x13, true,
+      {{DW_AT_NAME, DW_FORM_STRING}, {DW_AT_BYTE_SIZE, DW_FORM_UDATA}});
+  abbrev_entry(abbrev, 8, 0x0d, false,
+               {{DW_AT_NAME, DW_FORM_STRING},
+                {DW_AT_DATA_MEMBER_LOCATION, DW_FORM_UDATA},
+                {DW_AT_TYPE, DW_FORM_REF4}});
+  abbrev_entry(abbrev, 9, 0x04, true,
+               {{DW_AT_NAME, DW_FORM_STRING},
+                {DW_AT_BYTE_SIZE, DW_FORM_UDATA},
+                {DW_AT_TYPE, DW_FORM_REF4}});
+  abbrev_entry(
+      abbrev, 10, 0x28, false,
+      {{DW_AT_NAME, DW_FORM_STRING}, {DW_AT_CONST_VALUE, DW_FORM_SDATA}});
+  abbrev_entry(abbrev, 11, 0x01, true,
+               {{DW_AT_BYTE_SIZE, DW_FORM_UDATA}, {DW_AT_TYPE, DW_FORM_REF4}});
+  abbrev_entry(
+      abbrev, 12, 0x21, false,
+      {{DW_AT_COUNT, DW_FORM_UDATA}, {DW_AT_LOWER_BOUND, DW_FORM_DATA1}});
+  abbrev_entry(abbrev, 13, 0x15, true, {{DW_AT_TYPE, DW_FORM_REF4}});
+  abbrev_entry(abbrev, 14, 0x05, false, {{DW_AT_TYPE, DW_FORM_REF4}});
+  abbrev_entry(abbrev, 19, 0x3b, false, {{DW_AT_NAME, DW_FORM_STRING}});
+  abbrev_entry(abbrev, 15, DW_TAG_SUBPROGRAM, true,
+               {{DW_AT_NAME, DW_FORM_STRING},
+                {DW_AT_LINKAGE_NAME, DW_FORM_STRING},
+                {DW_AT_DECL_FILE, DW_FORM_UDATA},
+                {DW_AT_DECL_LINE, DW_FORM_UDATA},
+                {DW_AT_TYPE, DW_FORM_REF4},
+                {DW_AT_FRAME_BASE, DW_FORM_BLOCK1},
+                {DW_AT_LOW_PC, DW_FORM_ADDR},
+                {DW_AT_HIGH_PC, DW_FORM_DATA8}});
+  abbrev_entry(abbrev, 16, DW_TAG_SUBPROGRAM, true,
+               {{DW_AT_NAME, DW_FORM_STRING},
+                {DW_AT_LINKAGE_NAME, DW_FORM_STRING},
+                {DW_AT_DECL_FILE, DW_FORM_UDATA},
+                {DW_AT_DECL_LINE, DW_FORM_UDATA},
+                {DW_AT_TYPE, DW_FORM_REF4},
+                {DW_AT_FRAME_BASE, DW_FORM_BLOCK1},
+                {DW_AT_LOW_PC, DW_FORM_ADDR},
+                {DW_AT_HIGH_PC, DW_FORM_DATA8},
+                {DW_AT_EXTERNAL, DW_FORM_FLAG_PRESENT}});
+  abbrev_entry(abbrev, 17, 0x05, false,
+               {{DW_AT_NAME, DW_FORM_STRING},
+                {DW_AT_DECL_FILE, DW_FORM_UDATA},
+                {DW_AT_DECL_LINE, DW_FORM_UDATA},
+                {DW_AT_TYPE, DW_FORM_REF4},
+                {DW_AT_LOCATION, DW_FORM_EXPRLOC}});
+  abbrev_entry(abbrev, 18, 0x34, false,
+               {{DW_AT_NAME, DW_FORM_STRING},
+                {DW_AT_DECL_FILE, DW_FORM_UDATA},
+                {DW_AT_DECL_LINE, DW_FORM_UDATA},
+                {DW_AT_TYPE, DW_FORM_REF4},
+                {DW_AT_LOCATION, DW_FORM_EXPRLOC}});
   abbrev.push_back(0);
+
+  const bool full = !info.types.empty();
+
+  // Only the types a variable or a signature names, and what they
+  // reach, earn a record: the rest of the storage's type table is
+  // the standard library's bulk, not this program's.
+  std::vector<char> type_used(info.types.size(), 0);
+  if (full) {
+    std::vector<u32> work;
+    const auto seed = [&work](u32 type) {
+      if (type != ~0u) {
+        work.push_back(type);
+      }
+    };
+    for (const DebugVariableInfo& var : info.variables) {
+      seed(var.type);
+    }
+    for (const DebugFunction& function : info.functions) {
+      seed(function.signature_type);
+    }
+    while (!work.empty()) {
+      const u32 at = work.back();
+      work.pop_back();
+      if (at >= info.types.size() || type_used[at] != 0) {
+        continue;
+      }
+      type_used[at] = 1;
+      const DebugType& type = info.types[at];
+      switch (type.kind) {
+        case DebugType::Kind::Pointer:
+        case DebugType::Kind::Array:
+        case DebugType::Kind::Enumeration: seed(type.base); break;
+        case DebugType::Kind::Struct:
+          for (const DebugType::Member& member : type.members) {
+            seed(member.type);
+          }
+          break;
+        case DebugType::Kind::Subroutine:
+          for (const u32 param : type.params) {
+            seed(param);
+          }
+          break;
+        case DebugType::Kind::Basic:
+        case DebugType::Kind::Unspecified: break;
+      }
+    }
+  }
+
+  // Each type encodes into its own buffer first, so references can
+  // be patched once every DIE's offset is known.
+  struct RefPatch {
+    usize buffer;
+    usize at;
+    u32 target;
+  };
+  std::vector<std::vector<u8>> type_buffers(info.types.size());
+  std::vector<RefPatch> patches;
+  const auto put_ref = [&patches](std::vector<u8>& into, usize buffer,
+                                  u32 target) {
+    patches.push_back(RefPatch{buffer, into.size(), target});
+    put32(into, 0);
+  };
+  for (usize ti = 0; ti < info.types.size(); ++ti) {
+    if (!type_used[ti]) {
+      continue;
+    }
+    const DebugType& type = info.types[ti];
+    std::vector<u8>& buf = type_buffers[ti];
+    switch (type.kind) {
+      case DebugType::Kind::Unspecified:
+        putuleb(buf, 19);
+        putstr(buf, type.name);
+        break;
+      case DebugType::Kind::Basic:
+        putuleb(buf, 5);
+        putstr(buf, type.name);
+        putuleb(buf, type.size_bits / 8);
+        buf.push_back(type.encoding);
+        break;
+      case DebugType::Kind::Pointer:
+        putuleb(buf, 6);
+        putuleb(buf, type.size_bits / 8);
+        put_ref(buf, ti, type.base);
+        break;
+      case DebugType::Kind::Struct: {
+        putuleb(buf, 7);
+        putstr(buf, type.name);
+        putuleb(buf, type.size_bits / 8);
+        for (const DebugType::Member& member : type.members) {
+          putuleb(buf, 8);
+          putstr(buf, member.name);
+          putuleb(buf, member.offset_bits / 8);
+          put_ref(buf, ti, member.type);
+        }
+        buf.push_back(0);
+        break;
+      }
+      case DebugType::Kind::Enumeration: {
+        putuleb(buf, 9);
+        putstr(buf, type.name);
+        putuleb(buf, type.size_bits / 8);
+        put_ref(buf, ti, type.base);
+        for (const DebugType::Enumerator& enumerator : type.enumerators) {
+          putuleb(buf, 10);
+          putstr(buf, enumerator.name);
+          putsleb(buf, enumerator.value);
+        }
+        buf.push_back(0);
+        break;
+      }
+      case DebugType::Kind::Array: {
+        putuleb(buf, 11);
+        putuleb(buf, type.size_bits / 8);
+        put_ref(buf, ti, type.base);
+        putuleb(buf, 12);
+        putuleb(buf, type.count);
+        buf.push_back(0);
+        buf.push_back(0);
+        break;
+      }
+      case DebugType::Kind::Subroutine: {
+        putuleb(buf, 13);
+        if (!type.params.empty()) {
+          put_ref(buf, ti, type.params.front());
+        } else {
+          put32(buf, 0);
+        }
+        for (usize at = 1; at < type.params.size(); ++at) {
+          putuleb(buf, 14);
+          put_ref(buf, ti, type.params[at]);
+        }
+        buf.push_back(0);
+        break;
+      }
+    }
+  }
 
   std::vector<u8>& bytes = out.info.bytes;
   const usize unit_length_at = bytes.size();
@@ -309,15 +519,86 @@ DebugSections build_debug_sections(const DebugInfo& info,
     put_addr(bytes, info_section, last.symbol,
              static_cast<i64>(last.offset + last.size));
   }
-  for (const DebugFunction& function : info.functions) {
-    putuleb(bytes,
-            function.external ? CODE_SUBPROGRAM_EXTERNAL : CODE_SUBPROGRAM);
+
+  // Patch targets are offsets from the start of the .debug_info
+  // section, which is where the compile unit begins.
+  std::vector<u32> type_offset(info.types.size(), 0);
+  for (usize ti = 0; ti < type_buffers.size(); ++ti) {
+    type_offset[ti] = static_cast<u32>(bytes.size());
+    bytes.insert(bytes.end(), type_buffers[ti].begin(), type_buffers[ti].end());
+  }
+  const auto apply_patch = [&bytes, &type_offset](usize at, u32 target) {
+    const u32 value = target < type_offset.size() ? type_offset[target] : 0;
+    for (usize k = 0; k < 4; ++k) {
+      bytes[at + k] = static_cast<u8>(value >> (k * 8));
+    }
+  };
+  for (const RefPatch& patch : patches) {
+    const u32 base = type_offset[patch.buffer];
+    apply_patch(base + patch.at, patch.target);
+  }
+
+  for (const auto& function : info.functions) {
+    const usize fn_index =
+        static_cast<usize>(&function - info.functions.data());
+    if (full) {
+      putuleb(bytes, function.external ? 16 : 15);
+    } else {
+      putuleb(bytes,
+              function.external ? CODE_SUBPROGRAM_EXTERNAL : CODE_SUBPROGRAM);
+    }
     putstr(bytes, function.name);
     putstr(bytes, function.symbol);
     putuleb(bytes, function.decl_file);
     putuleb(bytes, function.decl_line);
+    if (full) {
+      if (function.signature_type != ~0u) {
+        const usize at = bytes.size();
+        put32(bytes, 0);
+        apply_patch(at, function.signature_type);
+      } else {
+        put32(bytes, 0);
+      }
+      // The frame base is the CFA; offsets ride from it.
+      std::vector<u8> expr;
+      expr.push_back(0x9c);
+      bytes.push_back(static_cast<u8>(expr.size()));
+      bytes.insert(bytes.end(), expr.begin(), expr.end());
+    }
     put_addr(bytes, info_section, function.symbol, 0);
     put64(bytes, function.size);
+    if (full) {
+      const auto variable_die = [&](const DebugVariableInfo& var, bool formal) {
+        putuleb(bytes, formal ? 17 : 18);
+        putstr(bytes, var.name);
+        putuleb(bytes, var.decl_file);
+        putuleb(bytes, var.decl_line);
+        const usize at = bytes.size();
+        put32(bytes, 0);
+        apply_patch(at, var.type);
+        std::vector<u8> loc;
+        loc.push_back(0x91);
+        putsleb(loc, var.fbreg_offset);
+        putuleb(bytes, loc.size());
+        bytes.insert(bytes.end(), loc.begin(), loc.end());
+      };
+      bool any_variable = false;
+      for (const DebugVariableInfo& var : info.variables) {
+        if (var.function == fn_index && var.is_param) {
+          variable_die(var, true);
+          any_variable = true;
+        }
+      }
+      for (const DebugVariableInfo& var : info.variables) {
+        if (var.function == fn_index && !var.is_param) {
+          variable_die(var, false);
+          any_variable = true;
+        }
+      }
+      if (any_variable) {
+        bytes.push_back(0);
+      }
+    }
   }
   bytes.push_back(0);
   const u32 unit_length = static_cast<u32>(bytes.size() - unit_length_at - 4);
@@ -356,10 +637,10 @@ std::pair<Section, std::vector<Relocation>> build_eh_frame(
   put32(bytes, 0);
   put32(bytes, 0);
   bytes.push_back(1);
-  // The "zR" augmentation: a one-byte augmentation-data length in
-  // each FDE, here zero, and the FDE encoding it carries.
+  // The "z" augmentation: each record carries a zero-length
+  // augmentation-data field, and FDE addresses keep the default
+  // absolute eight-byte encoding the relocations below fill.
   bytes.push_back('z');
-  bytes.push_back('R');
   bytes.push_back(0);
   putuleb(bytes, 1);
   putsleb(bytes, -8);

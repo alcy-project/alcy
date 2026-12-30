@@ -27,6 +27,7 @@
 #include "codegen/direct/aarch64/runtime.h"
 #include "codegen/direct/aarch64/selector.h"
 #include "codegen/direct/backtrace_tables.h"
+#include "codegen/direct/debug_types.h"
 #include "codegen/function_symbols.h"
 #include "codegen/object/dwarf.h"
 #include "codegen/object/elf64.h"
@@ -145,6 +146,15 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
   const bool want_assembly = request.kind == codegen::OutputKind::Assembly;
   const bool want_debug =
       request.options.debug_info != pkg::DebugInfoLevel::Off;
+  const bool want_full =
+      request.options.debug_info == pkg::DebugInfoLevel::Full;
+  std::vector<object::DebugType> debug_types;
+  std::vector<object::DebugVariableInfo> debug_variables;
+  if (want_full) {
+    debug_types =
+        build_debug_types(storage, *request.strings, request.struct_field_names,
+                          request.target.width);
+  }
   std::vector<bool> parametric(storage.functions().size(), false);
   for (const ir::FunctionIdx index : storage.parametric_functions()) {
     parametric[index.idx] = true;
@@ -222,6 +232,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
     u32 index = 0;
     bool is_runtime = false;
     Body body;
+    Frame frame;
   };
   std::vector<Selected> functions;
   BacktraceTables tables;
@@ -246,7 +257,8 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
       return base::make_err(std::move(selected).unwrap_err());
     }
     Body body = std::move(selected).unwrap();
-    allocate(body, layout_frame(body));
+    Frame frame = layout_frame(body);
+    allocate(body, frame);
     // Expand LoadAddr into an Adrp/Add pair so each half can be
     // resolved once the body's offset is known. The Addi half carries
     // the symbol; the Adrp waits on the page delta.
@@ -281,7 +293,7 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
         tables.sites.push_back(BacktraceEntry{0, 0, call.site});
       }
     }
-    functions.push_back(Selected{index.idx, false, std::move(body)});
+    functions.push_back(Selected{index.idx, false, std::move(body), frame});
   }
 
   // The runtime bodies a reachable call names. They follow user code in
@@ -296,8 +308,9 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
   }
   for (const std::string& name : runtime_names) {
     Body body = runtime::build(name, rodata, {.backtrace = tables.enabled});
-    allocate(body, layout_frame(body));
-    functions.push_back(Selected{0, true, std::move(body)});
+    Frame frame = layout_frame(body);
+    allocate(body, frame);
+    functions.push_back(Selected{0, true, std::move(body), frame});
     functions.back().body.symbols.push_back(name);
   }
 
@@ -699,6 +712,33 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
         }
       }
       eh_functions.push_back(std::move(eh));
+      if (want_full) {
+        record.signature_type = static_cast<u32>(debug_types.size());
+        debug_types.push_back(build_debug_subroutine(function.meta));
+        const u32 fn_position = static_cast<u32>(debug_functions.size());
+        const Frame& frame = functions[fi].frame;
+        for (const codegen::DebugVariable& var : request.debug_variables) {
+          if (var.function != index) {
+            continue;
+          }
+          const auto dense = functions[fi].body.vreg_index.find(var.reg.idx);
+          if (dense == functions[fi].body.vreg_index.end() ||
+              dense->second >= frame.vreg_disp.size()) {
+            continue;
+          }
+          debug_variables.push_back(object::DebugVariableInfo{
+              .function = fn_position,
+              .name = std::string(request.strings->get(var.name)),
+              .type = var.type.idx,
+              .decl_file = var.decl.file,
+              .decl_line = var.decl.line,
+              // Slots count from sp; the CFA stands frame.size above it.
+              .fbreg_offset =
+                  frame.vreg_disp[dense->second] - static_cast<i32>(frame.size),
+              .is_param = var.is_param,
+          });
+        }
+      }
       object.symbols.push_back(object::Symbol{
           .name = record.symbol,
           .section = 0,
@@ -711,6 +751,8 @@ base::Result<std::vector<u8>, codegen::EmitError> Aarch64::emit(
     }
     object::DebugInfo info;
     info.abs_reloc_type = R_AARCH64_ABS64;
+    info.types = std::move(debug_types);
+    info.variables = std::move(debug_variables);
     info.files.reserve(request.debug_files.size());
     for (const str::StringPoolId id : request.debug_files) {
       info.files.emplace_back(request.strings->get(id));

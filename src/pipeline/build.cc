@@ -323,19 +323,22 @@ void attach_backend_suggestions(diag::DiagnosticBuilder& builder,
 }
 
 // The most debug information the chosen backend, target and output
-// kind can carry. The LLVM backend carries `full` on native targets;
-// the direct backends and wasm carry theirs after that.
+// kind can carry. Both backend families carry `full` for native
+// objects; wasm carries none yet.
 pkg::DebugInfoLevel supported_debug_info(PipelineContext& ctx,
                                          codegen::OutputKind kind) {
   if (ctx.backend == codegen::Backend::Llvm && !ctx.target.is_wasm()) {
     return pkg::DebugInfoLevel::Full;
   }
   if (ctx.backend == codegen::Backend::Direct &&
-      kind == codegen::OutputKind::Object &&
-      (ctx.target.triple.rfind("x86_64", 0) == 0 ||
-       ctx.target.triple.rfind("aarch64", 0) == 0 ||
-       ctx.target.triple.rfind("riscv64", 0) == 0)) {
-    return pkg::DebugInfoLevel::Line;
+      kind == codegen::OutputKind::Object) {
+    if (ctx.target.triple.rfind("x86_64", 0) == 0) {
+      return pkg::DebugInfoLevel::Full;
+    }
+    if (ctx.target.triple.rfind("aarch64", 0) == 0 ||
+        ctx.target.triple.rfind("riscv64", 0) == 0) {
+      return pkg::DebugInfoLevel::Full;
+    }
   }
   return pkg::DebugInfoLevel::Off;
 }

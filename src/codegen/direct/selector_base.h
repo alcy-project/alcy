@@ -195,6 +195,7 @@ class SelectorBase {
     if (failed_) {
       return base::make_err(codegen::EmitError::Unsupported);
     }
+    body_.vreg_index = vregs_;
     derived().finish_body();
     return base::make_ok(std::move(body_));
   }

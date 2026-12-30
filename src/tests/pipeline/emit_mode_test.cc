@@ -189,6 +189,8 @@ TEST_CASE("An explicit debug level a backend cannot carry is refused") {
   CHECK(dir.write_file("main.al", PROGRAM));
   PipelineContext ctx{i18n::Language::EnUs};
   ctx.backend = codegen::Backend::Direct;
+  // An assembly output carries no debug sections, so the explicit
+  // `full` request is the refusal.
   ctx.target =
       codegen::Target{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
   base::Result<std::string, diag::Reported> refused = build_single_file(
@@ -196,7 +198,7 @@ TEST_CASE("An explicit debug level a backend cannot carry is refused") {
       BuildPlan{.profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Full,
                                         .debug_info_explicit = true},
                 .link = LinkOptions{}},
-      EmitMode::Object, pipeline::full_std_selection());
+      EmitMode::Asm, pipeline::full_std_selection());
   CHECK(refused.is_err());
   CHECK(tests::has_message(
       ctx.bag,

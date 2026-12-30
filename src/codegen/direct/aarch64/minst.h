@@ -374,6 +374,8 @@ struct Body {
   bool uses_sret = false;
   // Stack bytes reserved for arguments past the eight register ones.
   u32 outgoing = 0;
+  // IR register index -> dense vreg index, for the debug records.
+  std::unordered_map<u32, u32> vreg_index;
 };
 
 }  // namespace codegen::direct::aarch64

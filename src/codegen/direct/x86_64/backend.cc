@@ -17,6 +17,7 @@
 #include "codegen/capability.h"
 #include "codegen/diag_code.h"
 #include "codegen/direct/backtrace_tables.h"
+#include "codegen/direct/debug_types.h"
 #include "codegen/direct/x86_64/allocator.h"
 #include "codegen/direct/x86_64/encoder.h"
 #include "codegen/direct/x86_64/frame.h"
@@ -153,13 +154,25 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   const bool want_assembly = request.kind == codegen::OutputKind::Assembly;
   const bool want_debug =
       request.options.debug_info != pkg::DebugInfoLevel::Off;
+  const bool want_full =
+      request.options.debug_info == pkg::DebugInfoLevel::Full;
   std::vector<object::DebugFunction> debug_functions;
   std::vector<object::EhFunction> eh_functions;
+  std::vector<object::DebugType> debug_types;
+  std::vector<object::DebugVariableInfo> debug_variables;
+  if (want_full) {
+    debug_types = build_debug_types(
+        storage, strings, request.struct_field_names, request.target.width);
+  }
   std::vector<PrintedBody> printed;
   const auto emit_body = [&](Body& body, const std::string& symbol,
                              const object::SymbolBind bind,
-                             Encoded* captured = nullptr) -> EmittedBody {
+                             Encoded* captured = nullptr,
+                             Frame* frame_capture = nullptr) -> EmittedBody {
     const Frame frame = layout_frame(body, storage, request.target.width);
+    if (frame_capture != nullptr) {
+      *frame_capture = frame;
+    }
     allocate(body, frame);
     Encoded encoded = encode(body);
     if (captured != nullptr) {
@@ -259,10 +272,12 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
                                    ? linkable_name(function, storage, strings)
                                    : internal_symbol(index);
     Encoded encoded;
+    Frame frame;
     const EmittedBody emitted = emit_body(
         body, symbol,
         exported ? object::SymbolBind::Global : object::SymbolBind::Local,
-        (request.options.backtrace || want_debug) ? &encoded : nullptr);
+        (request.options.backtrace || want_debug) ? &encoded : nullptr,
+        want_full ? &frame : nullptr);
     if (index == entry || exported) {
       // A call or a function value names a function by its IR index,
       // while an entry or an exported surface carries another spelling.
@@ -352,6 +367,38 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
         }
       }
       eh_functions.push_back(std::move(eh));
+      if (want_full) {
+        record.signature_type = static_cast<u32>(debug_types.size());
+        debug_types.push_back(build_debug_subroutine(function.meta));
+        const u32 fn_position = static_cast<u32>(debug_functions.size());
+        for (const codegen::DebugVariable& var : request.debug_variables) {
+          if (var.function != index) {
+            continue;
+          }
+          const auto dense = body.vreg_index.find(var.reg.idx);
+          if (dense == body.vreg_index.end() ||
+              dense->second >= frame.vreg_disp.size()) {
+            continue;
+          }
+          // An alloca-backed local lives at its pointee displacement;
+          // an ordinary value at its own slot's. Both count from
+          // rbp; the CFA stands sixteen bytes above it.
+          const i32 pointee = frame.vreg_pointee[dense->second];
+          const i32 offset =
+              (pointee != Frame::NO_POINTEE ? pointee
+                                            : frame.vreg_disp[dense->second]) -
+              16;
+          debug_variables.push_back(object::DebugVariableInfo{
+              .function = fn_position,
+              .name = std::string(strings.get(var.name)),
+              .type = var.type.idx,
+              .decl_file = var.decl.file,
+              .decl_line = var.decl.line,
+              .fbreg_offset = offset,
+              .is_param = var.is_param,
+          });
+        }
+      }
       debug_functions.push_back(std::move(record));
     }
   }
@@ -705,6 +752,8 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
   if (want_debug) {
     object::DebugInfo info;
     info.abs_reloc_type = R_X86_64_64;
+    info.types = std::move(debug_types);
+    info.variables = std::move(debug_variables);
     info.files.reserve(request.debug_files.size());
     for (const str::StringPoolId id : request.debug_files) {
       info.files.emplace_back(strings.get(id));

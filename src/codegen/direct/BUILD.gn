@@ -9,6 +9,8 @@ source_set("direct_common") {
   sources = [
     "backtrace_tables.cc",
     "backtrace_tables.h",
+    "debug_types.cc",
+    "debug_types.h",
     "runtime_registry.h",
     "selector_base.h",
   ]

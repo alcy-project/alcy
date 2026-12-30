@@ -12,6 +12,56 @@
 
 namespace codegen::object {
 
+// One type record: the graph the `full` level encodes, indexed by
+// the IR type it came from. References between records are indexes
+// into the same vector.
+struct DebugType {
+  enum class Kind : u8 {
+    Unspecified,
+    Basic,
+    Pointer,
+    Struct,
+    Enumeration,
+    Array,
+    Subroutine,
+  };
+  Kind kind = Kind::Unspecified;
+  std::string name;
+  u64 size_bits = 0;
+  u32 align_bits = 0;
+  // The DWARF encoding class for a basic type (DW_ATE_*).
+  u8 encoding = 0;
+  // The pointee, element, or underlying type record.
+  u32 base = 0;
+  struct Member {
+    std::string name;
+    u32 type = 0;
+    u64 offset_bits = 0;
+  };
+  std::vector<Member> members;
+  struct Enumerator {
+    std::string name;
+    i64 value = 0;
+  };
+  std::vector<Enumerator> enumerators;
+  // An array's element count.
+  u64 count = 0;
+  // A subroutine's parameter types, return type first.
+  std::vector<u32> params;
+};
+
+// One named local at `full`: where it lives is its frame slot, named
+// by the offset from the frame base the subprogram declares.
+struct DebugVariableInfo {
+  u32 function = 0;
+  std::string name;
+  u32 type = 0;
+  u32 decl_file = 0;
+  u32 decl_line = 0;
+  i64 fbreg_offset = 0;
+  bool is_param = false;
+};
+
 // One instruction's source place within a function's line rows.
 struct DebugLineRow {
   u64 offset = 0;
@@ -30,6 +80,9 @@ struct DebugFunction {
   u32 decl_file = 0;
   u32 decl_line = 0;
   bool external = false;
+  // Index into DebugInfo::types for the subroutine type, or
+  // ~0u when the emission carries no types.
+  u32 signature_type = ~0u;
   std::vector<DebugLineRow> rows;
 };
 
@@ -41,6 +94,10 @@ struct DebugInfo {
   // The machine's 64-bit absolute relocation type, for the address
   // fields the sections carry.
   u32 abs_reloc_type = 0;
+  // The type records, indexed like the IR types they came from.
+  // Empty at the `line` level.
+  std::vector<DebugType> types;
+  std::vector<DebugVariableInfo> variables;
 };
 
 // The three debug sections and the relocations between them, built

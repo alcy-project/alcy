@@ -298,6 +298,8 @@ struct Body {
     u8 call_len = 5;
   };
   std::vector<CallSite> call_sites;
+  // IR register index -> dense vreg index, for the debug records.
+  std::unordered_map<u32, u32> vreg_index;
 };
 
 // Renders a body as text, one instruction per line, in the spelling the
