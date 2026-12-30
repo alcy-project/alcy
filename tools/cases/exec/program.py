@@ -100,7 +100,14 @@ def mark_instrumentable(ir: Path) -> None:
     program; without the pass the attribute reads as inert metadata.
     """
     text = ir.read_text(encoding="utf-8")
-    marked = re.sub(r"(?m)^(define .*) \{$", r"\1 sanitize_address {", text)
+    # Function attributes stand before the metadata attachments
+    # (`!dbg`): the grammar reads the definition header as attributes,
+    # then attachments, then the body brace.
+    marked = re.sub(
+        r"(?m)^(define [^!]*?)((?: !\w+ !\d+)+)? \{$",
+        r"\1 sanitize_address\2 {",
+        text,
+    )
     ir.write_text(marked, encoding="utf-8")
 
 
