@@ -78,6 +78,8 @@ LlvmIrEmitter::LlvmIrEmitter(
     std::span<const codegen::SourceLocation> func_locations,
     std::span<const str::StringPoolId> debug_files,
     std::span<const codegen::DebugVariable> debug_variables,
+    std::span<const codegen::DebugScope> debug_scopes,
+    std::span<const u32> instr_scopes,
     std::span<const std::span<const str::StringPoolId>> struct_field_names)
     : module_(module),
       storage_(std::move(storage)),
@@ -99,6 +101,8 @@ LlvmIrEmitter::LlvmIrEmitter(
       func_locations_(func_locations),
       debug_file_names_(debug_files),
       debug_variables_(debug_variables),
+      debug_scopes_(debug_scopes),
+      instr_scopes_(instr_scopes),
       struct_field_names_(struct_field_names) {}
 
 LlvmIrEmitter::~LlvmIrEmitter() = default;
@@ -218,6 +222,32 @@ void LlvmIrEmitter::declare_debug_function(ir::FunctionIdx idx,
   }
 }
 
+::llvm::DILocalScope* LlvmIrEmitter::scope_die(u32 scope) {
+  if (scope >= debug_scopes_.size()) {
+    return current_subprogram_;
+  }
+  const auto found = scope_dies_.find(scope);
+  if (found != scope_dies_.end()) {
+    return found->second;
+  }
+  const codegen::DebugScope& row = debug_scopes_[scope];
+  ::llvm::DIScope* parent = nullptr;
+  if (row.parent != codegen::NO_SCOPE && row.parent < debug_scopes_.size() &&
+      debug_scopes_[row.parent].function == row.function) {
+    parent = scope_die(row.parent);
+  }
+  if (parent == nullptr) {
+    parent = current_subprogram_;
+  }
+  ::llvm::DIFile* file = row.at.file < debug_files_.size()
+                             ? debug_files_[row.at.file]
+                             : compile_unit_->getFile();
+  ::llvm::DILexicalBlock* die = debug_builder_->createLexicalBlock(
+      parent, file, row.at.line, row.at.column);
+  scope_dies_.emplace(scope, die);
+  return die;
+}
+
 void LlvmIrEmitter::set_instruction_debug_location(
     ir::InstructionIdx instr_idx) {
   if (debug_builder_ == nullptr || current_subprogram_ == nullptr) {
@@ -231,8 +261,15 @@ void LlvmIrEmitter::set_instruction_debug_location(
     builder_->SetCurrentDebugLocation({});
     return;
   }
+  // The location's scope is the lexical block the instruction's span
+  // sits in, so the block's DIE picks up its range from the code.
+  ::llvm::DILocalScope* scope = current_subprogram_;
+  if (instr_idx.idx < instr_scopes_.size() &&
+      instr_scopes_[instr_idx.idx] != codegen::NO_SCOPE) {
+    scope = scope_die(instr_scopes_[instr_idx.idx]);
+  }
   builder_->SetCurrentDebugLocation(::llvm::DILocation::get(
-      module_->getContext(), at.line, at.column, current_subprogram_));
+      module_->getContext(), at.line, at.column, scope));
 }
 
 ::llvm::DIType* LlvmIrEmitter::unspecified_debug_type() {
@@ -544,15 +581,19 @@ void LlvmIrEmitter::declare_debug_variable(const codegen::DebugVariable& var,
     declared_type = unspecified_debug_type();
   }
   const std::string_view name = interner_->get(var.name);
+  // A binding belongs to the lexical scope it was lowered in; the
+  // function scope's records hang off the subprogram.
+  ::llvm::DILocalScope* scope = var.scope != codegen::NO_SCOPE
+                                    ? scope_die(var.scope)
+                                    : current_subprogram_;
   ::llvm::DILocalVariable* variable =
-      var.is_param
-          ? debug_builder_->createParameterVariable(
-                current_subprogram_, name, arg_no, file, line, declared_type)
-          : debug_builder_->createAutoVariable(current_subprogram_, name, file,
-                                               line, declared_type);
+      var.is_param ? debug_builder_->createParameterVariable(
+                         scope, name, arg_no, file, line, declared_type)
+                   : debug_builder_->createAutoVariable(scope, name, file, line,
+                                                        declared_type);
   ::llvm::DIExpression* expression = debug_builder_->createExpression();
-  ::llvm::DILocation* location = ::llvm::DILocation::get(
-      module_->getContext(), line, at.column, current_subprogram_);
+  ::llvm::DILocation* location =
+      ::llvm::DILocation::get(module_->getContext(), line, at.column, scope);
   const ::llvm::InsertPosition insert_at(builder_->saveIP().getPoint());
   if (::llvm::isa<::llvm::AllocaInst>(value)) {
     debug_builder_->insertDeclare(value, variable, expression, location,
@@ -1072,9 +1113,11 @@ EmittedBacktrace LlvmIrEmitter::emit() && noexcept {
         current_subprogram_ = subprograms_[function_idx.idx];
       }
       current_function_ = function_idx;
+      scope_dies_.clear();
       emit_function(values_.function(function_idx), function);
       current_function_ = ir::FunctionIdx::invalid();
       current_subprogram_ = nullptr;
+      scope_dies_.clear();
       if (debug_builder_ != nullptr) {
         builder_->SetCurrentDebugLocation({});
       }

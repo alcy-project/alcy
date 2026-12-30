@@ -36,6 +36,8 @@ class BasicBlock;
 class DIBuilder;
 class DICompileUnit;
 class DIFile;
+class DILexicalBlock;
+class DILocalScope;
 class DISubprogram;
 class DISubroutineType;
 class DIType;
@@ -109,6 +111,8 @@ class LlvmIrEmitter {
                 std::span<const codegen::SourceLocation> func_locations = {},
                 std::span<const str::StringPoolId> debug_files = {},
                 std::span<const codegen::DebugVariable> debug_variables = {},
+                std::span<const codegen::DebugScope> debug_scopes = {},
+                std::span<const u32> instr_scopes = {},
                 std::span<const std::span<const str::StringPoolId>>
                     struct_field_names = {});
   ~LlvmIrEmitter();
@@ -233,6 +237,9 @@ class LlvmIrEmitter {
   void declare_debug_function(ir::FunctionIdx idx,
                               ::llvm::Function* llvm_function,
                               const ir::FunctionMeta& meta);
+  // The DIE scope a scope index names, its parent chain built with
+  // it; the function scope answers the subprogram.
+  ::llvm::DILocalScope* scope_die(u32 scope);
   void set_instruction_debug_location(ir::InstructionIdx instr_idx);
   // The debug type for an IR type, built once and shared. Only the
   // `full` level builds them; anything without a type record reads
@@ -323,6 +330,14 @@ class LlvmIrEmitter {
   ::llvm::DISubprogram* current_subprogram_ = nullptr;
   ::llvm::DISubroutineType* subroutine_type_ = nullptr;
   std::span<const codegen::DebugVariable> debug_variables_;
+  // The lexical scopes and the per-instruction attribution; both
+  // empty when the emission carries no scopes.
+  std::span<const codegen::DebugScope> debug_scopes_;
+  std::span<const u32> instr_scopes_;
+  // The current function's scopes as DIE scopes, built on demand: a
+  // block opens with its parent as its own scope, so the chain hangs
+  // off the subprogram.
+  std::unordered_map<u32, ::llvm::DILexicalBlock*> scope_dies_;
   // Register index -> position in `debug_variables_`, built when
   // debug info opens so an alloca finds its variable in one lookup.
   std::unordered_map<u32, u32> debug_var_by_reg_;
