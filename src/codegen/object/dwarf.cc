@@ -96,7 +96,6 @@ constexpr u16 DW_AT_EXTERNAL = 0x3f;
 constexpr u16 DW_AT_STMT_LIST = 0x10;
 constexpr u16 DW_AT_COMP_DIR = 0x1b;
 constexpr u16 DW_AT_PRODUCER = 0x25;
-constexpr u16 DW_AT_LINKAGE_NAME = 0x6e;
 
 constexpr u8 DW_FORM_DATA1 = 0x0b;
 constexpr u8 DW_FORM_BLOCK1 = 0x0a;
@@ -288,14 +287,12 @@ DebugSections build_debug_sections(const DebugInfo& info,
   }
   abbrev_entry(abbrev, CODE_SUBPROGRAM, DW_TAG_SUBPROGRAM, false,
                {{DW_AT_NAME, DW_FORM_STRING},
-                {DW_AT_LINKAGE_NAME, DW_FORM_STRING},
                 {DW_AT_DECL_FILE, DW_FORM_UDATA},
                 {DW_AT_DECL_LINE, DW_FORM_UDATA},
                 {DW_AT_LOW_PC, DW_FORM_ADDR},
                 {DW_AT_HIGH_PC, DW_FORM_DATA8}});
   abbrev_entry(abbrev, CODE_SUBPROGRAM_EXTERNAL, DW_TAG_SUBPROGRAM, false,
                {{DW_AT_NAME, DW_FORM_STRING},
-                {DW_AT_LINKAGE_NAME, DW_FORM_STRING},
                 {DW_AT_DECL_FILE, DW_FORM_UDATA},
                 {DW_AT_DECL_LINE, DW_FORM_UDATA},
                 {DW_AT_LOW_PC, DW_FORM_ADDR},
@@ -332,7 +329,6 @@ DebugSections build_debug_sections(const DebugInfo& info,
   abbrev_entry(abbrev, 19, 0x3b, false, {{DW_AT_NAME, DW_FORM_STRING}});
   abbrev_entry(abbrev, 15, DW_TAG_SUBPROGRAM, true,
                {{DW_AT_NAME, DW_FORM_STRING},
-                {DW_AT_LINKAGE_NAME, DW_FORM_STRING},
                 {DW_AT_DECL_FILE, DW_FORM_UDATA},
                 {DW_AT_DECL_LINE, DW_FORM_UDATA},
                 {DW_AT_TYPE, DW_FORM_REF4},
@@ -341,7 +337,6 @@ DebugSections build_debug_sections(const DebugInfo& info,
                 {DW_AT_HIGH_PC, DW_FORM_DATA8}});
   abbrev_entry(abbrev, 16, DW_TAG_SUBPROGRAM, true,
                {{DW_AT_NAME, DW_FORM_STRING},
-                {DW_AT_LINKAGE_NAME, DW_FORM_STRING},
                 {DW_AT_DECL_FILE, DW_FORM_UDATA},
                 {DW_AT_DECL_LINE, DW_FORM_UDATA},
                 {DW_AT_TYPE, DW_FORM_REF4},
@@ -548,7 +543,6 @@ DebugSections build_debug_sections(const DebugInfo& info,
               function.external ? CODE_SUBPROGRAM_EXTERNAL : CODE_SUBPROGRAM);
     }
     putstr(bytes, function.name);
-    putstr(bytes, function.symbol);
     putuleb(bytes, function.decl_file);
     putuleb(bytes, function.decl_line);
     if (full) {

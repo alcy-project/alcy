@@ -205,10 +205,13 @@ void LlvmIrEmitter::declare_debug_function(ir::FunctionIdx idx,
     signature = debug_builder_->createSubroutineType(
         debug_builder_->getOrCreateTypeArray(params));
   }
+  // The DIE carries the display name only. A linkage name would name
+  // the frame with the internal symbol a backtrace reads, which is
+  // what a debugger shows otherwise; the symbol table carries the
+  // internal name for the runtime's own walk.
   ::llvm::DISubprogram* subprogram = debug_builder_->createFunction(
-      compile_unit_, display_name(meta), llvm_function->getName(), file, line,
-      signature, line, ::llvm::DINode::FlagZero,
-      ::llvm::DISubprogram::SPFlagDefinition);
+      compile_unit_, display_name(meta), "", file, line, signature, line,
+      ::llvm::DINode::FlagZero, ::llvm::DISubprogram::SPFlagDefinition);
   llvm_function->setSubprogram(subprogram);
   if (idx.idx < subprograms_.size()) {
     subprograms_[idx.idx] = subprogram;
@@ -2161,9 +2164,9 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
       return;
     }
     ::llvm::DISubprogram* subprogram = debug_builder_->createFunction(
-        compile_unit_, wrapper->getName(), wrapper->getName(),
-        compile_unit_->getFile(), 0, subroutine_type_, 0,
-        ::llvm::DINode::FlagArtificial, ::llvm::DISubprogram::SPFlagDefinition);
+        compile_unit_, wrapper->getName(), "", compile_unit_->getFile(), 0,
+        subroutine_type_, 0, ::llvm::DINode::FlagArtificial,
+        ::llvm::DISubprogram::SPFlagDefinition);
     wrapper->setSubprogram(subprogram);
     // The body's instructions sit under debug information now, and an
     // inlinable call in a located function must carry a location.
