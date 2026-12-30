@@ -324,10 +324,14 @@ void attach_backend_suggestions(diag::DiagnosticBuilder& builder,
 
 // The most debug information the chosen backend, target and output
 // kind can carry. Both backend families carry `full` for native
-// objects; wasm carries none yet.
+// objects; wasm carries the module's `name` section, which a `line`
+// request lowers to.
 pkg::DebugInfoLevel supported_debug_info(PipelineContext& ctx,
                                          codegen::OutputKind kind) {
-  if (ctx.backend == codegen::Backend::Llvm && !ctx.target.is_wasm()) {
+  if (ctx.target.is_wasm()) {
+    return pkg::DebugInfoLevel::Line;
+  }
+  if (ctx.backend == codegen::Backend::Llvm) {
     return pkg::DebugInfoLevel::Full;
   }
   if (ctx.backend == codegen::Backend::Direct &&

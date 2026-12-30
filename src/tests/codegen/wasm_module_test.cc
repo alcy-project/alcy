@@ -30,6 +30,7 @@
 #include "ir/storage_builder.h"
 #include "ir/symbol_table.h"
 #include "ir/type.h"
+#include "pkg/profile.h"
 
 namespace codegen::direct::wasm32 {
 
@@ -472,7 +473,8 @@ base::Result<std::vector<u8>, codegen::EmitError> emit_test_module(
     ir::VerifiedStorage storage,
     ir::SymbolTable& strings,
     std::string_view triple = "wasm32-unknown-emscripten",
-    bool emit_entry = false) {
+    bool emit_entry = false,
+    pkg::DebugInfoLevel debug_info = pkg::DebugInfoLevel::Off) {
   mem::Arena arena;
   arena.reserve(1u << 20);
   diag::DiagBag bag{arena, i18n::Language::EnUs};
@@ -487,7 +489,8 @@ base::Result<std::vector<u8>, codegen::EmitError> emit_test_module(
       .exported_functions = {},
       .module_name = {},
       .kind = codegen::OutputKind::Module,
-      .options = codegen::EmitOptions{},
+      .options =
+          codegen::EmitOptions{.debug_info = debug_info, .optimizations = {}},
       .debug_files = {},
       .instr_locations = {},
       .func_locations = {},
@@ -944,6 +947,55 @@ TEST_CASE("A failed wasm allocation panics instead of trapping") {
                                     MESSAGE.size());
   CHECK(std::search(module.begin(), module.end(), message.begin(),
                     message.end()) != module.end());
+}
+
+TEST_CASE("A debug build's module names its functions") {
+  ir::SymbolTable strings{16};
+  const std::vector<u8> module =
+      emit_test_module(not_bool_storage(strings), strings, "wasm32-wasip1",
+                       false, pkg::DebugInfoLevel::Line)
+          .unwrap();
+  std::span<const u8> names;
+  for (const Section& section : read_sections(module)) {
+    if (section.id != 0) {
+      continue;
+    }
+    std::span<const u8> payload = section.payload;
+    if (read_name(payload) == "name") {
+      names = payload;
+    }
+  }
+  CHECK(!names.empty());
+  if (names.empty()) {
+    return;
+  }
+  // The function-names subsection: id 0, its size, the count, then one
+  // (index, name) pair per defined function. The emitter's own runtime
+  // bodies share the index space, so the case checks the program's
+  // function by name rather than by position.
+  CHECK(names[0] == 0);
+  names = names.subspan(1);
+  const u32 subsection_size = read_u32(names);
+  CHECK(subsection_size == names.size());
+  const u32 count = read_u32(names);
+  CHECK(count > 0);
+  bool saw_not_bool = false;
+  for (u32 entry = 0; entry < count; ++entry) {
+    (void)read_u32(names);
+    if (read_name(names) == "not_bool") {
+      saw_not_bool = true;
+    }
+  }
+  CHECK(saw_not_bool);
+}
+
+TEST_CASE("A module without debug information carries no name section") {
+  ir::SymbolTable strings{16};
+  const std::vector<u8> module =
+      emit_test_module(not_bool_storage(strings), strings).unwrap();
+  for (const Section& section : read_sections(module)) {
+    CHECK(section.id != 0);
+  }
 }
 
 }  // namespace codegen::direct::wasm32

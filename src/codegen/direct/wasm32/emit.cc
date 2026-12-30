@@ -39,6 +39,7 @@
 #include "ir/type.h"
 #include "ir/type_util.h"
 #include "overlay/overlay.h"
+#include "pkg/profile.h"
 #include "symbol/mangle.h"
 
 namespace codegen::direct::wasm32 {
@@ -187,7 +188,8 @@ Emitter::Emitter(codegen::EmitRequest request)
       overlay_(request.overlay),
       bag_(request.bag),
       target_(request.target),
-      emit_entry_(request.emit_entry) {
+      emit_entry_(request.emit_entry),
+      debug_names_(request.options.debug_info != pkg::DebugInfoLevel::Off) {
   p2_ = target_.triple.find("wasip2") != std::string_view::npos;
   if (p2_) {
     DROP_ERROR = 0;
@@ -296,6 +298,25 @@ base::Result<std::vector<u8>, codegen::EmitError> Emitter::run() {
   }
   if (start_index_ != NO_LOCAL) {
     builder_.export_function("_start", start_index_);
+  }
+  if (debug_names_) {
+    // Every defined function carries the name its source spelled: the
+    // module path a generic instantiation came from, then the name.
+    for (const ir::FunctionIdx index : storage_.functions().idx_range()) {
+      const u32 wasm = function_index_[index.idx];
+      if (wasm == NO_LOCAL) {
+        continue;
+      }
+      const ir::FunctionMeta& meta = storage_.functions()[index].meta;
+      std::string name;
+      const std::string_view path = strings_->get(meta.path);
+      if (!path.empty()) {
+        name += path;
+        name += "::";
+      }
+      name += strings_->get(meta.name);
+      builder_.name_function(wasm, name);
+    }
   }
   std::vector<u8> module = builder_.finish();
   if (p2_) {

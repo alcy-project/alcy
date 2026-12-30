@@ -29,6 +29,8 @@ constexpr u8 START_SECTION = 8;
 constexpr u8 ELEMENT_SECTION = 9;
 constexpr u8 CODE_SECTION = 10;
 constexpr u8 DATA_SECTION = 11;
+// A custom section carries the `name` section the debugging tools read.
+constexpr u8 CUSTOM_SECTION = 0;
 
 // Export kinds.
 constexpr u8 EXPORT_FUNCTION = 0x00;
@@ -147,6 +149,13 @@ void ModuleBuilder::set_start(u32 function) {
   start_ = function;
 }
 
+void ModuleBuilder::name_function(u32 function, std::string_view name) {
+  DCHECK(function >= imports_.size());
+  DCHECK(function < imports_.size() + functions_.size());
+  function_names_.push_back(
+      FunctionName{.index = function, .name = std::string(name)});
+}
+
 std::vector<u8> ModuleBuilder::finish() const {
   BinaryWriter out;
   constexpr u8 MAGIC[4] = {0x00, 0x61, 0x73, 0x6D};  // "\0asm"
@@ -256,6 +265,22 @@ std::vector<u8> ModuleBuilder::finish() const {
       payload.bytes(segment.bytes);
     }
     write_section(out, DATA_SECTION, payload);
+  }
+  if (!function_names_.empty()) {
+    // The `name` custom section, its function-names subsection: what
+    // the debugging tools read when a stack trace names a frame.
+    BinaryWriter subsection;
+    subsection.u32_leb(static_cast<u32>(function_names_.size()));
+    for (const FunctionName& entry : function_names_) {
+      subsection.u32_leb(entry.index);
+      subsection.name(entry.name);
+    }
+    BinaryWriter payload;
+    payload.name("name");
+    payload.byte(0);  // The function-names subsection id.
+    payload.u32_leb(static_cast<u32>(subsection.size()));
+    payload.bytes(subsection.bytes());
+    write_section(out, CUSTOM_SECTION, payload);
   }
   return std::vector<u8>(out.bytes().begin(), out.bytes().end());
 }

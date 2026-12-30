@@ -294,6 +294,9 @@ class Emitter {
   diag::DiagBag* bag_;
   codegen::Target target_;
   bool emit_entry_;
+  // Whether the emission carries debug information: the `name` custom
+  // section is wasm's share of it.
+  bool debug_names_ = false;
   // Whether the artifact is a wasip2 component: the runtime's imports,
   // bodies, and entry spell the component-model surface, and the module
   // the emitter writes is the component's inner half.

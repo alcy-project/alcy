@@ -64,6 +64,10 @@ class ModuleBuilder {
   // A global with an i32 initial value; returns its global index.
   u32 add_global(ValType type, bool is_mutable, i32 init);
 
+  // Names one defined function for the `name` custom section. The
+  // index is the function's index in the module's own index space.
+  void name_function(u32 function, std::string_view name);
+
   // A data segment, placed at the next `align`-aligned offset; returns
   // that offset. The active segment is stored into the memory the module
   // declares, so `set_memory` comes first.
@@ -105,9 +109,14 @@ class ModuleBuilder {
     u32 offset = 0;
     std::vector<u32> functions;
   };
+  struct FunctionName {
+    u32 index = 0;
+    std::string name;
+  };
   std::vector<FuncType> types_;
   std::vector<Import> imports_;
   std::vector<Defined> functions_;
+  std::vector<FunctionName> function_names_;
   std::vector<Global> globals_;
   std::vector<Segment> segments_;
   std::vector<Export> exports_;

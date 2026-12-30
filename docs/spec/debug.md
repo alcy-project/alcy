@@ -47,7 +47,9 @@ level fails the build rather than emitting less. A level that stands
 only because a built-in default put it there is lowered to the closest
 level the chosen backend and target carry, with a note saying so. The
 same rule covers an output kind that cannot carry debug information at
-all.
+all. The wasm target carries `line` as the module's `name` custom
+section: every defined function is named as its source spelled it, so
+a stack trace names the frames.
 
 `on-panic`, `overflow-checks`, and the optimizer feature overrides of
 the `opt` table keep the meanings `errors.md`, `types.md`, and the
