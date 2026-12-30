@@ -101,6 +101,7 @@ def build_and_run(
         f"--backend={backend}",
         f"--profile={profile}",
         "--overflow-checks=on",
+        "--asserts=on",
         "-o",
         exe_name,
     ]
