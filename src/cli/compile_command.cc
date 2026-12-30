@@ -121,6 +121,7 @@ ResultCode run_compile(const CliConfig& config,
               .debug_info = config.debug_info,
               .overflow_checks = config.overflow_checks,
               .asserts = config.asserts,
+              .sanitize = config.sanitize,
               .opt_overrides = config.opt_overrides},
           pkg::Profiles{}, ctx.bag);
   if (resolved.is_err()) {

@@ -114,6 +114,7 @@ ConfigReport run_config_build(
                 .debug_info = config.debug_info,
                 .overflow_checks = config.overflow_checks,
                 .asserts = config.asserts,
+                .sanitize = config.sanitize,
                 .opt_overrides = config.opt_overrides},
             std::move(profiles).unwrap(), build_ctx->bag);
     if (profile.is_err()) {
@@ -251,6 +252,7 @@ ResultCode run_build(const CliConfig& config,
                 .debug_info = config.debug_info,
                 .overflow_checks = config.overflow_checks,
                 .asserts = config.asserts,
+                .sanitize = config.sanitize,
                 .opt_overrides = config.opt_overrides},
             tables, ctx.bag);
     if (profile.is_err()) {

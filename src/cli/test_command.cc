@@ -179,6 +179,7 @@ i32 run_test(const CliConfig& config,
                 .debug_info = config.debug_info,
                 .overflow_checks = config.overflow_checks,
                 .asserts = config.asserts,
+                .sanitize = config.sanitize,
                 .opt_overrides = config.opt_overrides},
 
             tables, ctx.bag);

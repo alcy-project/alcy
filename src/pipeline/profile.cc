@@ -168,6 +168,9 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
   if (request.asserts.has_value()) {
     settings.asserts = request.asserts;
   }
+  // The sanitizers ride the request alone: no table key carries them,
+  // so the resolved value is the request's own.
+  u8 sanitize = request.sanitize.value_or(pkg::SanitizerNone);
   const opt::OptLevel level = settings.opt_level.value_or(opt::OptLevel::O0);
   const bool optimized = level != opt::OptLevel::O0;
   opt::OptimizationOptions optimizations = opt::default_options(optimized);
@@ -196,6 +199,7 @@ base::Result<BuildProfile, diag::Reported> resolve_profile(
       .overflow_checks = settings.overflow_checks.value_or(true),
       .asserts = settings.asserts.value_or(true),
       .backend = settings.backend.value_or(pkg::ProfileBackend::Auto),
+      .sanitize = sanitize,
       .optimizations = optimizations});
 }
 

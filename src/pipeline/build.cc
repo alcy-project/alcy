@@ -417,6 +417,24 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
       (void)index;
     }
   }
+  if (profile.sanitize != pkg::SanitizerNone) {
+    // The instrumented build needs the sanitizer's runtime at the link
+    // and the instrumenting passes at the emit, so only the LLVM
+    // backend on a native target with a hosted link carries it.
+    const bool native = !ctx.target.is_wasm();
+    if (ctx.backend != codegen::Backend::Llvm || !native) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineSanitizeUnsupported>(
+          DiagCode::UnsupportedOutput, codegen::backend_name(ctx.backend));
+      (void)index;
+      return base::make_err(diag::Reported{});
+    }
+    if (ctx.freestanding) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineSanitizeFreestanding>(
+          DiagCode::UnsupportedOutput);
+      (void)index;
+      return base::make_err(diag::Reported{});
+    }
+  }
   if (ctx.freestanding && !is_lib) {
     // The exit sequence is written per architecture, so a target with
     // no sequence has no freestanding entry to emit. A Darwin target
@@ -527,6 +545,7 @@ struct Emission {
                 .backtrace = profile.on_panic == pkg::OnPanic::Backtrace,
                 .opt_level = profile.opt_level,
                 .debug_info = debug_level,
+                .sanitize = profile.sanitize,
                 .optimizations = profile.optimizations,
                 .parts = parts,
                 .workers = workers,
@@ -608,9 +627,18 @@ base::Result<void, diag::Reported> emit_package_output(
 
 u32 codegen_parts(const lowering::LoweredPackage& package,
                   bool optimize,
-                  u32 workers) {
+                  u32 workers,
+                  u8 sanitize) {
   constexpr u32 FUNCTIONS_PER_PART = 128;
   constexpr u32 MAX_PARTS = 16;
+  // A sanitized build stays whole: the metadata the instrumenting pass
+  // attaches does not survive the partition clone, and the thin link's
+  // summary build trips over the module constructor the pass adds.
+  // Sanitized builds are a debugging tool; the instrumentation is the
+  // cost that matters.
+  if (sanitize != pkg::SanitizerNone) {
+    return 1;
+  }
   const u32 functions = static_cast<u32>(package.storage->functions().size());
   const u32 by_size = std::clamp(functions / FUNCTIONS_PER_PART, 1u, MAX_PARTS);
   if (optimize) {
@@ -836,6 +864,16 @@ base::Result<void, diag::Reported> link_executable(
     return base::make_err(diag::Reported{});
   }
   if (link.driver.empty()) {
+    // The embedded link names its inputs itself: crt and libc, no
+    // sanitizer runtime. A sanitized build needs the driver's spelling
+    // of it, so this link is refused rather than silently linked
+    // against nothing.
+    if (link.sanitize != pkg::SanitizerNone) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineSanitizeNeedsDriver>(
+          DiagCode::LinkError);
+      (void)index;
+      return base::make_err(diag::Reported{});
+    }
     bool ready = false;
     {
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "lld-startup",
@@ -864,6 +902,15 @@ base::Result<void, diag::Reported> link_executable(
   }
   for (std::string_view argument : link.args) {
     argv.emplace_back(argument);
+  }
+  // The sanitizer runtime is the driver's to pull in; one `-fsanitize`
+  // spelling names the same set the build instrumented with.
+  if (link.sanitize != pkg::SanitizerNone && !direct) {
+    std::string spell = "-fsanitize=";
+    if ((link.sanitize & pkg::SanitizeAddress) != 0) {
+      spell += "address";
+    }
+    argv.emplace_back(spell);
   }
   const bool target_is_windows =
       ctx.target.triple.find("windows") != std::string_view::npos;
@@ -1046,9 +1093,10 @@ base::Result<std::string, diag::Reported> emit_output(
     }
     io::TempDir scratch = io::TempDir::create_unique("alcy_build_");
     base::Result<std::vector<std::string>, diag::Reported> objects =
-        emit_package_objects(ctx, lowered, plan, scratch, is_lib,
-                             codegen_parts(lowered, plan.profile.optimize(),
-                                           ctx.requested_jobs()));
+        emit_package_objects(
+            ctx, lowered, plan, scratch, is_lib,
+            codegen_parts(lowered, plan.profile.optimize(),
+                          ctx.requested_jobs(), plan.profile.sanitize));
     if (objects.is_err()) {
       return base::make_err(diag::Reported{});
     }

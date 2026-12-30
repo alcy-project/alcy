@@ -147,6 +147,9 @@ struct CliConfig {
   std::optional<pkg::DebugInfoLevel> debug_info = std::nullopt;
   std::optional<bool> overflow_checks = std::nullopt;
   std::optional<bool> asserts = std::nullopt;
+  // The sanitizers `--sanitize` named, as a pkg::Sanitizer bitmask;
+  // unset means the build runs unsanitized.
+  std::optional<u8> sanitize = std::nullopt;
   // Individual optimizer feature overrides, in command-line order. A
   // later occurrence of the same feature wins.
   std::vector<opt::OptOverride> opt_overrides;

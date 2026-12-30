@@ -57,7 +57,8 @@ base::Result<void, diag::Reported> link_executable(
 // them, and stay at one while it has not.
 [[nodiscard]] u32 codegen_parts(const lowering::LoweredPackage& package,
                                 bool optimize,
-                                u32 workers);
+                                u32 workers,
+                                u8 sanitize);
 
 // The extension an unnamed output gets for `mode`: it follows the mode
 // rather than the file kind, because the mode is what the caller asked

@@ -53,6 +53,17 @@ enum class DebugInfoLevel : u8 { Off, Line, Full };
 std::optional<DebugInfoLevel> debug_info_from_name(std::string_view name);
 std::string_view debug_info_name(DebugInfoLevel level);
 
+// The sanitizers `--sanitize` may name, as a bitmask one invocation
+// carries. This is a command-line selection, never a profile key: a
+// sanitized build is a different program, not a different tuning.
+enum Sanitizer : u8 {
+  SanitizerNone = 0,
+  SanitizeAddress = 1,
+};
+
+// One sanitizer spelling, or nothing for another.
+std::optional<u8> sanitizer_from_name(std::string_view name);
+
 // One profile table's keys. A key that is unset keeps whatever the
 // profile it belongs to already had: the built-in value for `debug` and
 // `release`, the baseline for a profile the file defines.

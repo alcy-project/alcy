@@ -63,7 +63,8 @@ pipeline::LinkOptions resolve_link_options(const CliConfig& config,
   return pipeline::LinkOptions{
       .driver = config.linker.empty() ? tool.linker : config.linker,
       .args = args,
-      .freestanding = config.freestanding || tool.freestanding};
+      .freestanding = config.freestanding || tool.freestanding,
+      .sanitize = config.sanitize.value_or(pkg::SanitizerNone)};
 }
 
 void resolve_backend_options(const CliConfig& config,
@@ -87,6 +88,14 @@ void resolve_backend_options(const CliConfig& config,
   }
   const codegen::OutputKind kind =
       pipeline::output_kind_for(config.emit, ctx.target);
+  // A sanitized build is an LLVM-backend build: the instrumenting passes
+  // and the runtime the link adds belong to it. Selection does not
+  // choose direct for one, whatever the profile says.
+  if (profile.sanitize != pkg::SanitizerNone &&
+      profile.backend == pkg::ProfileBackend::Auto) {
+    ctx.backend = codegen::Backend::Llvm;
+    return;
+  }
   if (profile.backend == pkg::ProfileBackend::Auto) {
     ctx.backend =
         pipeline::select_backend(ctx.target, kind, profile.optimize());

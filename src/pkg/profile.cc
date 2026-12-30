@@ -264,6 +264,13 @@ std::string_view debug_info_name(DebugInfoLevel level) {
   return "off";
 }
 
+std::optional<u8> sanitizer_from_name(std::string_view name) {
+  if (name == "address") {
+    return SanitizeAddress;
+  }
+  return std::nullopt;
+}
+
 std::optional<ProfileBackend> profile_backend_from_name(std::string_view name) {
   if (name == "auto") {
     return ProfileBackend::Auto;

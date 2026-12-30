@@ -516,6 +516,9 @@
   F(PipelineBackendSuggestions, Note, Pipeline, "Available for this target and output: {}") \
   F(PipelineBackendOsMismatch, Note, Pipeline, "The direct backend's ELF emitters write only for Linux targets; this target's OS is not one of them") \
   F(PipelineWasmHasNoAssembly, Error, Pipeline, "--emit=asm has no assembly form for a wasm target; use --emit=executable or --emit=object") \
+  F(PipelineSanitizeUnsupported, Error, Pipeline, "The `{}` backend cannot carry --sanitize; use the llvm backend on a native target") \
+  F(PipelineSanitizeFreestanding, Error, Pipeline, "--sanitize links the sanitizer's runtime, which a freestanding program does not carry") \
+  F(PipelineSanitizeNeedsDriver, Error, Pipeline, "--sanitize needs a link driver that carries the sanitizer's runtime; configure one with --linker or the toolchain's linker key") \
   F(PipelineBinArtifactNotDiscovered, Error, Pipeline, "Bin artifact `{}` was not discovered") \
   F(PipelineBinArtifactNotSelected, Error, Pipeline, "Bin artifact `{}` is not in [modules]") \
   F(PipelineCannotCreateDirectory, Error, Pipeline, "Cannot create directory `{}`") \
@@ -721,6 +724,7 @@
   F(CliOptLevelHelp, Note, Pipeline, "The optimization level to build at: `o0`, `o1`, `o2`, `o3`, `os` or `oz`. Overrides the selected profile's opt-level.") \
   F(CliDebugInfoHelp, Note, Pipeline, "How much debug information the output carries: `off`, `line` or `full`. Overrides the selected profile's debug-info.") \
   F(CliAssertsHelp, Note, Pipeline, "Whether `debug_assert` expands to a check. Overrides the selected profile's asserts.") \
+  F(CliSanitizeHelp, Note, Pipeline, "Instrument the program with the named sanitizers, a comma list of address or undefined. Builds a different program; the LLVM backend and a compiler-style link driver carry it.") \
   F(CliOptHelp, Note, Pipeline, "Override one optimizer feature, spelled NAME=on or NAME=off. Repeatable; a later occurrence of the same feature wins.") \
   F(CliListOptimizationsHelp, Note, Pipeline, "List the optimizer feature names and their defaults, then exit without compiling.") \
   F(CliOverflowChecksHelp, Note, Pipeline, "Whether source arithmetic aborts on overflow. Overrides the selected profile's overflow-checks.") \

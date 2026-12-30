@@ -85,6 +85,11 @@ struct EmitOptions {
   // How much debug information the emission carries, already lowered
   // to the most this backend, target and output kind support.
   pkg::DebugInfoLevel debug_info = pkg::DebugInfoLevel::Off;
+  // The sanitizers this build instruments with, a pkg::Sanitizer
+  // bitmask. A backend that cannot carry them is refused before the
+  // emission; the LLVM backend runs the passes, the link adds the
+  // runtime.
+  u8 sanitize = pkg::SanitizerNone;
   // The resolved optimizer configuration. Backends without a middle end
   // ignore it; the LLVM backend uses it to gate individual features.
   opt::OptimizationOptions optimizations;

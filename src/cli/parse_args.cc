@@ -3,6 +3,7 @@
 
 #include "cli/parse_args.h"
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -186,6 +187,43 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   }
   if (auto setting = matches.get<pkg::OnOff>("asserts"); setting.is_ok()) {
     c.asserts = std::move(setting).unwrap() == pkg::OnOff::On;
+  }
+  // The sanitizers, one comma list: `address` today. A name the
+  // compiler does not know is a parse failure, the same way an unknown
+  // optimizer feature is.
+  if (matches.has("sanitize")) {
+    u8 mask = pkg::SanitizerNone;
+    const std::string_view list =
+        matches.get<std::string_view>("sanitize").unwrap_or("");
+    usize at = 0;
+    bool valid = true;
+    while (at <= list.size()) {
+      const usize comma = list.find(',', at);
+      const std::string_view name = list.substr(
+          at, comma == std::string_view::npos ? std::string_view::npos
+                                              : comma - at);
+      if (!name.empty()) {
+        if (const std::optional<u8> sanitizer =
+                pkg::sanitizer_from_name(name)) {
+          mask |= *sanitizer;
+        } else {
+          valid = false;
+        }
+      }
+      if (comma == std::string_view::npos) {
+        break;
+      }
+      at = comma + 1;
+    }
+    if (!valid) {
+      ParseFailure failure;
+      failure.errors.emplace_back(arg::ErrorCode::InvalidValue, "sanitize",
+                                  "must be a comma list of address");
+      return base::make_err(std::move(failure));
+    }
+    if (mask != pkg::SanitizerNone) {
+      c.sanitize = mask;
+    }
   }
   c.opt_list = matches.get<bool>("list-optimizations").unwrap_or(false);
   if (auto overrides = matches.get_all<opt::OptOverride>("opt");
@@ -547,6 +585,10 @@ void add_profile_args(arg::CommandBuilder& cmd, const UsageText& usage) {
       .add_arg(arg::ArgBuilder("asserts")
                    .help(usage.text(i18n::Key::CliAssertsHelp))
                    .choices({"on", "off"})
+                   .build())
+      .add_arg(arg::ArgBuilder("sanitize")
+                   .help(usage.text(i18n::Key::CliSanitizeHelp))
+                   .choices({"address"})
                    .build())
       .add_arg(arg::ArgBuilder("freestanding")
                    .help(usage.text(i18n::Key::CliFreestandingHelp))

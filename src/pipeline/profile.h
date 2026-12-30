@@ -44,6 +44,9 @@ struct BuildProfile {
   // target and output kind; a named family is a request that may fall back
   // with a warning when the request cannot be served.
   pkg::ProfileBackend backend = pkg::ProfileBackend::Auto;
+  // The sanitizers this invocation asked for, as a pkg::Sanitizer
+  // bitmask. A command-line selection only: no profile key carries it.
+  u8 sanitize = pkg::SanitizerNone;
   // The resolved optimizer configuration; backends see this, not names.
   opt::OptimizationOptions optimizations{};
 
@@ -65,6 +68,8 @@ struct ProfileRequest {
   std::optional<pkg::DebugInfoLevel> debug_info = std::nullopt;
   std::optional<bool> overflow_checks = std::nullopt;
   std::optional<bool> asserts = std::nullopt;
+  // The sanitizers the command line named, as a pkg::Sanitizer bitmask.
+  std::optional<u8> sanitize = std::nullopt;
   // Invocation-scoped overrides, applied after the profile's own table.
   std::span<const opt::OptOverride> opt_overrides;
 };
