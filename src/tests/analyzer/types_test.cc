@@ -3235,6 +3235,46 @@ TEST_CASE("Check accepts string intrinsic declarations") {
   CHECK(result.package.has_value());
 }
 
+TEST_CASE("Check accepts the debug primitives' intrinsic declarations") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "intrinsic fn debug_assert(cond: bool, msg: str);\n"
+             "intrinsic fn trap() -> !;\n"
+             "intrinsic fn file() -> str;\n"
+             "intrinsic fn line() -> usize;\n"
+             "intrinsic fn column() -> usize;\n"
+             "fn main() {\n"
+             "  debug_assert(1 < 2, \"ok\")\n"
+             "  _ := file()\n"
+             "  _ := line()\n"
+             "  _ := column()\n"
+             "}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(result.package.has_value());
+}
+
+TEST_CASE("Check rejects mistyped debug primitive signatures") {
+  VirtualDir dir;
+  const bool setup = tests::write_all(
+      dir, {{"main.al",
+             "intrinsic fn debug_assert(cond: i32, msg: str);\n"
+             "fn main() {}\n"}});
+  CHECK(setup);
+  if (!setup) {
+    return;
+  }
+  Fixture f;
+  const CheckOutcome result = check_case(dir, "main.al", {"main.al"}, f);
+  CHECK(!result.package.has_value());
+  CHECK(f.bag.has_errors());
+}
+
 TEST_CASE("Check rejects mistyped string intrinsic signatures") {
   VirtualDir dir;
   const bool setup =

@@ -126,10 +126,11 @@ struct LowerCase {
 };
 
 inline LowerCase lower_checked_case(analyzer::CheckedPackage checked,
-                                    Fixture& f) {
-  base::Result<LoweredPackage, diag::Reported> lowered_result =
-      lower_package(std::move(checked), ir::PointerWidth::W64, "x86_64", f.ast,
-                    f.strings, f.bag, nullptr, &f.sources, f.fn_budget);
+                                    Fixture& f,
+                                    bool asserts = true) {
+  base::Result<LoweredPackage, diag::Reported> lowered_result = lower_package(
+      std::move(checked), ir::PointerWidth::W64, "x86_64", f.ast, f.strings,
+      f.bag, nullptr, &f.sources, f.fn_budget, nullptr, nullptr, asserts);
   if (lowered_result.is_err()) {
     return {std::nullopt, false};
   }
@@ -142,12 +143,13 @@ inline LowerCase lower_case(
     std::initializer_list<std::string_view> rels,
     Fixture& f,
     std::initializer_list<std::pair<std::string_view, std::string_view>>
-        prelude = {}) {
+        prelude = {},
+    bool asserts = true) {
   CheckCase checked = check_case(dir, root_rel, rels, f, prelude);
   if (!checked.ok || !checked.checked.has_value()) {
     return {std::nullopt, false};
   }
-  return lower_checked_case(std::move(*checked.checked), f);
+  return lower_checked_case(std::move(*checked.checked), f, asserts);
 }
 
 }  // namespace lowering

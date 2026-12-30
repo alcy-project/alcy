@@ -1,0 +1,2 @@
+[program.expect]
+exit = "non-zero"

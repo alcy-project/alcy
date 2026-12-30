@@ -1,0 +1,6 @@
+[program]
+build_args = ["--asserts=off"]
+
+[program.expect]
+exit = 0
+stdout = ""

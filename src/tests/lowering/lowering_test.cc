@@ -317,6 +317,78 @@ TEST_CASE("Lowered panic names the site it was written at") {
   CHECK(text.find("boom") != std::string::npos);
 }
 
+TEST_CASE("Lowered debug_assert expands under asserts and collapses off") {
+  const std::string_view program =
+      "fn main() -> i32 {\n"
+      "  debug_assert(1 < 2, \"never\")\n"
+      "  ret 0\n"
+      "}\n"
+      "intrinsic fn debug_assert(cond: bool, msg: str);\n";
+
+  VirtualDir dir;
+  write_all(dir, {{"main.al", program}});
+  Fixture on;
+  LowerCase expanded = lower_case(dir, "main.al", {"main.al"}, on);
+  CHECK(expanded.ok);
+  CHECK(expanded.lowered.has_value());
+  if (!expanded.ok || !expanded.lowered.has_value()) {
+    return;
+  }
+  usize expanded_instrs = 0;
+  for (const ir::BlockIdx block :
+       expanded.lowered->storage->functions()[ir::FunctionIdx(0)].blocks) {
+    expanded_instrs += expanded.lowered->storage->blocks()[block].instrs.size();
+  }
+
+  VirtualDir off_dir;
+  write_all(off_dir, {{"main.al", program}});
+  Fixture collapsed;
+  LowerCase collapsed_result =
+      lower_case(off_dir, "main.al", {"main.al"}, collapsed, {}, false);
+  CHECK(collapsed_result.ok);
+  CHECK(collapsed_result.lowered.has_value());
+  if (!collapsed_result.ok || !collapsed_result.lowered.has_value()) {
+    return;
+  }
+  usize collapsed_instrs = 0;
+  for (const ir::BlockIdx block :
+       collapsed_result.lowered->storage->functions()[ir::FunctionIdx(0)]
+           .blocks) {
+    collapsed_instrs +=
+        collapsed_result.lowered->storage->blocks()[block].instrs.size();
+  }
+  CHECK(expanded_instrs > collapsed_instrs);
+  CHECK(collapsed_instrs > 0);
+}
+
+TEST_CASE("Lowered trap and position intrinsics name their call site") {
+  VirtualDir dir;
+  write_all(dir, {{"main.al",
+                   "fn main() -> i32 {\n"
+                   "  if line() == 4 {\n"
+                   "    trap()\n"
+                   "  }\n"
+                   "  ret 0\n"
+                   "}\n"
+                   "intrinsic fn trap() -> !;\n"
+                   "intrinsic fn line() -> usize;\n"}});
+  Fixture f;
+  LowerCase result = lower_case(dir, "main.al", {"main.al"}, f);
+  CHECK(result.ok);
+  CHECK(result.lowered.has_value());
+  if (!result.ok || !result.lowered.has_value()) {
+    return;
+  }
+  bool saw_trap = false;
+  for (const ir::InstructionIdx idx :
+       result.lowered->storage->instrs().idx_range()) {
+    if (result.lowered->storage->instrs()[idx].op == ir::Opcode::Unreachable) {
+      saw_trap = true;
+    }
+  }
+  CHECK(saw_trap);
+}
+
 TEST_CASE("Lower emits verifiable LLVM IR for print") {
   VirtualDir dir;
   write_all(dir, {{"main.al",

@@ -1,0 +1,3 @@
+[program.expect]
+exit = 0
+stdout = "main.al\n3\n17\n"
