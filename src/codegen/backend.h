@@ -103,6 +103,10 @@ struct EmitOptions {
   debug::Profiler* profiler = nullptr;
 };
 
+// The scope index that names no row of the request's scopes: the
+// function scope itself.
+inline constexpr u32 NO_SCOPE = ~0u;
+
 // One source position a debug record names: a file by index into
 // `EmitRequest::debug_files`, and a 1-based line and column. The
 // invalid file index marks a position no source file backs (a
@@ -123,6 +127,19 @@ struct DebugVariable {
   str::StringPoolId name = str::EMPTY_STRING_ID;
   SourceLocation decl;
   bool is_param = false;
+  // The lexical scope the binding lives in, an index into the
+  // request's `debug_scopes`; `NO_SCOPE` names the function scope.
+  u32 scope = NO_SCOPE;
+};
+
+// One lexical scope a debugger can name: the function whose body
+// opened it, its parent (`NO_SCOPE` for the function scope), and the
+// place the block's DIE hangs at. Which instructions sit inside is
+// the request's `instr_scopes`, computed where the spans are.
+struct DebugScope {
+  ir::FunctionIdx function;
+  u32 parent = NO_SCOPE;
+  SourceLocation at;
 };
 
 // One emission request. The storage is moved in: the emitter consumes the
@@ -177,6 +194,10 @@ struct EmitRequest {
   std::span<const SourceLocation> instr_locations;
   std::span<const SourceLocation> func_locations;
   std::span<const DebugVariable> debug_variables;
+  // The lexical scopes, and per instruction the innermost one its
+  // span sits in (`NO_SCOPE` for the function scope).
+  std::span<const DebugScope> debug_scopes;
+  std::span<const u32> instr_scopes;
   // Parallel to the storage's struct types: each struct's field
   // names in declaration order, for the type records `full` builds.
   std::span<const std::span<const str::StringPoolId>> struct_field_names;

@@ -87,6 +87,31 @@ DebugLocations render_debug_locations(PipelineContext& ctx,
   const ir::Storage& storage = *package.storage;
   out.instr.assign(storage.instrs().size(), codegen::SourceLocation{});
   out.funcs.assign(storage.functions().size(), codegen::SourceLocation{});
+  // An instruction's lexical scope is the innermost scope whose span
+  // contains its own. The scopes are package rows, so the work is one
+  // containment pass; the backends read the answer, never the spans.
+  out.instr_scopes.assign(storage.instrs().size(), codegen::NO_SCOPE);
+  for (usize i = 0;
+       i < out.instr_scopes.size() && i < package.instr_spans.size(); ++i) {
+    const diag::Span& at = package.instr_spans[i];
+    if (at.file == source::UNKNOWN_FILE) {
+      continue;
+    }
+    u32 best = codegen::NO_SCOPE;
+    for (u32 scope = 0; scope < package.debug_scopes.size(); ++scope) {
+      const lowering::LoweredPackage::DebugScope& row =
+          package.debug_scopes[scope];
+      if (row.span.file != at.file || row.span.offset > at.offset ||
+          at.offset >= row.span.offset + row.span.length) {
+        continue;
+      }
+      if (best == codegen::NO_SCOPE ||
+          row.span.offset >= package.debug_scopes[best].span.offset) {
+        best = scope;
+      }
+    }
+    out.instr_scopes[i] = best;
+  }
 
   // Every span that needs a position, in one sorted pass so a single
   // cursor answers them all.
@@ -158,6 +183,31 @@ DebugLocations render_debug_locations(PipelineContext& ctx,
     *ref.out = codegen::SourceLocation{slot, position.line, position.column};
   }
 
+  // The scopes' DIE positions ride the same file table; the span's
+  // start is where the block's DIE hangs.
+  out.scopes.reserve(package.debug_scopes.size());
+  for (const lowering::LoweredPackage::DebugScope& scope :
+       package.debug_scopes) {
+    codegen::DebugScope row{
+        .function = scope.function,
+        .parent = scope.parent,
+        .at = codegen::SourceLocation{},
+    };
+    if (scope.span.file != source::UNKNOWN_FILE &&
+        scope.span.file < file_index.size() &&
+        file_index[scope.span.file] != codegen::SourceLocation::NO_FILE) {
+      const std::optional<std::string_view> bytes =
+          ctx.sources.bytes(scope.span.file);
+      if (bytes.has_value()) {
+        const diag::LineColumn at =
+            diag::line_column(*bytes, scope.span.offset);
+        row.at = codegen::SourceLocation{file_index[scope.span.file], at.line,
+                                         at.column};
+      }
+    }
+    out.scopes.push_back(row);
+  }
+
   // A variable belongs to the function whose body defines its
   // register.
   std::vector<ir::FunctionIdx> reg_function(storage.registers().size(),
@@ -186,8 +236,8 @@ DebugLocations render_debug_locations(PipelineContext& ctx,
     if (!id.has_value()) {
       continue;
     }
-    out.vars.push_back(codegen::DebugVariable{fn, var.addr, var.type, *id,
-                                              var_decls[i], var.is_param});
+    out.vars.push_back(codegen::DebugVariable{
+        fn, var.addr, var.type, *id, var_decls[i], var.is_param, var.scope});
   }
   out.struct_fields.assign(package.struct_field_names.size(), {});
   for (usize i = 0; i < package.struct_field_names.size(); ++i) {

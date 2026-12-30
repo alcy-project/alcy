@@ -566,6 +566,13 @@ struct Emission {
             debug_locations
                 ? std::span<const codegen::DebugVariable>(debug_locations->vars)
                 : std::span<const codegen::DebugVariable>{},
+        .debug_scopes =
+            debug_locations
+                ? std::span<const codegen::DebugScope>(debug_locations->scopes)
+                : std::span<const codegen::DebugScope>{},
+        .instr_scopes = debug_locations ? std::span<const u32>(
+                                              debug_locations->instr_scopes)
+                                        : std::span<const u32>{},
         .struct_field_names =
             debug_locations
                 ? std::span<const std::span<const str::StringPoolId>>(

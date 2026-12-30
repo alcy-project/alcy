@@ -193,6 +193,8 @@ extern "C" i32 alcy_compile(const u8* src, usize len, AlcyResult* out) {
       .instr_locations = {},
       .func_locations = {},
       .debug_variables = {},
+      .debug_scopes = {},
+      .instr_scopes = {},
       .struct_field_names = {},
   };
   base::Result<std::vector<u8>, codegen::EmitError> bytes =

@@ -33,6 +33,11 @@ struct DebugLocations {
   std::vector<codegen::SourceLocation> instr;
   std::vector<codegen::SourceLocation> funcs;
   std::vector<codegen::DebugVariable> vars;
+  // The lexical scopes the bindings live in, and per instruction the
+  // innermost scope its span sits in (`NO_SCOPE` for the function
+  // scope), which is what a block DIE's range is built from.
+  std::vector<codegen::DebugScope> scopes;
+  std::vector<u32> instr_scopes;
   // Parallel to the storage's struct types, and the spans over them
   // the request carries.
   std::vector<std::vector<str::StringPoolId>> struct_fields;
