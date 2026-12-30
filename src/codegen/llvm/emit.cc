@@ -34,6 +34,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/SplitModule.h"
 #include "opt/options.h"
+#include "pkg/profile.h"
 
 namespace codegen::llvm {
 namespace {
@@ -181,6 +182,21 @@ base::Result<std::vector<u8>, codegen::EmitError> Llvm::emit(
   if (built.is_err()) {
     return base::make_err(std::move(built).unwrap_err());
   }
+  // The sanitizers instrument the finished module, after the middle
+  // end and before codegen: an optimizer before them would rewrite the
+  // registration metadata the passes attach, and an optimizer after
+  // them would undo the checks. A split build instruments per part
+  // instead, because the metadata does not survive the partition
+  // clone.
+  if (request.options.sanitize != pkg::SanitizerNone) {
+    PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(request.options.profiler,
+                                             "sanitize", "backend");
+    if (sanitize_module(*emitted.module, request.options.profiler,
+                        request.options.sanitize)
+            .is_err()) {
+      return base::make_err(codegen::EmitError::CannotOptimize);
+    }
+  }
   switch (request.kind) {
     case codegen::OutputKind::Object: {
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(request.options.profiler,
@@ -270,6 +286,21 @@ Llvm::emit_artifacts(codegen::EmitRequest request) {
                         [&split](std::unique_ptr<::llvm::Module> part) {
                           split.push_back(std::move(part));
                         });
+  }
+  // The sanitizers instrument each partition on its own. The metadata
+  // the passes attach does not survive the partition clone, so the
+  // instrumentation has to come after it; each part is self-contained
+  // from here on.
+  if (request.options.sanitize != pkg::SanitizerNone) {
+    PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(request.options.profiler,
+                                             "sanitize", "backend");
+    for (std::unique_ptr<::llvm::Module>& part : split) {
+      if (sanitize_module(*part, request.options.profiler,
+                          request.options.sanitize)
+              .is_err()) {
+        return base::make_err(codegen::EmitError::CannotOptimize);
+      }
+    }
   }
   // The parts come out of the source module's context, and code generation
   // wants a context per thread. They take the trip LLVM's own parallel code

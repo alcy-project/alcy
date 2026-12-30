@@ -6,6 +6,8 @@
 #include <span>
 #include <string_view>
 
+#include "pkg/profile.h"
+
 namespace pipeline {
 
 // What the link step is handed: the driver to run, and the arguments that
@@ -24,6 +26,10 @@ struct LinkOptions {
   // no dynamic linker, and no C library. The object defines
   // `_start`, which the compiler emits for a freestanding program.
   bool freestanding = false;
+  // The sanitizers the build instrumented with, a pkg::Sanitizer
+  // bitmask. A compiler-style driver pulls their runtimes in from the
+  // `-fsanitize` spelling; the embedded linker cannot.
+  u8 sanitize = pkg::SanitizerNone;
 };
 
 }  // namespace pipeline

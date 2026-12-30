@@ -32,7 +32,9 @@
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Passes/StandardInstrumentations.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Transforms/Instrumentation/AddressSanitizer.h"
 #include "opt/options.h"
+#include "pkg/profile.h"
 
 namespace codegen::llvm {
 
@@ -468,6 +470,49 @@ base::Result<void, ObjectEmitError> optimize_module(::llvm::Module& module,
   stamp_size_level(module, level);
   ::llvm::ModulePassManager mpm =
       pb.buildPerModuleDefaultPipeline(pipeline_level(level));
+  mpm.run(module, mam);
+  return base::make_ok();
+}
+
+base::Result<void, ObjectEmitError> sanitize_module(::llvm::Module& module,
+                                                    debug::Profiler* profiler,
+                                                    u8 sanitize) {
+  if (sanitize == pkg::SanitizerNone) {
+    return base::make_ok();
+  }
+  ::llvm::LoopAnalysisManager lam;
+  ::llvm::FunctionAnalysisManager fam;
+  ::llvm::CGSCCAnalysisManager cgam;
+  ::llvm::ModuleAnalysisManager mam;
+  ::llvm::PassInstrumentationCallbacks pic;
+  ::llvm::StandardInstrumentations si(module.getContext(), false);
+  si.registerCallbacks(pic, &mam);
+  ::llvm::PassBuilder pb(nullptr, ::llvm::PipelineTuningOptions(), std::nullopt,
+                         &pic);
+  pb.registerModuleAnalyses(mam);
+  pb.registerCGSCCAnalyses(cgam);
+  pb.registerFunctionAnalyses(fam);
+  pb.registerLoopAnalyses(lam);
+  pb.crossRegisterProxies(lam, fam, cgam, mam);
+  (void)profiler;
+  ::llvm::ModulePassManager mpm;
+  if ((sanitize & pkg::SanitizeAddress) != 0) {
+    // The instrumenting pass reaches only the definitions the attribute
+    // names: one attribute per function is what asks for it. The
+    // program's own code and the runtime beside it are all fair game;
+    // a naked trampoline is not reachable for stores, and stays bare.
+    for (::llvm::Function& function : module.functions()) {
+      if (function.isDeclaration() ||
+          function.hasFnAttribute(::llvm::Attribute::Naked)) {
+        continue;
+      }
+      function.addFnAttr(::llvm::Attribute::SanitizeAddress);
+    }
+    // The defaults clang ships: runtime-chosen stack-use-after-return,
+    // the module constructor and destructor the runtime's init runs.
+    mpm.addPass(
+        ::llvm::AddressSanitizerPass(::llvm::AddressSanitizerOptions{}));
+  }
   mpm.run(module, mam);
   return base::make_ok();
 }

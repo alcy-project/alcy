@@ -106,6 +106,13 @@ base::Result<void, ObjectEmitError> inline_module(::llvm::Module& module,
                                                   const Target& target,
                                                   opt::OptLevel level);
 
+// Instruments the module with the sanitizers `sanitize` names, a
+// pkg::Sanitizer bitmask. The passes add the checks and the module
+// constructors; the runtime the checks call is the link's share.
+base::Result<void, ObjectEmitError> sanitize_module(::llvm::Module& module,
+                                                    debug::Profiler* profiler,
+                                                    u8 sanitize);
+
 // The module as LLVM's textual IR. This is the only output that can be
 // read, diffed, and checked by a tool outside this compiler: an object
 // file is written straight from a TargetMachine, so nothing but the
