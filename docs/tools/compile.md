@@ -66,7 +66,7 @@ tools, so a build with no LLVM still answers either.
 | `--on-panic` | `abort`, `backtrace` | `abort` | Panic behavior; overrides the profile |
 | `--optimize` | `on`, `off` | on | Run the optimizer: `on` selects `o2`, `off` selects `o0` |
 | `--opt-level` | `o0`, `o1`, `o2`, `o3`, `os`, `oz` | (profile) | The optimization level |
-| `--debug-info` | `off`, `line`, `full` | `off` | How much debug information the output carries |
+| `--debug-info` | `off`, `line`, `full` | (profile) | How much debug information the output carries |
 | `--overflow-checks` | `on`, `off` | on | Abort on integer overflow |
 | `--asserts` | `on`, `off` | on | Whether `debug_assert` expands to a check |
 | `--opt NAME=on\|off` | name | (built-in profile) | Override one optimizer feature. Repeatable; a later occurrence wins. |

@@ -2,7 +2,7 @@
 opt-level = "o0"
 on-panic = "abort"
 overflow-checks = true
-debug-info = "off"
+debug-info = "full"
 asserts = true
 backend = "auto"
 

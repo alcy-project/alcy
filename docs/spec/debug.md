@@ -15,7 +15,7 @@ profile it belongs to: `debug` and a declared profile start from the
 | Key | Values | `debug` | `release` |
 | --- | --- | --- | --- |
 | `opt-level` | `o0`, `o1`, `o2`, `o3`, `os`, `oz` | `o0` | `o2` |
-| `debug-info` | `off`, `line`, `full` | `off` (see below) | `off` |
+| `debug-info` | `off`, `line`, `full` | `full` | `off` |
 | `on-panic` | `abort`, `backtrace` | `abort` | `abort` |
 | `overflow-checks` | bool | `true` | `false` |
 | `asserts` | bool | `true` | `false` |
@@ -38,9 +38,7 @@ the type of every value it can name and the location of every local.
 A local the optimizer promoted out of its slot may read as unavailable
 under `full` when the build asks for promotion back; by default a
 `full` build keeps promotion off so the slots stand.
-The built-in `debug` profile's `debug-info` value is `off` until every
-backend carries `full`; it then becomes `full`, and `release` stays
-`off`. A build that wants line tables under optimization names its own
+A build that wants line tables under optimization names its own
 profile with `debug-info = "line"`.
 
 A level a table or a flag names explicitly is a request the build

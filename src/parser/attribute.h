@@ -20,7 +20,7 @@ namespace parser {
 struct ProfileFacts {
   std::string_view opt_level = "o0";
   bool overflow_checks = true;
-  std::string_view debug_info = "off";
+  std::string_view debug_info = "full";
   std::string_view on_panic = "abort";
   bool asserts = true;
 };

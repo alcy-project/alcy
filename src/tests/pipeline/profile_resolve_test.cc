@@ -47,7 +47,7 @@ TEST_CASE("Profile defaults to the debug built-in") {
   const BuildProfile profile = std::move(result).unwrap();
   CHECK(profile.opt_level == opt::OptLevel::O0);
   CHECK(!profile.optimize());
-  CHECK(profile.debug_info == pkg::DebugInfoLevel::Off);
+  CHECK(profile.debug_info == pkg::DebugInfoLevel::Full);
   CHECK(!profile.debug_info_explicit);
   CHECK(profile.asserts);
   CHECK(!f.bag.has_errors());

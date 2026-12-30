@@ -90,7 +90,7 @@ several targets or several roots.
 | `--on-panic` | `abort`, `backtrace` | `abort` | What a panic does before the process ends; overrides the profile's `on-panic` |
 | `--optimize` | `on`, `off` | on | Run the optimizer: `on` selects `o2`, `off` selects `o0`. The coarse spelling of `--opt-level`; give one or the other |
 | `--opt-level` | `o0`, `o1`, `o2`, `o3`, `os`, `oz` | (profile) | The optimization level; overrides the profile's `opt-level` |
-| `--debug-info` | `off`, `line`, `full` | `off` | How much debug information the output carries; overrides the profile's `debug-info` |
+| `--debug-info` | `off`, `line`, `full` | (profile) | How much debug information the output carries; overrides the profile's `debug-info` |
 | `--overflow-checks` | `on`, `off` | on | Abort on integer overflow; overrides the profile's `overflow-checks` |
 | `--asserts` | `on`, `off` | on | Whether `debug_assert` expands to a check; overrides the profile's `asserts` |
 | `--opt NAME=on\|off` | name | (profile) | Override one optimizer feature. Repeatable; a later occurrence wins. |

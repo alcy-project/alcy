@@ -32,9 +32,7 @@ namespace {
 // What `release` sets before any table or flag speaks. Every other
 // profile starts from the `debug` built-in's values: a custom profile
 // never inherits the release profile's values, and says
-// `opt-level = "o2"` itself when it wants them. The debug-info level
-// stays `off` here until both backends carry `full`; the level then
-// flips with the defaults that name it.
+// `opt-level = "o2"` itself when it wants them.
 pkg::ProfileSettings builtin_base(std::string_view name) {
   if (name == "release") {
     return pkg::ProfileSettings{.opt_level = opt::OptLevel::O2,
@@ -46,7 +44,7 @@ pkg::ProfileSettings builtin_base(std::string_view name) {
   }
   return pkg::ProfileSettings{.opt_level = opt::OptLevel::O0,
                               .overflow_checks = true,
-                              .debug_info = pkg::DebugInfoLevel::Off,
+                              .debug_info = pkg::DebugInfoLevel::Full,
                               .asserts = true,
                               .backend = pkg::ProfileBackend::Auto,
                               .opt_overrides = {}};
