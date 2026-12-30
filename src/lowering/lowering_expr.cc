@@ -2220,6 +2220,15 @@ Val Lowerer::lower_intrinsic_call(ast::ExprIdx expr,
   if (name == "char_from_u8_unchecked" || name == "rune_from_u32_unchecked") {
     return lower_scalar_from_parts_intrinsic(expr, sig, type_args);
   }
+  if (name == "debug_assert") {
+    return lower_debug_assert_intrinsic(expr, sig);
+  }
+  if (name == "trap") {
+    return lower_trap_intrinsic(expr);
+  }
+  if (name == "file" || name == "line" || name == "column") {
+    return lower_position_intrinsic(expr, name);
+  }
   internal(ast.exprs[expr].span, "unknown intrinsic");
   return Val{size_one, error_type(), false, false};
 }
@@ -3628,6 +3637,91 @@ Val Lowerer::lower_panic(ast::ExprIdx expr) {
   // package.
   emit_panic_registers(call.span, bytes, len);
   return Val{size_one, builder.never_type(), false, false};
+}
+
+Val Lowerer::lower_debug_assert_intrinsic(
+    ast::ExprIdx expr,
+    const analyzer::CheckedModule::FnSig& sig) {
+  const ast::ExprNode& node = ast.exprs[expr];
+  const ast::ExprCall& call = node.payload.get<ast::ExprCall>();
+  if (call.args.size() != 2) {
+    internal(node.span, "intrinsic arity");
+    return Val{size_one, error_type(), false, false};
+  }
+  if (!asserts) {
+    // The profile gates the check off, arguments included: nothing
+    // the call names is evaluated.
+    return Val{size_one, builder.primitive(ir::TypeTag::Void), false, false};
+  }
+  Val cond = lower_expr(call.args[0], &sig.params[0]);
+  if (failed || terminated_cur()) {
+    return stopped_value();
+  }
+  const Val material = materialize(cond);
+  const ir::BlockIdx ok_block = reserve_block();
+  const ir::BlockIdx bad_block = reserve_block();
+  emit_cond_br(material.op, ok_block, bad_block);
+  switch_to(bad_block);
+  Val msg = lower_expr(call.args[1], &sig.params[1]);
+  if (failed || terminated_cur()) {
+    return stopped_value();
+  }
+  const Val message = materialize(msg);
+  emit_panic(node.span, message.op);
+  switch_to(ok_block);
+  if (failed) {
+    return stopped_value();
+  }
+  return Val{size_one, builder.primitive(ir::TypeTag::Void), false, false};
+}
+
+Val Lowerer::lower_trap_intrinsic(ast::ExprIdx expr) {
+  const ast::ExprNode& node = ast.exprs[expr];
+  if (node.payload.get<ast::ExprCall>().args.size() != 0) {
+    internal(node.span, "intrinsic arity");
+    return Val{size_one, error_type(), false, false};
+  }
+  emit_void(ir::Opcode::Unreachable, {});
+  return Val{size_one, builder.never_type(), false, false};
+}
+
+Val Lowerer::lower_position_intrinsic(ast::ExprIdx expr,
+                                      std::string_view name) {
+  const ast::ExprNode& node = ast.exprs[expr];
+  if (node.payload.get<ast::ExprCall>().args.size() != 0) {
+    internal(node.span, "intrinsic arity");
+    return Val{size_one, error_type(), false, false};
+  }
+  if (name == "file") {
+    std::string_view file_name;
+    if (sources != nullptr) {
+      if (const std::optional<std::string_view> known =
+              sources->name(node.span.file)) {
+        file_name = *known;
+      }
+    }
+    const ir::TypeIdx str = builder.primitive(ir::TypeTag::Str);
+    const ir::ImmutableIdx imm = builder.immutable(
+        {.type = str, .data = {.str_id_value = intern(file_name)}});
+    return Val{to_operand(imm, str), str, false, false};
+  }
+  const ir::TypeIdx usize_ty = usize_type();
+  u32 value = 0;
+  if (sources != nullptr) {
+    if (const std::optional<std::string_view> bytes =
+            sources->bytes(node.span.file)) {
+      const diag::LineColumn at = diag::line_column(*bytes, node.span.offset);
+      value = name == "line" ? at.line : at.column;
+    }
+  }
+  ir::Immutable imm{.type = usize_ty, .data = {}};
+  if (ir::pointer_width_tag(tag_of(usize_ty), width) == ir::TypeTag::U64) {
+    imm.data.u64_value = value;
+  } else {
+    imm.data.u32_value = value;
+  }
+  return Val{to_operand(builder.immutable(imm), usize_ty), usize_ty, false,
+             false};
 }
 
 // The slice behind a slice reference, or invalid when the type is

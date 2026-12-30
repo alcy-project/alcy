@@ -107,6 +107,10 @@ class Lowerer {
   // The sources the spans point into, or nothing. Set where the lowerer
   // is constructed; a runtime panic names its site through these bytes.
   const source::SourceManager* sources = nullptr;
+  // Whether `debug_assert` expands to a check in this build: the
+  // resolved profile's `asserts` key. Set beside `sources` in
+  // `lower_package`.
+  bool asserts = true;
 
   // Side tables for ownership analysis: every emitted instruction
   // records its source span, and every address alloca records the
@@ -1208,6 +1212,10 @@ class Lowerer {
       ast::ExprIdx expr,
       const analyzer::CheckedModule::FnSig& sig,
       const std::vector<ir::TypeIdx>& type_args);
+  Val lower_debug_assert_intrinsic(ast::ExprIdx expr,
+                                   const analyzer::CheckedModule::FnSig& sig);
+  Val lower_trap_intrinsic(ast::ExprIdx expr);
+  Val lower_position_intrinsic(ast::ExprIdx expr, std::string_view name);
   // The summary module that declares the item, or nothing when none: a
   // generic instantiation records its signature in the calling module,
   // so the item's own module is what says a summary carries its body

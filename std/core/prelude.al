@@ -45,6 +45,11 @@ pub use package::mem::swap
 pub use package::slice::slice_ptr
 pub use package::slice::slice_ptr_mut
 pub use package::mem::panic
+pub use package::mem::debug_assert
+pub use package::mem::trap
+pub use package::mem::file
+pub use package::mem::line
+pub use package::mem::column
 pub use package::mem::replace
 pub use package::mem::size_of
 pub use package::mem::align_of

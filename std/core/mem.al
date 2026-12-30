@@ -55,6 +55,26 @@ pub fn replace<T>(place: &mut T, value: T) -> T {
 
 pub intrinsic fn panic(msg: str) -> !;
 
+// Checks `cond` and panics with `msg` when it does not hold. The
+// build's `asserts` profile key gates the check: with asserts off
+// the call expands to nothing and neither argument is evaluated, so
+// the condition and message belong in expressions that are safe to
+// skip.
+pub intrinsic fn debug_assert(cond: bool, msg: str)
+
+// Ends the path with the target's trap instruction. The spelling
+// for a stated unreachable: reaching it is a bug the program
+// declares impossible, and undefined behavior is never the answer.
+pub intrinsic fn trap() -> !;
+
+// The source position of the call site: the file's name as the
+// build knows it, and the 1-based line and column within it.
+pub intrinsic fn file() -> str
+
+pub intrinsic fn line() -> usize
+
+pub intrinsic fn column() -> usize
+
 pub intrinsic fn size_of<T>() -> usize
 
 pub intrinsic fn align_of<T>() -> usize

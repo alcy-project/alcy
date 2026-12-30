@@ -165,7 +165,8 @@ inline constexpr usize MAX_FUNCTIONS = 65536;
 // The remaining checked metadata needs no second analysis or clone.
 // Set on every exit. `recovered_types_out`, when given, receives the
 // unverified type tables on a failed exit so a type-only reader can
-// still answer; it is untouched on success.
+// still answer; it is untouched on success. `asserts` is the resolved
+// profile's answer for whether `debug_assert` expands to a check.
 base::Result<LoweredPackage, diag::Reported> lower_package(
     analyzer::CheckedPackage package,
     ir::PointerWidth width,
@@ -177,6 +178,7 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
     const source::SourceManager* sources = nullptr,
     usize max_functions = MAX_FUNCTIONS,
     std::optional<analyzer::CheckedPackage>* checked_out = nullptr,
-    ir::StorageState* recovered_types_out = nullptr);
+    ir::StorageState* recovered_types_out = nullptr,
+    bool asserts = true);
 
 }  // namespace lowering

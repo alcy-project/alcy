@@ -1864,6 +1864,11 @@ constexpr std::string_view KNOWN_INTRINSICS[] = {
     "environ_value",
     "char_from_u8_unchecked",
     "rune_from_u32_unchecked",
+    "debug_assert",
+    "trap",
+    "file",
+    "line",
+    "column",
 };
 
 bool Checker::is_known_intrinsic(std::string_view name) {
@@ -2269,6 +2274,17 @@ bool Checker::check_intrinsic_signature(u32 module,
   } else if (name == "panic") {
     expected.push_back(str);
     expected_ret = builder.never_type();
+  } else if (name == "debug_assert") {
+    // `debug_assert(cond: bool, msg: str)`: the message rides the
+    // panic path only; the profile gates whether either is read.
+    expected.push_back(builder.primitive(ir::TypeTag::I1));
+    expected.push_back(str);
+  } else if (name == "trap") {
+    expected_ret = builder.never_type();
+  } else if (name == "file") {
+    expected_ret = str;
+  } else if (name == "line" || name == "column") {
+    expected_ret = usize_ty;
   } else if (name == "str_len") {
     expected.push_back(str);
     expected_ret = usize_ty;

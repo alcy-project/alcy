@@ -56,11 +56,11 @@ base::Result<FrontendOutput, diag::Reported> finish_frontend(
   const u32 errors_before = ctx.bag.error_count();
   base::Result<lowering::LoweredPackage, diag::Reported> lowered = [&] {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "lower", "frontend");
-    return lowering::lower_package(std::move(package), ctx.target.width,
-                                   codegen::arch_of(ctx.target.triple), ctx.ast,
-                                   ctx.strings, ctx.bag, ctx.profiler,
-                                   &ctx.sources, lowering::MAX_FUNCTIONS,
-                                   checked_out, recovered_types_out);
+    return lowering::lower_package(
+        std::move(package), ctx.target.width,
+        codegen::arch_of(ctx.target.triple), ctx.ast, ctx.strings, ctx.bag,
+        ctx.profiler, &ctx.sources, lowering::MAX_FUNCTIONS, checked_out,
+        recovered_types_out, ctx.profile_facts.asserts);
   }();
   if (lowered.is_err()) {
     return base::make_err(diag::Reported{});

@@ -52,7 +52,9 @@ all.
 `on-panic`, `overflow-checks`, and the optimizer feature overrides of
 the `opt` table keep the meanings `errors.md`, `types.md`, and the
 toolchain documents state. `asserts` states whether `debug_assert`
-expands to a check (see `deferred.md` until it lands).
+expands to a check: with asserts off the call and both of its
+arguments are not evaluated, so a condition or message with side
+effects runs only in asserting builds.
 
 An explicit flag overrides the selected profile's key of the same
 name. `--optimize on` is `--opt-level o2` and `--optimize off` is

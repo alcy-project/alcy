@@ -3920,10 +3920,12 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
     const source::SourceManager* sources,
     usize max_functions,
     std::optional<analyzer::CheckedPackage>* checked_out,
-    ir::StorageState* recovered_types_out) {
+    ir::StorageState* recovered_types_out,
+    bool asserts) {
   Lowerer lowerer(std::move(package), width, arch, ast, strings, bag,
                   max_functions, profiler);
   lowerer.sources = sources;
+  lowerer.asserts = asserts;
   const auto give_back = [&] {
     if (checked_out != nullptr) {
       checked_out->emplace(std::move(lowerer.pkg));
