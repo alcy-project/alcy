@@ -168,6 +168,11 @@ target_machine(const Target& target,
   }
   ::llvm::TargetOptions options;
   options.MCOptions.OutputAsmVariant = output_dialect;
+  // A call argument's register is the optimizer's to clobber, and a
+  // debugger that cannot see past that loses every argument in an
+  // optimized frame. The entry-value form records the register's state
+  // at the call, which the DWARF 5 module we emit spells.
+  options.EnableDebugEntryValues = true;
   // The baseline target is what the host guarantees, not a micro-
   // architecture the binary may not run on. A native-feature request
   // chooses the CPU; a portable build never raises the floor itself.

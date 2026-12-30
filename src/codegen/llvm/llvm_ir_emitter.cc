@@ -2151,6 +2151,25 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
                                ir::TypeIdx entry_return) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler_, "main", "emit-fn");
   check_state();
+  // The wrapper is where every definition inlines into under an
+  // optimizer, and a module whose one surviving definition carries no
+  // subprogram reads as carrying no debug information at all: the
+  // code generator skips the whole compile unit. The wrapper is real
+  // code, so it carries a minimal subprogram of its own.
+  const auto attach_entry_subprogram = [&](::llvm::Function* wrapper) {
+    if (debug_builder_ == nullptr || wrapper->getSubprogram() != nullptr) {
+      return;
+    }
+    ::llvm::DISubprogram* subprogram = debug_builder_->createFunction(
+        compile_unit_, wrapper->getName(), wrapper->getName(),
+        compile_unit_->getFile(), 0, subroutine_type_, 0,
+        ::llvm::DINode::FlagArtificial, ::llvm::DISubprogram::SPFlagDefinition);
+    wrapper->setSubprogram(subprogram);
+    // The body's instructions sit under debug information now, and an
+    // inlinable call in a located function must carry a location.
+    builder_->SetCurrentDebugLocation(
+        ::llvm::DILocation::get(module_->getContext(), 0, 0, subprogram));
+  };
   ::llvm::LLVMContext& context = module_->getContext();
   // A freestanding entry is the ELF entry symbol itself. At the ELF
   // entry, `argv` sits above `argc` on the stack; the wrapper reads
@@ -2178,6 +2197,7 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
         symbol::runtime_symbol("sys::init_args"),
         ::llvm::FunctionType::get(builder_->getVoidTy(), false));
     builder_->CreateCall(init_args);
+    attach_entry_subprogram(wrapper);
     emit_entry_body(wrapper, entry_function, entry_return);
     return;
   }
@@ -2240,6 +2260,7 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
     ::llvm::BasicBlock* outer_entry =
         ::llvm::BasicBlock::Create(context, "", outer);
     builder_->SetInsertPoint(outer_entry);
+    attach_entry_subprogram(outer);
     builder_->CreateStore(
         outer->getArg(0),
         module_->getOrInsertGlobal(symbol::runtime_symbol("sys::argc"),
@@ -2294,6 +2315,7 @@ void LlvmIrEmitter::emit_entry(::llvm::Function* entry_function,
                                      builder_->getPtrTy()));
     }
   }
+  attach_entry_subprogram(wrapper);
   emit_entry_body(wrapper, entry_function, entry_return);
   return;
 }
