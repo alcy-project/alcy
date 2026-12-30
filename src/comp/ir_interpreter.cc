@@ -990,8 +990,11 @@ bool Interpreter::execute_instruction(ir::InstructionIdx instr,
       return true;
     }
     case Opcode::Unreachable:
-      return fail(IrRunError::Kind::Internal, instr,
-                  "reached unreachable code");
+      // The `trap` intrinsic spells a stated unreachable: reaching one
+      // is the program's declared behavior, not the evaluator's bug,
+      // and the refusal names it so the census counts it.
+      return fail(IrRunError::Kind::Unsupported, instr,
+                  "a stated unreachable in comp evaluation");
     case Opcode::ElemOffset:
       return fail(IrRunError::Kind::Unsupported, instr,
                   "element offset in comp evaluation");
