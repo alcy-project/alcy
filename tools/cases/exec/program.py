@@ -21,12 +21,15 @@ from pathlib import Path
 from cases.config import Case
 from utils.env import run_environment
 
-SANITIZERS = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
-
 # The system compiler, not Alcy's, is what instruments a generated
 # program. Without it the sanitized run cannot happen, and asking for one
 # that cannot happen is a refusal rather than a downgrade: see main().
 SYSTEM_CLANG = shutil.which("clang")
+
+# wasmtime runs the module against WASI, whether the artifact is a
+# preview1 module or a component. Without it the run cannot happen,
+# which is a refusal for the same reason as a missing clang.
+WASM_RUNTIME = shutil.which("wasmtime")
 
 WASM_TARGET = "wasm32-unknown-emscripten"
 
@@ -81,59 +84,28 @@ QEMU_CGCC = {
     "aarch64": "aarch64-linux-gnu-gcc",
 }
 
-# wasmtime runs the module against WASI, whether the artifact is a
-# preview1 module or a component. Without it the run cannot happen,
-# which is a refusal for the same reason as a missing clang.
-WASM_RUNTIME = shutil.which("wasmtime")
-
-
-def mark_instrumentable(ir: Path) -> None:
-    """Marks every definition in a textual module for instrumentation.
-
-    A front end carries `-fsanitize=address` into each function it emits
-    as the `sanitize_address` attribute, and the instrumentation pass
-    reaches only functions that carry it. The Alcy IR names no
-    sanitizer, so a module handed straight to clang links the runtime
-    while every load and store stays unchecked, and the leak scan at
-    exit is the only half that still reports. Setting the attribute on
-    each definition is what lets the address checks see the generated
-    program; without the pass the attribute reads as inert metadata.
-    """
-    text = ir.read_text(encoding="utf-8")
-    # Function attributes stand before the metadata attachments
-    # (`!dbg`): the grammar reads the definition header as attributes,
-    # then attachments, then the body brace.
-    marked = re.sub(
-        r"(?m)^(define [^!]*?)((?: !\w+ !\d+)+)? \{$",
-        r"\1 sanitize_address\2 {",
-        text,
-    )
-    ir.write_text(marked, encoding="utf-8")
-
 
 def build_sanitized(
     alcy: Path, work: Path, is_package: bool, target: str, exe: Path, args
 ):
-    """Builds the case through textual IR so the sanitizers can reach it.
+    """Builds the case through the product sanitizer path.
 
-    Alcy writes an object straight from an LLVM TargetMachine, with no
-    external compiler in the path, so the code it generates cannot be
-    instrumented after the fact. Textual IR can: the module is handed to
-    clang, which both compiles and instruments it, runtime included.
-    That is the reason --emit=llvm-ir exists, and this is what it is
-    for. The marking above is what points the instrumentation at the
-    functions clang could otherwise not see.
+    `--sanitize=address` is what the compiler carries: the LLVM backend
+    instruments the module and the link driver pulls the runtime in.
+    The driver has to be a compiler-style one - the embedded linker
+    names crt and libc and nothing else - so the build names clang the
+    way a toolchain file would.
     """
-    ir = work / "main.ll"
     command = "build" if is_package else "compile"
     argv = [
         str(alcy),
         command,
         target,
         *args,
-        "--emit=llvm-ir",
+        "--sanitize=address",
+        "--linker=clang",
         "-o",
-        str(ir),
+        str(exe),
     ]
     proc = subprocess.run(
         argv,
@@ -144,21 +116,8 @@ def build_sanitized(
         cwd=work,
         env=run_environment(),
     )
-    if proc.returncode != 0 or not ir.is_file():
-        return proc, "alcy --emit=llvm-ir did not produce a module"
-
-    mark_instrumentable(ir)
-    link = [SYSTEM_CLANG, "-x", "ir", str(ir), *SANITIZERS, "-o", str(exe)]
-    proc = subprocess.run(
-        link,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=work,
-    )
-    if proc.returncode != 0:
-        return proc, "clang could not compile the generated IR"
+    if proc.returncode != 0 or not exe.is_file():
+        return proc, "alcy --sanitize=address did not produce a program"
     return proc, ""
 
 

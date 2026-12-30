@@ -183,6 +183,44 @@ TEST_CASE("A direct debug-info build's object carries line tables") {
   CHECK(read_file(object_path).find(".debug_line") != std::string::npos);
 }
 
+TEST_CASE("A sanitized build's object carries the address checks") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_emit_sanitize_test_");
+  const std::string source = dir.join("main.al");
+  CHECK(dir.write_file("main.al", PROGRAM));
+  const std::string object_path = dir.join("out.o");
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = LLVM_BACKEND;
+  base::Result<std::string, diag::Reported> built = build_single_file(
+      ctx, source, object_path,
+      BuildPlan{.profile = BuildProfile{.sanitize = pkg::SanitizeAddress},
+                .link = LinkOptions{}},
+      EmitMode::Object, pipeline::full_std_selection());
+  CHECK(built.is_ok());
+  // The instrumented definitions call the checks, and the module
+  // constructor registers the globals: either lands as a symbol the
+  // object needs resolved at the link.
+  const std::string object = read_file(object_path);
+  CHECK(object.find("__asan") != std::string::npos);
+}
+
+TEST_CASE("A sanitizer the backend cannot carry is refused") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_emit_sanitize_refused_");
+  const std::string source = dir.join("main.al");
+  CHECK(dir.write_file("main.al", PROGRAM));
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = codegen::Backend::Direct;
+  base::Result<std::string, diag::Reported> refused = build_single_file(
+      ctx, source, dir.join("out.o"),
+      BuildPlan{.profile = BuildProfile{.sanitize = pkg::SanitizeAddress},
+                .link = LinkOptions{}},
+      EmitMode::Object, pipeline::full_std_selection());
+  CHECK(refused.is_err());
+  CHECK(tests::has_message(
+      ctx.bag,
+      "The `direct` backend cannot carry --sanitize; use the llvm "
+      "backend on a native target"));
+}
+
 TEST_CASE("An explicit debug level a backend cannot carry is refused") {
   io::TempDir dir = io::TempDir::create_unique("alcy_emit_debug_refused_test_");
   const std::string source = dir.join("main.al");

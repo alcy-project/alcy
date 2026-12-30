@@ -1,2 +1,5 @@
 [program.expect]
 exit = "non-zero"
+
+[program.sweep.sanitize]
+skip = "the trap's SIGILL reads as a sanitizer DEADLYSIGNAL with a cyclic frame walk; the native leg covers the exit"
