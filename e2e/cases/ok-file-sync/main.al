@@ -3,7 +3,7 @@
 // away. The case walks both calls and the file they left behind.
 
 fn main() -> i32 {
-  p := Path::from_str("/tmp/alcy_file_sync_e2e.bin")
+  p := Path::from_str("alcy_file_sync_e2e.bin")
   data := [1u8, 2u8, 3u8]
   if write_file_bytes(&p, data.as_slice()).is_err() {
     ret 1

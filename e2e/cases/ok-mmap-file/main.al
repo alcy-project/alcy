@@ -19,7 +19,7 @@ fn read_back(p: &Path) -> i32 {
 }
 
 fn main() -> i32 {
-  p := Path::from_str("/tmp/alcy_mmap_e2e.bin")
+  p := Path::from_str("alcy_mmap_e2e.bin")
   data := [71u8, 111u8, 111u8, 100u8, 33u8]
   if write_file_bytes(&p, data.as_slice()).is_err() {
     ret 1
@@ -59,7 +59,7 @@ fn main() -> i32 {
   }
   // A path that names no file refuses the mapping rather than mapping
   // one.
-  missing := Path::from_str("/tmp/alcy_mmap_e2e_missing.bin")
+  missing := Path::from_str("alcy_mmap_e2e_missing.bin")
   match Mmap::map(&missing) {
     Result::Ok(_) => ret 12,
     Result::Err(_) => {}
