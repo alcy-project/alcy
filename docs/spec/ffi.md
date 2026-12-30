@@ -233,16 +233,17 @@ In one place, what the opt-in covers and what it leaves intact:
   and an enum main writes `main returned Err` to stderr and exits 1
   on a variant other than the first. A hosted build goes through the
   C runtime's startup objects, so a sanitizer runtime can join it;
-  a freestanding one cannot, which is the reason the sanitizers run
-  against the hosted build. The embedded linker links this default
-  too, probing the host's usual startup files and loader once per
-  process. `.alcy/toolchain.toml` with `freestanding = true` asks
-  for the kernel-only link instead: no startup objects, no dynamic
-  linker, and no libc. On that link the kernel enters `_start`,
-  which reads `argc` and `argv` off the initial stack into the
-  registers the program's `main` expects and calls it; the program
-  ends through the exit syscall, with the same rules for the exit
-  code.
+  a freestanding one cannot, which is the reason `--sanitize` runs
+  against a hosted build through a compiler-style driver - the
+  embedded linker names crt and libc and nothing else. The embedded
+  linker links this default too, probing the host's usual startup
+  files and loader once per process. `.alcy/toolchain.toml` with
+  `freestanding = true` asks for the kernel-only link instead: no
+  startup objects, no dynamic linker, and no libc. On that link the
+  kernel enters `_start`, which reads `argc` and `argv` off the
+  initial stack into the registers the program's `main` expects and
+  calls it; the program ends through the exit syscall, with the
+  same rules for the exit code.
 - A hosted build for a macOS target links the SDK's C runtime
   startup object and `libSystem`, and nothing else. libSystem is the
   one sanctioned C library on Apple platforms: no glibc or musl, no
