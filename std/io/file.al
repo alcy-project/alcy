@@ -784,10 +784,10 @@ use std::arch::syscall::syscall4
     ret from_errno(unsafe { errno() } as u32).or_panic("a reported errno is never zero")
   }
 
-  unsafe fn open_at(path: &[u8], flags: i32) -> i32 {
+  unsafe fn open_at(path: &[u8], flags: i32, mode: i32) -> i32 {
     mut cpath := c_path(path)
     name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *u8
-    ret unsafe { open(name, flags, 0) }
+    ret unsafe { open(name, flags, mode) }
   }
 
   fn close_fd(fd: i32) {
@@ -851,7 +851,7 @@ use std::arch::syscall::syscall4
   // The whole file at `path` as bytes, or the error that kept it from
   // being read.
   pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
-    fd := unsafe { open_at(path.encoded_bytes().as_slice(), O_RDONLY) }
+    fd := unsafe { open_at(path.encoded_bytes().as_slice(), O_RDONLY, 0) }
     if fd < 0 {
       ret Result::Err(just_reported())
     }
@@ -875,7 +875,7 @@ use std::arch::syscall::syscall4
   }
 
   fn write_file_parts(path: &Path, bytes: &[u8]) -> Result<usize, OsError> {
-    fd := unsafe { open_at(path.encoded_bytes().as_slice(), O_WRONLY + O_CREAT + O_TRUNC) }
+    fd := unsafe { open_at(path.encoded_bytes().as_slice(), O_WRONLY + O_CREAT + O_TRUNC, 420) } // 0644
     if fd < 0 {
       ret Result::Err(just_reported())
     }
@@ -898,7 +898,7 @@ use std::arch::syscall::syscall4
   }
 
   fn sync_path(path: &Path) -> Result<(), OsError> {
-    fd := unsafe { open_at(path.encoded_bytes().as_slice(), O_WRONLY) }
+    fd := unsafe { open_at(path.encoded_bytes().as_slice(), O_WRONLY, 0) }
     if fd < 0 {
       ret Result::Err(just_reported())
     }
