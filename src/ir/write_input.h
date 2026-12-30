@@ -49,6 +49,18 @@ struct DebugVarRow {
   std::string_view name;
   diag::Span decl;
   bool is_param = false;
+  // The lexical scope the binding lives in, an index into
+  // `debug_scopes`; `U32_MAX` names the function scope.
+  u32 scope = U32_MAX;
+};
+
+// One lexical scope a debugger can name, as lowering recorded it.
+struct DebugScopeRow {
+  u32 function = U32_MAX;
+  u32 parent = U32_MAX;
+  diag::Span span;
+  u32 line = 0;
+  u32 column = 0;
 };
 
 // What both writers take: the storage and the side tables the pipeline
@@ -66,6 +78,8 @@ struct WriteInput {
   std::span<const diag::Span> func_spans = {};
   // NOLINTNEXTLINE(readability-redundant-member-init)
   std::span<const DebugVarRow> debug_vars = {};
+  // NOLINTNEXTLINE(readability-redundant-member-init)
+  std::span<const DebugScopeRow> debug_scopes = {};
   // Parallel to the struct type table; each inner span holds one
   // struct's field names in declaration order.
   // NOLINTNEXTLINE(readability-redundant-member-init)

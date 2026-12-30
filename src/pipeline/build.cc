@@ -696,6 +696,7 @@ struct IrWriteInput {
   SourceFiles files;
   std::vector<ir::AddrName> addr_names;
   std::vector<ir::DebugVarRow> debug_vars;
+  std::vector<ir::DebugScopeRow> debug_scopes;
   std::vector<std::span<const std::string_view>> struct_field_spans;
   ir::WriteInput input;
 
@@ -712,7 +713,18 @@ struct IrWriteInput {
     debug_vars.reserve(package.debug_vars.size());
     for (const lowering::LoweredPackage::DebugVar& var : package.debug_vars) {
       debug_vars.emplace_back(var.addr, var.type, var.name, var.decl,
-                              var.is_param);
+                              var.is_param, var.scope);
+    }
+    debug_scopes.reserve(package.debug_scopes.size());
+    for (const lowering::LoweredPackage::DebugScope& scope :
+         package.debug_scopes) {
+      debug_scopes.push_back(ir::DebugScopeRow{
+          .function = scope.function.is_valid() ? scope.function.idx : U32_MAX,
+          .parent = scope.parent,
+          .span = scope.span,
+          .line = scope.line,
+          .column = scope.column,
+      });
     }
     struct_field_spans.reserve(package.struct_field_names.size());
     for (const std::vector<std::string_view>& names :
@@ -727,6 +739,7 @@ struct IrWriteInput {
         .addr_names = addr_names,
         .func_spans = package.func_spans,
         .debug_vars = debug_vars,
+        .debug_scopes = debug_scopes,
         .struct_field_names = struct_field_spans,
         .summary = summary,
         .needs_drop = package.needs_drop,

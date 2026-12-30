@@ -98,6 +98,7 @@ class Serializer {
         addr_names_(input.addr_names),
         func_spans_(input.func_spans),
         debug_vars_(input.debug_vars),
+        debug_scopes_(input.debug_scopes),
         struct_field_names_(input.struct_field_names),
         summary_(input.summary) {
     DCHECK(input.storage != nullptr);
@@ -200,6 +201,9 @@ class Serializer {
     if (!debug_vars_.empty()) {
       sections.push_back({Section::DebugVars, debug_vars_section()});
     }
+    if (!debug_scopes_.empty()) {
+      sections.push_back({Section::DebugScopes, debug_scopes_section()});
+    }
     if (!struct_field_names_.empty()) {
       sections.push_back(
           {Section::StructFieldNames, struct_field_names_section()});
@@ -256,6 +260,7 @@ class Serializer {
   std::span<const AddrName> addr_names_;
   std::span<const diag::Span> func_spans_;
   std::span<const DebugVarRow> debug_vars_;
+  std::span<const DebugScopeRow> debug_scopes_;
   std::span<const std::span<const std::string_view>> struct_field_names_;
   std::span<const SummaryEntry> summary_;
 
@@ -788,8 +793,24 @@ class Serializer {
       out.put_u32(var.decl.file);
       out.put_u32(var.decl.offset);
       out.put_u32(var.decl.length);
+      out.put_u32(var.scope);
       out.put_u8(static_cast<u8>(var.is_param ? 1u : 0u));
       out.zeros(3);
+    }
+    return out;
+  }
+
+  ByteWriter debug_scopes_section() const {
+    ByteWriter out;
+    out.put_u32(static_cast<u32>(debug_scopes_.size()));
+    for (const DebugScopeRow& scope : debug_scopes_) {
+      out.put_u32(scope.function);
+      out.put_u32(scope.parent);
+      out.put_u32(scope.span.file);
+      out.put_u32(scope.span.offset);
+      out.put_u32(scope.span.length);
+      out.put_u32(scope.line);
+      out.put_u32(scope.column);
     }
     return out;
   }

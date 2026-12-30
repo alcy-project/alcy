@@ -48,7 +48,7 @@ LoadedIr::LoadedIr(VerifiedStorage storage) : storage(std::move(storage)) {}
 namespace {
 
 constexpr u32 NONE = U32_MAX;
-// Kinds 1..StructFieldNames must fit this; a larger kind is unknown and
+// Kinds 1..DebugScopes must fit this; a larger kind is unknown and
 // skipped.
 constexpr usize MAX_SECTIONS = 40;
 
@@ -161,6 +161,7 @@ struct Parsed {
   std::vector<LoadedIr::AddrNameEntry> addr_names;
   std::vector<diag::Span> func_spans;
   std::vector<LoadedIr::DebugVarEntry> debug_vars;
+  std::vector<LoadedIr::DebugScopeEntry> debug_scopes;
   std::vector<std::vector<std::string>> struct_field_names;
   std::vector<SummaryEntry> summary;
   std::vector<SummaryField> summary_fields;
@@ -170,6 +171,9 @@ struct Parsed {
   usize prelude_functions = 0;
   PointerWidth width = PointerWidth::W64;
   std::string compiler_version;
+  // The format minor the file names, which decides whether the debug
+  // rows carry the scope column (minor 6) or not.
+  u16 minor = 0;
   base::Digest128 identity;
 };
 
@@ -1208,7 +1212,13 @@ bool read_func_spans(Parsed& parsed, std::span<const u8> payload) {
 }
 
 bool read_debug_vars(Parsed& parsed, std::span<const u8> payload) {
-  const u32 count = record_count(payload.size(), 28);
+  // Minor 6 widened the row with the scope column; an older minor's
+  // row names no scope.
+  constexpr usize ROW_WITHOUT_SCOPE = 28;
+  constexpr usize ROW_WITH_SCOPE = 32;
+  const bool scoped = parsed.minor >= 6;
+  const u32 count =
+      record_count(payload.size(), scoped ? ROW_WITH_SCOPE : ROW_WITHOUT_SCOPE);
   if (count == NONE) {
     return false;
   }
@@ -1224,12 +1234,20 @@ bool read_debug_vars(Parsed& parsed, std::span<const u8> payload) {
     u32 file = 0;
     u32 offset = 0;
     u32 length = 0;
+    u32 scope = NONE;
     u8 flags = 0;
     u8 pad = 0;
     if (!cursor.read_u32(reg) || !cursor.read_u32(type) ||
         !cursor.read_u32(name) || !cursor.read_u32(file) ||
-        !cursor.read_u32(offset) || !cursor.read_u32(length) ||
-        !cursor.read_u8(flags) || !cursor.read_u8(pad) ||
+        !cursor.read_u32(offset) || !cursor.read_u32(length)) {
+      return false;
+    }
+    if (scoped) {
+      if (!cursor.read_u32(scope)) {
+        return false;
+      }
+    }
+    if (!cursor.read_u8(flags) || !cursor.read_u8(pad) ||
         !cursor.read_u8(pad) || !cursor.read_u8(pad)) {
       return false;
     }
@@ -1247,6 +1265,53 @@ bool read_debug_vars(Parsed& parsed, std::span<const u8> payload) {
                     : std::string(parsed.strings->get(parsed.string_ids[name])),
         .decl = diag::Span{.file = file, .offset = offset, .length = length},
         .is_param = (flags & 0x01u) != 0,
+        .scope = scope,
+    });
+  }
+  return true;
+}
+
+bool read_debug_scopes(Parsed& parsed, std::span<const u8> payload) {
+  constexpr usize ROW = 28;
+  const u32 count = record_count(payload.size(), ROW);
+  if (count == NONE) {
+    return false;
+  }
+  Cursor cursor(payload);
+  u32 read = 0;
+  if (!cursor.read_u32(read) || read != count) {
+    return false;
+  }
+  for (u32 i = 0; i < count; ++i) {
+    u32 function = 0;
+    u32 parent = 0;
+    u32 file = 0;
+    u32 offset = 0;
+    u32 length = 0;
+    u32 line = 0;
+    u32 column = 0;
+    if (!cursor.read_u32(function) || !cursor.read_u32(parent) ||
+        !cursor.read_u32(file) || !cursor.read_u32(offset) ||
+        !cursor.read_u32(length) || !cursor.read_u32(line) ||
+        !cursor.read_u32(column)) {
+      return false;
+    }
+    if (function != NONE && function >= parsed.state.functions.size()) {
+      return false;
+    }
+    if (parent != NONE && parent >= count) {
+      return false;
+    }
+    if ((file != NONE && file >= parsed.file_names.size()) ||
+        (line == 0 && column != 0)) {
+      return false;
+    }
+    parsed.debug_scopes.push_back(LoadedIr::DebugScopeEntry{
+        .function = function,
+        .parent = parent,
+        .span = diag::Span{.file = file, .offset = offset, .length = length},
+        .line = line,
+        .column = column,
     });
   }
   return true;
@@ -1513,6 +1578,7 @@ bool read_section(Parsed& parsed, Section kind, std::span<const u8> payload) {
     case Section::TypeTraits: return read_type_traits(parsed, payload);
     case Section::FuncSpans: return read_func_spans(parsed, payload);
     case Section::DebugVars: return read_debug_vars(parsed, payload);
+    case Section::DebugScopes: return read_debug_scopes(parsed, payload);
     case Section::StructFieldNames:
       return read_struct_field_names(parsed, payload);
   }
@@ -1521,7 +1587,7 @@ bool read_section(Parsed& parsed, Section kind, std::span<const u8> payload) {
 
 bool known_kind(u32 kind) {
   return kind >= static_cast<u32>(Section::Strings) &&
-         kind <= static_cast<u32>(Section::StructFieldNames);
+         kind <= static_cast<u32>(Section::DebugScopes);
 }
 
 base::Result<LoadedIr, IrLoadError> load(std::span<const u8> bytes) {
@@ -1559,7 +1625,6 @@ base::Result<LoadedIr, IrLoadError> load(std::span<const u8> bytes) {
   if (major != binary::MAJOR) {
     return base::make_err(IrLoadError::UnsupportedVersion);
   }
-  (void)minor;
   if ((flags & binary::FLAG_LITTLE_ENDIAN) == 0) {
     return base::make_err(IrLoadError::BadFlags);
   }
@@ -1567,6 +1632,7 @@ base::Result<LoadedIr, IrLoadError> load(std::span<const u8> bytes) {
     return base::make_err(IrLoadError::BadShape);
   }
   Parsed parsed;
+  parsed.minor = minor;
   parsed.width = width == 64 ? PointerWidth::W64 : PointerWidth::W32;
   std::span<const u8> version;
   if (!cursor.bytes(version_len, version)) {
@@ -1637,7 +1703,7 @@ base::Result<LoadedIr, IrLoadError> load(std::span<const u8> bytes) {
   }
 
   for (u32 kind = static_cast<u32>(Section::Strings);
-       kind <= static_cast<u32>(Section::StructFieldNames); ++kind) {
+       kind <= static_cast<u32>(Section::DebugScopes); ++kind) {
     if (!sections[kind].present) {
       continue;
     }
@@ -1666,6 +1732,7 @@ base::Result<LoadedIr, IrLoadError> load(std::span<const u8> bytes) {
   loaded.file_hashes = std::move(parsed.file_hashes);
   loaded.addr_names = std::move(parsed.addr_names);
   loaded.func_spans = std::move(parsed.func_spans);
+  loaded.debug_scopes = std::move(parsed.debug_scopes);
   loaded.debug_vars = std::move(parsed.debug_vars);
   loaded.struct_field_names = std::move(parsed.struct_field_names);
   loaded.prelude_functions = parsed.prelude_functions;

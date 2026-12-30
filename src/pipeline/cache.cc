@@ -18,6 +18,7 @@
 #include "fingerprint/fingerprint.h"
 #include "fpag/base/numeric.h"
 #include "fpag/io/io_util.h"
+#include "ir/common.h"
 #include "ir/deserialize.h"
 #include "ir/summary.h"
 #include "ir/write_input.h"
@@ -271,6 +272,18 @@ std::optional<lowering::LoweredPackage> cache_load(
   while (struct_field_names.size() < entry.storage->struct_types().size()) {
     struct_field_names.emplace_back();
   }
+  std::vector<lowering::LoweredPackage::DebugScope> debug_scopes;
+  debug_scopes.reserve(entry.debug_scopes.size());
+  for (const ir::LoadedIr::DebugScopeEntry& scope : entry.debug_scopes) {
+    debug_scopes.push_back(lowering::LoweredPackage::DebugScope{
+        .function = scope.function == U32_MAX ? ir::FunctionIdx::invalid()
+                                              : ir::FunctionIdx(scope.function),
+        .parent = scope.parent,
+        .span = scope.span,
+        .line = scope.line,
+        .column = scope.column,
+    });
+  }
   // One run per nominal row, exactly as the writer laid them out. The
   // run is moved in one at a time - braces would copy it through an
   // initializer list - so it keeps the buffer the rows point into.
@@ -303,6 +316,7 @@ std::optional<lowering::LoweredPackage> cache_load(
       std::move(entry.not_movable),
       std::move(entry.needs_drop),
       std::move(debug_vars),
+      std::move(debug_scopes),
       std::move(entry.func_spans),
       std::move(struct_field_names)};
 }

@@ -2509,6 +2509,8 @@ const analyzer::CheckedModule::StructInfo* Lowerer::struct_info(
 
 void Lowerer::begin_body() {
   body_def_span_ = {};
+  current_scope_ = NO_SCOPE;
+  body_fn_ = ir::FunctionIdx::invalid();
   reset_locals();
   local_index_.reset();
   ownership_.clear();
@@ -2537,6 +2539,7 @@ void Lowerer::lower_fn(const FnEntry& entry) {
   module = mod;
   cur_inst_ = entry.inst;
   begin_body();
+  body_fn_ = entry.idx;
   cur_item_ = entry.item;
   frame_depth_ = 0;
 
@@ -2714,6 +2717,7 @@ void Lowerer::lower_closure_fn(const FnEntry& entry) {
   module = mod;
   cur_inst_ = entry.inst;
   begin_body();
+  body_fn_ = entry.idx;
 
   const analyzer::CheckedModule::ClosureLit* lit = closure_lit(entry.closure);
   const analyzer::CheckedModule::ClosureFn* fn = nullptr;
@@ -4037,6 +4041,8 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
   std::vector<LoweredPackage::AddrInfo> addrs = std::move(lowerer.addr_names_);
   std::vector<LoweredPackage::DebugVar> debug_vars =
       std::move(lowerer.debug_vars_);
+  std::vector<LoweredPackage::DebugScope> debug_scopes =
+      std::move(lowerer.debug_scopes_);
   std::vector<diag::Span> func_spans = std::move(lowerer.func_spans_);
   // The borrow pass reads both tables through the lowered package, so
   // they travel with it; the lowerer itself is moved into finish()
@@ -4073,6 +4079,7 @@ base::Result<LoweredPackage, diag::Reported> lower_package(
                          std::move(not_movable),
                          std::move(needs_drop),
                          std::move(debug_vars),
+                         std::move(debug_scopes),
                          std::move(func_spans),
                          std::move(struct_field_names)};
   give_back();

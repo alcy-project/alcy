@@ -78,10 +78,22 @@ struct LoadedIr {
     std::string name;
     diag::Span decl;
     bool is_param = false;
+    // The lexical scope the binding lives in, an index into
+    // `debug_scopes`; `U32_MAX` names the function scope.
+    u32 scope = U32_MAX;
+  };
+  // One lexical scope a debugger can name, as lowering recorded it.
+  struct DebugScopeEntry {
+    u32 function = U32_MAX;
+    u32 parent = U32_MAX;
+    diag::Span span;
+    u32 line = 0;
+    u32 column = 0;
   };
   // Parallel to the function table; empty when none was recorded.
   std::vector<diag::Span> func_spans;
   std::vector<DebugVarEntry> debug_vars;
+  std::vector<DebugScopeEntry> debug_scopes;
   // Parallel to the struct type table; each inner run holds one
   // struct's field names in declaration order.
   std::vector<std::vector<std::string>> struct_field_names;

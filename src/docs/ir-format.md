@@ -436,6 +436,16 @@ bit 0 is `is_param`. Absent means none were recorded.
 name count and that many `STRINGS` indexes: each struct type's field
 names in declaration order. Absent means no struct carries names.
 
+**DEBUG_VARS** rows carry a scope column from minor 6 on: a `u32`
+index into `DEBUG_SCOPES`, `U32_MAX` naming the function scope.
+
+**DEBUG_SCOPES**: `count` × `{ function u32, parent u32, file u32,
+offset u32, length u32, line u32, column u32 }`, one row per lexical
+scope a debugger can name: the function whose body opened it, its
+parent scope (`U32_MAX` names the function scope itself), and the
+block's source place as a span plus the 1-based line and column its
+DIE hangs at. Absent means no scope was recorded.
+
 ### 3.5 Reading
 
 A reader MUST build a `StorageState`, re-intern `STRINGS`, remap every

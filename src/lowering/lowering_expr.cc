@@ -46,6 +46,7 @@
 #include "lowering/drop_elaboration.h"
 #include "lowering/immediate.h"
 #include "lowering/lowerer.h"
+#include "lowering/lowering.h"
 #include "source/source.h"
 #include "symbol/mangle.h"
 #include "text/unescape.h"
@@ -7288,6 +7289,29 @@ Val Lowerer::lower_block(ast::BlockIdx block,
     return Val{size_one, error_type(), false, false};
   }
   const base::NestingScope scope(nesting_);
+  // A block that binds opens a lexical scope the debugger can name:
+  // every binding lowered inside captures it, and the block's span is
+  // where the scope's DIE hangs. The function body's block is the
+  // subprogram scope itself, so it opens none.
+  const u32 saved_scope = current_scope_;
+  u32 scope_at = NO_SCOPE;
+  if (scope_record && body_fn_.is_valid()) {
+    LoweredPackage::DebugScope opened{body_fn_, current_scope_,
+                                      ast.blocks[block].span, 0, 0};
+    if (sources != nullptr) {
+      if (const std::optional<std::string_view> bytes =
+              sources->bytes(opened.span.file)) {
+        const diag::LineColumn at =
+            diag::line_column(*bytes, opened.span.offset);
+        opened.line = at.line;
+        opened.column = at.column;
+      }
+    }
+    scope_at = static_cast<u32>(debug_scopes_.size());
+    debug_scopes_.push_back(opened);
+    current_scope_ = scope_at;
+  }
+  const auto leave_scope = [&] { current_scope_ = saved_scope; };
   const ast::Block& node = ast.blocks[block];
   // A desugared `comp for` in a specialization body unrolls at lowering
   // time: its body's runtime operations are emitted once per element.
@@ -7298,6 +7322,9 @@ Val Lowerer::lower_block(ast::BlockIdx block,
       node.value.is_valid() &&
       ast.exprs[node.value].kind == ast::ExprKind::Loop &&
       ast.exprs[node.value].payload.get<ast::ExprLoop>().is_comp) {
+    // The unrolled loop has no block of its own to hang a scope on;
+    // the body blocks it lowers open theirs.
+    leave_scope();
     return lower_comp_for(block, node.value, expected);
   }
   const u32 mark = static_cast<u32>(locals.size());
@@ -7384,6 +7411,7 @@ Val Lowerer::lower_block(ast::BlockIdx block,
   }
   const bool bad = failed || terminated_cur();
   leave();
+  leave_scope();
   block_imports_.pop_back();
   if (bad) {
     return Val{size_one, error_type(), false, false};

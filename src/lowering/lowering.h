@@ -24,6 +24,10 @@
 
 namespace lowering {
 
+// The package root every function scope sits under: a scope index that
+// names no row of `debug_scopes`.
+inline constexpr u32 NO_SCOPE = ~0u;
+
 // AST-to-IR lowering.
 //
 // Consumes a checked package (AST items plus resolved signatures) and
@@ -136,8 +140,24 @@ struct LoweredPackage {
     std::string_view name;
     diag::Span decl;
     bool is_param = false;
+    // The lexical scope the binding lives in, an index into
+    // `debug_scopes`. The package's root, `NO_SCOPE`, names the
+    // function scope itself.
+    u32 scope = NO_SCOPE;
   };
   std::vector<DebugVar> debug_vars;
+  // The lexical scopes a debugger can name: one row per source block
+  // that binds, nested by `parent`. Function attribution is the body
+  // the block lowered in, so a clone's copies of its source's
+  // variables share the same rows.
+  struct DebugScope {
+    ir::FunctionIdx function;
+    u32 parent = NO_SCOPE;
+    diag::Span span;
+    u32 line = 0;
+    u32 column = 0;
+  };
+  std::vector<DebugScope> debug_scopes;
   // Parallel to the storage's functions: where each function was
   // declared. Functions no source place declared (clones, synthesized
   // bodies) carry an unknown-file span.

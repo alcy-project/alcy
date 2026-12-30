@@ -233,8 +233,8 @@ void Lowerer::record_debug_var(ir::RegisterIdx addr,
   if (name.empty() || !addr.is_valid()) {
     return;
   }
-  debug_vars_.push_back(
-      LoweredPackage::DebugVar{addr, type, name, decl, is_param});
+  debug_vars_.push_back(LoweredPackage::DebugVar{addr, type, name, decl,
+                                                 is_param, current_scope_});
 }
 
 void Lowerer::record_event(OwnershipEvent::Kind kind,

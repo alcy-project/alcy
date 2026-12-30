@@ -33,7 +33,10 @@ inline constexpr u16 MAJOR = 10;
 // Minor 5 adds the debug sections (function declarations, named
 // locals, struct field names). A reader that predates it skips them
 // and emits no debug information for the package.
-inline constexpr u16 MINOR = 5;
+// Minor 6 adds the lexical-scope section and a scope column to the
+// debug-variable rows. A reader that predates it skips the section,
+// and a DebugVars row it read has the scope it cannot see.
+inline constexpr u16 MINOR = 6;
 // Bit 0: the payload is little-endian. Always set; a reader rejects a
 // file that clears it.
 inline constexpr u32 FLAG_LITTLE_ENDIAN = 1;
@@ -137,6 +140,11 @@ enum class Section : u8 {
   // struct count, then per struct a u32 name count and that many
   // string indexes. Absent means no struct carries names.
   StructFieldNames = 37,
+  // One lexical scope a debugger can name: the function it lowered
+  // in, its parent scope (`U32_MAX` for the function scope), and the
+  // block's source place as a span plus the 1-based line and column
+  // its DIE hangs at. Absent means no scope was recorded.
+  DebugScopes = 38,
 };
 
 }  // namespace ir::binary

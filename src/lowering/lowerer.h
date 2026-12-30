@@ -131,6 +131,14 @@ class Lowerer {
   std::vector<LoweredPackage::AddrInfo> addr_names_;
   // The debugger's view of the bindings above, recorded beside them.
   std::vector<LoweredPackage::DebugVar> debug_vars_;
+  // The lexical scopes the bindings live in, and the scope the body
+  // being lowered is inside: a block that binds opens one, and every
+  // binding captures it. The root names the function scope itself.
+  std::vector<LoweredPackage::DebugScope> debug_scopes_;
+  u32 current_scope_ = NO_SCOPE;
+  // The function index the body being lowered publishes, which a
+  // scope names.
+  ir::FunctionIdx body_fn_ = ir::FunctionIdx::invalid();
   // Register index -> position in `debug_vars_`, built beside
   // `addr_name_positions_` so a clone can copy its source's record.
   std::vector<u32> debug_var_positions_;

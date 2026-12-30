@@ -710,8 +710,8 @@ ir::RegisterIdx Lowerer::clone_register(ir::RegisterIdx source,
                               : base::INVALID_IDX;
     if (named_var != base::INVALID_IDX) {
       const LoweredPackage::DebugVar var = debug_vars_[named_var];
-      debug_vars_.push_back(LoweredPackage::DebugVar{clone, type, var.name,
-                                                     var.decl, var.is_param});
+      debug_vars_.push_back(LoweredPackage::DebugVar{
+          clone, type, var.name, var.decl, var.is_param, var.scope});
     }
   }
   return clone;
