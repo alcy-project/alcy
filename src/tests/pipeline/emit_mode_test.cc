@@ -67,6 +67,18 @@ constexpr codegen::Backend LLVM_BACKEND = codegen::Backend::Llvm;
 // not: printing a module needs no backend, which is the property that makes
 // it the one output available before a target is chosen.
 #if !BUILD_FLAG(IS_OS_ASMJS)
+
+// The names the platform's object format gives its DWARF sections: ELF
+// and COFF prefix a dot, Mach-O an underscore pair inside the __DWARF
+// segment.
+#if BUILD_FLAG(IS_OS_APPLE)
+constexpr std::string_view DEBUG_LINE_SECTION = "__debug_line";
+constexpr std::string_view DEBUG_INFO_SECTION = "__debug_info";
+#else
+constexpr std::string_view DEBUG_LINE_SECTION = ".debug_line";
+constexpr std::string_view DEBUG_INFO_SECTION = ".debug_info";
+#endif
+
 TEST_CASE("A build writes an object where it was asked for one") {
   io::TempDir dir = io::TempDir::create_unique("alcy_emit_object_test_");
   const std::string source = dir.join("main.al");
@@ -106,8 +118,8 @@ TEST_CASE("A debug-info build's object carries line tables") {
     CHECK(built.is_ok());
   }
   const std::string object = read_file(object_path);
-  CHECK(object.find(".debug_line") != std::string::npos);
-  CHECK(object.find(".debug_info") != std::string::npos);
+  CHECK(object.find(DEBUG_LINE_SECTION) != std::string::npos);
+  CHECK(object.find(DEBUG_INFO_SECTION) != std::string::npos);
 
   // The same build without the level carries neither section.
   const std::string plain_path = dir.join("plain.o");
@@ -119,7 +131,7 @@ TEST_CASE("A debug-info build's object carries line tables") {
                           EmitMode::Object, pipeline::full_std_selection());
     CHECK(built.is_ok());
   }
-  CHECK(read_file(plain_path).find(".debug_line") == std::string::npos);
+  CHECK(read_file(plain_path).find(DEBUG_LINE_SECTION) == std::string::npos);
 }
 
 TEST_CASE("A full debug build's IR carries types and variables") {
