@@ -166,11 +166,34 @@ void LlvmIrEmitter::declare_debug_function(ir::FunctionIdx idx,
   if (idx.idx < func_locations_.size()) {
     at = func_locations_[idx.idx];
   }
-  ::llvm::DIFile* file = compile_unit_->getFile();
-  if (at.file != codegen::SourceLocation::NO_FILE &&
-      at.file < debug_files_.size()) {
-    file = debug_files_[at.file];
+  bool any_located = false;
+  for (const ir::BlockIdx block_idx : storage_->functions()[idx].blocks) {
+    for (const ir::InstructionIdx instr_idx :
+         storage_->blocks()[block_idx].instrs) {
+      if (instr_idx.idx >= instr_locations_.size()) {
+        continue;
+      }
+      const codegen::SourceLocation& at_instr = instr_locations_[instr_idx.idx];
+      if (at_instr.file != codegen::SourceLocation::NO_FILE &&
+          at_instr.line != 0) {
+        any_located = true;
+        break;
+      }
+    }
+    if (any_located) {
+      break;
+    }
   }
+  if (at.file == codegen::SourceLocation::NO_FILE ||
+      at.file >= debug_files_.size() || !any_located) {
+    // No declaration names this function and none of its
+    // instructions carry a location (a synthesized drop): it
+    // carries no subprogram. A subprogram scoped to a guessed file
+    // would put location-less instructions under debug info, and
+    // calls between such bodies then fail verification.
+    return;
+  }
+  ::llvm::DIFile* file = debug_files_[at.file];
   const u32 line = at.line != 0 ? at.line : 1;
   ::llvm::DISubroutineType* signature = subroutine_type_;
   if (debug_level_ == pkg::DebugInfoLevel::Full) {
@@ -468,8 +491,12 @@ std::pair<u64, u64> LlvmIrEmitter::debug_size_align(ir::TypeIdx idx) {
     case ir::TypeTag::Function: {
       std::vector<::llvm::Metadata*> params;
       params.push_back(unspecified_debug_type());
-      result = debug_builder_->createSubroutineType(
-          debug_builder_->getOrCreateTypeArray(params));
+      // A function value is a pointer to its subroutine type: the
+      // verifier refuses a bare subroutine type as a variable type.
+      result = debug_builder_->createPointerType(
+          debug_builder_->createSubroutineType(
+              debug_builder_->getOrCreateTypeArray(params)),
+          ptr_bits);
       break;
     }
     case ir::TypeTag::Func: {
@@ -479,8 +506,10 @@ std::pair<u64, u64> LlvmIrEmitter::debug_size_align(ir::TypeIdx idx) {
       for (const ir::TypeIdx param : fn.params) {
         params.push_back(debug_type(param));
       }
-      result = debug_builder_->createSubroutineType(
-          debug_builder_->getOrCreateTypeArray(params));
+      result = debug_builder_->createPointerType(
+          debug_builder_->createSubroutineType(
+              debug_builder_->getOrCreateTypeArray(params)),
+          ptr_bits);
       break;
     }
   }
@@ -557,7 +586,8 @@ void LlvmIrEmitter::declare_debug_variables() {
 }
 
 void LlvmIrEmitter::declare_debug_alloca(ir::RegisterIdx reg) {
-  if (debug_level_ != pkg::DebugInfoLevel::Full || debug_builder_ == nullptr) {
+  if (debug_level_ != pkg::DebugInfoLevel::Full || debug_builder_ == nullptr ||
+      current_subprogram_ == nullptr) {
     return;
   }
   const auto found = debug_var_by_reg_.find(reg.idx);

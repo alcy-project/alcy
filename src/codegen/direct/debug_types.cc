@@ -275,19 +275,25 @@ struct Builder {
         return;
       }
       case ir::TypeTag::Function: {
-        out.kind = object::DebugType::Kind::Subroutine;
-        out.params = {unspecified_type()};
+        // A function value reads as a pointer to its subroutine
+        // type, matching what a debugger shows for the variable.
+        object::DebugType sub;
+        sub.kind = object::DebugType::Kind::Subroutine;
+        sub.params = {unspecified_type()};
+        pointer(idx, extra(std::move(sub)), ptr_bits);
         return;
       }
       case ir::TypeTag::Func: {
         const ir::FuncType& fn = storage.func_types()[node.as_func()];
         build(fn.ret.idx);
-        out.kind = object::DebugType::Kind::Subroutine;
-        out.params.push_back(fn.ret.idx);
+        object::DebugType sub;
+        sub.kind = object::DebugType::Kind::Subroutine;
+        sub.params.push_back(fn.ret.idx);
         for (const ir::TypeIdx param : fn.params) {
           build(param.idx);
-          out.params.push_back(param.idx);
+          sub.params.push_back(param.idx);
         }
+        pointer(idx, extra(std::move(sub)), ptr_bits);
         return;
       }
     }
