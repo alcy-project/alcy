@@ -166,6 +166,28 @@ TEST_CASE("A full debug build scopes a binding to its block") {
   CHECK(ir.find("!DILocalVariable(name: \"y\", scope: !") != std::string::npos);
 }
 
+TEST_CASE("A split-dwarf build writes a skeleton CU and a dwo file") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_split_dwarf_test_");
+  const std::string source = dir.join("main.al");
+  CHECK(dir.write_file("main.al", PROGRAM));
+  const std::string object_path = dir.join("out.o");
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = LLVM_BACKEND;
+  ctx.split_dwarf = true;
+  base::Result<std::string, diag::Reported> built = build_single_file(
+      ctx, source, object_path,
+      BuildPlan{.profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Full,
+                                        .debug_info_explicit = true},
+                .link = LinkOptions{}},
+      EmitMode::Object, pipeline::full_std_selection());
+  CHECK(built.is_ok());
+  const std::string object = read_file(object_path);
+  // The skeleton CU names the side file after the artifact.
+  CHECK(object.find("out.o.dwo") != std::string::npos);
+  const std::string dwo = read_file(object_path + ".dwo");
+  CHECK(dwo.find(".debug_info.dwo") != std::string::npos);
+}
+
 TEST_CASE("A direct full debug build scopes a binding to its block") {
   io::TempDir dir = io::TempDir::create_unique("alcy_direct_scope_test_");
   const std::string source = dir.join("main.al");
