@@ -666,20 +666,21 @@ bool Selector::emit_check_prelude(const ir::Instruction& instr,
     }
     const u32 ok = body_.label_count++;
     const u32 trap = body_.label_count++;
-    push(make_inst(MOp::Addi, 8, Operand{T0}, Operand{ZERO}, Operand{Imm{0}}));
-    push(make_inst(MOp::Add, 8, Operand{T0}, Operand{T0}, *pointer));
-    MInst null_branch = make_inst(MOp::Beq, 8, Operand{T0}, Operand{ZERO},
+    emit_move(Operand{Reg::X24}, *pointer);
+    MInst null_branch = make_inst(MOp::Beq, 8, Operand{Reg::X24}, Operand{ZERO},
                                   Operand{Label{trap}});
+    null_branch.cond = Cond::Eq;
     push(null_branch);
     if (align > 1) {
-      push(make_inst(MOp::Andi, 8, Operand{T1}, Operand{T0},
+      push(make_inst(MOp::Andi, 8, Operand{Reg::X24}, Operand{Reg::X24},
                      Operand{Imm{static_cast<i64>(align) - 1}}));
-      MInst align_branch = make_inst(MOp::Bne, 8, Operand{T1}, Operand{ZERO},
-                                     Operand{Label{trap}});
+      MInst align_branch = make_inst(MOp::Bne, 8, Operand{Reg::X24},
+                                     Operand{ZERO}, Operand{Label{trap}});
+      align_branch.cond = Cond::Ne;
       push(align_branch);
     }
-    push(make_inst(MOp::Jal, 8, Operand{RA}, Operand{Label{ok}}));
-    MInst hit = make_inst(MOp::Ecall, 8);
+    push(make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{ok}}));
+    MInst hit = make_inst(MOp::Ebreak, 8);
     hit.label = trap;
     push(hit);
     MInst join = make_inst(MOp::Nop, 8);
@@ -853,8 +854,8 @@ bool Selector::emit_post_check(const ir::Instruction& instr,
       make_inst(MOp::Bgeu, 8, *disc, Operand{T1}, Operand{Label{trap}});
   hit_branch.cond = Cond::Geu;
   push(hit_branch);
-  push(make_inst(MOp::Jal, 8, Operand{RA}, Operand{Label{ok}}));
-  MInst hit = make_inst(MOp::Ecall, 8);
+  push(make_inst(MOp::Jal, 8, Operand{ZERO}, Operand{Label{ok}}));
+  MInst hit = make_inst(MOp::Ebreak, 8);
   hit.label = trap;
   push(hit);
   MInst join = make_inst(MOp::Nop, 8);
@@ -1050,7 +1051,7 @@ bool Selector::emit_inner(const ir::Instruction& instr,
       return true;
     }
     case O::Unreachable: {
-      push(make_inst(MOp::Ecall, 8));
+      push(make_inst(MOp::Ebreak, 8));
       return true;
     }
     default: break;

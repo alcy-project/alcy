@@ -170,6 +170,7 @@ enum class MOp : u8 {
   // PC-relative auipc/addi pair.
   LoadAddr,
   Ecall,
+  Ebreak,
   Nop,
 };
 

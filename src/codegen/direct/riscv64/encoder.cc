@@ -450,6 +450,7 @@ Encoded encode(const Body& body) {
         break;
       }
       case MOp::Ecall: word = 0x00000073; break;
+      case MOp::Ebreak: word = 0x00100073; break;
       case MOp::Nop: word = 0x00000013; break;
       default: {
         u32 funct7 = 0;

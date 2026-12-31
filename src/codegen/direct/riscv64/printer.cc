@@ -359,6 +359,7 @@ std::string instruction(const MInst& inst,
       return std::string(inst.width == 4 ? "fneg.s " : "fneg.d ") + a(0) +
              ", " + a(1);
     case MOp::Ecall: return "ecall";
+    case MOp::Ebreak: return "ebreak";
     case MOp::Nop:
     case MOp::Addr:
     case MOp::LoadAddr: return "nop";
