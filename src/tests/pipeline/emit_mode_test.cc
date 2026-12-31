@@ -134,6 +134,69 @@ TEST_CASE("A debug-info build's object carries line tables") {
   CHECK(read_file(plain_path).find(DEBUG_LINE_SECTION) == std::string::npos);
 }
 
+TEST_CASE("A full debug build scopes a binding to its block") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_emit_debug_scope_test_");
+  const std::string source = dir.join("main.al");
+  CHECK(dir.write_file("main.al",
+                       "fn main() -> i32 {\n"
+                       "  mut x := 1\n"
+                       "  {\n"
+                       "    y := x\n"
+                       "    x = 2\n"
+                       "  }\n"
+                       "  ret x\n"
+                       "}\n"));
+  const std::string ir_path = dir.join("out.ll");
+  {
+    PipelineContext ctx{i18n::Language::EnUs};
+    ctx.backend = LLVM_BACKEND;
+    base::Result<std::string, diag::Reported> built = build_single_file(
+        ctx, source, ir_path,
+        BuildPlan{
+            .profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Full,
+                                    .debug_info_explicit = true},
+            .link = LinkOptions{}},
+        EmitMode::LlvmIr, pipeline::full_std_selection());
+    CHECK(built.is_ok());
+  }
+  const std::string ir = read_file(ir_path);
+  // The inner binding lives in a lexical block hung off the
+  // subprogram; the outer one stays at the function scope.
+  CHECK(ir.find("distinct !DILexicalBlock(scope: !") != std::string::npos);
+  CHECK(ir.find("!DILocalVariable(name: \"y\", scope: !") != std::string::npos);
+}
+
+TEST_CASE("A direct full debug build scopes a binding to its block") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_direct_scope_test_");
+  const std::string source = dir.join("main.al");
+  CHECK(dir.write_file("main.al",
+                       "fn main() -> i32 {\n"
+                       "  mut x := 1\n"
+                       "  {\n"
+                       "    y := x\n"
+                       "    x = 2\n"
+                       "  }\n"
+                       "  ret x\n"
+                       "}\n"));
+  const std::string object_path = dir.join("out.o");
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = codegen::Backend::Direct;
+  ctx.target =
+      codegen::Target{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
+  base::Result<std::string, diag::Reported> built = build_single_file(
+      ctx, source, object_path,
+      BuildPlan{.profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Full,
+                                        .debug_info_explicit = true},
+                .link = LinkOptions{}},
+      EmitMode::Object, pipeline::full_std_selection());
+  CHECK(built.is_ok());
+  const std::string object = read_file(object_path);
+  // A block DIE opens with the abbreviation code the encoder gives
+  // the lexical block, then the DWARF 5 tag byte.
+  const bool has_block = object.find("\x14\x0b") != std::string::npos;
+  CHECK(has_block);
+}
+
 TEST_CASE("A full debug build's IR carries types and variables") {
   io::TempDir dir = io::TempDir::create_unique("alcy_emit_debug_full_test_");
   const std::string source = dir.join("main.al");
