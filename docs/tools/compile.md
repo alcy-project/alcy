@@ -69,7 +69,7 @@ tools, so a build with no LLVM still answers either.
 | `--debug-info` | `off`, `line`, `full` | (profile) | How much debug information the output carries |
 | `--overflow-checks` | `on`, `off` | on | Abort on integer overflow |
 | `--asserts` | `on`, `off` | on | Whether `debug_assert` expands to a check |
-| `--sanitize` | `address` | off | Instrument the program with the named sanitizer and link its runtime. The llvm backend and a compiler-style link driver carry it |
+| `--sanitize` | `address`, `undefined` | off | `address` instruments memory with the LLVM backend and a compiler-style link driver, which links the runtime; `undefined` traps on null or misaligned raw-pointer dereferences and corrupt plain enum tags on both native backends, with no runtime |
 | `--opt NAME=on\|off` | name | (built-in profile) | Override one optimizer feature. Repeatable; a later occurrence wins. |
 | `--list-optimizations` | flag | off | List the optimizer feature names and their defaults, then exit. |
 

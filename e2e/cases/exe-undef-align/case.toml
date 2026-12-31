@@ -1,0 +1,8 @@
+[program]
+build_args = ["--sanitize=undefined"]
+
+[program.expect]
+exit = "non-zero"
+
+[program.sweep.wasm]
+skip = "undefined checks target the native raw-pointer dereference"
