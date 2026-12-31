@@ -4,6 +4,7 @@
 #pragma once
 
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -60,6 +61,9 @@ struct DebugVariableInfo {
   u32 decl_line = 0;
   i64 fbreg_offset = 0;
   bool is_param = false;
+  // The lexical scope the binding lives in, an index into the
+  // function's `blocks`; ~0u names the subprogram scope itself.
+  u32 scope = ~0u;
 };
 
 // One instruction's source place within a function's line rows.
@@ -68,6 +72,16 @@ struct DebugLineRow {
   u32 file = 0;
   u32 line = 0;
   u32 column = 0;
+};
+
+// One lexical scope inside a function: where its DIE hangs, and the
+// byte range its instructions cover, in function-relative offsets.
+struct DebugBlockInfo {
+  u32 parent = ~0u;
+  u32 decl_file = 0;
+  u32 decl_line = 0;
+  u64 offset = 0;
+  u64 size = 0;
 };
 
 // One function's debug record: where its bytes sit in `.text`, and
@@ -84,6 +98,11 @@ struct DebugFunction {
   // ~0u when the emission carries no types.
   u32 signature_type = ~0u;
   std::vector<DebugLineRow> rows;
+  // The function's lexical scopes, in package order; a block's
+  // `parent` indexes this vector. A variable's `scope` indexes it
+  // through the map beside the build.
+  std::vector<DebugBlockInfo> blocks;
+  std::unordered_map<u32, u32> scope_map;
 };
 
 // Everything one compile unit's debug sections are built from: the

@@ -3,12 +3,16 @@
 
 #include "codegen/direct/debug_types.h"
 
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "codegen/backend.h"
 #include "codegen/object/dwarf.h"
 #include "fpag/str/string_pool_id.h"
 #include "ir/common.h"
@@ -330,6 +334,78 @@ object::DebugType build_debug_subroutine(const ir::FunctionMeta& meta) {
     type.params.push_back(param.idx);
   }
   return type;
+}
+
+ScopeLayout build_debug_scopes(std::span<const u32> srcs,
+                               std::span<const u64> offsets,
+                               u64 function_size,
+                               ir::FunctionIdx function,
+                               std::span<const codegen::DebugScope> scopes,
+                               std::span<const u32> instr_scopes) {
+  ScopeLayout out;
+  if (std::getenv("ALCY_DUMP_SCOPES") != nullptr) {
+    usize mine = 0;
+    for (const codegen::DebugScope& row : scopes) {
+      if (row.function == function) {
+        ++mine;
+      }
+    }
+    std::fprintf(stderr,
+                 "scopes: fn=%u rows=%zu mine=%zu srcs=%zu attr=%zu"
+                 " local=%zu\n",
+                 function.idx, scopes.size(), mine, srcs.size(),
+                 instr_scopes.size(), out.local.size());
+  }
+  // Scopes are recorded in creation order, so a parent's row precedes
+  // its children's and one pass answers both the block and the parent
+  // map. A scope another function opened (a carried body's span read
+  // through a clone) names no block here.
+  for (u32 package = 0; package < scopes.size(); ++package) {
+    if (scopes[package].function != function) {
+      continue;
+    }
+    const auto found = scopes[package].parent == codegen::NO_SCOPE
+                           ? out.local.end()
+                           : out.local.find(scopes[package].parent);
+    object::DebugBlockInfo block;
+    block.parent = found == out.local.end() ? ~0u : found->second;
+    block.decl_file = scopes[package].at.file;
+    block.decl_line = scopes[package].at.line;
+    block.offset = function_size;
+    const u32 local = static_cast<u32>(out.blocks.size());
+    out.blocks.push_back(block);
+    out.local.emplace(package, local);
+  }
+  // The range is where the instructions attributed to the scope sit:
+  // their offsets rise with the body, so the first and the last set
+  // both ends.
+  for (usize at = 0; at < srcs.size() && at < offsets.size(); ++at) {
+    const u32 src = srcs[at];
+    if (src == ~0u || src >= instr_scopes.size() ||
+        instr_scopes[src] == codegen::NO_SCOPE) {
+      continue;
+    }
+    const auto found = out.local.find(instr_scopes[src]);
+    if (found == out.local.end()) {
+      continue;
+    }
+    object::DebugBlockInfo& block = out.blocks[found->second];
+    const u64 start = offsets[at];
+    const u64 end = at + 1 < offsets.size() ? offsets[at + 1] : function_size;
+    block.offset = std::min(block.offset, start);
+    block.size = std::max(block.size, end) - block.offset;
+  }
+  if (std::getenv("ALCY_DUMP_SCOPES") != nullptr) {
+    usize mine = 0;
+    for (const codegen::DebugScope& row : scopes) {
+      if (row.function == function) {
+        ++mine;
+      }
+    }
+    std::fprintf(stderr, "scopes: fn=%u mine=%zu blocks=%zu local=%zu\n",
+                 function.idx, mine, out.blocks.size(), out.local.size());
+  }
+  return out;
 }
 
 }  // namespace codegen::direct

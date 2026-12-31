@@ -356,6 +356,22 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
                    const object::DebugLineRow& right) {
                   return left.offset < right.offset;
                 });
+      if (!request.debug_scopes.empty()) {
+        std::vector<u32> srcs;
+        std::vector<u64> offsets;
+        srcs.reserve(body.insts.size());
+        offsets.reserve(body.insts.size());
+        for (usize at = 0;
+             at < body.insts.size() && at < encoded.inst_offsets.size(); ++at) {
+          srcs.push_back(body.insts[at].src);
+          offsets.push_back(encoded.inst_offsets[at]);
+        }
+        direct::ScopeLayout layout = direct::build_debug_scopes(
+            srcs, offsets, record.size, index, request.debug_scopes,
+            request.instr_scopes);
+        record.blocks = std::move(layout.blocks);
+        record.scope_map = std::move(layout.local);
+      }
       object::EhFunction eh;
       eh.symbol = record.symbol;
       eh.offset = record.offset;
@@ -388,6 +404,13 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
               (pointee != Frame::NO_POINTEE ? pointee
                                             : frame.vreg_disp[dense->second]) -
               16;
+          // A clone's copy of a source binding names the scope the
+          // source body opened, which is no block of this function's;
+          // such a record reads at the subprogram scope until the
+          // inline-frame work gives clones their own.
+          const auto scope_found = var.scope == codegen::NO_SCOPE
+                                       ? record.scope_map.end()
+                                       : record.scope_map.find(var.scope);
           debug_variables.push_back(object::DebugVariableInfo{
               .function = fn_position,
               .name = std::string(strings.get(var.name)),
@@ -396,6 +419,9 @@ base::Result<std::vector<u8>, codegen::EmitError> X8664::emit(
               .decl_line = var.decl.line,
               .fbreg_offset = offset,
               .is_param = var.is_param,
+              .scope = scope_found == record.scope_map.end()
+                           ? ~0u
+                           : scope_found->second,
           });
         }
       }

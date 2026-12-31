@@ -115,6 +115,8 @@ constexpr u8 CODE_CU = 1;
 constexpr u8 CODE_SUBPROGRAM = 2;
 constexpr u8 CODE_CU_BARE = 3;
 constexpr u8 CODE_SUBPROGRAM_EXTERNAL = 4;
+constexpr u8 CODE_LEXICAL_BLOCK = 20;
+constexpr u16 DW_TAG_LEXICAL_BLOCK = 0x0b;
 
 void abbrev_entry(std::vector<u8>& out,
                   u8 code,
@@ -350,6 +352,11 @@ DebugSections build_debug_sections(const DebugInfo& info,
                 {DW_AT_DECL_LINE, DW_FORM_UDATA},
                 {DW_AT_TYPE, DW_FORM_REF4},
                 {DW_AT_LOCATION, DW_FORM_EXPRLOC}});
+  abbrev_entry(abbrev, CODE_LEXICAL_BLOCK, DW_TAG_LEXICAL_BLOCK, true,
+               {{DW_AT_DECL_FILE, DW_FORM_UDATA},
+                {DW_AT_DECL_LINE, DW_FORM_UDATA},
+                {DW_AT_LOW_PC, DW_FORM_ADDR},
+                {DW_AT_HIGH_PC, DW_FORM_DATA8}});
   abbrev_entry(abbrev, 18, 0x34, false,
                {{DW_AT_NAME, DW_FORM_STRING},
                 {DW_AT_DECL_FILE, DW_FORM_UDATA},
@@ -576,20 +583,42 @@ DebugSections build_debug_sections(const DebugInfo& info,
         putuleb(bytes, loc.size());
         bytes.insert(bytes.end(), loc.begin(), loc.end());
       };
-      bool any_variable = false;
-      for (const DebugVariableInfo& var : info.variables) {
-        if (var.function == fn_index && var.is_param) {
-          variable_die(var, true);
-          any_variable = true;
+      // The children of one scope: its own bindings first, then the
+      // blocks nested in it, each with theirs. A block's DIE carries
+      // its range, which is what the debugger reads its extent from.
+      const auto write_scope_children = [&](auto&& self, u32 scope) -> bool {
+        bool wrote = false;
+        for (const DebugVariableInfo& var : info.variables) {
+          if (var.function == fn_index && var.is_param == (scope == ~0u) &&
+              var.scope == scope) {
+            variable_die(var, var.is_param);
+            wrote = true;
+          }
         }
-      }
+        for (u32 child = 0; child < function.blocks.size(); ++child) {
+          if (function.blocks[child].parent != scope) {
+            continue;
+          }
+          const DebugBlockInfo& block = function.blocks[child];
+          putuleb(bytes, CODE_LEXICAL_BLOCK);
+          putuleb(bytes, block.decl_file);
+          putuleb(bytes, block.decl_line);
+          put_addr(bytes, info_section, function.symbol,
+                   static_cast<i64>(block.offset));
+          put64(bytes, block.size);
+          wrote = self(self, child) || wrote;
+          bytes.push_back(0);
+        }
+        return wrote;
+      };
+      bool wrote_children = write_scope_children(write_scope_children, ~0u);
       for (const DebugVariableInfo& var : info.variables) {
-        if (var.function == fn_index && !var.is_param) {
+        if (var.function == fn_index && !var.is_param && var.scope == ~0u) {
           variable_die(var, false);
-          any_variable = true;
+          wrote_children = true;
         }
       }
-      if (any_variable) {
+      if (wrote_children) {
         bytes.push_back(0);
       }
     }
