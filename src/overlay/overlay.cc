@@ -166,13 +166,25 @@ ir::OperandIdx dereferenced_pointer(const ir::Instruction& instr) {
 }
 
 // Whether the pointer the instruction follows is a raw one: only those
-// can be null or off-alignment, and only those the opt-in covers.
+// can be null or off-alignment, and only those the opt-in covers. A
+// pointer an `alloca` created names the frame's own slot, so a load or
+// store through it is the spill the slot exists for - never undefined,
+// and never a dereference the check should guard.
 bool dereferences_raw(const ir::Storage& storage,
                       const ir::Instruction& instr,
                       ir::OperandIdx* pointer) {
   const ir::OperandIdx at = dereferenced_pointer(instr);
   if (!at.is_valid()) {
     return false;
+  }
+  const ir::Operand& operand = storage.operands()[at];
+  if (operand.is<ir::RegisterIdx>()) {
+    const ir::InstructionIdx def =
+        storage.registers()[operand.as_register()].def_idx;
+    if (def.is_valid() && def.idx < storage.instrs().size() &&
+        storage.instrs()[def].op == Opcode::Alloca) {
+      return false;
+    }
   }
   const ir::TypeTag tag = storage.types()[storage.operands()[at].type].tag;
   if (tag != ir::TypeTag::RawPtr && tag != ir::TypeTag::RawMutPtr) {

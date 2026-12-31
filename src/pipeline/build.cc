@@ -445,7 +445,7 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
       (void)index;
       return base::make_err(diag::Reported{});
     }
-    if (ctx.freestanding) {
+    if (wants_address && ctx.freestanding) {
       const u32 index = ctx.bag.emit<i18n::Key::PipelineSanitizeFreestanding>(
           DiagCode::UnsupportedOutput);
       (void)index;
@@ -993,13 +993,10 @@ base::Result<void, diag::Reported> link_executable(
     argv.emplace_back(argument);
   }
   // The sanitizer runtime is the driver's to pull in; one `-fsanitize`
-  // spelling names the same set the build instrumented with.
-  if (link.sanitize != pkg::SanitizerNone && !direct) {
-    std::string spell = "-fsanitize=";
-    if ((link.sanitize & pkg::SanitizeAddress) != 0) {
-      spell += "address";
-    }
-    argv.emplace_back(spell);
+  // spelling names the same set the build instrumented with. The
+  // undefined checks trap on their own and need no runtime.
+  if ((link.sanitize & pkg::SanitizeAddress) != 0 && !direct) {
+    argv.emplace_back("-fsanitize=address");
   }
   const bool target_is_windows =
       ctx.target.triple.find("windows") != std::string_view::npos;
