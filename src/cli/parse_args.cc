@@ -345,6 +345,7 @@ base::Result<CliConfig, ParseFailure> extract_from_matches(
   c.clean_cache_only = matches.get<bool>("cache").unwrap_or(false);
   c.clean_dry_run = matches.get<bool>("dry-run").unwrap_or(false);
   c.freestanding = matches.get<bool>("freestanding").unwrap_or(false);
+  c.split_dwarf = matches.get<bool>("split-dwarf").unwrap_or(false);
   // `vcs` is declared on `new` and `init` only, so the default
   // stands wherever it is absent.
   c.vcs = matches.get<pipeline::Vcs>("vcs").unwrap_or(c.vcs);
@@ -592,6 +593,10 @@ void add_profile_args(arg::CommandBuilder& cmd, const UsageText& usage) {
                    .build())
       .add_arg(arg::ArgBuilder("freestanding")
                    .help(usage.text(i18n::Key::CliFreestandingHelp))
+                   .is_flag(true)
+                   .build())
+      .add_arg(arg::ArgBuilder("split-dwarf")
+                   .help(usage.text(i18n::Key::CliSplitDwarfHelp))
                    .is_flag(true)
                    .build());
 }

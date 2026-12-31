@@ -92,7 +92,7 @@ void resolve_backend_options(const CliConfig& config,
   // build: the instrumenting passes and the runtime the link adds
   // belong to it. The undefined checks ride either backend's passes and
   // trap without a runtime, so selection keeps its own answer there.
-  if ((profile.sanitize & pkg::SanitizeAddress) != 0 &&
+  if (((profile.sanitize & pkg::SanitizeAddress) != 0 || ctx.split_dwarf) &&
       profile.backend == pkg::ProfileBackend::Auto) {
     ctx.backend = codegen::Backend::Llvm;
     return;

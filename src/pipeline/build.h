@@ -58,7 +58,8 @@ base::Result<void, diag::Reported> link_executable(
 [[nodiscard]] u32 codegen_parts(const lowering::LoweredPackage& package,
                                 bool optimize,
                                 u32 workers,
-                                u8 sanitize);
+                                u8 sanitize,
+                                bool split_dwarf);
 
 // The extension an unnamed output gets for `mode`: it follows the mode
 // rather than the file kind, because the mode is what the caller asked

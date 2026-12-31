@@ -115,6 +115,9 @@ struct PipelineContext {
   // `_start` instead of `main`, and the link skips the C runtime
   //. Set from the goal package's toolchain file.
   bool freestanding = false;
+  // Whether `--split-dwarf` asked the LLVM backend for a skeleton CU
+  // and a `.dwo` side file. A command-line choice, not a profile key.
+  bool split_dwarf = false;
   // The spelling an --emit=asm output uses; set from the CLI.
   codegen::AsmSyntax asm_syntax = codegen::AsmSyntax::Att;
   // The host SDK or import library the embedded linker chose, when the

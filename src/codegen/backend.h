@@ -101,6 +101,12 @@ struct EmitOptions {
   // ignores this too.
   u32 workers = 1;
   debug::Profiler* profiler = nullptr;
+  // Whether the emission writes split DWARF: a skeleton CU in the
+  // object and the full records in `dwo_name`.
+  bool split_dwarf = false;
+  // The file name the skeleton CU names as its `.dwo`, relative to
+  // the object's own directory.
+  std::string_view dwo_name;
 };
 
 // The scope index that names no row of the request's scopes: the
@@ -201,6 +207,9 @@ struct EmitRequest {
   // Parallel to the storage's struct types: each struct's field
   // names in declaration order, for the type records `full` builds.
   std::span<const std::span<const str::StringPoolId>> struct_field_names;
+  // Where a split-DWARF emission writes its `.dwo` bytes; null when
+  // the caller takes no side file.
+  std::vector<u8>* dwo_bytes = nullptr;
 };
 
 // A backend implementation. `emit` owns the request: the storage moves

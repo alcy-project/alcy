@@ -527,7 +527,9 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_code(
     debug::Profiler* profiler,
     opt::OptLevel opt_level,
     AsmSyntax syntax,
-    ::llvm::CodeGenFileType file_type) {
+    ::llvm::CodeGenFileType file_type,
+    std::string_view split_dwarf_file,
+    std::vector<u8>* dwo_out) {
   base::Result<void, ObjectEmitError> configured =
       configure_target(module, target);
   if (configured.is_err()) {
@@ -548,13 +550,22 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_code(
   }
   // The passes below borrow the machine; it must outlive passes.run.
   std::unique_ptr<::llvm::TargetMachine> owned = std::move(machine).unwrap();
+  if (!split_dwarf_file.empty()) {
+    // The skeleton CU in the object names this file, so a debugger
+    // resolves it relative to the object's own directory.
+    owned->Options.MCOptions.SplitDwarfFile = std::string(split_dwarf_file);
+  }
   ::llvm::SmallVector<char, 0> buffer_vec;
   ::llvm::raw_svector_ostream output(buffer_vec);
+  ::llvm::SmallVector<char, 0> dwo_vec;
+  ::llvm::raw_svector_ostream dwo_stream(dwo_vec);
+  ::llvm::raw_pwrite_stream* dwo_arg =
+      dwo_out != nullptr ? &dwo_stream : nullptr;
   ::llvm::legacy::PassManager passes;
   {
     PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(profiler, "add-emit-passes",
                                              "backend");
-    if (owned->addPassesToEmitFile(passes, output, nullptr, file_type)) {
+    if (owned->addPassesToEmitFile(passes, output, dwo_arg, file_type)) {
       return base::make_err(ObjectEmitError::CannotEmit);
     }
   }
@@ -564,6 +575,9 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_code(
     passes.run(module);
   }
 
+  if (dwo_out != nullptr) {
+    dwo_out->assign(dwo_vec.begin(), dwo_vec.end());
+  }
   std::vector<u8> result(buffer_vec.begin(), buffer_vec.end());
   return base::make_ok(std::move(result));
 }
@@ -575,9 +589,12 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_object(
     const Target& target,
     debug::Profiler* profiler,
     opt::OptLevel level,
-    AsmSyntax syntax) {
+    AsmSyntax syntax,
+    std::string_view split_dwarf_file,
+    std::vector<u8>* dwo_out) {
   return emit_code(module, target, profiler, level, syntax,
-                   ::llvm::CodeGenFileType::ObjectFile);
+                   ::llvm::CodeGenFileType::ObjectFile, split_dwarf_file,
+                   dwo_out);
 }
 
 base::Result<std::vector<u8>, ObjectEmitError> emit_assembly(
@@ -587,7 +604,7 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_assembly(
     opt::OptLevel level,
     AsmSyntax syntax) {
   return emit_code(module, target, profiler, level, syntax,
-                   ::llvm::CodeGenFileType::AssemblyFile);
+                   ::llvm::CodeGenFileType::AssemblyFile, {}, nullptr);
 }
 
 std::string emit_ir(::llvm::Module& module) {

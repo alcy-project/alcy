@@ -135,6 +135,9 @@ struct CliConfig {
   // --freestanding stands even in `compile`, which reads no toolchain
   // file; in a package build it replaces `.alcy/toolchain.toml`'s key.
   bool freestanding = false;
+  // Whether the LLVM backend writes split DWARF: a skeleton CU in the
+  // object and the full debug info in a `.dwo` beside it.
+  bool split_dwarf = false;
   // A panic-behavior override for this invocation; unset keeps what the
   // selected profile says.
   std::optional<pkg::OnPanic> on_panic = std::nullopt;

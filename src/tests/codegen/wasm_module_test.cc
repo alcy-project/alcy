@@ -489,8 +489,10 @@ base::Result<std::vector<u8>, codegen::EmitError> emit_test_module(
       .exported_functions = {},
       .module_name = {},
       .kind = codegen::OutputKind::Module,
-      .options =
-          codegen::EmitOptions{.debug_info = debug_info, .optimizations = {}},
+      .options = codegen::EmitOptions{.debug_info = debug_info,
+                                      .optimizations = {},
+                                      .split_dwarf = false,
+                                      .dwo_name = {}},
       .debug_files = {},
       .instr_locations = {},
       .func_locations = {},

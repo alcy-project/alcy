@@ -104,6 +104,7 @@ ResultCode run_compile(const CliConfig& config,
   // `compile` never reads a toolchain file, so one file stays
   // reproducible from the command alone.
   ctx.freestanding = config.freestanding;
+  ctx.split_dwarf = config.split_dwarf;
   ctx.feature_list = config.feature_list;
   ctx.alias_list = config.alias_list;
   const pipeline::LinkOptions link =

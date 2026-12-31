@@ -4,6 +4,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "codegen/backend.h"
@@ -67,7 +68,9 @@ base::Result<std::vector<u8>, ObjectEmitError> emit_object(
     const Target& target,
     debug::Profiler* profiler,
     opt::OptLevel level,
-    AsmSyntax syntax = AsmSyntax::Att);
+    AsmSyntax syntax = AsmSyntax::Att,
+    std::string_view split_dwarf_file = {},
+    std::vector<u8>* dwo_out = nullptr);
 
 // Emits the module as its target's textual assembly, from the same target
 // machine and pass pipeline as emit_object. Only the streamer's file type

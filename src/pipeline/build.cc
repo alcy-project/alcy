@@ -417,6 +417,14 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
       (void)index;
     }
   }
+  if (ctx.split_dwarf &&
+      (ctx.backend != codegen::Backend::Llvm || ctx.target.is_wasm() ||
+       profile.debug_info != pkg::DebugInfoLevel::Full)) {
+    const u32 index = ctx.bag.emit<i18n::Key::PipelineSplitDwarfUnsupported>(
+        DiagCode::UnsupportedOutput);
+    (void)index;
+    return base::make_err(diag::Reported{});
+  }
   if (profile.sanitize != pkg::SanitizerNone) {
     // The undefined checks ride the instrumenting passes alone: either
     // native backend carries them, and they trap without a runtime.
@@ -482,6 +490,10 @@ struct Emission {
   overlay::Overlay checks;
   std::optional<opt::OptimizationTable> facts;
   std::optional<DebugLocations> debug_locations;
+  // The split-DWARF side file's bytes and the name the skeleton CU
+  // writes into DW_AT_dwo_name, matching the file beside the artifact.
+  std::vector<u8> dwo;
+  std::string dwo_name;
   // A library's surface functions, by index: what a dependent links by.
   std::vector<ir::FunctionIdx> exported_functions;
   std::optional<codegen::EmitRequest> request;
@@ -492,7 +504,9 @@ struct Emission {
            codegen::OutputKind kind,
            bool is_lib,
            u32 parts,
-           u32 workers) {
+           u32 workers,
+           std::string_view dwo_name = {}) {
+    this->dwo_name = std::string(dwo_name);
     // The rendered sites serve both the checks' aborts and a backtrace's
     // call sites; one rendering fills both.
     if (profile.overflow_checks ||
@@ -568,6 +582,8 @@ struct Emission {
                 .parts = parts,
                 .workers = workers,
                 .profiler = ctx.profiler,
+                .split_dwarf = ctx.split_dwarf,
+                .dwo_name = this->dwo_name,
             },
         .debug_files = debug_locations ? std::span<const str::StringPoolId>(
                                              debug_locations->files)
@@ -596,6 +612,7 @@ struct Emission {
                 ? std::span<const std::span<const str::StringPoolId>>(
                       debug_locations->struct_field_spans)
                 : std::span<const std::span<const str::StringPoolId>>{},
+        .dwo_bytes = ctx.split_dwarf ? &dwo : nullptr,
     };
   }
 
@@ -623,6 +640,15 @@ std::string_view emission_scope(codegen::OutputKind kind) {
   return "emit";
 }
 
+// The `.dwo` name a split-DWARF build writes beside its artifact.
+std::string dwo_name_of(std::string_view output_path) {
+  const usize slash = output_path.rfind('/');
+  const std::string_view name = slash == std::string_view::npos
+                                    ? output_path
+                                    : output_path.substr(slash + 1);
+  return std::string(name) + ".dwo";
+}
+
 // Emits one lowered package through the backend the context names. The
 // kind is what the backend is asked for; `what` is the noun a write
 // failure uses ("object", "ir", "wasm module").
@@ -640,20 +666,33 @@ base::Result<void, diag::Reported> emit_package_output(
     return base::make_err(diag::Reported{});
   }
   Emission emission(ctx, package, profile, kind, is_lib, /*parts=*/1,
-                    /*workers=*/1);
+                    /*workers=*/1, dwo_name_of(output_path));
   base::Result<std::vector<u8>, codegen::EmitError> bytes =
       emit_with_backend(ctx.backend, emission.take_request());
   if (bytes.is_err()) {
     return report_emit_failure(ctx, std::move(bytes).unwrap_err(), kind,
                                output_path, profile.optimize());
   }
-  return write_output(ctx, what, output_path, std::move(bytes).unwrap());
+  base::Result<void, diag::Reported> written =
+      write_output(ctx, what, output_path, std::move(bytes).unwrap());
+  if (written.is_err()) {
+    return base::make_err(diag::Reported{});
+  }
+  if (!emission.dwo.empty()) {
+    if (write_output(ctx, "split debug info", output_path + ".dwo",
+                     emission.dwo)
+            .is_err()) {
+      return base::make_err(diag::Reported{});
+    }
+  }
+  return base::make_ok();
 }
 
 u32 codegen_parts(const lowering::LoweredPackage& package,
                   bool optimize,
                   u32 workers,
-                  u8 sanitize) {
+                  u8 sanitize,
+                  bool split_dwarf) {
   constexpr u32 FUNCTIONS_PER_PART = 128;
   constexpr u32 MAX_PARTS = 16;
   // A sanitized build stays whole: the metadata the instrumenting pass
@@ -661,7 +700,9 @@ u32 codegen_parts(const lowering::LoweredPackage& package,
   // summary build trips over the module constructor the pass adds.
   // Sanitized builds are a debugging tool; the instrumentation is the
   // cost that matters.
-  if (sanitize != pkg::SanitizerNone) {
+  // A split-DWARF build writes one object and one `.dwo` beside it,
+  // named by a single skeleton CU.
+  if (sanitize != pkg::SanitizerNone || split_dwarf) {
     return 1;
   }
   const u32 functions = static_cast<u32>(package.storage->functions().size());
@@ -684,7 +725,8 @@ base::Result<std::vector<std::string>, diag::Reported> emit_package_objects(
     const BuildPlan& plan,
     const io::TempDir& scratch,
     bool is_lib,
-    u32 parts) {
+    u32 parts,
+    std::string_view dwo_name = {}) {
   PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "emit-object",
                                            "backend");
   if (check_emission(ctx, codegen::OutputKind::Object, is_lib, plan.profile)
@@ -693,7 +735,7 @@ base::Result<std::vector<std::string>, diag::Reported> emit_package_objects(
   }
   // The split emission carries the same tables as the whole one.
   Emission emission(ctx, package, plan.profile, codegen::OutputKind::Object,
-                    is_lib, parts, ctx.requested_jobs());
+                    is_lib, parts, ctx.requested_jobs(), dwo_name);
   base::Result<std::vector<std::vector<u8>>, codegen::EmitError> emitted =
       emit_artifacts_with_backend(ctx.backend, emission.take_request());
   if (emitted.is_err()) {
@@ -711,6 +753,16 @@ base::Result<std::vector<std::string>, diag::Reported> emit_package_objects(
     const std::string path = scratch.join(name);
     if (write_output(ctx, "object", path, objects[at]).is_err()) {
       return base::make_err(diag::Reported{});
+    }
+    if (at == 0 && !emission.dwo.empty()) {
+      // The skeleton CU names the same file the final artifact carries.
+      const std::string dwo_path = emission.dwo_name.empty()
+                                       ? path + ".dwo"
+                                       : scratch.join(emission.dwo_name);
+      if (write_output(ctx, "split debug info", dwo_path, emission.dwo)
+              .is_err()) {
+        return base::make_err(diag::Reported{});
+      }
     }
     paths.push_back(path);
   }
@@ -1133,12 +1185,14 @@ base::Result<std::string, diag::Reported> emit_output(
         emit_package_objects(
             ctx, lowered, plan, scratch, is_lib,
             codegen_parts(lowered, plan.profile.optimize(),
-                          ctx.requested_jobs(), plan.profile.sanitize));
+                          ctx.requested_jobs(), plan.profile.sanitize,
+                          ctx.split_dwarf),
+            dwo_name_of(output_path));
     if (objects.is_err()) {
       return base::make_err(diag::Reported{});
     }
     std::vector<std::string> paths = std::move(objects).unwrap();
-    if (object_entry.has_value() && !ctx.no_cache) {
+    if (object_entry.has_value() && !ctx.no_cache && !ctx.split_dwarf) {
       // The parts just written are the entry's bytes: read back, seal
       // under the key, and rename into place. A store that fails leaves
       // the build without a next-time hit, not without an artifact.
@@ -1162,7 +1216,25 @@ base::Result<std::string, diag::Reported> emit_output(
     }
     // The dependencies a summary answered for bring their own objects.
     paths.insert(paths.end(), linked_objects.begin(), linked_objects.end());
-    return link_executable(ctx, plan.link, paths, output_path);
+    base::Result<void, diag::Reported> linked =
+        link_executable(ctx, plan.link, paths, output_path);
+    if (linked.is_err()) {
+      return linked;
+    }
+    // The skeleton CU names `main.dwo` relative to the object's
+    // directory; place the side file beside the final executable,
+    // where a debugger looks for it.
+    if (ctx.split_dwarf) {
+      std::string dwo;
+      if (io::try_read_file(scratch.join(dwo_name_of(output_path)), dwo)) {
+        std::vector<u8> bytes(dwo.begin(), dwo.end());
+        if (write_output(ctx, "split debug info", output_path + ".dwo", bytes)
+                .is_err()) {
+          return base::make_err(diag::Reported{});
+        }
+      }
+    }
+    return base::make_ok();
   }();
   if (written.is_err()) {
     return base::make_err(std::move(written).unwrap_err());
@@ -1473,7 +1545,8 @@ base::Result<std::string, diag::Reported> emit_target(
     {
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler,
                                                "object-cache-load", "backend");
-      cached_parts = object_cache_load(*object_entry);
+      cached_parts =
+          ctx.split_dwarf ? std::nullopt : object_cache_load(*object_entry);
     }
     if (cached_parts.has_value()) {
       io::TempDir scratch = io::TempDir::create_unique("alcy_build_");

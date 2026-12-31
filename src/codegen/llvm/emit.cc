@@ -204,7 +204,10 @@ base::Result<std::vector<u8>, codegen::EmitError> Llvm::emit(
                                                "emit-object", "backend");
       base::Result<std::vector<u8>, ObjectEmitError> object =
           emit_object(*emitted.module, request.target, request.options.profiler,
-                      request.options.opt_level, request.options.asm_syntax);
+                      request.options.opt_level, request.options.asm_syntax,
+                      request.options.split_dwarf ? request.options.dwo_name
+                                                  : std::string_view{},
+                      request.dwo_bytes);
       if (object.is_err()) {
         return base::make_err(codegen::EmitError::CannotEmit);
       }

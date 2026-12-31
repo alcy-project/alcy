@@ -161,6 +161,7 @@ i32 run_run(const CliConfig& config,
     // Reset per member: a toolchain choice from one project member must
     // not change how the next one links.
     ctx.freestanding = config.freestanding || tool.freestanding;
+    ctx.split_dwarf = config.split_dwarf;
     ctx.feature_list = config.feature_list;
     ctx.alias_list = config.alias_list;
     ctx.link_sdk_path.clear();

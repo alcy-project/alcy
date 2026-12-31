@@ -150,6 +150,7 @@ i32 run_test(const CliConfig& config,
     shown_freestanding =
         shown_freestanding || config.freestanding || tool.freestanding;
     ctx.freestanding = config.freestanding || tool.freestanding;
+    ctx.split_dwarf = config.split_dwarf;
     ctx.feature_list = config.feature_list;
     ctx.alias_list = config.alias_list;
     if (ctx.target.is_wasm() ||

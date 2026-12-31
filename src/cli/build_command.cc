@@ -97,6 +97,7 @@ ConfigReport run_config_build(
     const pkg::Toolchain tool = std::move(toolchain).unwrap();
     build_ctx->freestanding =
         config.freestanding || tool.freestanding || build_ctx->freestanding;
+    build_ctx->split_dwarf = config.split_dwarf;
     const pipeline::LinkOptions link =
         resolve_link_options(config, tool, build_ctx->target.triple);
     base::Result<pkg::Profiles, diag::Reported> profiles =
@@ -230,6 +231,7 @@ ResultCode run_build(const CliConfig& config,
     const pkg::Toolchain tool = std::move(toolchain).unwrap();
     ctx.freestanding =
         config.freestanding || tool.freestanding || ctx.freestanding;
+    ctx.split_dwarf = config.split_dwarf;
     ctx.no_cache = config.no_cache;
     ctx.allow_unsupported_targets = config.allow_unsupported_targets;
     ctx.feature_list = config.feature_list;

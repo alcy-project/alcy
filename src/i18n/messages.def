@@ -519,6 +519,7 @@
   F(PipelineSanitizeUnsupported, Error, Pipeline, "The `{}` backend cannot carry --sanitize; use the llvm backend on a native target") \
   F(PipelineSanitizeFreestanding, Error, Pipeline, "--sanitize links the sanitizer's runtime, which a freestanding program does not carry") \
   F(PipelineSanitizeNeedsDriver, Error, Pipeline, "--sanitize needs a link driver that carries the sanitizer's runtime; configure one with --linker or the toolchain's linker key") \
+  F(PipelineSplitDwarfUnsupported, Error, Pipeline, "--split-dwarf needs the llvm backend, a native target, and debug-info=full") \
   F(PipelineBinArtifactNotDiscovered, Error, Pipeline, "Bin artifact `{}` was not discovered") \
   F(PipelineBinArtifactNotSelected, Error, Pipeline, "Bin artifact `{}` is not in [modules]") \
   F(PipelineCannotCreateDirectory, Error, Pipeline, "Cannot create directory `{}`") \
@@ -725,6 +726,7 @@
   F(CliDebugInfoHelp, Note, Pipeline, "How much debug information the output carries: `off`, `line` or `full`. Overrides the selected profile's debug-info.") \
   F(CliAssertsHelp, Note, Pipeline, "Whether `debug_assert` expands to a check. Overrides the selected profile's asserts.") \
   F(CliSanitizeHelp, Note, Pipeline, "Instrument the program with the named sanitizers, a comma list of address or undefined: address checks memory through the LLVM backend and a compiler-style link driver; undefined traps on null or misaligned raw-pointer dereferences and corrupt plain enum tags on both native backends.") \
+  F(CliSplitDwarfHelp, Note, Pipeline, "Write split DWARF: a skeleton compile unit in the object and the full debug information in a .dwo file beside it. Needs the LLVM backend and a full debug build.") \
   F(CliOptHelp, Note, Pipeline, "Override one optimizer feature, spelled NAME=on or NAME=off. Repeatable; a later occurrence of the same feature wins.") \
   F(CliListOptimizationsHelp, Note, Pipeline, "List the optimizer feature names and their defaults, then exit without compiling.") \
   F(CliOverflowChecksHelp, Note, Pipeline, "Whether source arithmetic aborts on overflow. Overrides the selected profile's overflow-checks.") \
