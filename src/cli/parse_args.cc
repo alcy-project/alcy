@@ -588,7 +588,7 @@ void add_profile_args(arg::CommandBuilder& cmd, const UsageText& usage) {
                    .build())
       .add_arg(arg::ArgBuilder("sanitize")
                    .help(usage.text(i18n::Key::CliSanitizeHelp))
-                   .choices({"address"})
+                   .choices({"address", "undefined"})
                    .build())
       .add_arg(arg::ArgBuilder("freestanding")
                    .help(usage.text(i18n::Key::CliFreestandingHelp))

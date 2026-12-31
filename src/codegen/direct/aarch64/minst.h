@@ -198,6 +198,7 @@ enum class MOp : u8 {
   // Adrp/Add pair.
   LoadAddr,
   Svc,
+  Brk,
   Ret,
   Nop,
 };

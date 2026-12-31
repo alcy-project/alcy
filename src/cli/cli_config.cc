@@ -88,10 +88,11 @@ void resolve_backend_options(const CliConfig& config,
   }
   const codegen::OutputKind kind =
       pipeline::output_kind_for(config.emit, ctx.target);
-  // A sanitized build is an LLVM-backend build: the instrumenting passes
-  // and the runtime the link adds belong to it. Selection does not
-  // choose direct for one, whatever the profile says.
-  if (profile.sanitize != pkg::SanitizerNone &&
+  // A sanitized build whose checks need the runtime is an LLVM-backend
+  // build: the instrumenting passes and the runtime the link adds
+  // belong to it. The undefined checks ride either backend's passes and
+  // trap without a runtime, so selection keeps its own answer there.
+  if ((profile.sanitize & pkg::SanitizeAddress) != 0 &&
       profile.backend == pkg::ProfileBackend::Auto) {
     ctx.backend = codegen::Backend::Llvm;
     return;

@@ -83,6 +83,9 @@ concept DirectSelector = requires(Derived& self,
                                   const ir::RegisterIdx reg,
                                   const ir::TypeIdx type) {
   { self.emit_inner(instr, span, check) } -> std::convertible_to<bool>;
+  {
+    self.emit_post_check(instr, std::declval<const overlay::Entry&>())
+  } -> std::convertible_to<bool>;
   { self.receive_entry_params(block) } -> std::convertible_to<bool>;
   self.note_alloca(instr);
   self.record_vreg(u32{}, reg, type);
@@ -176,8 +179,12 @@ class SelectorBase {
         current_instr_idx_ = instr_idx;
         const ir::Instruction& instr = storage_.instrs()[instr_idx];
         const usize first_inst = body_.insts.size();
-        if (!derived().emit_inner(instr, span_of(instr_idx),
-                                  check_of(instr_idx))) {
+        const overlay::Entry* check = check_of(instr_idx);
+        if (!derived().emit_inner(instr, span_of(instr_idx), check)) {
+          return base::make_err(codegen::EmitError::Unsupported);
+        }
+        if (check != nullptr && check->kind == overlay::Check::EnumTag &&
+            !derived().emit_post_check(instr, *check)) {
           return base::make_err(codegen::EmitError::Unsupported);
         }
         if (record_starts_) {

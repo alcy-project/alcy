@@ -173,6 +173,8 @@ class Selector final
   bool emit_inner(const ir::Instruction& instr,
                   const diag::Span span,
                   const overlay::Entry* check);
+  bool emit_post_check(const ir::Instruction& instr,
+                       const overlay::Entry& check);
 
  private:
   Operand dst_of(const ir::Instruction& instr) {
@@ -646,6 +648,45 @@ void Selector::emit_panic_call(const std::string_view message,
 
 bool Selector::emit_check_prelude(const ir::Instruction& instr,
                                   const overlay::Entry& check) {
+  if (check.kind == overlay::Check::RawDeref) {
+    // The null or misaligned raw-pointer deref traps, as the
+    // `unreachable` instruction does: ECALL carries its site.
+    const auto pointer = scalar_of(storage_.operands()[check.operand]);
+    if (!pointer.has_value()) {
+      return false;
+    }
+    const ir::TypeNode& pointer_type =
+        storage_.types()[storage_.operands()[check.operand].type.idx];
+    u64 align = 1;
+    if (pointer_type.tag == ir::TypeTag::RawPtr ||
+        pointer_type.tag == ir::TypeTag::RawMutPtr) {
+      const ir::TypeIdx pointee =
+          storage_.ref_types()[pointer_type.as_ref()].pointee;
+      align = storage_.layout_of(pointee, width_).align;
+    }
+    const u32 ok = body_.label_count++;
+    const u32 trap = body_.label_count++;
+    push(make_inst(MOp::Addi, 8, Operand{T0}, Operand{ZERO}, Operand{Imm{0}}));
+    push(make_inst(MOp::Add, 8, Operand{T0}, Operand{T0}, *pointer));
+    MInst null_branch = make_inst(MOp::Beq, 8, Operand{T0}, Operand{ZERO},
+                                  Operand{Label{trap}});
+    push(null_branch);
+    if (align > 1) {
+      push(make_inst(MOp::Andi, 8, Operand{T1}, Operand{T0},
+                     Operand{Imm{static_cast<i64>(align) - 1}}));
+      MInst align_branch = make_inst(MOp::Bne, 8, Operand{T1}, Operand{ZERO},
+                                     Operand{Label{trap}});
+      push(align_branch);
+    }
+    push(make_inst(MOp::Jal, 8, Operand{RA}, Operand{Label{ok}}));
+    MInst hit = make_inst(MOp::Ecall, 8);
+    hit.label = trap;
+    push(hit);
+    MInst join = make_inst(MOp::Nop, 8);
+    join.label = ok;
+    push(join);
+    return true;
+  }
   if (check.kind == overlay::Check::ShiftRange) {
     const ir::Operand& raw_op = check.operand.is_valid()
                                     ? storage_.operands()[check.operand]
@@ -792,9 +833,43 @@ bool Selector::emit_overflow_check(const ir::Instruction& instr,
   return true;
 }
 
+bool Selector::emit_post_check(const ir::Instruction& instr,
+                               const overlay::Entry& check) {
+  if (check.kind != overlay::Check::EnumTag || !instr.dst.is_valid()) {
+    return true;
+  }
+  const auto disc = scalar_of(ir::Operand::from_register(
+      instr.dst, ir::primitive_idx(ir::TypeTag::I32)));
+  if (!disc.has_value()) {
+    return false;
+  }
+  const u32 variants =
+      overlay::enum_variant_count(storage_.state(), at(instr, 0));
+  const u32 ok = body_.label_count++;
+  const u32 trap = body_.label_count++;
+  push(make_inst(MOp::Addi, 8, Operand{T1}, Operand{ZERO},
+                 Operand{Imm{static_cast<i64>(variants)}}));
+  MInst hit_branch =
+      make_inst(MOp::Bgeu, 8, *disc, Operand{T1}, Operand{Label{trap}});
+  hit_branch.cond = Cond::Geu;
+  push(hit_branch);
+  push(make_inst(MOp::Jal, 8, Operand{RA}, Operand{Label{ok}}));
+  MInst hit = make_inst(MOp::Ecall, 8);
+  hit.label = trap;
+  push(hit);
+  MInst join = make_inst(MOp::Nop, 8);
+  join.label = ok;
+  push(join);
+  return true;
+}
+
 bool Selector::emit_inner(const ir::Instruction& instr,
                           const diag::Span span,
                           const overlay::Entry* check) {
+  if (check != nullptr && check->kind == overlay::Check::RawDeref &&
+      !emit_check_prelude(instr, *check)) {
+    return false;
+  }
   using O = ir::Opcode;
   switch (instr.op) {
     case O::Noop:

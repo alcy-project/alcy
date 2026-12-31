@@ -497,6 +497,11 @@ Encoded encode(const Body& body) {
         word = 0xD4000001u | (code & 0xffffu) << 5;
         break;
       }
+      case MOp::Brk: {
+        const u32 code = inst.count > 0 ? static_cast<u32>(imm(inst.at(0))) : 0;
+        word = 0xD4200000u | (code & 0xffffu) << 5;
+        break;
+      }
       default:
         // Addr and LoadAddr reach the encoder only if allocation or
         // the backend expansion missed one.

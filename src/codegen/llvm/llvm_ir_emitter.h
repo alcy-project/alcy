@@ -159,6 +159,10 @@ class LlvmIrEmitter {
                           const overlay::Entry& entry);
   void emit_check_prelude(const ir::Instruction& instr,
                           const overlay::Entry& entry);
+  // A check on the result of an enum tag load: a tag that names no
+  // variant traps.
+  void emit_enum_tag_check(const ir::Instruction& instr,
+                           const overlay::Entry& entry);
   void emit_check(const overlay::Entry& entry,
                   ::llvm::Value* condition,
                   std::string_view helper);

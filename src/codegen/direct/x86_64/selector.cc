@@ -281,6 +281,8 @@ class Selector final : public SelectorBase<Selector,
   bool emit_inner(const ir::Instruction& instr,
                   const diag::Span span,
                   const overlay::Entry* check);
+  bool emit_post_check(const ir::Instruction& instr,
+                       const overlay::Entry& check);
 
  private:
   // The opcode groups `emit` dispatches to. An optional answer says
@@ -734,6 +736,44 @@ void Selector::emit_panic_call(const std::string_view message,
 bool Selector::emit_check_prelude(const ir::Instruction& instr,
                                   const diag::Span span,
                                   const overlay::Entry& check) {
+  if (check.kind == overlay::Check::RawDeref) {
+    // The deref traps on a null or misaligned address, the two ways a
+    // raw read or write is undefined. The trap is the `unreachable`
+    // form, which the encoder writes as the target's trap instruction.
+    const std::optional<Operand> pointer =
+        scalar_of(storage_.operands()[check.operand], span);
+    if (!pointer.has_value()) {
+      return false;
+    }
+    const ir::TypeNode& pointer_type =
+        storage_.types()[storage_.operands()[check.operand].type.idx];
+    u64 align = 1;
+    if (pointer_type.tag == ir::TypeTag::RawPtr ||
+        pointer_type.tag == ir::TypeTag::RawMutPtr) {
+      const ir::TypeIdx pointee =
+          storage_.ref_types()[pointer_type.as_ref()].pointee;
+      align = storage_.layout_of(pointee, width_).align;
+    }
+    const u32 ok = fresh_label();
+    const u32 trap = fresh_label();
+    push(make_inst(MOp::Mov, 8, Operand{Reg::R9}, *pointer));
+    push(make_inst(MOp::Test, 8, Operand{Reg::R9}, Operand{Reg::R9}));
+    push(make_jcc(Cond::E, Operand{Label{trap}}));
+    if (align > 1) {
+      push(make_inst(MOp::Mov, 8, Operand{Reg::R10},
+                     Operand{Imm{static_cast<i64>(align) - 1}}));
+      push(make_inst(MOp::Test, 8, Operand{Reg::R9}, Operand{Reg::R10}));
+      push(make_jcc(Cond::Ne, Operand{Label{trap}}));
+    }
+    push(make_inst(MOp::Jmp, 8, Operand{Label{ok}}));
+    MInst hit = make_inst(MOp::Ud2, 8);
+    hit.label = trap;
+    push(hit);
+    MInst join = make_inst(MOp::Nop, 8);
+    join.label = ok;
+    push(join);
+    return true;
+  }
   if (check.kind == overlay::Check::ShiftRange) {
     const std::optional<Operand> raw =
         scalar_of(storage_.operands()[check.operand], span);
@@ -803,6 +843,34 @@ bool Selector::emit_check_prelude(const ir::Instruction& instr,
     push(join);
   }
 
+  return true;
+}
+
+bool Selector::emit_post_check(const ir::Instruction& instr,
+                               const overlay::Entry& check) {
+  if (check.kind != overlay::Check::EnumTag || !instr.dst.is_valid()) {
+    return true;
+  }
+  const std::optional<Operand> disc =
+      scalar_of(ir::Operand::from_register(instr.dst,
+                                           ir::primitive_idx(ir::TypeTag::I32)),
+                diag::Span{});
+  if (!disc.has_value()) {
+    return false;
+  }
+  const u32 variants = overlay::enum_variant_count(
+      storage_.state(), storage_.operands()[instr.operands.head()]);
+  const u32 ok = fresh_label();
+  const u32 trap = fresh_label();
+  push(make_inst(MOp::Cmp, 4, *disc, Operand{Imm{static_cast<i64>(variants)}}));
+  push(make_jcc(Cond::Ae, Operand{Label{trap}}));
+  push(make_inst(MOp::Jmp, 8, Operand{Label{ok}}));
+  MInst hit = make_inst(MOp::Ud2, 8);
+  hit.label = trap;
+  push(hit);
+  MInst join = make_inst(MOp::Nop, 8);
+  join.label = ok;
+  push(join);
   return true;
 }
 

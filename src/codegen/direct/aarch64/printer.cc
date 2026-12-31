@@ -513,6 +513,7 @@ std::string instruction(const MInst& inst,
       return "adrp " + a(0) + ", " + a(1);
     }
     case MOp::Svc: return "svc #0";
+    case MOp::Brk: return "brk #0";
     case MOp::Nop:
     case MOp::Addr:
     case MOp::LoadAddr: return "nop";

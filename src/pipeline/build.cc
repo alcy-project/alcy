@@ -418,11 +418,20 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
     }
   }
   if (profile.sanitize != pkg::SanitizerNone) {
-    // The instrumented build needs the sanitizer's runtime at the link
-    // and the instrumenting passes at the emit, so only the LLVM
-    // backend on a native target with a hosted link carries it.
+    // The undefined checks ride the instrumenting passes alone: either
+    // native backend carries them, and they trap without a runtime.
+    // The address checks need the LLVM passes and the runtime their
+    // link pulls in, so a native llvm emission with a hosted link is
+    // the only shape that carries them.
+    const bool wants_address = (profile.sanitize & pkg::SanitizeAddress) != 0;
     const bool native = !ctx.target.is_wasm();
-    if (ctx.backend != codegen::Backend::Llvm || !native) {
+    if (!native) {
+      const u32 index = ctx.bag.emit<i18n::Key::PipelineSanitizeUnsupported>(
+          DiagCode::UnsupportedOutput, codegen::backend_name(ctx.backend));
+      (void)index;
+      return base::make_err(diag::Reported{});
+    }
+    if (wants_address && ctx.backend != codegen::Backend::Llvm) {
       const u32 index = ctx.bag.emit<i18n::Key::PipelineSanitizeUnsupported>(
           DiagCode::UnsupportedOutput, codegen::backend_name(ctx.backend));
       (void)index;
@@ -498,8 +507,11 @@ struct Emission {
     // The build's checks ride beside the IR: one walk turns the
     // profile into per-instruction entries the backend realizes. A build
     // with the checks off computes nothing.
-    if (profile.overflow_checks) {
-      checks = overlay::build(*package.storage, true, site_names);
+    if (profile.overflow_checks ||
+        (profile.sanitize & pkg::SanitizeUndefined) != 0) {
+      checks = overlay::build(*package.storage, profile.overflow_checks,
+                              (profile.sanitize & pkg::SanitizeUndefined) != 0,
+                              site_names);
     }
     if (profile.optimize()) {
       PROFILE_SCOPE_WITH_CATEGORY_AND_PROFILER(ctx.profiler, "analyze", "opt");
@@ -535,7 +547,13 @@ struct Emission {
         .emit_entry = !is_lib,
         .exported_functions = surface,
         .module_name = ctx.module_name,
-        .overlay = profile.overflow_checks ? &checks : nullptr,
+        .overlay =
+            checks.entries.empty()
+                ? nullptr
+                : (profile.overflow_checks ||
+                           (profile.sanitize & pkg::SanitizeUndefined) != 0
+                       ? &checks
+                       : nullptr),
         .facts = profile.optimize() ? &*facts : nullptr,
         .kind = kind,
         .options =
@@ -885,10 +903,9 @@ base::Result<void, diag::Reported> link_executable(
   }
   if (link.driver.empty()) {
     // The embedded link names its inputs itself: crt and libc, no
-    // sanitizer runtime. A sanitized build needs the driver's spelling
-    // of it, so this link is refused rather than silently linked
-    // against nothing.
-    if (link.sanitize != pkg::SanitizerNone) {
+    // sanitizer runtime. The undefined checks trap without one; the
+    // address checks need the driver's spelling of it.
+    if ((link.sanitize & pkg::SanitizeAddress) != 0) {
       const u32 index = ctx.bag.emit<i18n::Key::PipelineSanitizeNeedsDriver>(
           DiagCode::LinkError);
       (void)index;

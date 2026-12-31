@@ -1372,7 +1372,7 @@ TEST_CASE("A checked build emits the overflow check") {
 
   ir::SymbolTable interner(mem::page_size());
   ir::VerifiedStorage storage = add_one_ir(&interner);
-  overlay::Overlay checks = overlay::build(*storage, true, {});
+  overlay::Overlay checks = overlay::build(*storage, true, false, {});
   LlvmIrEmitter emitter(module.get(), std::move(storage), &interner,
                         host_target(), true, /*exported_functions=*/{},
                         /*freestanding=*/false, /*overlay=*/&checks);

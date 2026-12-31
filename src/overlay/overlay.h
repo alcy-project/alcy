@@ -24,6 +24,13 @@ enum class Check : u8 {
   ShiftRange,
   // A signed `MIN / -1`.
   MinOverOne,
+  // A read or write through a raw pointer: the pointer is null, or
+  // the address is not aligned to the pointee. `--sanitize=undefined`
+  // asks for these; they trap, they do not reach the panic runtime.
+  RawDeref,
+  // A tag read from a plain enum whose value names no variant:
+  // memory was written as an enum that does not spell one.
+  EnumTag,
 };
 
 // One instruction's check for this build. The definitions of the
@@ -50,9 +57,12 @@ struct Overlay {
 // Computes the overlay one build wants. With the checks off every entry
 // stays `Check::None` and `sites` is not read; with them on, `sites`
 // supplies the rendered spelling per instruction, parallel to the
-// storage (an instruction past the span keeps the empty site).
+// storage (an instruction past the span keeps the empty site). The
+// undefined checks ride the sanitizer's request: raw-pointer reads and
+// writes gain a trap-guarded entry whatever the overflow gate says.
 Overlay build(const ir::Storage& storage,
               bool overflow_checks,
+              bool undefined_checks,
               std::span<const str::StringPoolId> sites);
 
 // What a checked build's aborts take from the IR, parallel to the
@@ -76,6 +86,11 @@ struct Checks {
 
 // Computes both ranges over the storage's instructions.
 Checks checked_instructions(const ir::Storage& storage);
+
+// The number of variants in the enum a place operand names, for the
+// post-load tag check.
+[[nodiscard]] u32 enum_variant_count(const ir::StorageState& state,
+                                     const ir::Operand& place);
 
 // Whether an overflow check fires on these operand values. A pass folds a
 // checked `+`, `-` or `*` only where this answers no, and answers no for

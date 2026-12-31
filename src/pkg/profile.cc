@@ -268,6 +268,9 @@ std::optional<u8> sanitizer_from_name(std::string_view name) {
   if (name == "address") {
     return SanitizeAddress;
   }
+  if (name == "undefined") {
+    return SanitizeUndefined;
+  }
   return std::nullopt;
 }
 

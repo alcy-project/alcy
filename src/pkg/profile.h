@@ -59,6 +59,10 @@ std::string_view debug_info_name(DebugInfoLevel level);
 enum Sanitizer : u8 {
   SanitizerNone = 0,
   SanitizeAddress = 1,
+  // The undefined-behavior checks: raw-pointer reads and writes trap
+  // on a null or misaligned address. They need no runtime, only the
+  // instrumenting pass.
+  SanitizeUndefined = 2,
 };
 
 // One sanitizer spelling, or nothing for another.

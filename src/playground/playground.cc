@@ -170,7 +170,7 @@ extern "C" i32 alcy_compile(const u8* src, usize len, AlcyResult* out) {
   std::vector<str::StringPoolId> sites =
       pipeline::render_instr_sites(ctx, package.package.instr_spans);
   overlay::Overlay checks =
-      overlay::build(*package.package.storage, true, sites);
+      overlay::build(*package.package.storage, true, false, sites);
   codegen::EmitRequest request{
       .storage = std::move(package.package.storage),
       .instr_spans = package.package.instr_spans,

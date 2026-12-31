@@ -91,7 +91,7 @@ TEST_CASE("The checks off leave every entry None") {
   builder.reg({.type = operands.i32, .def_idx = add});
   const ir::InstructionIdx body[] = {add};
   ir::VerifiedStorage storage = block_of(builder, body);
-  const Overlay checks = build(*storage, false, {});
+  const Overlay checks = build(*storage, false, false, {});
   CHECK(checks.entries.size() == 2);
   CHECK(checks.entries[0].kind == Check::None);
   CHECK(checks.entries[1].kind == Check::None);
@@ -124,7 +124,7 @@ TEST_CASE(
   ir::SymbolTable pool(page);
   const str::StringPoolId site = pool.intern("main.al:2:3");
   std::vector<str::StringPoolId> sites{site, site};
-  const Overlay checks = build(*storage, true, sites);
+  const Overlay checks = build(*storage, true, false, sites);
   CHECK(checks.entries.size() == 3);
   CHECK(checks.entries[0].kind == Check::Overflow);
   // The instruction's own operands answer, so no raw operand is named.
@@ -171,7 +171,7 @@ TEST_CASE("A masked shift's entry names the count the source wrote") {
   builder.reg({.type = operands.i32, .def_idx = shift});
   const ir::InstructionIdx body[] = {and_idx, shift};
   ir::VerifiedStorage storage = block_of(builder, body);
-  const Overlay checks = build(*storage, true, {});
+  const Overlay checks = build(*storage, true, false, {});
   CHECK(checks.entries.size() == 3);
   CHECK(checks.entries[0].kind == Check::None);
   CHECK(checks.entries[1].kind == Check::ShiftRange);
@@ -231,7 +231,7 @@ TEST_CASE("A signed division's entry names the divisor the source wrote") {
   builder.reg({.type = u32, .def_idx = unsigned_divide});
   const ir::InstructionIdx body[] = {select, divide, unsigned_divide};
   ir::VerifiedStorage storage = block_of(builder, body);
-  const Overlay checks = build(*storage, true, {});
+  const Overlay checks = build(*storage, true, false, {});
   CHECK(checks.entries.size() == 4);
   CHECK(checks.entries[0].kind == Check::None);
   CHECK(checks.entries[1].kind == Check::MinOverOne);

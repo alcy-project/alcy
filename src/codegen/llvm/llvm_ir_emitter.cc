@@ -1343,12 +1343,88 @@ void LlvmIrEmitter::emit_check(const overlay::Entry& entry,
        ::llvm::ConstantInt::get(usize, static_cast<u64>(where.size()))});
 }
 
+void LlvmIrEmitter::emit_enum_tag_check(const ir::Instruction& instr,
+                                        const overlay::Entry& entry) {
+  (void)entry;
+  if (!instr.dst.is_valid()) {
+    return;
+  }
+  const ir::TypeIdx enum_ty = ir::enum_place_type(
+      storage_->state(), storage_->operands()[instr.operands.head()].type);
+  const u32 variants =
+      storage_->enum_types()[storage_->types()[enum_ty.idx].as_enum()]
+          .variants.size();
+  ::llvm::Value* disc = values_.register_value(instr.dst);
+  ::llvm::Value* bad = builder_->CreateICmpUGE(
+      disc, ::llvm::ConstantInt::get(disc->getType(), variants), "tag.bad");
+  ::llvm::Function* into = builder_->GetInsertBlock()->getParent();
+  ::llvm::BasicBlock* trap =
+      ::llvm::BasicBlock::Create(module_->getContext(), "tag.trap", into);
+  ::llvm::BasicBlock* cont =
+      ::llvm::BasicBlock::Create(module_->getContext(), "tag.cont", into);
+  builder_->CreateCondBr(bad, trap, cont);
+  builder_->SetInsertPoint(trap);
+  builder_->CreateCall(::llvm::Intrinsic::getOrInsertDeclaration(
+      module_, ::llvm::Intrinsic::trap));
+  builder_->CreateUnreachable();
+  builder_->SetInsertPoint(cont);
+}
+
 void LlvmIrEmitter::emit_check_prelude(const ir::Instruction& instr,
                                        const overlay::Entry& entry) {
   const ir::Operand& lhs = storage_->operands()[instr.operands.head()];
   ::llvm::Value* left = resolve_operand_value(lhs);
   ::llvm::Type* type = left->getType();
   switch (entry.kind) {
+    case overlay::Check::RawDeref: {
+      // The deref traps on a null pointer or one off the pointee's
+      // alignment: `--sanitize=undefined`'s answer to the two ways a
+      // raw read or write can be undefined. The trap is the IR's own
+      // divergence, which a debugger sees as the trap instruction.
+      const ir::Operand& pointer_operand = storage_->operands()[entry.operand];
+      ::llvm::Value* pointer = resolve_operand_value(pointer_operand);
+      ::llvm::Value* null = ::llvm::ConstantPointerNull::get(
+          ::llvm::cast<::llvm::PointerType>(pointer->getType()));
+      ::llvm::Value* bad = builder_->CreateICmpEQ(pointer, null, "deref.null");
+      const ir::TypeNode& pointer_type =
+          storage_->types()[pointer_operand.type.idx];
+      u64 align = 1;
+      if (pointer_type.tag == ir::TypeTag::RawPtr ||
+          pointer_type.tag == ir::TypeTag::RawMutPtr) {
+        const ir::TypeIdx pointee =
+            storage_->ref_types()[pointer_type.as_ref()].pointee;
+        align = storage_->layout_of(pointee, width_).align;
+      }
+      if (align > 1) {
+        // The alignment test runs on the address as an integer: the
+        // pointer type and the mask type do not meet directly.
+        ::llvm::Type* usize = width_ == ir::PointerWidth::W64
+                                  ? builder_->getInt64Ty()
+                                  : builder_->getInt32Ty();
+        ::llvm::Value* address =
+            builder_->CreatePtrToInt(pointer, usize, "deref.addr");
+        ::llvm::Value* masked = builder_->CreateAnd(
+            address,
+            ::llvm::ConstantInt::get(usize, static_cast<u64>(align) - 1));
+        bad = builder_->CreateOr(
+            bad,
+            builder_->CreateICmpNE(masked, ::llvm::ConstantInt::get(usize, 0),
+                                   "deref.unaligned"),
+            "deref.bad");
+      }
+      ::llvm::Function* into = builder_->GetInsertBlock()->getParent();
+      ::llvm::BasicBlock* trap =
+          ::llvm::BasicBlock::Create(module_->getContext(), "deref.trap", into);
+      ::llvm::BasicBlock* cont =
+          ::llvm::BasicBlock::Create(module_->getContext(), "deref.cont", into);
+      builder_->CreateCondBr(bad, trap, cont);
+      builder_->SetInsertPoint(trap);
+      builder_->CreateCall(::llvm::Intrinsic::getOrInsertDeclaration(
+          module_, ::llvm::Intrinsic::trap));
+      builder_->CreateUnreachable();
+      builder_->SetInsertPoint(cont);
+      return;
+    }
     case overlay::Check::ShiftRange: {
       ::llvm::Value* count =
           resolve_operand_value(storage_->operands()[entry.operand]);
@@ -1486,6 +1562,11 @@ void LlvmIrEmitter::emit_instruction(ir::InstructionIdx instr_idx,
       DLOG("Unknown opcode found: {}", instr.op);
       UNREACHABLE();
     }
+  }
+  // Checks on an instruction's result run after its own emission.
+  if (const overlay::Entry* entry = overlay_entry(instr_idx);
+      entry != nullptr && entry->kind == overlay::Check::EnumTag) {
+    emit_enum_tag_check(instr, *entry);
   }
 }
 
