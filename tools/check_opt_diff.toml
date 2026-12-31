@@ -8,3 +8,19 @@
 [[allow]]
 case = "exe-alloc-ceiling"
 reason = "LLVM drops the unused allocation, so the allocation-failure panic an unoptimized build reports is absent with optimization on"
+
+# The undefined checks' traps exist only under --sanitize=undefined,
+# which the sweep strips; without it the underlying undefined behavior
+# itself diverges by construction, and the dedicated case runs cover
+# both profiles' answers.
+[[allow]]
+case = "exe-undef-null"
+reason = "the trap fires only under --sanitize=undefined, which the sweep strips; the unsanitized program's divergence is the undefined behavior the case exists to trap"
+
+[[allow]]
+case = "exe-undef-align"
+reason = "the trap fires only under --sanitize=undefined, which the sweep strips; the unsanitized program's divergence is the undefined behavior the case exists to trap"
+
+[[allow]]
+case = "exe-undef-tag"
+reason = "the trap fires only under --sanitize=undefined, which the sweep strips; the unsanitized program's divergence is the undefined behavior the case exists to trap"

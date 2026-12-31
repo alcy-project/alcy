@@ -93,6 +93,15 @@ def build_and_run(
         ):
             continue
         own_args.append(arg)
+
+    # Flags that name an LLVM-only artifact shape (split DWARF) or the
+    # sanitizer set ride the case's own args; the sweep owns the
+    # optimizer axis alone, so they are removed like a profile pin.
+    own_args = [
+        arg
+        for arg in own_args
+        if arg != "--split-dwarf" and not arg.startswith("--sanitize")
+    ]
     argv = [
         str(alcy),
         command,
