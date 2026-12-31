@@ -586,13 +586,11 @@ DebugSections build_debug_sections(const DebugInfo& info,
       // The children of one scope: its own bindings first, then the
       // blocks nested in it, each with theirs. A block's DIE carries
       // its range, which is what the debugger reads its extent from.
-      const auto write_scope_children = [&](auto&& self, u32 scope) -> bool {
-        bool wrote = false;
+      const auto write_scope_children = [&](auto&& self, u32 scope) -> void {
         for (const DebugVariableInfo& var : info.variables) {
           if (var.function == fn_index && var.is_param == (scope == ~0u) &&
               var.scope == scope) {
             variable_die(var, var.is_param);
-            wrote = true;
           }
         }
         for (u32 child = 0; child < function.blocks.size(); ++child) {
@@ -606,21 +604,21 @@ DebugSections build_debug_sections(const DebugInfo& info,
           put_addr(bytes, info_section, function.symbol,
                    static_cast<i64>(block.offset));
           put64(bytes, block.size);
-          wrote = self(self, child) || wrote;
+          self(self, child);
           bytes.push_back(0);
         }
-        return wrote;
       };
-      bool wrote_children = write_scope_children(write_scope_children, ~0u);
+      write_scope_children(write_scope_children, ~0u);
       for (const DebugVariableInfo& var : info.variables) {
         if (var.function == fn_index && !var.is_param && var.scope == ~0u) {
           variable_die(var, false);
-          wrote_children = true;
         }
       }
-      if (wrote_children) {
-        bytes.push_back(0);
-      }
+      // The full subprogram abbrev declares children, so the DIE
+      // closes even when nothing landed inside it - a body without
+      // recorded bindings would otherwise swallow every function
+      // after it.
+      bytes.push_back(0);
     }
   }
   bytes.push_back(0);
