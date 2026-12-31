@@ -10,7 +10,7 @@ exit status stand.
 $ alcy run [--release | --profile <NAME>] [--linker DRIVER] [--link-args ARG]...
          [--on-panic abort|backtrace] [--optimize on|off] [--opt-level LEVEL]
          [--debug-info off|line|full] [--overflow-checks on|off] [--asserts on|off]
-         [--sanitize address,undefined]
+         [--sanitize address,undefined] [--split-dwarf]
          [--opt NAME=on|off]... [--list-optimizations] [--backend llvm|direct]
          [--target TRIPLE] [--no-cache] [--freestanding]
          [DIR] [-- ARGS...]

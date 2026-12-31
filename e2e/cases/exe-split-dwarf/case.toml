@@ -1,0 +1,15 @@
+[program]
+build_args = ["--split-dwarf"]
+
+[program.expect]
+exit = 0
+stdout = "25\n"
+
+[program.sweep.wasm]
+skip = "split DWARF is an LLVM native-object capability"
+
+[program.sweep.qemu-aarch64]
+skip = "the qemu legs build with the direct backend, which does not carry split DWARF"
+
+[program.sweep.qemu-riscv64]
+skip = "the qemu legs build with the direct backend, which does not carry split DWARF"

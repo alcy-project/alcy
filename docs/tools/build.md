@@ -94,6 +94,7 @@ several targets or several roots.
 | `--overflow-checks` | `on`, `off` | on | Abort on integer overflow; overrides the profile's `overflow-checks` |
 | `--asserts` | `on`, `off` | on | Whether `debug_assert` expands to a check; overrides the profile's `asserts` |
 | `--sanitize` | `address`, `undefined` | off | `address` instruments memory with the LLVM backend and a compiler-style link driver, which links the runtime; `undefined` traps on null or misaligned raw-pointer dereferences and corrupt plain enum tags on both native backends, with no runtime |
+| `--split-dwarf` | flag | off | Write split DWARF: a skeleton CU in the object and the full debug info in a `.dwo` beside the artifact; needs the LLVM backend and `debug-info = "full"` |
 | `--opt NAME=on\|off` | name | (profile) | Override one optimizer feature. Repeatable; a later occurrence wins. |
 | `--list-optimizations` | flag | off | List the optimizer feature names and their defaults, then exit. |
 
