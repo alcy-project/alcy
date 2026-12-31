@@ -46,6 +46,7 @@ EXPECT_KEYS = frozenset(
 SWEEP_KEYS = frozenset(
     {
         "sanitize",
+        "direct",
         "wasm",
         "qemu-riscv64",
         "qemu-aarch64",
@@ -104,6 +105,8 @@ class ProgramStep:
     libc: bool = False
     expect: Expect | None = None
     skip_sanitize: str = ""
+    # A case whose build needs the LLVM backend skips the direct sweep.
+    skip_direct: str = ""
     skip_wasm: str = ""
     skip_qemu_riscv64: str = ""
     skip_qemu_aarch64: str = ""
@@ -240,6 +243,7 @@ def read_case(path: Path) -> Case:
             libc=libc,
             expect=_expect(f"{config}: [program]", step.get("expect")),
             skip_sanitize=skip.get("sanitize", ""),
+            skip_direct=skip.get("direct", ""),
             skip_wasm=skip.get("wasm", ""),
             skip_qemu_riscv64=skip.get("qemu-riscv64", ""),
             skip_qemu_aarch64=skip.get("qemu-aarch64", ""),

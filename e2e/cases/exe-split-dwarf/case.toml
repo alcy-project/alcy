@@ -1,6 +1,9 @@
 [program]
 build_args = ["--split-dwarf"]
 
+[program.sweep.direct]
+skip = "split DWARF is an LLVM-backend capability"
+
 [program.expect]
 exit = 0
 stdout = "25\n"

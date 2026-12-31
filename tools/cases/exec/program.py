@@ -359,6 +359,8 @@ def run(
     step = case.program
     if step is None:
         return True, ""
+    if backend == "direct" and step.skip_direct:
+        return None, step.skip_direct
     # A case that names an arch answers only for a build that targets it:
     # a feature the build args declare belongs to an arch, and a build
     # for another arch refuses the flag before any gate reads it.
