@@ -41,6 +41,11 @@ struct Target {
   // write object files for.
   [[nodiscard]] bool is_linux() const;
 
+  // Whether the target is an Apple machine, whose Mach-O object carries
+  // its DWARF the dSYM way and has no side file a split build could
+  // name.
+  [[nodiscard]] bool is_apple() const;
+
   // One value, so a caller that stores it can compare two of them.
   [[nodiscard]] bool operator==(const Target&) const = default;
 };

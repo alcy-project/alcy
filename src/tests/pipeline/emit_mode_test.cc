@@ -174,6 +174,11 @@ TEST_CASE("A split-dwarf build writes a skeleton CU and a dwo file") {
   PipelineContext ctx{i18n::Language::EnUs};
   ctx.backend = LLVM_BACKEND;
   ctx.split_dwarf = true;
+  // The side file is the ELF and COFF object formats' own: the case
+  // names the format it asks for rather than the host's, so the same
+  // skeleton and dwo answer on every machine the suite runs on.
+  ctx.target =
+      codegen::Target{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
   base::Result<std::string, diag::Reported> built = build_single_file(
       ctx, source, object_path,
       BuildPlan{.profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Full,
@@ -186,6 +191,30 @@ TEST_CASE("A split-dwarf build writes a skeleton CU and a dwo file") {
   CHECK(object.find("out.o.dwo") != std::string::npos);
   const std::string dwo = read_file(object_path + ".dwo");
   CHECK(dwo.find(".debug_info.dwo") != std::string::npos);
+}
+
+TEST_CASE("A split-dwarf build a format cannot carry is refused") {
+  io::TempDir dir = io::TempDir::create_unique("alcy_split_dwarf_refused_");
+  const std::string source = dir.join("main.al");
+  CHECK(dir.write_file("main.al", PROGRAM));
+  PipelineContext ctx{i18n::Language::EnUs};
+  ctx.backend = LLVM_BACKEND;
+  ctx.split_dwarf = true;
+  // A Mach-O object carries its DWARF the dSYM way and has no side
+  // file to name: the refusal names the format before the emitter
+  // reaches the question.
+  ctx.target = codegen::Target{"x86_64-apple-darwin", ir::PointerWidth::W64};
+  base::Result<std::string, diag::Reported> refused = build_single_file(
+      ctx, source, dir.join("out.o"),
+      BuildPlan{.profile = BuildProfile{.debug_info = pkg::DebugInfoLevel::Full,
+                                        .debug_info_explicit = true},
+                .link = LinkOptions{}},
+      EmitMode::Object, pipeline::full_std_selection());
+  CHECK(refused.is_err());
+  CHECK(tests::has_message(
+      ctx.bag,
+      "--split-dwarf needs the llvm backend, debug-info=full, and an "
+      "object format that carries the side file"));
 }
 
 TEST_CASE("A direct full debug build scopes a binding to its block") {

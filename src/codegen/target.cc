@@ -26,6 +26,15 @@ bool Target::is_linux() const {
   return triple.find("linux") != std::string::npos;
 }
 
+bool Target::is_apple() const {
+  // The vendor spells the object format here: an apple triple is the
+  // one Mach-O target the tree builds for, whatever the OS component
+  // carries (darwin, macos, and the version suffixes they take).
+  return triple.find("apple") != std::string::npos ||
+         triple.find("darwin") != std::string::npos ||
+         triple.find("macos") != std::string::npos;
+}
+
 std::string_view arch_of(std::string_view triple) {
   const usize dash = triple.find('-');
   return dash == std::string_view::npos ? triple : triple.substr(0, dash);

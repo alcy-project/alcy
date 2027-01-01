@@ -519,7 +519,7 @@
   F(PipelineSanitizeUnsupported, Error, Pipeline, "The `{}` backend cannot carry --sanitize; use the llvm backend on a native target") \
   F(PipelineSanitizeFreestanding, Error, Pipeline, "--sanitize links the sanitizer's runtime, which a freestanding program does not carry") \
   F(PipelineSanitizeNeedsDriver, Error, Pipeline, "--sanitize needs a link driver that carries the sanitizer's runtime; configure one with --linker or the toolchain's linker key") \
-  F(PipelineSplitDwarfUnsupported, Error, Pipeline, "--split-dwarf needs the llvm backend, a native target, and debug-info=full") \
+  F(PipelineSplitDwarfUnsupported, Error, Pipeline, "--split-dwarf needs the llvm backend, debug-info=full, and an object format that carries the side file") \
   F(PipelineBinArtifactNotDiscovered, Error, Pipeline, "Bin artifact `{}` was not discovered") \
   F(PipelineBinArtifactNotSelected, Error, Pipeline, "Bin artifact `{}` is not in [modules]") \
   F(PipelineCannotCreateDirectory, Error, Pipeline, "Cannot create directory `{}`") \

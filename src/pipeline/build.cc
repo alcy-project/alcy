@@ -417,9 +417,9 @@ base::Result<void, diag::Reported> check_emission(PipelineContext& ctx,
       (void)index;
     }
   }
-  if (ctx.split_dwarf &&
-      (ctx.backend != codegen::Backend::Llvm || ctx.target.is_wasm() ||
-       profile.debug_info != pkg::DebugInfoLevel::Full)) {
+  if (ctx.split_dwarf && (ctx.backend != codegen::Backend::Llvm ||
+                          ctx.target.is_wasm() || ctx.target.is_apple() ||
+                          profile.debug_info != pkg::DebugInfoLevel::Full)) {
     const u32 index = ctx.bag.emit<i18n::Key::PipelineSplitDwarfUnsupported>(
         DiagCode::UnsupportedOutput);
     (void)index;
