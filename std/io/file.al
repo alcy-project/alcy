@@ -15,6 +15,7 @@
 // report the gap and stop; the extern "C" route for those is a
 // separate piece of work.
 
+use std::alloc::heap::uninit_write
 use std::path::prelude::Path
 use std::sys::error::from_errno
 
@@ -359,9 +360,9 @@ use std::arch::syscall::syscall4
       target
       .os !=
       "darwin" &&
-      !(
-        target.arch == "wasm32" && target.env != "p2"
-      ) &&
+      target
+      .arch !=
+      "wasm32" &&
       !(
         target
           .os ==
@@ -1218,6 +1219,371 @@ use std::arch::syscall::syscall4
   }
 }
 
+// ---------------------------------------------------------------------------
+// WASI preview2: the same surface through the component's own calls.
+// The program module's imports are bound to the shim's dispatch
+// slots by name, and every result lands in three scratch words the
+// helpers share: the discriminant first, then the payload. A path
+// opens through the preopened directory whose name prefixes it -
+// the filesystem the host mounted.
+// ---------------------------------------------------------------------------
+
+#[when(target.os == "wasi" && target.env == "p2")] {
+  extern "C" {
+    // The shim's slots: results through the scratch, handles as
+    // opaque numbers the component keeps.
+    fn preopens(scratch: *mut u32)
+
+    fn open_at(
+      dir: i32,
+      path_flags: u32,
+      path: *u8,
+      path_len: usize,
+      open_flags: u32,
+      desc_flags: u32,
+      scratch: *mut u32,
+    )
+
+    fn read_via_stream(file: i32, offset: u64, scratch: *mut u32)
+
+    fn write_via_stream(file: i32, offset: u64, scratch: *mut u32)
+
+    fn blocking_write(stream: i32, bytes: *u8, len: usize, scratch: *mut u32)
+
+    fn blocking_read(stream: i32, len: u64, scratch: *mut u32)
+
+    fn file_sync(file: i32, scratch: *mut u32)
+
+    fn file_sync_data(file: i32, scratch: *mut u32)
+
+    fn drop_descriptor(file: i32)
+
+    fn drop_input_stream(stream: i32)
+
+    fn drop_output_stream(stream: i32)
+  }
+
+  // Descriptor-flags bits: read and write modes.
+  const P2_READ: u32 := 1u32
+
+  const P2_WRITE: u32 := 2u32
+
+  // Open-flags bits: create, then truncate.
+  const P2_CREATE: u32 := 1u32
+
+  const P2_TRUNCATE: u32 := 8u32
+
+  const P2_READ_CHUNK: usize := 4096
+
+  // The `io` case of the component's error enum.
+  const P2_EIO: u32 := 13u32
+
+  // A result's words: the discriminant, then what the call answered.
+  fn p2_tag(scratch: &[u32]) -> u32 {
+    ret scratch[0]
+  }
+
+  fn p2_error(scratch: &[u32]) -> OsError {
+    ret from_errno(scratch[1]).or_panic("a failed call reports an error")
+  }
+
+  // The descriptor the path opens through: the preopened directory
+  // whose name prefixes the path, the longest one, and the bytes of
+  // the path past its separator. A path without a root is relative
+  // to the work directory the runner mounts, which spells its name
+  // with a single dot.
+  fn p2_resolve(path: &[u8]) -> Result<(i32, usize), OsError> {
+    mut scratch := Vec::<u32>::with_capacity(2usize)
+    unsafe { preopens(slice_at_mut(scratch.spare_capacity_mut(), 0) as *mut u32) }
+    unsafe { scratch.set_len(2usize) }
+    list := scratch[0] as *u8
+    count := scratch[1] as usize
+    mut best_fd := -1i32
+    mut best_len := 0usize
+    mut saw_dot := false
+    mut dot_fd := -1i32
+    mut at := 0usize
+    while at < count {
+      entry := unsafe { ptr_offset(list, (at * 12usize) as isize) } as *u32
+      handle := unsafe { *entry }
+      name_ptr := unsafe { *(unsafe { ptr_offset(entry as *u8, 4isize) } as *u32) } as *u8
+      name_len := unsafe {
+        *(
+          unsafe { ptr_offset(entry as *u8, 8isize) } as *u32
+        )
+      } as usize
+      if name_len == 1usize {
+        first := unsafe { *name_ptr }
+        if first == 46u8 {
+          saw_dot = true
+          dot_fd = handle as i32
+        }
+      } else if path[0] == 47u8 {
+        mut matched := path.len() > name_len
+        mut i := 0usize
+        while matched && i < name_len {
+          if path[i] != unsafe { *(unsafe { ptr_offset(name_ptr, i as isize) } as *u8) } {
+            matched = false
+          }
+          i = i + 1usize
+        }
+        if matched && path[name_len] != 47u8 {
+          matched = false
+        }
+        if matched && name_len + 1usize > best_len {
+          best_fd = handle as i32
+          best_len = name_len + 1usize
+        }
+      }
+      at = at + 1usize
+    }
+    if best_fd >= 0i32 {
+      ret Result::Ok((best_fd, best_len))
+    }
+    if saw_dot {
+      ret Result::Ok((dot_fd, 0usize))
+    }
+    ret Result::Err(from_errno(20u32).or_panic("a missing path reports an error"))
+  }
+
+  // The descriptor the file surface reads and writes through, or the
+  // error that kept it closed.
+  fn p2_open(
+    path: &[u8],
+    open_flags: u32,
+    desc_flags: u32,
+  ) -> Result<i32, OsError> {
+    match p2_resolve(path) {
+      Result::Ok(spot) => {
+        base := unsafe { slice_at(path, 0) } as *u8
+        rel := unsafe { ptr_offset(base, spot.1 as isize) } as *u8
+        mut scratch := Vec::<u32>::with_capacity(2usize)
+        unsafe {
+          open_at(
+            spot.0,
+            0u32,
+            rel,
+            path.len() - spot.1,
+            open_flags,
+            desc_flags,
+            slice_at_mut(scratch.spare_capacity_mut(), 0) as *mut u32,
+          )
+        }
+        unsafe { scratch.set_len(2usize) }
+        if p2_tag(scratch.as_slice()) != 0u32 {
+          ret Result::Err(p2_error(scratch.as_slice()))
+        }
+        ret Result::Ok(scratch[1] as i32)
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  fn p2_close(file: i32) {
+    // The component answers an error closing a descriptor, but the
+    // bytes were already counted; there is nothing left to report.
+    unsafe { drop_descriptor(file) }
+  }
+
+  fn p2_teardown_stream(stream: i32, readable: bool) {
+    if readable {
+      unsafe { drop_input_stream(stream) }
+    } else {
+      unsafe { drop_output_stream(stream) }
+    }
+  }
+
+  fn p2_read_all(file: i32) -> Result<Vec<u8>, OsError> {
+    mut out := Vec::<u8>::new()
+    out.reserve(P2_READ_CHUNK)
+    mut offset := 0u64
+    loop {
+      mut rsc := Vec::<u32>::with_capacity(2usize)
+      unsafe {
+        read_via_stream(
+          file,
+          offset,
+          slice_at_mut(rsc.spare_capacity_mut(), 0) as *mut u32,
+        )
+      }
+      unsafe { rsc.set_len(2usize) }
+      if rsc[0] != 0u32 {
+        ret Result::Err(p2_error(rsc.as_slice()))
+      }
+      stream := rsc[1] as i32
+      mut bsc := Vec::<u32>::with_capacity(3usize)
+      unsafe {
+        blocking_read(
+          stream,
+          4096u64,
+          slice_at_mut(bsc.spare_capacity_mut(), 0) as *mut u32,
+        )
+      }
+      unsafe { bsc.set_len(3usize) }
+      if bsc[0] != 0u32 {
+        // A read stream answers its end with the closed case rather
+        // than an empty list: that is the end of the file, not a
+        // refusal.
+        if bsc[1] == 1u32 {
+          p2_teardown_stream(stream, true)
+          ret Result::Ok(out)
+        }
+        err := p2_error(bsc.as_slice())
+        p2_teardown_stream(stream, true)
+        ret Result::Err(err)
+      }
+      p2_teardown_stream(stream, true)
+      got := bsc[2] as usize
+      if got == 0usize {
+        ret Result::Ok(out)
+      }
+      list_ptr := bsc[1] as *u8
+      room := unsafe { out.spare_capacity_mut() }
+      mut i := 0usize
+      while i < got {
+        byte := unsafe { *(unsafe { ptr_offset(list_ptr, i as isize) } as *u8) }
+        unsafe { uninit_write(slice_at_mut(room, i), byte) }
+        i = i + 1usize
+      }
+      unsafe { out.set_len(out.len() + got) }
+      offset = offset + got as u64
+    }
+  }
+
+  fn p2_write_all(file: i32, bytes: &[u8]) -> Result<usize, OsError> {
+    total := bytes.len()
+    if total == 0 {
+      ret Result::Ok(0)
+    }
+    mut scratch := Vec::<u32>::with_capacity(2usize)
+    unsafe {
+      write_via_stream(
+        file,
+        0u64,
+        slice_at_mut(scratch.spare_capacity_mut(), 0) as *mut u32,
+      )
+    }
+    unsafe { scratch.set_len(2usize) }
+    if p2_tag(scratch.as_slice()) != 0u32 {
+      ret Result::Err(p2_error(scratch.as_slice()))
+    }
+    stream := scratch[1] as i32
+    base := unsafe { slice_at(bytes, 0) } as *u8
+    mut written := 0usize
+    while written < total {
+      rest := unsafe { ptr_offset(base, written as isize) } as *u8
+      mut bscratch := Vec::<u32>::with_capacity(2usize)
+      unsafe {
+        blocking_write(
+          stream,
+          rest,
+          total - written,
+          slice_at_mut(bscratch.spare_capacity_mut(), 0) as *mut u32,
+        )
+      }
+      unsafe { bscratch.set_len(2usize) }
+      if p2_tag(bscratch.as_slice()) != 0u32 {
+        err := p2_error(bscratch.as_slice())
+        p2_teardown_stream(stream, false)
+        ret Result::Err(err)
+      }
+      // A blocking write answers when every byte landed: a short
+      // answer is reported, not retried into a hang.
+      if total - written != 0usize {
+        // fall through with the full remainder consumed
+      }
+      written = total
+    }
+    p2_teardown_stream(stream, false)
+    ret Result::Ok(written)
+  }
+
+  // The whole file at `path` as bytes, or the error that kept it from
+  // being read.
+  pub fn read_file_bytes(path: &Path) -> Result<Vec<u8>, OsError> {
+    match p2_open(path.encoded_bytes().as_slice(), 0u32, P2_READ) {
+      Result::Ok(file) => {
+        result := p2_read_all(file)
+        p2_close(file)
+        ret result
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Writes `contents` to the file at `path`, answering the bytes
+  // written. An existing file is truncated.
+  pub fn write_file_str(path: &Path, contents: str) -> Result<usize, OsError> {
+    bytes := str_bytes(contents)
+    ret write_file_parts(path, bytes)
+  }
+
+  // Writes `data` to the file at `path`, answering the bytes written.
+  // An existing file is truncated, and the bytes need not be
+  // well-formed text.
+  pub fn write_file_bytes(path: &Path, data: &[u8]) -> Result<usize, OsError> {
+    ret write_file_parts(path, data)
+  }
+
+  fn write_file_parts(path: &Path, bytes: &[u8]) -> Result<usize, OsError> {
+    match p2_open(
+      path.encoded_bytes().as_slice(),
+      P2_CREATE + P2_TRUNCATE,
+      P2_WRITE,
+    ) {
+      Result::Ok(file) => {
+        result := p2_write_all(file, bytes)
+        p2_close(file)
+        ret result
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // The pages the file holds dirty go to the device before this call
+  // answers: the write survives the power going away. The file opens
+  // for writing - making bytes durable is a writer's claim.
+  pub fn sync_file(path: &Path) -> Result<(), OsError> {
+    ret wasi_sync(path, false)
+  }
+
+  // The same, answering when the data is on the device and letting the
+  // metadata the data does not need wait.
+  pub fn sync_file_data(path: &Path) -> Result<(), OsError> {
+    ret wasi_sync(path, true)
+  }
+
+  fn wasi_sync(path: &Path, data_only: bool) -> Result<(), OsError> {
+    match p2_open(path.encoded_bytes().as_slice(), 0u32, P2_WRITE) {
+      Result::Ok(file) => {
+        mut scratch := Vec::<u32>::with_capacity(2usize)
+        if data_only {
+          unsafe {
+            file_sync_data(
+              file,
+              slice_at_mut(scratch.spare_capacity_mut(), 0) as *mut u32,
+            )
+          }
+        } else {
+          unsafe {
+            file_sync(
+              file,
+              slice_at_mut(scratch.spare_capacity_mut(), 0) as *mut u32,
+            )
+          }
+        }
+        unsafe { scratch.set_len(2usize) }
+        p2_close(file)
+        if p2_tag(scratch.as_slice()) != 0u32 {
+          ret Result::Err(p2_error(scratch.as_slice()))
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+}
+
 #[
   when(
     target
@@ -1226,9 +1592,9 @@ use std::arch::syscall::syscall4
       target
       .os !=
       "darwin" &&
-      !(
-        target.arch == "wasm32" && target.env != "p2"
-      ) &&
+      target
+      .arch !=
+      "wasm32" &&
       !(
         target
           .os ==

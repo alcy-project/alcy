@@ -99,6 +99,20 @@ class Emitter {
   u32 EXIT = 0;
   u32 SHIM_WRITE = 0;
   u32 SHIM_READ = 0;
+  // The filesystem surface's dispatch slots on wasip2: the program's
+  // calls reach them through the shim's table like the stream writes
+  // do, one slot per call the surface makes.
+  u32 SHIM_PREOPENS = 0;
+  u32 SHIM_OPEN_AT = 0;
+  u32 SHIM_READ_VIA_STREAM = 0;
+  u32 SHIM_WRITE_VIA_STREAM = 0;
+  u32 SHIM_BLOCKING_WRITE = 0;
+  u32 SHIM_BLOCKING_READ = 0;
+  u32 SHIM_SYNC = 0;
+  u32 SHIM_SYNC_DATA = 0;
+  u32 SHIM_DROP_DESCRIPTOR = 0;
+  u32 SHIM_DROP_INPUT_STREAM = 0;
+  u32 SHIM_DROP_OUTPUT_STREAM = 0;
   u32 WRITE_ALL = 0;
   u32 PANIC = 0;
   u32 SYS_WRITE = 0;

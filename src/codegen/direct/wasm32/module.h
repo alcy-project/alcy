@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -54,6 +55,14 @@ class ModuleBuilder {
 
   // The module's one memory. `min_pages` is 64 KiB each.
   void set_memory(u32 min_pages);
+
+  // The module's memory comes from an import instead: the host
+  // instance the component instantiates first owns the pages, and the
+  // canon lowerings write through the same space. The index space
+  // stays memory zero, so data segments and globals are unchanged.
+  void import_memory(std::string_view module,
+                     std::string_view field,
+                     u32 min_pages);
 
   // The module's one table, of funcref, and the functions its entries
   // hold from `offset`. An indirect call names a table index, so a

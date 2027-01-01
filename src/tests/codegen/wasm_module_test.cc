@@ -620,7 +620,10 @@ TEST_CASE("A wasip2 module imports the component-model surface") {
   // component re-points after instantiation.
   const std::vector<std::pair<std::string, std::string>> imports =
       read_imports(module);
-  CHECK(imports.size() == 7);
+  // The runtime's imports, in the order the emitter declares them:
+  // the wasi interfaces version-pinned, the streams' dispatchers, and
+  // the filesystem surface's eleven slots beside them.
+  CHECK(imports.size() == 18);
   CHECK(imports[0] ==
         std::pair("wasi:io/error@0.2.12", "[resource-drop]error"));
   CHECK(imports[1] == std::pair("wasi:cli/stdout@0.2.12", "get-stdout"));
@@ -629,6 +632,17 @@ TEST_CASE("A wasip2 module imports the component-model surface") {
   CHECK(imports[4] == std::pair("wasi:cli/exit@0.2.12", "exit-with-code"));
   CHECK(imports[5] == std::pair("wasi:cli/shim", "write"));
   CHECK(imports[6] == std::pair("wasi:cli/shim", "read"));
+  CHECK(imports[7] == std::pair("wasi:cli/shim", "preopens"));
+  CHECK(imports[8] == std::pair("wasi:cli/shim", "open-at"));
+  CHECK(imports[9] == std::pair("wasi:cli/shim", "rvs"));
+  CHECK(imports[10] == std::pair("wasi:cli/shim", "wvs"));
+  CHECK(imports[11] == std::pair("wasi:cli/shim", "bwrite"));
+  CHECK(imports[12] == std::pair("wasi:cli/shim", "bread"));
+  CHECK(imports[13] == std::pair("wasi:cli/shim", "sync"));
+  CHECK(imports[14] == std::pair("wasi:cli/shim", "sync-data"));
+  CHECK(imports[15] == std::pair("wasi:cli/shim", "dropd"));
+  CHECK(imports[16] == std::pair("wasi:cli/shim", "drops"));
+  CHECK(imports[17] == std::pair("wasi:cli/shim", "dropo"));
 
   // The host reaches the memory, the canonical allocator, and the entry
   // it starts.
@@ -666,9 +680,10 @@ TEST_CASE("A wasip2 module wraps in the component the host starts") {
   // The wasi interfaces the runtime meets, version included.
   const std::vector<std::string> imports = read_component_imports(component);
   const std::string_view interfaces[] = {
-      "wasi:io/error@0.2.12",   "wasi:io/streams@0.2.12",
-      "wasi:cli/stdin@0.2.12",  "wasi:cli/stdout@0.2.12",
-      "wasi:cli/stderr@0.2.12", "wasi:cli/exit@0.2.12",
+      "wasi:io/error@0.2.12",         "wasi:io/streams@0.2.12",
+      "wasi:cli/stdin@0.2.12",        "wasi:cli/stdout@0.2.12",
+      "wasi:cli/stderr@0.2.12",       "wasi:cli/exit@0.2.12",
+      "wasi:filesystem/types@0.2.12", "wasi:filesystem/preopens@0.2.12",
   };
   CHECK(imports.size() == std::size(interfaces));
   for (usize i = 0; i < std::size(interfaces); ++i) {

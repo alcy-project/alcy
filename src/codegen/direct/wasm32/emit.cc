@@ -199,16 +199,27 @@ Emitter::Emitter(codegen::EmitRequest request)
     EXIT = 4;
     SHIM_WRITE = 5;
     SHIM_READ = 6;
-    WRITE_ALL = 7;
-    PANIC = 8;
-    SYS_WRITE = 9;
-    ALLOC = 10;
-    DEALLOC = 11;
-    CHECK_OVERFLOW = 12;
-    CHECK_SHIFT = 13;
-    SYS_READ = 14;
-    CABI_REALLOC = 15;
-    RUNTIME_FUNCTIONS = 16;
+    SHIM_PREOPENS = 7;
+    SHIM_OPEN_AT = 8;
+    SHIM_READ_VIA_STREAM = 9;
+    SHIM_WRITE_VIA_STREAM = 10;
+    SHIM_BLOCKING_WRITE = 11;
+    SHIM_BLOCKING_READ = 12;
+    SHIM_SYNC = 13;
+    SHIM_SYNC_DATA = 14;
+    SHIM_DROP_DESCRIPTOR = 15;
+    SHIM_DROP_INPUT_STREAM = 16;
+    SHIM_DROP_OUTPUT_STREAM = 17;
+    WRITE_ALL = 18;
+    PANIC = 19;
+    SYS_WRITE = 20;
+    ALLOC = 21;
+    DEALLOC = 22;
+    CHECK_OVERFLOW = 23;
+    CHECK_SHIFT = 24;
+    SYS_READ = 25;
+    CABI_REALLOC = 26;
+    RUNTIME_FUNCTIONS = 27;
   } else {
     // The three imports the runtime needs come first; the extern "C"
     // declarations the program carries follow them, so they keep their
@@ -354,6 +365,54 @@ std::optional<std::pair<FuncType, u32>> Emitter::runtime_slot(
     return std::nullopt;
   }
   if (p2_) {
+    // The filesystem surface's slots, spelled the way the standard
+    // library's declarations spell them. A signature that does not
+    // match the slot's leaves the declaration unbound, and the call
+    // site reports it.
+    if (name == "preopens") {
+      return std::pair{FuncType{{ValType::I32}, {}}, SHIM_PREOPENS};
+    }
+    if (name == "open_at") {
+      return std::pair{
+          FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32,
+                    ValType::I32, ValType::I32, ValType::I32},
+                   {}},
+          SHIM_OPEN_AT};
+    }
+    if (name == "read_via_stream") {
+      return std::pair{FuncType{{ValType::I32, ValType::I64, ValType::I32}, {}},
+                       SHIM_READ_VIA_STREAM};
+    }
+    if (name == "write_via_stream") {
+      return std::pair{FuncType{{ValType::I32, ValType::I64, ValType::I32}, {}},
+                       SHIM_WRITE_VIA_STREAM};
+    }
+    if (name == "blocking_write") {
+      return std::pair{
+          FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
+                   {}},
+          SHIM_BLOCKING_WRITE};
+    }
+    if (name == "blocking_read") {
+      return std::pair{FuncType{{ValType::I32, ValType::I64, ValType::I32}, {}},
+                       SHIM_BLOCKING_READ};
+    }
+    if (name == "file_sync") {
+      return std::pair{FuncType{{ValType::I32, ValType::I32}, {}}, SHIM_SYNC};
+    }
+    if (name == "file_sync_data") {
+      return std::pair{FuncType{{ValType::I32, ValType::I32}, {}},
+                       SHIM_SYNC_DATA};
+    }
+    if (name == "drop_descriptor") {
+      return std::pair{FuncType{{ValType::I32}, {}}, SHIM_DROP_DESCRIPTOR};
+    }
+    if (name == "drop_input_stream") {
+      return std::pair{FuncType{{ValType::I32}, {}}, SHIM_DROP_INPUT_STREAM};
+    }
+    if (name == "drop_output_stream") {
+      return std::pair{FuncType{{ValType::I32}, {}}, SHIM_DROP_OUTPUT_STREAM};
+    }
     return std::nullopt;
   }
   if (name == "fd_write") {
@@ -467,6 +526,36 @@ void Emitter::declare_runtime() {
                                exit_type);
     SHIM_WRITE = builder_.add_import("wasi:cli/shim", "write", write_imp);
     SHIM_READ = builder_.add_import("wasi:cli/shim", "read", read_imp);
+    // The filesystem surface's slots, in their index order: each one
+    // answers through the shim's table like the stream writes.
+    const u32 retptr = builder_.add_type(FuncType{{ValType::I32}, {}});
+    const u32 open_at = builder_.add_type(
+        FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32,
+                  ValType::I32, ValType::I32, ValType::I32},
+                 {}});
+    const u32 stream_imp = builder_.add_type(
+        FuncType{{ValType::I32, ValType::I64, ValType::I32}, {}});
+    const u32 sync_imp =
+        builder_.add_type(FuncType{{ValType::I32, ValType::I32}, {}});
+    SHIM_PREOPENS = builder_.add_import("wasi:cli/shim", "preopens", retptr);
+    SHIM_OPEN_AT = builder_.add_import("wasi:cli/shim", "open-at", open_at);
+    SHIM_READ_VIA_STREAM =
+        builder_.add_import("wasi:cli/shim", "rvs", stream_imp);
+    SHIM_WRITE_VIA_STREAM =
+        builder_.add_import("wasi:cli/shim", "wvs", stream_imp);
+    SHIM_BLOCKING_WRITE =
+        builder_.add_import("wasi:cli/shim", "bwrite", write_imp);
+    SHIM_BLOCKING_READ =
+        builder_.add_import("wasi:cli/shim", "bread", stream_imp);
+    SHIM_SYNC = builder_.add_import("wasi:cli/shim", "sync", sync_imp);
+    SHIM_SYNC_DATA =
+        builder_.add_import("wasi:cli/shim", "sync-data", sync_imp);
+    SHIM_DROP_DESCRIPTOR =
+        builder_.add_import("wasi:cli/shim", "dropd", retptr);
+    SHIM_DROP_INPUT_STREAM =
+        builder_.add_import("wasi:cli/shim", "drops", retptr);
+    SHIM_DROP_OUTPUT_STREAM =
+        builder_.add_import("wasi:cli/shim", "dropo", retptr);
     // The extern "C" declarations that name the runtime's slots bind to
     // them; nothing else is imported on this target.
     extern_imports_.assign(storage_.external_functions().size(), NO_LOCAL);
