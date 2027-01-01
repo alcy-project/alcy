@@ -323,6 +323,11 @@ TEST_CASE("A sanitizer the backend cannot carry is refused") {
   CHECK(dir.write_file("main.al", PROGRAM));
   PipelineContext ctx{i18n::Language::EnUs};
   ctx.backend = codegen::Backend::Direct;
+  // The refusal under test is the sanitizer's, not the target's: the
+  // direct backend carries objects for Linux alone, so a host whose
+  // own target it does not write would refuse one check earlier.
+  ctx.target =
+      codegen::Target{"x86_64-unknown-linux-gnu", ir::PointerWidth::W64};
   base::Result<std::string, diag::Reported> refused = build_single_file(
       ctx, source, dir.join("out.o"),
       BuildPlan{.profile = BuildProfile{.sanitize = pkg::SanitizeAddress},
