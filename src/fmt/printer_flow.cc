@@ -265,6 +265,25 @@ Doc Printer::print_flow(const std::vector<const cst::Node*>& nodes,
     const bool semi_after_break =
         suppress && node.kind == cst::NodeKind::Token &&
         node.token == lexer::TokenKind::Semicolon && node.synthetic_semi;
+    // The semicolon the lexer inserts at a newline stands for the break
+    // that newline wrote. Inside a flow its bytes are that newline:
+    // printed as a token's text they break a line the group's own
+    // measure read as flat, and the pass over that output reads a
+    // comma and a tree the layout never planned. The break is the
+    // layout's own instead -- a hardline, which the group holding it
+    // answers broken and the next pass reads at the same spot.
+    if (!semi_after_break && node.kind == cst::NodeKind::Token &&
+        node.token == lexer::TokenKind::Semicolon && node.synthetic_semi) {
+      pieces.push_back(Piece{doc_hardline(), Sep::None});
+      suppress = true;
+      pending_break = false;
+      prev = &node;
+      prev_node = &node;
+      prev_generic = false;
+      prev_unary = false;
+      prev_asm_head = false;
+      continue;
+    }
     if (pieces.empty()) {
       sep = Sep::None;
     } else if (suppress) {
