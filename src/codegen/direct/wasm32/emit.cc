@@ -210,16 +210,22 @@ Emitter::Emitter(codegen::EmitRequest request)
     SHIM_DROP_DESCRIPTOR = 15;
     SHIM_DROP_INPUT_STREAM = 16;
     SHIM_DROP_OUTPUT_STREAM = 17;
-    WRITE_ALL = 18;
-    PANIC = 19;
-    SYS_WRITE = 20;
-    ALLOC = 21;
-    DEALLOC = 22;
-    CHECK_OVERFLOW = 23;
-    CHECK_SHIFT = 24;
-    SYS_READ = 25;
-    CABI_REALLOC = 26;
-    RUNTIME_FUNCTIONS = 27;
+    SHIM_CREATE_DIRECTORY_AT = 18;
+    SHIM_SET_SIZE = 19;
+    SHIM_STAT_AT = 20;
+    SHIM_RENAME_AT = 21;
+    SHIM_UNLINK_FILE_AT = 22;
+    SHIM_REMOVE_DIRECTORY_AT = 23;
+    WRITE_ALL = 24;
+    PANIC = 25;
+    SYS_WRITE = 26;
+    ALLOC = 27;
+    DEALLOC = 28;
+    CHECK_OVERFLOW = 29;
+    CHECK_SHIFT = 30;
+    SYS_READ = 31;
+    CABI_REALLOC = 32;
+    RUNTIME_FUNCTIONS = 33;
   } else {
     // The three imports the runtime needs come first; the extern "C"
     // declarations the program carries follow them, so they keep their
@@ -413,6 +419,41 @@ std::optional<std::pair<FuncType, u32>> Emitter::runtime_slot(
     if (name == "drop_output_stream") {
       return std::pair{FuncType{{ValType::I32}, {}}, SHIM_DROP_OUTPUT_STREAM};
     }
+    if (name == "create_directory_at") {
+      return std::pair{
+          FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
+                   {}},
+          SHIM_CREATE_DIRECTORY_AT};
+    }
+    if (name == "set_size") {
+      return std::pair{FuncType{{ValType::I32, ValType::I64, ValType::I32}, {}},
+                       SHIM_SET_SIZE};
+    }
+    if (name == "stat_file_at") {
+      return std::pair{FuncType{{ValType::I32, ValType::I32, ValType::I32,
+                                 ValType::I32, ValType::I32},
+                                {}},
+                       SHIM_STAT_AT};
+    }
+    if (name == "rename_at") {
+      return std::pair{
+          FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32,
+                    ValType::I32, ValType::I32, ValType::I32},
+                   {}},
+          SHIM_RENAME_AT};
+    }
+    if (name == "unlink_file_at") {
+      return std::pair{
+          FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
+                   {}},
+          SHIM_UNLINK_FILE_AT};
+    }
+    if (name == "remove_directory_at") {
+      return std::pair{
+          FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32},
+                   {}},
+          SHIM_REMOVE_DIRECTORY_AT};
+    }
     return std::nullopt;
   }
   if (name == "fd_write") {
@@ -556,6 +597,31 @@ void Emitter::declare_runtime() {
         builder_.add_import("wasi:cli/shim", "drops", retptr);
     SHIM_DROP_OUTPUT_STREAM =
         builder_.add_import("wasi:cli/shim", "dropo", retptr);
+    // The directory-level calls the whole-file surface grew: creation,
+    // truncation, the stat pair, the rename, and the two removals.
+    // Every one answers through the scratch pointer like the syncs do;
+    // stat's record lands there in the canonical ABI's own layout.
+    const u32 path_call = builder_.add_type(
+        FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32}, {}});
+    const u32 set_size = builder_.add_type(
+        FuncType{{ValType::I32, ValType::I64, ValType::I32}, {}});
+    const u32 stat_at = builder_.add_type(FuncType{
+        {ValType::I32, ValType::I32, ValType::I32, ValType::I32, ValType::I32},
+        {}});
+    const u32 rename_at = builder_.add_type(
+        FuncType{{ValType::I32, ValType::I32, ValType::I32, ValType::I32,
+                  ValType::I32, ValType::I32, ValType::I32},
+                 {}});
+    SHIM_CREATE_DIRECTORY_AT =
+        builder_.add_import("wasi:cli/shim", "mkdir-at", path_call);
+    SHIM_SET_SIZE = builder_.add_import("wasi:cli/shim", "set-size", set_size);
+    SHIM_STAT_AT = builder_.add_import("wasi:cli/shim", "stat-at", stat_at);
+    SHIM_RENAME_AT =
+        builder_.add_import("wasi:cli/shim", "rename-at", rename_at);
+    SHIM_UNLINK_FILE_AT =
+        builder_.add_import("wasi:cli/shim", "unlink-at", path_call);
+    SHIM_REMOVE_DIRECTORY_AT =
+        builder_.add_import("wasi:cli/shim", "rmdir-at", path_call);
     // The extern "C" declarations that name the runtime's slots bind to
     // them; nothing else is imported on this target.
     extern_imports_.assign(storage_.external_functions().size(), NO_LOCAL);

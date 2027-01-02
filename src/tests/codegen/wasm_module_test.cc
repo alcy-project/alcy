@@ -622,8 +622,8 @@ TEST_CASE("A wasip2 module imports the component-model surface") {
       read_imports(module);
   // The runtime's imports, in the order the emitter declares them:
   // the wasi interfaces version-pinned, the streams' dispatchers, and
-  // the filesystem surface's eleven slots beside them.
-  CHECK(imports.size() == 18);
+  // the filesystem surface's seventeen slots beside them.
+  CHECK(imports.size() == 24);
   CHECK(imports[0] ==
         std::pair("wasi:io/error@0.2.12", "[resource-drop]error"));
   CHECK(imports[1] == std::pair("wasi:cli/stdout@0.2.12", "get-stdout"));
@@ -643,6 +643,12 @@ TEST_CASE("A wasip2 module imports the component-model surface") {
   CHECK(imports[15] == std::pair("wasi:cli/shim", "dropd"));
   CHECK(imports[16] == std::pair("wasi:cli/shim", "drops"));
   CHECK(imports[17] == std::pair("wasi:cli/shim", "dropo"));
+  CHECK(imports[18] == std::pair("wasi:cli/shim", "mkdir-at"));
+  CHECK(imports[19] == std::pair("wasi:cli/shim", "set-size"));
+  CHECK(imports[20] == std::pair("wasi:cli/shim", "stat-at"));
+  CHECK(imports[21] == std::pair("wasi:cli/shim", "rename-at"));
+  CHECK(imports[22] == std::pair("wasi:cli/shim", "unlink-at"));
+  CHECK(imports[23] == std::pair("wasi:cli/shim", "rmdir-at"));
 
   // The host reaches the memory, the canonical allocator, and the entry
   // it starts.
