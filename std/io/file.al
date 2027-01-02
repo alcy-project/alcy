@@ -747,6 +747,8 @@ use std::arch::syscall::syscall4
   extern "C" {
     fn open(path: *u8, flags: i32, mode: i32) -> i32
 
+    fn creat(path: *u8, mode: i32) -> i32
+
     fn read(fd: i32, bytes: *u8, count: usize) -> i64
 
     fn write(fd: i32, bytes: *u8, count: usize) -> i64
@@ -791,6 +793,17 @@ use std::arch::syscall::syscall4
     mut cpath := c_path(path)
     name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *u8
     ret unsafe { open(name, flags, mode) }
+  }
+
+  // The create-and-truncate open, through `creat`: the same flags
+  // `open` would take, with the mode in a fixed argument. The variadic
+  // third slot of `open` handed the kernel a zero here - the file came
+  // back with no owner bits, and every later open of it kept EACCES -
+  // so the mode rides the call whose signature carries it.
+  unsafe fn creat_at(path: &[u8], mode: i32) -> i32 {
+    mut cpath := c_path(path)
+    name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *u8
+    ret unsafe { creat(name, mode) }
   }
 
   fn close_fd(fd: i32) {
@@ -878,7 +891,7 @@ use std::arch::syscall::syscall4
   }
 
   fn write_file_parts(path: &Path, bytes: &[u8]) -> Result<usize, OsError> {
-    fd := unsafe { open_at(path.encoded_bytes().as_slice(), O_WRONLY + O_CREAT + O_TRUNC, 420) } // 0644
+    fd := unsafe { creat_at(path.encoded_bytes().as_slice(), 420) } // 0644
     if fd < 0 {
       ret Result::Err(just_reported())
     }
@@ -1742,7 +1755,10 @@ fn a_missing_file_reads_as_not_found() {
   match read_file_bytes(&path) {
     Result::Ok(_) => panic("a missing file has no bytes to read"),
     Result::Err(e) => {
-      assert(kind_is_not_found(e.kind()), "a missing file reads as not found")
+      assert(
+        kind_is_not_found(e.kind()),
+        format("a missing file reads as not found: errno {}", e.code()).as_str(),
+      )
     }
   }
 }
