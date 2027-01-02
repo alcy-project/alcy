@@ -175,6 +175,15 @@ use std::arch::syscall::syscall3
   )
 ]
 use std::arch::syscall::syscall4
+
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use std::arch::syscall::syscall5
 
 #[
@@ -226,6 +235,15 @@ use std::arch::syscall::SYS_UNLINKAT
   )
 ]
 use std::arch::syscall::SYS_RENAMEAT
+
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
 use std::arch::syscall::SYS_RENAMEAT2
 
 #[
