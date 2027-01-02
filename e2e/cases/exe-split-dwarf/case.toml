@@ -11,6 +11,9 @@ stdout = "25\n"
 [program.sweep.wasm]
 skip = "split DWARF is an LLVM native-object capability"
 
+[program.sweep.darwin]
+skip = "a Mach-O object carries its DWARF the dSYM way and has no side file"
+
 [program.sweep.qemu-aarch64]
 skip = "the qemu legs build with the direct backend, which does not carry split DWARF"
 
