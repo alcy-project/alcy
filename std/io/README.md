@@ -43,6 +43,26 @@ was created under is a directory entry, and lives in the directory:
 making a fresh name survive power loss takes a sync of the directory
 itself, which this package does not carry yet.
 
+## The moves the directory answers
+
+Beside the whole-file reads and writes the package carries the
+directory-level surface: `create_dir`, `remove_file`, `remove_dir`,
+and `rename`, plus the questions a caller asks before and after them
+— `exists`, `metadata`, and `set_len`, which cuts an existing file
+down or stretches it with zeros. `rename` answers in one step the
+kernel performs: a caller that needs the old contents or the new
+ones, never a mixture, writes to a fresh name and renames.
+
+`metadata` answers the kind the path names (`FileKind`: a file, a
+directory, a symbolic link, or something else), the bytes it holds,
+and the timestamps the platform keeps — a moment it does not
+maintain answers nothing. The read goes through the symbolic link the
+path names, the way an open would.
+
+A directory removal takes an empty one: entries left inside answer
+the kernel's own refusal. A removal of nothing is a refusal too, and
+`exists` answers false there rather than raising.
+
 ## The standard streams
 
 `print` and its forms write through to the kernel as they format: no
@@ -53,20 +73,29 @@ call retries inside the print machinery.
 
 ## What each target carries
 
-Linux on x86_64, riscv64, and aarch64 answers the file calls and the
-syncs through the `arch` package's syscall wrappers. Darwin answers
-them through the C library, the only surface the system sanctions;
-it draws no line a fdatasync would read, so both syncs are `fsync`
-there. Windows answers them through kernel32, declared as a foreign
-interface the link resolves: the reads and writes through `ReadFile`
-and `WriteFile`, the syncs through `FlushFileBuffers`, which carries
-the data and the metadata alike so `sync_file_data` draws no weaker
-line there. WASI answers them through the calls the runtime carries:
+Linux on x86_64, riscv64, and aarch64 answers the file calls, the
+syncs, and the directory-level surface through the `arch` package's
+syscall wrappers — the `*at` forms and `statx`, whose wider answer
+the buffer grants room for in full. Darwin answers them through the C
+library, the only surface the system sanctions; it draws no line a
+fdatasync would read, so both syncs are `fsync` there, and the move
+is the `renameat` form. Windows answers them through kernel32,
+declared as a foreign interface the link resolves: the reads and
+writes through `ReadFile` and `WriteFile`, the syncs through
+`FlushFileBuffers`, which carries the data and the metadata alike so
+`sync_file_data` draws no weaker line there, and the directory work
+through `DeleteFileW`, `RemoveDirectoryW`, `MoveFileExW`, and
+`CreateDirectoryW`, with `GetFileAttributesExW` answering what a path
+names. WASI answers them through the calls the runtime carries:
 preview1's through the preopened directory whose name prefixes the
-path — the one the runner mounted — and preview2's through `open-at`
-on the same directories, streams for the bytes and the descriptor's
-syncs for the line. There the two syncs are their own calls, drawn in
-full.
+path — the one the runner mounted — with `path_unlink_file`,
+`path_remove_directory`, `path_rename`, `path_create_directory`, and
+the filestat pair beside the opens; and preview2's through `open-at`
+on the same directories, streams for the bytes, the descriptor's
+syncs for the line, and the descriptor's own `create-directory-at`,
+`set-size`, `stat-at`, `rename-at`, `unlink-file-at`, and
+`remove-directory-at` for the rest. There the two syncs are their own
+calls, drawn in full.
 Every other target reports the gap with the panic the unimplemented
 surfaces raise, and a mapping names no concept at all where no
 mapping call exists (`alcy/std/mmap`).

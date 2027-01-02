@@ -21,6 +21,12 @@
 
   pub const O_TRUNC: i64 := 512
 
+  // The `*at` calls' flags: `unlinkat(2)` removing a directory, and
+  // the `statx(2)` mask bit set for type, mode, links, size, times.
+  pub const AT_REMOVEDIR: i64 := 512
+
+  pub const STATX_BASIC_STATS: i64 := 2047
+
   // The mode `open(2)` receives for a created file: 0666.
   pub const MODE_CREATE: i64 := 438
 
@@ -65,6 +71,18 @@
 
   pub const SYS_OPENAT: i64 := 257
 
+  pub const SYS_MKDIRAT: i64 := 258
+
+  pub const SYS_UNLINKAT: i64 := 263
+
+  pub const SYS_RENAMEAT: i64 := 264
+
+  pub const SYS_RENAMEAT2: i64 := 316
+
+  pub const SYS_FTRUNCATE: i64 := 77
+
+  pub const SYS_STATX: i64 := 332
+
   // `nr` goes in rax and comes back with the result, so the input and
   // the output share the register. rcx and r11 are the two the kernel
   // clobbers.
@@ -104,6 +122,21 @@
         in("rsi") b,
         in("rdx") c,
         in("r10") d,
+        clobber("rcx", "r11", "memory"),
+      )
+    }
+  }
+
+  pub unsafe fn syscall5(nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 {
+    ret unsafe {
+      asm(
+        "syscall",
+        inout("rax") nr,
+        in("rdi") a,
+        in("rsi") b,
+        in("rdx") c,
+        in("r10") d,
+        in("r8") e,
         clobber("rcx", "r11", "memory"),
       )
     }
@@ -171,6 +204,18 @@
 
   pub const SYS_OPENAT: i64 := 56
 
+  pub const SYS_MKDIRAT: i64 := 34
+
+  pub const SYS_UNLINKAT: i64 := 35
+
+  pub const SYS_RENAMEAT: i64 := 38
+
+  pub const SYS_RENAMEAT2: i64 := 276
+
+  pub const SYS_FTRUNCATE: i64 := 46
+
+  pub const SYS_STATX: i64 := 291
+
   // The number rides in a7 and the result comes back in a0; the kernel
   // keeps every other register, so only memory is clobbered.
   pub unsafe fn syscall0(nr: i64) -> i64 {
@@ -200,6 +245,21 @@
         in("a1") b,
         in("a2") c,
         in("a3") d,
+        clobber("memory"),
+      )
+    }
+  }
+
+  pub unsafe fn syscall5(nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 {
+    ret unsafe {
+      asm(
+        "ecall",
+        in("a7") nr,
+        inout("a0") a,
+        in("a1") b,
+        in("a2") c,
+        in("a3") d,
+        in("a4") e,
         clobber("memory"),
       )
     }
@@ -267,6 +327,18 @@
 
   pub const SYS_OPENAT: i64 := 56
 
+  pub const SYS_MKDIRAT: i64 := 34
+
+  pub const SYS_UNLINKAT: i64 := 35
+
+  pub const SYS_RENAMEAT: i64 := 38
+
+  pub const SYS_RENAMEAT2: i64 := 276
+
+  pub const SYS_FTRUNCATE: i64 := 46
+
+  pub const SYS_STATX: i64 := 291
+
   // The number rides in x8 and the result comes back in x0; the kernel
   // keeps every other register, so only memory is clobbered.
   pub unsafe fn syscall0(nr: i64) -> i64 {
@@ -294,6 +366,21 @@
         in("x1") b,
         in("x2") c,
         in("x3") d,
+        clobber("memory"),
+      )
+    }
+  }
+
+  pub unsafe fn syscall5(nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 {
+    ret unsafe {
+      asm(
+        "svc",
+        in("x8") nr,
+        inout("x0") a,
+        in("x1") b,
+        in("x2") c,
+        in("x3") d,
+        in("x4") e,
         clobber("memory"),
       )
     }

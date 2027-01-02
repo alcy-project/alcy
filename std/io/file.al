@@ -175,6 +175,98 @@ use std::arch::syscall::syscall3
   )
 ]
 use std::arch::syscall::syscall4
+use std::arch::syscall::syscall5
+
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
+use std::arch::syscall::syscall6
+
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
+use std::arch::syscall::syscall2
+
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
+use std::arch::syscall::SYS_MKDIRAT
+
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
+use std::arch::syscall::SYS_UNLINKAT
+
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
+use std::arch::syscall::SYS_RENAMEAT
+use std::arch::syscall::SYS_RENAMEAT2
+
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
+use std::arch::syscall::SYS_FTRUNCATE
+
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
+use std::arch::syscall::SYS_STATX
+
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
+use std::arch::syscall::STATX_BASIC_STATS
+
+#[
+  when(
+    target
+      .os ==
+      "linux" &&
+      (target.arch == "x86_64" || target.arch == "riscv64" || target.arch == "aarch64")
+  )
+]
+use std::arch::syscall::AT_REMOVEDIR
 
 #[
   when(
@@ -352,6 +444,211 @@ use std::arch::syscall::syscall4
     }
     ret Result::Ok(())
   }
+
+  // The path as the `*at` calls read it: the caller's bytes with the
+  // zero the kernel expects at the end.
+  fn zero_path(bytes: &[u8]) -> Vec<u8> {
+    mut out := Vec::<u8>::with_capacity(bytes.len() + 1)
+    mut at := 0usize
+    while at < bytes.len() {
+      out.push(bytes[at])
+      at = at + 1
+    }
+    out.push(0u8)
+    ret out
+  }
+
+  // A path too long for the kernel's own buffer gets refused before
+  // the call that would report it.
+  fn guard_path(path: &Path) -> Result<Vec<u8>, OsError> {
+    encoded := path.encoded_bytes()
+    if encoded.len() >= 4096 {
+      ret Result::Err(
+        from_errno((0 - ENAMETOOLONG) as u32).or_panic("a reported errno is never zero")
+      )
+    }
+    ret Result::Ok(zero_path(encoded.as_slice()))
+  }
+
+  // The mode bits the statx answer carries, and the kind they name.
+  fn kind_of_mode(mode: u32) -> FileKind {
+    format := mode & 61440u32
+    if format == 32768u32 {
+      ret FileKind::File
+    }
+    if format == 16384u32 {
+      ret FileKind::Dir
+    }
+    if format == 40960u32 {
+      ret FileKind::Symlink
+    }
+    ret FileKind::Other
+  }
+
+  // A unix second the kernel reported, or nothing when it named a
+  // moment the u64 answer cannot carry.
+  fn second_of(sec: i64) -> Option<u64> {
+    if sec < 0i64 {
+      ret Option::None
+    }
+    ret Option::Some(sec as u64)
+  }
+
+  // What the kernel answered about `path`, read through a symbolic
+  // link it names.
+  pub fn metadata(path: &Path) -> Result<FileMeta, OsError> {
+    match guard_path(path) {
+      Result::Ok(mut cpath) => {
+        name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *mut u8
+        // The buffer the kernel fills runs past the fields this read
+        // names on the kernels that carry the newer statx members, so
+        // the room the call may write is granted in full.
+        mut stx := Vec::<u8>::with_capacity(256usize)
+        buf := unsafe { slice_at_mut(stx.spare_capacity_mut(), 0) } as *mut u8
+        n := unsafe {
+          syscall6(
+            SYS_STATX,
+            AT_FDCWD,
+            name as i64,
+            0i64,
+            STATX_BASIC_STATS,
+            buf as i64,
+            0i64,
+          )
+        }
+        if n < 0 {
+          ret Result::Err(
+            from_errno((0 - n) as u32).or_panic("a reported errno is never zero")
+          )
+        }
+        mode := unsafe { *(unsafe { ptr_offset(buf, 28isize) } as *mut u16) } as u32
+        size := unsafe { *(unsafe { ptr_offset(buf, 40isize) } as *mut u64) }
+        modified := unsafe { *(unsafe { ptr_offset(buf, 112isize) } as *mut i64) }
+        accessed := unsafe { *(unsafe { ptr_offset(buf, 64isize) } as *mut i64) }
+        ret Result::Ok(
+          FileMeta {
+            kind: kind_of_mode(mode),
+            size: size,
+            modified: second_of(modified),
+            accessed: second_of(accessed),
+          }
+        )
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Removes the file at `path`. A directory is not a file; the call
+  // reports the kernel's answer instead.
+  pub fn remove_file(path: &Path) -> Result<(), OsError> {
+    match guard_path(path) {
+      Result::Ok(mut cpath) => {
+        name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *mut u8
+        n := unsafe { syscall3(SYS_UNLINKAT, AT_FDCWD, name as i64, 0i64) }
+        if n < 0 {
+          ret Result::Err(
+            from_errno((0 - n) as u32).or_panic("a reported errno is never zero")
+          )
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Removes the empty directory at `path`.
+  pub fn remove_dir(path: &Path) -> Result<(), OsError> {
+    match guard_path(path) {
+      Result::Ok(mut cpath) => {
+        name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *mut u8
+        n := unsafe { syscall3(SYS_UNLINKAT, AT_FDCWD, name as i64, AT_REMOVEDIR) }
+        if n < 0 {
+          ret Result::Err(
+            from_errno((0 - n) as u32).or_panic("a reported errno is never zero")
+          )
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Moves `from` to `to`, replacing what `to` named: the switch the
+  // kernel answers in one step, never as a copy and a delete.
+  pub fn rename(from: &Path, to: &Path) -> Result<(), OsError> {
+    match guard_path(from) {
+      Result::Ok(mut old) => {
+        match guard_path(to) {
+          Result::Ok(mut new) => {
+            old_name := unsafe { slice_at_mut(old.as_mut_slice(), 0) } as *mut u8
+            new_name := unsafe { slice_at_mut(new.as_mut_slice(), 0) } as *mut u8
+            n := unsafe {
+              syscall5(
+                SYS_RENAMEAT2,
+                AT_FDCWD,
+                old_name as i64,
+                AT_FDCWD,
+                new_name as i64,
+                0i64,
+              )
+            }
+            if n < 0 {
+              ret Result::Err(
+                from_errno((0 - n) as u32).or_panic("a reported errno is never zero")
+              )
+            }
+            ret Result::Ok(())
+          }
+          Result::Err(e) => ret Result::Err(e),
+        }
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Creates the directory `path` names. The mode the kernel receives
+  // is 0777, cut down by the umask it enforces.
+  pub fn create_dir(path: &Path) -> Result<(), OsError> {
+    match guard_path(path) {
+      Result::Ok(mut cpath) => {
+        name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *mut u8
+        n := unsafe { syscall3(SYS_MKDIRAT, AT_FDCWD, name as i64, 511i64) }
+        if n < 0 {
+          ret Result::Err(
+            from_errno((0 - n) as u32).or_panic("a reported errno is never zero")
+          )
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Cuts the file at `path` down to `size` bytes, or stretches it with
+  // zeros up to that length. The file has to be there already; the
+  // call opens it for writing and nothing else.
+  pub fn set_len(path: &Path, size: u64) -> Result<(), OsError> {
+    match guard_path(path) {
+      Result::Ok(mut cpath) => {
+        name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *mut u8
+        fd := unsafe { syscall4(SYS_OPENAT, AT_FDCWD, name as i64, O_WRONLY, 0i64) }
+        if fd < 0 {
+          ret Result::Err(
+            from_errno((0 - fd) as u32).or_panic("a reported errno is never zero")
+          )
+        }
+        n := unsafe { syscall2(SYS_FTRUNCATE, fd, size as i64) }
+        close_fd(fd)
+        if n < 0 {
+          ret Result::Err(
+            from_errno((0 - n) as u32).or_panic("a reported errno is never zero")
+          )
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
 }
 
 #[
@@ -442,6 +739,26 @@ use std::arch::syscall::syscall4
       dst_len: i32,
     ) ->
       i32
+
+    fn DeleteFileW(name: *u16) -> i32
+
+    fn RemoveDirectoryW(name: *u16) -> i32
+
+    fn CreateDirectoryW(name: *u16, security: *u8) -> i32
+
+    fn MoveFileExW(old: *u16, new: *u16, flags: u32) -> i32
+
+    fn GetFileAttributesExW(name: *u16, level: u32, data: *u8) -> i32
+
+    fn SetFilePointerEx(
+      file: *u8,
+      distance: i64,
+      moved: *mut i64,
+      origin: u32,
+    ) ->
+      i32
+
+    fn SetEndOfFile(file: *u8) -> i32
   }
 
   const GENERIC_READ: u32 := 2147483648u32
@@ -738,6 +1055,212 @@ use std::arch::syscall::syscall4
   pub fn sync_file_data(path: &Path) -> Result<(), OsError> {
     ret flush_open(path)
   }
+
+  const FILE_ATTRIBUTE_DIRECTORY: u32 := 16u32
+
+  const FILE_ATTRIBUTE_REPARSE_POINT: u32 := 1024u32
+
+  const MOVEFILE_REPLACE_EXISTING: u32 := 1u32
+
+  const INVALID_FILE_TIME: u64 := 0u64
+
+  // FILETIME ticks are hundredths of a microsecond counted from 1601;
+  // the unix second the same moment names comes out of the shift.
+  const FILETIME_TO_UNIX: u64 := 11644473600u64
+
+  // The path as the wide calls read it, or why it could not be spelled.
+  fn wide_path(path: &Path) -> Result<Vec<u16>, OsError> {
+    ret wide_name(path.encoded_bytes().as_slice())
+  }
+
+  // What the attributes answered about `path`: the kind the attribute
+  // bits name, the size the two halves hold, and the moments the
+  // timestamps count.
+  pub fn metadata(path: &Path) -> Result<FileMeta, OsError> {
+    match wide_path(path) {
+      Result::Ok(mut name) => {
+        mut data := Vec::<u32>::with_capacity(9usize)
+        ok := unsafe {
+          GetFileAttributesExW(
+            unsafe { slice_at_mut(name.as_mut_slice(), 0) } as *u16,
+            0u32,
+            slice_at_mut(data.spare_capacity_mut(), 0) as *mut u8,
+          )
+        }
+        if ok == 0 {
+          ret Result::Err(
+            from_errno(last_error())
+              .or_panic(
+                "a failed call reports an error",
+              )
+          )
+        }
+        unsafe { data.set_len(9usize) }
+        attributes := data[0]
+        size := (data[7] as u64 << 32) | data[8] as u64
+        modified := filetime_to_unix(data[5], data[6])
+        accessed := filetime_to_unix(data[3], data[4])
+        mut kind := FileKind::File
+        if attributes & FILE_ATTRIBUTE_DIRECTORY != 0u32 {
+          kind = FileKind::Dir
+        }
+        if attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0u32 {
+          kind = FileKind::Symlink
+        }
+        ret Result::Ok(
+          FileMeta {
+            kind: kind,
+            size: size,
+            modified: modified,
+            accessed: accessed,
+          }
+        )
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // The unix second the FILETIME's two halves name, or nothing when
+  // the handle carries no moment at all.
+  fn filetime_to_unix(low: u32, high: u32) -> Option<u64> {
+    ticks := (high as u64 << 32) | low as u64
+    if ticks == INVALID_FILE_TIME {
+      ret Option::None
+    }
+    ret Option::Some(ticks / 10000000u64 - FILETIME_TO_UNIX)
+  }
+
+  // Removes the file at `path`. A directory is not a file; the call
+  // reports the refusal instead.
+  pub fn remove_file(path: &Path) -> Result<(), OsError> {
+    match wide_path(path) {
+      Result::Ok(mut name) => {
+        if unsafe { DeleteFileW(unsafe { slice_at_mut(name.as_mut_slice(), 0) } as *u16) } == 0 {
+          ret Result::Err(
+            from_errno(last_error())
+              .or_panic(
+                "a failed call reports an error",
+              )
+          )
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Removes the empty directory at `path`.
+  pub fn remove_dir(path: &Path) -> Result<(), OsError> {
+    match wide_path(path) {
+      Result::Ok(mut name) => {
+        if unsafe { RemoveDirectoryW(unsafe { slice_at_mut(name.as_mut_slice(), 0) } as *u16) } == 0 {
+          ret Result::Err(
+            from_errno(last_error())
+              .or_panic(
+                "a failed call reports an error",
+              )
+          )
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Moves `from` to `to`, replacing what `to` named.
+  pub fn rename(from: &Path, to: &Path) -> Result<(), OsError> {
+    match wide_path(from) {
+      Result::Ok(mut old) => {
+        match wide_path(to) {
+          Result::Ok(mut new) => {
+            moved := unsafe {
+              MoveFileExW(
+                unsafe { slice_at_mut(old.as_mut_slice(), 0) } as *u16,
+                unsafe { slice_at_mut(new.as_mut_slice(), 0) } as *u16,
+                MOVEFILE_REPLACE_EXISTING,
+              )
+            }
+            if moved == 0 {
+              ret Result::Err(
+                from_errno(last_error())
+                  .or_panic(
+                    "a failed call reports an error",
+                  )
+              )
+            }
+            ret Result::Ok(())
+          }
+          Result::Err(e) => ret Result::Err(e),
+        }
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Creates the directory `path` names.
+  pub fn create_dir(path: &Path) -> Result<(), OsError> {
+    match wide_path(path) {
+      Result::Ok(mut name) => {
+        if unsafe {
+          CreateDirectoryW(
+            unsafe { slice_at_mut(name.as_mut_slice(), 0) } as *u16,
+            0 as *u8,
+          )
+        } == 0 {
+          ret Result::Err(
+            from_errno(last_error())
+              .or_panic(
+                "a failed call reports an error",
+              )
+          )
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Cuts the file at `path` down to `size` bytes, or stretches it with
+  // zeros up to that length. The file opens for writing and nothing
+  // else; a missing file is a refusal, not a creation.
+  pub fn set_len(path: &Path, size: u64) -> Result<(), OsError> {
+    match wide_path(path) {
+      Result::Ok(mut name) => {
+        file := unsafe {
+          CreateFileW(
+            unsafe { slice_at_mut(name.as_mut_slice(), 0) } as *u16,
+            GENERIC_WRITE,
+            FILE_SHARE_READ,
+            0 as *u8,
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            0 as *u8,
+          )
+        }
+        if file == 0 as *u8 {
+          ret Result::Err(
+            from_errno(last_error())
+              .or_panic(
+                "a failed call reports an error",
+              )
+          )
+        }
+        moved := unsafe { SetFilePointerEx(file, size as i64, 0 as *mut i64, 0u32) }
+        cut := unsafe { SetEndOfFile(file) }
+        _ := unsafe { CloseHandle(file) }
+        if moved == 0 || cut == 0 {
+          ret Result::Err(
+            from_errno(last_error())
+              .or_panic(
+                "a failed call reports an error",
+              )
+          )
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -759,6 +1282,18 @@ use std::arch::syscall::syscall4
     fn close(fd: i32) -> i32
 
     fn fsync(fd: i32) -> i32
+
+    fn unlink(path: *u8) -> i32
+
+    fn rmdir(path: *u8) -> i32
+
+    fn renameat(old_dir: i32, old: *u8, new_dir: i32, new: *u8) -> i32
+
+    fn mkdir(path: *u8, mode: i32) -> i32
+
+    fn stat(path: *u8, buf: *mut u8) -> i32
+
+    fn ftruncate(fd: i32, length: i64) -> i32
   }
 
   const O_RDONLY: i32 := 0
@@ -790,6 +1325,20 @@ use std::arch::syscall::syscall4
   // replace it.
   fn just_reported() -> OsError {
     ret from_errno(unsafe { errno() } as u32).or_panic("a reported errno is never zero")
+  }
+
+  // A path too long for the kernel's own buffer gets refused before
+  // the call that would report it.
+  fn guard_path(path: &Path) -> Result<Vec<u8>, OsError> {
+    encoded := path.encoded_bytes()
+    if encoded.len() >= 4096 {
+      ret Result::Err(
+        from_errno(36u32)
+          .or_panic("a reported errno is never zero") // ENAMETOOLONG
+
+      )
+    }
+    ret Result::Ok(c_path(encoded.as_slice()))
   }
 
   unsafe fn open_at(path: &[u8], flags: i32, mode: i32) -> i32 {
@@ -928,6 +1477,146 @@ use std::arch::syscall::syscall4
     }
     ret Result::Ok(())
   }
+
+  // The mode bits the stat answer carries, and the kind they name.
+  fn kind_of_mode(mode: u32) -> FileKind {
+    format := mode & 61440u32
+    if format == 32768u32 {
+      ret FileKind::File
+    }
+    if format == 16384u32 {
+      ret FileKind::Dir
+    }
+    if format == 40960u32 {
+      ret FileKind::Symlink
+    }
+    ret FileKind::Other
+  }
+
+  // A unix second the kernel reported, or nothing when it named a
+  // moment the u64 answer cannot carry.
+  fn second_of(sec: i64) -> Option<u64> {
+    if sec < 0i64 {
+      ret Option::None
+    }
+    ret Option::Some(sec as u64)
+  }
+
+  // What the kernel answered about `path`, read through a symbolic
+  // link it names. The stat buffer's fields sit where the C library
+  // lays them out: the mode in the second word, the size near the end.
+  pub fn metadata(path: &Path) -> Result<FileMeta, OsError> {
+    match guard_path(path) {
+      Result::Ok(mut cpath) => {
+        name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *mut u8
+        mut st := Vec::<u8>::with_capacity(256usize)
+        buf := unsafe { slice_at_mut(st.spare_capacity_mut(), 0) } as *mut u8
+        if unsafe { stat(name, buf) } != 0 {
+          ret Result::Err(just_reported())
+        }
+        mode := unsafe { *(unsafe { ptr_offset(buf, 4isize) } as *mut u16) } as u32
+        size := unsafe { *(unsafe { ptr_offset(buf, 96isize) } as *mut u64) }
+        modified := unsafe { *(unsafe { ptr_offset(buf, 48isize) } as *mut i64) }
+        accessed := unsafe { *(unsafe { ptr_offset(buf, 32isize) } as *mut i64) }
+        ret Result::Ok(
+          FileMeta {
+            kind: kind_of_mode(mode),
+            size: size,
+            modified: second_of(modified),
+            accessed: second_of(accessed),
+          }
+        )
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Removes the file at `path`. A directory is not a file; the call
+  // reports the refusal instead.
+  pub fn remove_file(path: &Path) -> Result<(), OsError> {
+    match guard_path(path) {
+      Result::Ok(mut cpath) => {
+        name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *mut u8
+        if unsafe { unlink(name) } != 0 {
+          ret Result::Err(just_reported())
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Removes the empty directory at `path`.
+  pub fn remove_dir(path: &Path) -> Result<(), OsError> {
+    match guard_path(path) {
+      Result::Ok(mut cpath) => {
+        name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *mut u8
+        if unsafe { rmdir(name) } != 0 {
+          ret Result::Err(just_reported())
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Moves `from` to `to`, replacing what `to` named: the switch the
+  // kernel answers in one step, never as a copy and a delete. The
+  // at-form is the call the surface spells: the plain `rename` name is
+  // the move this function itself answers under.
+  pub fn rename(from: &Path, to: &Path) -> Result<(), OsError> {
+    match guard_path(from) {
+      Result::Ok(mut old) => {
+        match guard_path(to) {
+          Result::Ok(mut new) => {
+            old_name := unsafe { slice_at_mut(old.as_mut_slice(), 0) } as *mut u8
+            new_name := unsafe { slice_at_mut(new.as_mut_slice(), 0) } as *mut u8
+            if unsafe { renameat(AT_FDCWD, old_name, AT_FDCWD, new_name) } != 0 {
+              ret Result::Err(just_reported())
+            }
+            ret Result::Ok(())
+          }
+          Result::Err(e) => ret Result::Err(e),
+        }
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // The open-at descriptor the at-form calls read for "here": Darwin
+  // spells it with a minus two.
+  const AT_FDCWD: i32 := -2
+
+  // Creates the directory `path` names. The mode the kernel receives
+  // is 0777, cut down by the umask it enforces.
+  pub fn create_dir(path: &Path) -> Result<(), OsError> {
+    match guard_path(path) {
+      Result::Ok(mut cpath) => {
+        name := unsafe { slice_at_mut(cpath.as_mut_slice(), 0) } as *mut u8
+        if unsafe { mkdir(name, 511i32) } != 0 {
+          ret Result::Err(just_reported())
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Cuts the file at `path` down to `size` bytes, or stretches it with
+  // zeros up to that length. The file has to be there already; the
+  // call opens it for writing and nothing else.
+  pub fn set_len(path: &Path, size: u64) -> Result<(), OsError> {
+    fd := unsafe { open_at(path.encoded_bytes().as_slice(), O_WRONLY, 0) }
+    if fd < 0 {
+      ret Result::Err(just_reported())
+    }
+    n := unsafe { ftruncate(fd, size as i64) }
+    close_fd(fd)
+    if n != 0 {
+      ret Result::Err(just_reported())
+    }
+    ret Result::Ok(())
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -963,6 +1652,33 @@ use std::arch::syscall::syscall4
     fn fd_prestat_get(fd: i32, prestat: *mut u8) -> i32
 
     fn fd_prestat_dir_name(fd: i32, path: *mut u8, path_len: usize) -> i32
+
+    fn path_unlink_file(fd: i32, path: *u8, path_len: usize) -> i32
+
+    fn path_remove_directory(fd: i32, path: *u8, path_len: usize) -> i32
+
+    fn path_create_directory(fd: i32, path: *u8, path_len: usize) -> i32
+
+    fn path_rename(
+      fd: i32,
+      old_path: *u8,
+      old_len: usize,
+      new_fd: i32,
+      new_path: *u8,
+      new_len: usize,
+    ) ->
+      i32
+
+    fn path_filestat_get(
+      fd: i32,
+      flags: u32,
+      path: *u8,
+      path_len: usize,
+      buf: *mut u8,
+    ) ->
+      i32
+
+    fn fd_filestat_set_size(fd: i32, size: u64) -> i32
   }
 
   const WASI_O_CREAT: u32 := 1u32
@@ -1235,6 +1951,161 @@ use std::arch::syscall::syscall4
       Result::Err(e) => ret Result::Err(e),
     }
   }
+
+  const WASI_RIGHT_FILESTAT_SET_SIZE: u64 := 4096u64
+
+  // The path relative to the preopened directory it opens through,
+  // with the descriptor and the separator's width. The bytes stay the
+  // caller's; the calls read them where they are.
+  fn wasi_at(bytes: &[u8]) -> Result<(i32, *u8, usize), OsError> {
+    match wasi_resolve(bytes) {
+      Result::Ok(spot) => {
+        base := unsafe { slice_at(bytes, 0) } as *u8
+        rel := unsafe { ptr_offset(base, spot.1 as isize) } as *u8
+        ret Result::Ok((spot.0, rel, bytes.len() - spot.1))
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // The filetype byte the preview1 stat answers, and the kind it names.
+  fn kind_of_wasi_type(filetype: u8) -> FileKind {
+    if filetype == 4u8 {
+      ret FileKind::File
+    }
+    if filetype == 3u8 {
+      ret FileKind::Dir
+    }
+    if filetype == 5u8 {
+      ret FileKind::Symlink
+    }
+    ret FileKind::Other
+  }
+
+  // A unix second the runtime reported: preview1 stamps are
+  // nanoseconds, and the second is the ninth power below. A stamp the
+  // division cannot carry answers nothing.
+  fn second_of_wasi(nanos: u64) -> Option<u64> {
+    if nanos >= 18446744073709551615u64 - 999999999u64 {
+      ret Option::None
+    }
+    ret Option::Some(nanos / 1000000000u64)
+  }
+
+  // What the runtime answered about `path`, read through a symbolic
+  // link it names. The stat's fields sit where preview1 lays them
+  // out: the type in the third slot, the size in the fifth, and the
+  // timestamps the three words after it.
+  pub fn metadata(path: &Path) -> Result<FileMeta, OsError> {
+    match wasi_at(path.encoded_bytes().as_slice()) {
+      Result::Ok(spot) => {
+        mut st := Vec::<u8>::with_capacity(64usize)
+        buf := unsafe { slice_at_mut(st.spare_capacity_mut(), 0) } as *mut u8
+        n := unsafe { path_filestat_get(spot.0, 1u32, spot.1, spot.2, buf) }
+        if n != 0i32 {
+          ret Result::Err(wasi_refused(n))
+        }
+        filetype := unsafe { *(unsafe { ptr_offset(buf, 16isize) } as *mut u8) }
+        size := unsafe { *(unsafe { ptr_offset(buf, 32isize) } as *mut u64) }
+        modified := unsafe { *(unsafe { ptr_offset(buf, 48isize) } as *mut u64) }
+        accessed := unsafe { *(unsafe { ptr_offset(buf, 40isize) } as *mut u64) }
+        ret Result::Ok(
+          FileMeta {
+            kind: kind_of_wasi_type(filetype),
+            size: size,
+            modified: second_of_wasi(modified),
+            accessed: second_of_wasi(accessed),
+          }
+        )
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Removes the file at `path`. A directory is not a file; the call
+  // reports the refusal instead.
+  pub fn remove_file(path: &Path) -> Result<(), OsError> {
+    match wasi_at(path.encoded_bytes().as_slice()) {
+      Result::Ok(spot) => {
+        n := unsafe { path_unlink_file(spot.0, spot.1, spot.2) }
+        if n != 0i32 {
+          ret Result::Err(wasi_refused(n))
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Removes the empty directory at `path`.
+  pub fn remove_dir(path: &Path) -> Result<(), OsError> {
+    match wasi_at(path.encoded_bytes().as_slice()) {
+      Result::Ok(spot) => {
+        n := unsafe { path_remove_directory(spot.0, spot.1, spot.2) }
+        if n != 0i32 {
+          ret Result::Err(wasi_refused(n))
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Moves `from` to `to`, replacing what `to` named: the switch the
+  // runtime answers in one step, never as a copy and a delete. The
+  // two paths can open through different preopened directories.
+  pub fn rename(from: &Path, to: &Path) -> Result<(), OsError> {
+    match wasi_at(from.encoded_bytes().as_slice()) {
+      Result::Ok(old) => {
+        match wasi_at(to.encoded_bytes().as_slice()) {
+          Result::Ok(new) => {
+            n := unsafe { path_rename(old.0, old.1, old.2, new.0, new.1, new.2) }
+            if n != 0i32 {
+              ret Result::Err(wasi_refused(n))
+            }
+            ret Result::Ok(())
+          }
+          Result::Err(e) => ret Result::Err(e),
+        }
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Creates the directory `path` names.
+  pub fn create_dir(path: &Path) -> Result<(), OsError> {
+    match wasi_at(path.encoded_bytes().as_slice()) {
+      Result::Ok(spot) => {
+        n := unsafe { path_create_directory(spot.0, spot.1, spot.2) }
+        if n != 0i32 {
+          ret Result::Err(wasi_refused(n))
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Cuts the file at `path` down to `size` bytes, or stretches it with
+  // zeros up to that length. The file opens for writing and nothing
+  // else; a missing file is a refusal, not a creation.
+  pub fn set_len(path: &Path, size: u64) -> Result<(), OsError> {
+    match wasi_open(
+      path.encoded_bytes().as_slice(),
+      0u32,
+      WASI_RIGHT_WRITE + WASI_RIGHT_FILESTAT_SET_SIZE,
+    ) {
+      Result::Ok(fd) => {
+        n := unsafe { fd_filestat_set_size(fd, size) }
+        wasi_close(fd)
+        if n != 0i32 {
+          ret Result::Err(wasi_refused(n))
+        }
+        ret Result::Ok(())
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1279,6 +2150,32 @@ use std::arch::syscall::syscall4
     fn drop_input_stream(stream: i32)
 
     fn drop_output_stream(stream: i32)
+
+    fn create_directory_at(dir: i32, path: *u8, path_len: usize, scratch: *mut u32)
+
+    fn set_size(file: i32, size: u64, scratch: *mut u32)
+
+    fn stat_file_at(
+      dir: i32,
+      path_flags: u32,
+      path: *u8,
+      path_len: usize,
+      scratch: *mut u32,
+    )
+
+    fn rename_at(
+      dir: i32,
+      old_path: *u8,
+      old_len: usize,
+      new_dir: i32,
+      new_path: *u8,
+      new_len: usize,
+      scratch: *mut u32,
+    )
+
+    fn unlink_file_at(dir: i32, path: *u8, path_len: usize, scratch: *mut u32)
+
+    fn remove_directory_at(dir: i32, path: *u8, path_len: usize, scratch: *mut u32)
   }
 
   // Descriptor-flags bits: read and write modes.
@@ -1296,13 +2193,30 @@ use std::arch::syscall::syscall4
   // The `io` case of the component's error enum.
   const P2_EIO: u32 := 13u32
 
-  // A result's words: the discriminant, then what the call answered.
+  // A result's first bytes: the discriminant the two-case result
+  // writes as one byte, then - for the results that carry no payload
+  // on the ok side - the error-code the refused case writes as one
+  // byte beside it. The reads are byte-sized because the canonical
+  // ABI's memory form packs them that way; the words around them are
+  // the caller's own and hold nothing the call wrote.
   fn p2_tag(scratch: &[u32]) -> u32 {
-    ret scratch[0]
+    base := unsafe { slice_at(scratch, 0) } as *u32 as *u8
+    ret unsafe { *base } as u32
   }
 
   fn p2_error(scratch: &[u32]) -> OsError {
-    ret from_errno(scratch[1]).or_panic("a failed call reports an error")
+    base := unsafe { slice_at(scratch, 0) } as *u32 as *u8
+    errno := unsafe { *(unsafe { ptr_offset(base, 1isize) } as *mut u8) }
+    ret from_errno(errno as u32).or_panic("a failed call reports an error")
+  }
+
+  // The error-code a refused call wrote, at the byte the result's own
+  // payload alignment put it: past the handle for the opens, past the
+  // record for the stat pair.
+  fn p2_error_at(scratch: &[u32], at: usize) -> OsError {
+    base := unsafe { slice_at(scratch, 0) } as *u32 as *u8
+    errno := unsafe { *(unsafe { ptr_offset(base, at as isize) } as *mut u8) }
+    ret from_errno(errno as u32).or_panic("a failed call reports an error")
   }
 
   // The descriptor the path opens through: the preopened directory
@@ -1389,7 +2303,7 @@ use std::arch::syscall::syscall4
         }
         unsafe { scratch.set_len(2usize) }
         if p2_tag(scratch.as_slice()) != 0u32 {
-          ret Result::Err(p2_error(scratch.as_slice()))
+          ret Result::Err(p2_error_at(scratch.as_slice(), 4usize))
         }
         ret Result::Ok(scratch[1] as i32)
       }
@@ -1425,8 +2339,8 @@ use std::arch::syscall::syscall4
         )
       }
       unsafe { rsc.set_len(2usize) }
-      if rsc[0] != 0u32 {
-        ret Result::Err(p2_error(rsc.as_slice()))
+      if p2_tag(rsc.as_slice()) != 0u32 {
+        ret Result::Err(p2_error_at(rsc.as_slice(), 4usize))
       }
       stream := rsc[1] as i32
       mut bsc := Vec::<u32>::with_capacity(3usize)
@@ -1438,17 +2352,21 @@ use std::arch::syscall::syscall4
         )
       }
       unsafe { bsc.set_len(3usize) }
-      if bsc[0] != 0u32 {
+      if p2_tag(bsc.as_slice()) != 0u32 {
         // A read stream answers its end with the closed case rather
         // than an empty list: that is the end of the file, not a
-        // refusal.
-        if bsc[1] == 1u32 {
+        // refusal. The stream-error's own discriminant is the byte
+        // past the result's.
+        base := unsafe { slice_at(bsc.as_slice(), 0) } as *u32 as *u8
+        closed := unsafe { *(unsafe { ptr_offset(base, 4isize) } as *mut u8) }
+        if closed == 1u8 {
           p2_teardown_stream(stream, true)
           ret Result::Ok(out)
         }
-        err := p2_error(bsc.as_slice())
         p2_teardown_stream(stream, true)
-        ret Result::Err(err)
+        ret Result::Err(
+          from_errno(P2_EIO).or_panic("a failed call reports an error")
+        )
       }
       p2_teardown_stream(stream, true)
       got := bsc[2] as usize
@@ -1483,7 +2401,7 @@ use std::arch::syscall::syscall4
     }
     unsafe { scratch.set_len(2usize) }
     if p2_tag(scratch.as_slice()) != 0u32 {
-      ret Result::Err(p2_error(scratch.as_slice()))
+      ret Result::Err(p2_error_at(scratch.as_slice(), 4usize))
     }
     stream := scratch[1] as i32
     base := unsafe { slice_at(bytes, 0) } as *u8
@@ -1600,6 +2518,209 @@ use std::arch::syscall::syscall4
       Result::Err(e) => ret Result::Err(e),
     }
   }
+
+  // A result's words the directory-level calls answer with: the
+  // discriminant, then the payload.
+  fn p2_status(scratch: &mut Vec<u32>) -> Result<(), OsError> {
+    unsafe { scratch.set_len(2usize) }
+    if p2_tag(scratch.as_slice()) != 0u32 {
+      ret Result::Err(p2_error(scratch.as_slice()))
+    }
+    ret Result::Ok(())
+  }
+
+  // The path relative to the preopened directory it opens through,
+  // with the descriptor and the separator's width. The bytes stay the
+  // caller's; the calls read them where they are.
+  fn p2_at(bytes: &[u8]) -> Result<(i32, *u8, usize), OsError> {
+    match p2_resolve(bytes) {
+      Result::Ok(spot) => {
+        base := unsafe { slice_at(bytes, 0) } as *u8
+        rel := unsafe { ptr_offset(base, spot.1 as isize) } as *u8
+        ret Result::Ok((spot.0, rel, bytes.len() - spot.1))
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // The filetype byte the stat record carries, and the kind it names.
+  fn kind_of_p2_type(filetype: u8) -> FileKind {
+    if filetype == 3u8 {
+      ret FileKind::Dir
+    }
+    if filetype == 6u8 {
+      ret FileKind::File
+    }
+    if filetype == 5u8 {
+      ret FileKind::Symlink
+    }
+    ret FileKind::Other
+  }
+
+  // A unix second the runtime reported, or nothing when the platform
+  // keeps no such timestamp. Each timestamp writes a tag byte and a
+  // seconds word into the stat area, at the offsets the flat record
+  // names.
+  fn second_of_p2(bytes: *mut u8, tag_at: usize, sec_at: usize) -> Option<u64> {
+    tag := unsafe { *(unsafe { ptr_offset(bytes, tag_at as isize) } as *mut u8) }
+    if tag != 1u8 {
+      ret Option::None
+    }
+    ret Option::Some(unsafe { *(unsafe { ptr_offset(bytes, sec_at as isize) } as *mut u64) })
+  }
+
+  // What the runtime answered about `path`, read through a symbolic
+  // link it names. The answer lands in the scratch as the result's
+  // flat bytes: the discriminant first, then the record the ok case
+  // carries, past the eight the record's own alignment asks for - the
+  // type byte, the link count, the size, and each timestamp a tag
+  // byte plus a seconds word. A refused call writes its error-code
+  // byte where the record would have been.
+  pub fn metadata(path: &Path) -> Result<FileMeta, OsError> {
+    match p2_at(path.encoded_bytes().as_slice()) {
+      Result::Ok(spot) => {
+        mut area := Vec::<u64>::with_capacity(11usize)
+        unsafe {
+          stat_file_at(
+            spot.0,
+            1u32,
+            spot.1,
+            spot.2,
+            slice_at_mut(area.spare_capacity_mut(), 0) as *mut u64 as *mut u32,
+          )
+        }
+        unsafe { area.set_len(11usize) }
+        bytes := unsafe { slice_at_mut(area.as_mut_slice(), 0) } as *mut u8
+        tag := unsafe { *(bytes as *mut u8) }
+        if tag != 0u8 {
+          errno := unsafe { *(unsafe { ptr_offset(bytes, 8isize) } as *mut u8) }
+          ret Result::Err(from_errno(errno as u32).or_panic("a failed call reports an error"))
+        }
+        filetype := unsafe { *(unsafe { ptr_offset(bytes, 8isize) } as *mut u8) }
+        size := unsafe { *(unsafe { ptr_offset(bytes, 24isize) } as *mut u64) }
+        modified := second_of_p2(bytes, 52, 56)
+        accessed := second_of_p2(bytes, 32, 40)
+        ret Result::Ok(
+          FileMeta {
+            kind: kind_of_p2_type(filetype),
+            size: size,
+            modified: modified,
+            accessed: accessed,
+          }
+        )
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Removes the file at `path`. A directory is not a file; the call
+  // reports the refusal instead.
+  pub fn remove_file(path: &Path) -> Result<(), OsError> {
+    match p2_at(path.encoded_bytes().as_slice()) {
+      Result::Ok(spot) => {
+        mut scratch := Vec::<u32>::with_capacity(2usize)
+        unsafe {
+          unlink_file_at(
+            spot.0,
+            spot.1,
+            spot.2,
+            slice_at_mut(scratch.spare_capacity_mut(), 0) as *mut u32,
+          )
+        }
+        ret p2_status(&mut scratch)
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Removes the empty directory at `path`.
+  pub fn remove_dir(path: &Path) -> Result<(), OsError> {
+    match p2_at(path.encoded_bytes().as_slice()) {
+      Result::Ok(spot) => {
+        mut scratch := Vec::<u32>::with_capacity(2usize)
+        unsafe {
+          remove_directory_at(
+            spot.0,
+            spot.1,
+            spot.2,
+            slice_at_mut(scratch.spare_capacity_mut(), 0) as *mut u32,
+          )
+        }
+        ret p2_status(&mut scratch)
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Moves `from` to `to`, replacing what `to` named: the switch the
+  // runtime answers in one step, never as a copy and a delete. The
+  // two paths can open through different preopened directories.
+  pub fn rename(from: &Path, to: &Path) -> Result<(), OsError> {
+    match p2_at(from.encoded_bytes().as_slice()) {
+      Result::Ok(old) => {
+        match p2_at(to.encoded_bytes().as_slice()) {
+          Result::Ok(new) => {
+            mut scratch := Vec::<u32>::with_capacity(2usize)
+            unsafe {
+              rename_at(
+                old.0,
+                old.1,
+                old.2,
+                new.0,
+                new.1,
+                new.2,
+                slice_at_mut(scratch.spare_capacity_mut(), 0) as *mut u32,
+              )
+            }
+            ret p2_status(&mut scratch)
+          }
+          Result::Err(e) => ret Result::Err(e),
+        }
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Creates the directory `path` names.
+  pub fn create_dir(path: &Path) -> Result<(), OsError> {
+    match p2_at(path.encoded_bytes().as_slice()) {
+      Result::Ok(spot) => {
+        mut scratch := Vec::<u32>::with_capacity(2usize)
+        unsafe {
+          create_directory_at(
+            spot.0,
+            spot.1,
+            spot.2,
+            slice_at_mut(scratch.spare_capacity_mut(), 0) as *mut u32,
+          )
+        }
+        ret p2_status(&mut scratch)
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
+
+  // Cuts the file at `path` down to `size` bytes, or stretches it with
+  // zeros up to that length. The file opens for writing and nothing
+  // else; a missing file is a refusal, not a creation.
+  pub fn set_len(path: &Path, size: u64) -> Result<(), OsError> {
+    match p2_open(path.encoded_bytes().as_slice(), 0u32, P2_WRITE) {
+      Result::Ok(file) => {
+        mut scratch := Vec::<u32>::with_capacity(2usize)
+        unsafe {
+          set_size(
+            file,
+            size,
+            slice_at_mut(scratch.spare_capacity_mut(), 0) as *mut u32,
+          )
+        }
+        status := p2_status(&mut scratch)
+        p2_close(file)
+        ret status
+      }
+      Result::Err(e) => ret Result::Err(e),
+    }
+  }
 }
 
 #[
@@ -1630,6 +2751,102 @@ use std::arch::syscall::syscall4
     _ := path
     panic("file io is not implemented for this target yet")
   }
+
+  pub fn metadata(path: &Path) -> Result<FileMeta, OsError> {
+    _ := path
+    panic("file io is not implemented for this target yet")
+  }
+
+  pub fn remove_file(path: &Path) -> Result<(), OsError> {
+    _ := path
+    panic("file io is not implemented for this target yet")
+  }
+
+  pub fn remove_dir(path: &Path) -> Result<(), OsError> {
+    _ := path
+    panic("file io is not implemented for this target yet")
+  }
+
+  pub fn rename(from: &Path, to: &Path) -> Result<(), OsError> {
+    _ := from
+    _ := to
+    panic("file io is not implemented for this target yet")
+  }
+
+  pub fn create_dir(path: &Path) -> Result<(), OsError> {
+    _ := path
+    panic("file io is not implemented for this target yet")
+  }
+
+  pub fn set_len(path: &Path, size: u64) -> Result<(), OsError> {
+    _ := path
+    _ := size
+    panic("file io is not implemented for this target yet")
+  }
+}
+
+// What a path named: a file the bytes of which the read counts, a
+// directory, a symbolic link, or something else the kernel keeps.
+pub enum FileKind {
+  File,
+  Dir,
+  Symlink,
+  Other,
+}
+
+// What the platform answered about a path: the kind it named, the
+// bytes it held, and the moments the platform keeps for it. A
+// timestamp the platform does not maintain answers nothing.
+pub struct FileMeta {
+  kind: FileKind,
+  size: u64,
+  modified: Option<u64>,
+  accessed: Option<u64>,
+}
+
+impl FileMeta {
+  pub fn kind(self: &Self) -> FileKind {
+    ret self.kind
+  }
+
+  pub fn is_file(self: &Self) -> bool {
+    match self.kind {
+      FileKind::File => ret true,
+      _ => ret false,
+    }
+  }
+
+  pub fn is_dir(self: &Self) -> bool {
+    match self.kind {
+      FileKind::Dir => ret true,
+      _ => ret false,
+    }
+  }
+
+  pub fn is_symlink(self: &Self) -> bool {
+    match self.kind {
+      FileKind::Symlink => ret true,
+      _ => ret false,
+    }
+  }
+
+  pub fn size(self: &Self) -> u64 {
+    ret self.size
+  }
+
+  pub fn modified(self: &Self) -> Option<u64> {
+    ret self.modified
+  }
+
+  pub fn accessed(self: &Self) -> Option<u64> {
+    ret self.accessed
+  }
+}
+
+// Whether the platform holds something at `path`. A path that names
+// nothing, or one the caller may not look at, answers false.
+pub fn exists(path: &Path) -> bool {
+  ret metadata(path).is_ok()
 }
 
 // Why a file did not arrive as a string: the read failed, or the

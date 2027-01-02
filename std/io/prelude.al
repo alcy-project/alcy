@@ -25,6 +25,15 @@ pub use package::file::sync_file
 pub use package::file::sync_file_data
 pub use package::file::write_file_bytes
 pub use package::file::write_file_str
+pub use package::file::FileKind
+pub use package::file::FileMeta
+pub use package::file::create_dir
+pub use package::file::exists
+pub use package::file::metadata
+pub use package::file::remove_dir
+pub use package::file::remove_file
+pub use package::file::rename
+pub use package::file::set_len
 pub use package::args::arg_at
 pub use package::args::arg_at_str
 pub use package::args::args
