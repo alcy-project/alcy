@@ -262,7 +262,7 @@ pub fn sleep(dur: Duration) {
   }
 
   #[test]
-  fn a_moved_capture_reaches_the_thread() {
+  fn moved_capture_reaches_thread() {
     mut items := Vec::<i32>::new()
     items.push(7i32)
     items.push(8i32)

@@ -136,7 +136,7 @@ impl<T> RwLockWriteGuard<T> {
   }
 
   #[test]
-  fn a_writer_sees_the_prior_value() {
+  fn writer_sees_prior_value() {
     rw := RwLock::<i32>::new(7i32)
     {
       mut guard := rw.write()

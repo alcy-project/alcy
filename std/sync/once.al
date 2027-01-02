@@ -71,7 +71,7 @@ impl Once {
   }
 
   #[test]
-  fn a_fresh_once_is_not_completed() {
+  fn fresh_once_stays_incomplete() {
     once := Once::new()
     assert(!once.is_completed(), "no call has run yet")
     once.call_once(() -> {})

@@ -1671,7 +1671,7 @@ fn assert(ok: bool, what: str) {
 }
 
 #[test]
-fn write_then_read_back_keeps_every_byte() {
+fn write_read_back_keeps_bytes() {
   path := Path::from_str("alcy_io_file_test_round_trip.bin")
   data := [0x41u8, 0u8, 0xffu8, 0x42u8]
   match write_file_bytes(&path, data.as_slice()) {
@@ -1695,7 +1695,7 @@ fn write_then_read_back_keeps_every_byte() {
 }
 
 #[test]
-fn a_second_write_truncates_the_file() {
+fn second_write_truncates_file() {
   path := Path::from_str("alcy_io_file_test_truncate.bin")
   first := [104u8, 101u8, 108u8, 108u8, 111u8]
   second := [104u8, 105u8]
@@ -1726,7 +1726,7 @@ fn a_second_write_truncates_the_file() {
 }
 
 #[test]
-fn the_syncs_accept_a_written_file() {
+fn syncs_accept_written_file() {
   path := Path::from_str("alcy_io_file_test_sync.bin")
   data := [1u8, 2u8, 3u8]
   match write_file_bytes(&path, data.as_slice()) {
@@ -1750,7 +1750,7 @@ fn the_syncs_accept_a_written_file() {
 }
 
 #[test]
-fn a_missing_file_reads_as_not_found() {
+fn missing_file_reads_not_found() {
   path := Path::from_str("alcy_io_file_test_missing.bin")
   match read_file_bytes(&path) {
     Result::Ok(_) => panic("a missing file has no bytes to read"),
@@ -1764,7 +1764,7 @@ fn a_missing_file_reads_as_not_found() {
 }
 
 #[test]
-fn a_write_beside_no_directory_refuses() {
+fn write_without_directory_refuses() {
   path := Path::from_str("alcy_io_file_test_no_such_dir/x.bin")
   match write_file_bytes(&path, [65u8].as_slice()) {
     Result::Ok(_) => panic("a write beside no directory has nowhere to land"),
@@ -1773,7 +1773,7 @@ fn a_write_beside_no_directory_refuses() {
 }
 
 #[test]
-fn bytes_that_are_not_utf_8_refuse_the_str_read() {
+fn non_utf8_bytes_refuse_str_read() {
   path := Path::from_str("alcy_io_file_test_utf8.bin")
   data := [0x41u8, 0xffu8]
   match write_file_bytes(&path, data.as_slice()) {
