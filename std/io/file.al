@@ -528,7 +528,10 @@ use std::arch::syscall::syscall4
             0 as *u8,
           )
         }
-        if file == 0 as *u8 {
+        // CreateFileW answers a refusal with the all-ones handle, not
+        // a null one: the null check took a missing file's handle for
+        // good, and the read kept the invalid-handle error.
+        if file == usize::MAX as *u8 {
           ret Result::Err(
             from_errno(last_error())
               .or_panic(
@@ -558,7 +561,7 @@ use std::arch::syscall::syscall4
             0 as *u8,
           )
         }
-        if file == 0 as *u8 {
+        if file == usize::MAX as *u8 {
           ret Result::Err(
             from_errno(last_error())
               .or_panic(
@@ -704,7 +707,7 @@ use std::arch::syscall::syscall4
             0 as *u8,
           )
         }
-        if file == 0 as *u8 {
+        if file == usize::MAX as *u8 {
           ret Result::Err(
             from_errno(last_error())
               .or_panic(

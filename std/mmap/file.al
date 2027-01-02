@@ -1100,7 +1100,8 @@ fn open_file(path: &Path, write: bool) -> Result<*u8, OsError> {
       0 as *u8,
     )
   }
-  if file == 0 as *u8 {
+  // The refused open answers the all-ones handle, not a null one.
+  if file == usize::MAX as *u8 {
     ret Result::Err(reported_error())
   }
   ret Result::Ok(file)
