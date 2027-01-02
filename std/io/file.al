@@ -1646,8 +1646,8 @@ pub fn read_file_str(path: &Path) -> Result<String, ReadStrError> {
 // Whether the kind the runtime mapped is the one the caller named.
 fn kind_is_not_found(kind: ErrorKind) -> bool {
   match kind {
-    ErrorKind::NotFound => ret true
-    _ => ret false
+    ErrorKind::NotFound => ret true,
+    _ => ret false,
   }
 }
 
