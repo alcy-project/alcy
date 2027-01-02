@@ -16,7 +16,9 @@
 // separate piece of work.
 
 use std::alloc::heap::uninit_write
+use std::fmt::format::format
 use std::path::prelude::Path
+use std::sys::error::ErrorKind
 use std::sys::error::from_errno
 
 #[when(target.os == "windows")]
@@ -1637,6 +1639,138 @@ pub fn read_file_str(path: &Path) -> Result<String, ReadStrError> {
     }
     Result::Err(e) => {
       ret Result::Err(ReadStrError::Io(e))
+    }
+  }
+}
+
+// Whether the kind the runtime mapped is the one the caller named.
+fn kind_is_not_found(kind: ErrorKind) -> bool {
+  match kind {
+    ErrorKind::NotFound => ret true
+    _ => ret false
+  }
+}
+
+fn assert(ok: bool, what: str) {
+  if !ok {
+    panic(what)
+  }
+}
+
+#[test]
+fn write_then_read_back_keeps_every_byte() {
+  path := Path::from_str("alcy_io_file_test_round_trip.bin")
+  data := [0x41u8, 0u8, 0xffu8, 0x42u8]
+  match write_file_bytes(&path, data.as_slice()) {
+    Result::Ok(_) => {}
+    Result::Err(e) => {
+      panic(format("the write refused: errno {}", e.code()).as_str())
+    }
+  }
+  match read_file_bytes(&path) {
+    Result::Ok(back) => {
+      assert(back.len() == 4usize, "the file holds the bytes the write left")
+      assert(
+        back[0] == 0x41u8 && back[1] == 0u8 && back[2] == 0xffu8 && back[3] == 0x42u8,
+        "the bytes come back unchanged",
+      )
+    }
+    Result::Err(e) => {
+      panic(format("the read refused: errno {}", e.code()).as_str())
+    }
+  }
+}
+
+#[test]
+fn a_second_write_truncates_the_file() {
+  path := Path::from_str("alcy_io_file_test_truncate.bin")
+  first := [104u8, 101u8, 108u8, 108u8, 111u8]
+  second := [104u8, 105u8]
+  match write_file_bytes(&path, first.as_slice()) {
+    Result::Ok(_) => {}
+    Result::Err(e) => {
+      panic(format("the first write refused: errno {}", e.code()).as_str())
+    }
+  }
+  match write_file_bytes(&path, second.as_slice()) {
+    Result::Ok(_) => {}
+    Result::Err(e) => {
+      panic(format("the rewrite refused: errno {}", e.code()).as_str())
+    }
+  }
+  match read_file_bytes(&path) {
+    Result::Ok(back) => {
+      assert(back.len() == 2usize, "the file holds the second write alone")
+      assert(
+        back[0] == 104u8 && back[1] == 105u8,
+        "the truncated file holds the rewrite",
+      )
+    }
+    Result::Err(e) => {
+      panic(format("the read refused: errno {}", e.code()).as_str())
+    }
+  }
+}
+
+#[test]
+fn the_syncs_accept_a_written_file() {
+  path := Path::from_str("alcy_io_file_test_sync.bin")
+  data := [1u8, 2u8, 3u8]
+  match write_file_bytes(&path, data.as_slice()) {
+    Result::Ok(_) => {}
+    Result::Err(e) => {
+      panic(format("the write refused: errno {}", e.code()).as_str())
+    }
+  }
+  match sync_file(&path) {
+    Result::Ok(_) => {}
+    Result::Err(e) => {
+      panic(format("the sync refused: errno {}", e.code()).as_str())
+    }
+  }
+  match sync_file_data(&path) {
+    Result::Ok(_) => {}
+    Result::Err(e) => {
+      panic(format("the data sync refused: errno {}", e.code()).as_str())
+    }
+  }
+}
+
+#[test]
+fn a_missing_file_reads_as_not_found() {
+  path := Path::from_str("alcy_io_file_test_missing.bin")
+  match read_file_bytes(&path) {
+    Result::Ok(_) => panic("a missing file has no bytes to read"),
+    Result::Err(e) => {
+      assert(kind_is_not_found(e.kind()), "a missing file reads as not found")
+    }
+  }
+}
+
+#[test]
+fn a_write_beside_no_directory_refuses() {
+  path := Path::from_str("alcy_io_file_test_no_such_dir/x.bin")
+  match write_file_bytes(&path, [65u8].as_slice()) {
+    Result::Ok(_) => panic("a write beside no directory has nowhere to land"),
+    Result::Err(_) => {}
+  }
+}
+
+#[test]
+fn bytes_that_are_not_utf_8_refuse_the_str_read() {
+  path := Path::from_str("alcy_io_file_test_utf8.bin")
+  data := [0x41u8, 0xffu8]
+  match write_file_bytes(&path, data.as_slice()) {
+    Result::Ok(_) => {}
+    Result::Err(e) => {
+      panic(format("the write refused: errno {}", e.code()).as_str())
+    }
+  }
+  match read_file_str(&path) {
+    Result::Ok(_) => panic("bytes that spell no scalar are not text"),
+    Result::Err(ReadStrError::InvalidUtf8(_)) => {}
+    Result::Err(ReadStrError::Io(e)) => {
+      panic(format("the read refused: errno {}", e.code()).as_str())
     }
   }
 }

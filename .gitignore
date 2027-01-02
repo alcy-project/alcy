@@ -16,6 +16,11 @@ __pycache__/
 # and never an artifact.
 /src/fuzz/corpus/
 
+# The files the standard library's file tests write beside the run:
+# there is no remove call to take them back, and the run's directory
+# is the one the check stages everything in.
+alcy_io_file_test_*.bin
+
 # Prerequisites
 *.d
 
