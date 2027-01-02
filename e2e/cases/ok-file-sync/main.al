@@ -5,14 +5,26 @@
 fn main() -> i32 {
   p := Path::from_str("alcy_file_sync_e2e.bin")
   data := [1u8, 2u8, 3u8]
-  if write_file_bytes(&p, data.as_slice()).is_err() {
-    ret 1
+  match write_file_bytes(&p, data.as_slice()) {
+    Result::Ok(_) => {}
+    Result::Err(e) => {
+      println("write refused: errno {}", e.code())
+      ret 1
+    }
   }
-  if sync_file(&p).is_err() {
-    ret 2
+  match sync_file(&p) {
+    Result::Ok(_) => {}
+    Result::Err(e) => {
+      println("sync refused: errno {}", e.code())
+      ret 2
+    }
   }
-  if sync_file_data(&p).is_err() {
-    ret 3
+  match sync_file_data(&p) {
+    Result::Ok(_) => {}
+    Result::Err(e) => {
+      println("data sync refused: errno {}", e.code())
+      ret 3
+    }
   }
   match read_file_bytes(&p) {
     Result::Ok(bytes) => {
@@ -21,6 +33,9 @@ fn main() -> i32 {
       }
       ret 0
     }
-    Result::Err(_) => ret 5,
+    Result::Err(e) => {
+      println("read refused: errno {}", e.code())
+      ret 5
+    }
   }
 }

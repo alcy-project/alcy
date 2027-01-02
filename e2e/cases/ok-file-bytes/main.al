@@ -4,8 +4,12 @@
 fn main() -> i32 {
   path := Path::from_str("alcy-probe-bytes.bin")
   data := [0x41u8, 0xffu8, 0x00u8, 0x42u8]
-  if write_file_bytes(&path, data.as_slice()).is_err() {
-    ret 1
+  match write_file_bytes(&path, data.as_slice()) {
+    Result::Ok(_) => {}
+    Result::Err(e) => {
+      println("write refused: errno {}", e.code())
+      ret 1
+    }
   }
   match read_file_bytes(&path) {
     Result::Ok(back) => {
@@ -25,7 +29,8 @@ fn main() -> i32 {
         ret 6
       }
     }
-    Result::Err(_) => {
+    Result::Err(e) => {
+      println("read refused: errno {}", e.code())
       ret 7
     }
   }

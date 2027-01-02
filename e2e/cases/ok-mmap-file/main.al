@@ -34,7 +34,10 @@ fn main() -> i32 {
         ret 3
       }
     }
-    Result::Err(_) => ret 4,
+    Result::Err(e) => {
+      println("map refused: errno {}", e.code())
+      ret 4
+    }
   }
   // A range names the bytes it asked for: two bytes from offset one.
   match Mmap::map_range(&p, 1u64, 2u64) {
@@ -46,7 +49,10 @@ fn main() -> i32 {
         ret 6
       }
     }
-    Result::Err(_) => ret 7,
+    Result::Err(e) => {
+      println("range map refused: errno {}", e.code())
+      ret 7
+    }
   }
   // An offset at or past the end maps nothing at all.
   match Mmap::map_range(&p, 5u64, 4u64) {
@@ -55,7 +61,10 @@ fn main() -> i32 {
         ret 8
       }
     }
-    Result::Err(_) => ret 9,
+    Result::Err(e) => {
+      println("empty map refused: errno {}", e.code())
+      ret 9
+    }
   }
   // A path that names no file refuses the mapping rather than mapping
   // one.
@@ -77,7 +86,10 @@ fn main() -> i32 {
         ret 10
       }
     }
-    Result::Err(_) => ret 11,
+    Result::Err(e) => {
+      println("mutable map refused: errno {}", e.code())
+      ret 11
+    }
   }
   ret read_back(&p)
 }
